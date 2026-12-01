@@ -40,3 +40,11 @@ jobs:
         env:
           TUNED_SKIP_DOTFILES: '1'
         run: bash -x bin/tuned setup-linux
+
+      # Unit tests, one suite at a time: each suite is added to tests/ and to
+      # this list only after its CI run is green.
+      - name: Run unit tests
+        run: |
+          emacs -Q --batch -L lisp \
+            -l tests/tuned-git-show-tests.el \
+            -f ert-run-tests-batch-and-exit
