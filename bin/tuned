@@ -596,8 +596,7 @@ cmd_mutate() {
     local name=${1:-}
     [ -n "$name" ] || die "usage: $0 mutate NAME|--all"
     local r1="tuned-git-core tuned-git-commands tuned-git-status
-tuned-bootstrap tuned-package-fetch tuned-package-install
-tuned-upgrade"
+tuned-bootstrap tuned-package-fetch tuned-package-install"
     local modules
     if [ "$name" = --all ]; then
         modules=$r1
