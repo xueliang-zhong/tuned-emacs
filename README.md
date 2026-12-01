@@ -20,15 +20,14 @@ Each item links to the report that describes the measurement and the change.
   GC and redisplay frames (with jank marks) to a JSON file that can be
   analyzed in the Perfetto UI or by agents. See
   [lisp/tuned-perf-trace.el](lisp/tuned-perf-trace.el).
-- **Async Git status (`SPC g g`).** A status buffer that does not load
+- **Async Git status (`tuned-git-status`).** A status buffer that does not load
   Magit, so opening it does not block the UI. Four git commands run in
-  parallel, and only the render runs on the UI thread. Magit is still
-  available at `SPC g s`. See
+  parallel, and only the render runs on the UI thread. See
   [magit-status-perf-tuning](reports/magit-status-perf-tuning.md).
 - **Background package install.** `tuned-package-install` runs the install in a
   child Emacs, so the network wait and unpacking no longer freeze the editor.
   See [package-install-perf-tuning](reports/package-install-perf-tuning.md).
-- **Async manual lookup (`K`).** The page is fetched with `man` in the
+- **Async manual lookup (`tuned-lookup`).** The page is fetched with `man` in the
   background, and a newer lookup cancels an older one. Emacs Lisp symbols open
   `describe-symbol` immediately. See
   [evil-lookup-perf-tuning](reports/evil-lookup-perf-tuning.md).
