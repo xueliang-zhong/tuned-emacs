@@ -223,6 +223,9 @@ FIELD values are compared with `equal'."
 
 (ert-deftest tuned-perf-trace-file-is-private ()
   "A trace holds names, so the written file is mode 0600."
+  ;; Windows has no POSIX file modes: `file-modes' reports 0666 whatever
+  ;; `with-file-modes' asked for, so the check only means something on POSIX.
+  (skip-unless (not (eq system-type 'windows-nt)))
   (xlpt--with-recording directory
     (tuned-perf-trace-start)
     (let ((file (tuned-perf-trace-stop)))
