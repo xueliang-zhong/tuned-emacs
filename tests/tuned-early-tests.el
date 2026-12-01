@@ -13,13 +13,13 @@
 
 ;; The real profile stub gives this a value, which makes it special;
 ;; `tuned-early' only declares it, so a let binding here needs the value form.
-(defvar tuned-dotfiles "")
+(defvar tuned-root "")
 
 (defconst tuned-early-test--root
   (file-name-as-directory
-   (expand-file-name "../.." (file-name-directory
+   (expand-file-name ".." (file-name-directory
                               (or load-file-name buffer-file-name))))
-  "The dotfiles root, captured while this file is loaded.")
+  "The tuned-emacs checkout, captured while this file is loaded.")
 
 (defun tuned-early-test--times (seconds)
   "Return (BEFORE . AFTER) around a start that took SECONDS."
@@ -34,7 +34,7 @@
          (before-init-time (car times))
          (after-init-time (cdr times))
          (user-emacs-directory directory)
-         (tuned-dotfiles tuned-early-test--root)
+         (tuned-root tuned-early-test--root)
          ;; Keep the report to the log path: the native-comp caches of this
          ;; batch Emacs need not have files behind their hash entries.
          (comp-loaded-comp-units-h (make-hash-table :test #'equal))
@@ -43,9 +43,9 @@
          (tuned-slow-start-seconds 3)
          (tuned--start-loads
           (list (cons (+ (car times) 1.0)
-                      (expand-file-name "lisp/tuned-core.el" tuned-dotfiles))
+                      (expand-file-name "lisp/tuned-core.el" tuned-root))
                 (cons (+ (car times) 2.0)
-                      (expand-file-name "lisp/tuned-early.el" tuned-dotfiles)))))
+                      (expand-file-name "lisp/tuned-early.el" tuned-root)))))
     (unwind-protect
         (progn
           (should (equal (tuned--slow-start-report log) log))

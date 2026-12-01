@@ -68,7 +68,7 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
         "\n"))
      tuned-home--files)))
 
-(defvar tuned-dotfiles)
+(defvar tuned-root)
 
 (defun tuned-home--jobs-label ()
   "Return the text of the home screen's link to `*Tuned Jobs*'.
@@ -79,7 +79,7 @@ the home screen never has to redraw when a task starts or ends."
 (defun tuned-home--open-tuned-emacs ()
   "Open the tuned-emacs distribution folder in Dired."
   (interactive)
-  (dired (expand-file-name "tuned-emacs" tuned-dotfiles)))
+  (dired tuned-root))
 
 (defconst tuned-home--actions
   `(("A" "Async" ,(tuned-home--jobs-label) tuned-jobs

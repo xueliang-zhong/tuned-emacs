@@ -55,7 +55,7 @@ jobs:
       # both platforms stay in sync.
       - name: Run unit tests
         # One Emacs per suite: a suite's global settings (such as
-        # tuned-dotfiles) must not leak into the next one.
+        # tuned-root) must not leak into the next one.
         run: |
           for suite in \
             tests/tuned-git-show-tests.el \

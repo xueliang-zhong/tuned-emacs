@@ -77,10 +77,8 @@ patterns are fontified.")
   (eq (plist-get result :status) 'fail))
 
 (defun tuned-doctor--distro-root ()
-  "Return the tuned-emacs directory, or nil when the profile is missing."
-  (or (bound-and-true-p tuned-root)
-      (let ((dotfiles (and (boundp 'tuned-dotfiles) tuned-dotfiles)))
-        (and dotfiles (expand-file-name "tuned-emacs/" dotfiles)))))
+  "Return the tuned-emacs checkout, or nil when the profile is missing."
+  (bound-and-true-p tuned-root))
 
 (defun tuned-doctor--version-string ()
   "Return the distribution version, or `unknown'."
@@ -131,18 +129,18 @@ patterns are fontified.")
 
 (defun tuned-doctor--check-stubs ()
   "Check that the profile stubs load this checkout."
-  (let ((dotfiles (and (boundp 'tuned-dotfiles) tuned-dotfiles))
+  (let ((root (and (boundp 'tuned-root) tuned-root))
         (crafted (and (boundp 'tuned-crafted-home) tuned-crafted-home))
         (init (expand-file-name "init.el" user-emacs-directory)))
     (cond
-     ((not dotfiles)
-      (tuned-doctor--result 'fail "profile stubs" "tuned-dotfiles is not set"
+     ((not root)
+      (tuned-doctor--result 'fail "profile stubs" "tuned-root is not set"
                             "run tuned install"))
-     ((not (file-directory-p dotfiles))
-      (tuned-doctor--result 'fail "profile stubs" dotfiles
+     ((not (file-directory-p root))
+      (tuned-doctor--result 'fail "profile stubs" root
                             "run tuned install"))
-     ((not (file-regular-p (expand-file-name "tuned-emacs/init.el" dotfiles)))
-      (tuned-doctor--result 'fail "profile stubs" "tuned-emacs/init.el is missing"
+     ((not (file-regular-p (expand-file-name "init.el" root)))
+      (tuned-doctor--result 'fail "profile stubs" "init.el is missing"
                             "run tuned install"))
      ((not (file-regular-p init))
       (tuned-doctor--result 'fail "profile stubs" init
@@ -154,8 +152,7 @@ patterns are fontified.")
       (tuned-doctor--result 'fail "profile stubs" crafted
                             "run tuned install"))
      (t (tuned-doctor--result
-         'ok "profile stubs" (format "%s -> %s" user-emacs-directory dotfiles))))))
-
+         'ok "profile stubs" (format "%s -> %s" user-emacs-directory root))))))
 (defun tuned-doctor--check-user-folder ()
   "Report the resolved user folder and where it came from."
   (let ((folder (tuned-user-folder)))

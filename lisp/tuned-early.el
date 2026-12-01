@@ -9,7 +9,7 @@
 ;; the list is dropped.  Cost: one cons per loaded file.
 ;; Set by the profile stub, or by package.el and comp.el later; declared so
 ;; the byte compiler knows they are special.
-(defvar tuned-dotfiles)
+(defvar tuned-root)
 (defvar package-native-compile)
 (defvar package-pinned-packages)
 (defvar native-comp-async-report-warnings-errors)
@@ -76,7 +76,7 @@ Returns the file written, or nil."
                                 (car b))))))
           (insert "\nOur files loaded from source:\n")
           (dolist (e events)
-            (when (and (string-prefix-p (expand-file-name "tuned-emacs/" tuned-dotfiles) (cdr e))
+            (when (and (string-prefix-p (expand-file-name tuned-root) (cdr e))
                        (string-suffix-p ".el" (cdr e)))
               (insert "  " (cdr e) "\n")))
           (insert "\nEvery load (at, file):\n")

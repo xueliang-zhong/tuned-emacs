@@ -13,7 +13,7 @@
   (add-hook 'kill-emacs-hook (lambda () (ignore-errors (delete-file file)))))
 (require 'tuned-home)
 
-(defvar tuned-dotfiles "/tmp/")
+(defvar tuned-root "/tmp/")
 
 (defmacro tuned-home-test--with-recent (files &rest body)
   "Run BODY with `recentf-list' set to FILES and the home buffer killed after."
@@ -127,7 +127,7 @@
         (cl-letf (((symbol-function 'dired)
                    (lambda (directory &rest _) (setq opened directory))))
           (button-activate button))
-        (should (equal opened (expand-file-name "tuned-emacs" tuned-dotfiles)))))))
+        (should (equal opened tuned-root))))))
 
 (ert-deftest tuned-home-links-to-the-doctor ()
   "The `Tuned Doctor Report' link runs the health checks."

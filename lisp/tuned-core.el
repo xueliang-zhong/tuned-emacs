@@ -23,12 +23,9 @@
 
 (defconst tuned-root
   (file-name-as-directory
-   (if (and (boundp 'tuned-dotfiles) tuned-dotfiles)
-       (expand-file-name "tuned-emacs" tuned-dotfiles)
-     ;; Loaded on its own (tests, byte-compiling): the file is in lisp/.
-     (expand-file-name ".." (file-name-directory
-                             (or load-file-name buffer-file-name)))))
-  "The tuned-emacs directory.")
+   (expand-file-name ".." (file-name-directory
+                           (or load-file-name buffer-file-name))))
+  "The tuned-emacs checkout: the directory above lisp/.")
 
 (defconst tuned-lisp-dir (expand-file-name "lisp/" tuned-root)
   "The directory holding the distribution's Lisp files.")
