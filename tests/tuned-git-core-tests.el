@@ -175,6 +175,9 @@
 
 (ert-deftest tuned-git-core-stages-unusual-paths-exactly ()
   "Spaces, a leading dash, non-ASCII, glob characters and a newline survive."
+  ;; Windows file names cannot hold `*' or a newline, so the names below
+  ;; cannot be created there; the other platforms cover this case.
+  (skip-unless (not (eq system-type 'windows-nt)))
   (let* ((repo (tuned-git-test-repo))
          (key (tuned-git-core-queue-key repo))
          (names '("a b.txt" "-dash.txt" "é.txt" "glob*.txt" "line\nbreak.txt")))
