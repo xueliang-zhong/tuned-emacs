@@ -87,6 +87,9 @@
 (ert-deftest tuned-fetch-gpg-accepts-good-and-rejects-tampered-archives ()
   "The gpg check the parallel path runs: a good signature passes, and any
 change to the archive file makes it fail."
+  ;; Windows CI runs without signature checks (TUNED_ALLOW_UNSIGNED), and
+  ;; its gpg cannot verify these archives, so this real-gpg check is skipped there.
+  (skip-unless (not (eq system-type 'windows-nt)))
   (skip-unless (executable-find "gpg"))
   (let* ((dir (let ((temporary-file-directory
                      ;; gpg-agent puts its socket in the home folder, and a
