@@ -50,3 +50,11 @@ jobs:
         env:
           TUNED_ALLOW_UNSIGNED: '1'
         run: bash -x bin/tuned setup-windows
+
+      # Unit tests, one suite at a time: the same suites as the Linux job, so
+      # both platforms stay in sync.
+      - name: Run unit tests
+        run: |
+          emacs -Q --batch -L lisp \
+            -l tests/tuned-git-show-tests.el \
+            -f ert-run-tests-batch-and-exit
