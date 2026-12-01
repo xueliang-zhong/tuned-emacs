@@ -52,7 +52,8 @@ jobs:
             tests/tuned-perf-trace-tests.el \
             tests/tuned-spinner-tests.el \
             tests/tuned-dired-tests.el \
-            tests/tuned-git-core-tests.el; do
+            tests/tuned-git-core-tests.el \
+            tests/tuned-jobs-tests.el; do
             echo "== $suite"
             emacs -Q --batch -L lisp -L tests -l "$suite" -f ert-run-tests-batch-and-exit
           done
