@@ -44,9 +44,14 @@ jobs:
       # Unit tests, one suite at a time: each suite is added to tests/ and to
       # this list only after its CI run is green.
       - name: Run unit tests
+        # One Emacs per suite: a suite's global settings (such as
+        # tuned-dotfiles) must not leak into the next one.
         run: |
-          emacs -Q --batch -L lisp \
-            -l tests/tuned-git-show-tests.el \
-            -l tests/tuned-early-tests.el \
-            -l tests/tuned-home-tests.el \
-            -f ert-run-tests-batch-and-exit
+          for suite in \
+            tests/tuned-git-show-tests.el \
+            tests/tuned-early-tests.el \
+            tests/tuned-home-tests.el \
+            tests/tuned-upgrade-tests.el; do
+            echo "== $suite"
+            emacs -Q --batch -L lisp -l "$suite" -f ert-run-tests-batch-and-exit
+          done
