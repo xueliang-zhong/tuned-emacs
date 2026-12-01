@@ -1,0 +1,63 @@
+name: tuned-emacs (macOS)
+
+# Install check and unit tests on macOS: GNU Emacs 31.1 is installed, and
+# `tuned setup-macos` builds the profile. Then the same unit suites as the
+# Linux and Windows jobs run, one Emacs per suite.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Install GNU Emacs 31
+        uses: purcell/setup-emacs@master
+        with:
+          version: '31.1'
+
+      - name: Show the Emacs, gpg and git versions
+        run: |
+          emacs --version | head -n 1
+          emacs --batch -Q --eval '(princ (format "native-comp-available-p=%S\n" (native-comp-available-p)))'
+          git --version
+
+      - name: Set up the profile
+        run: bash -x bin/tuned setup-macos
+
+      # Unit tests, one suite at a time: the same suites as the Linux and
+      # Windows jobs, so all platforms stay in sync.
+      - name: Run unit tests
+        # One Emacs per suite: a suite's global settings (such as
+        # tuned-root) must not leak into the next one.
+        run: |
+          for suite in \
+            tests/tuned-git-show-tests.el \
+            tests/tuned-early-tests.el \
+            tests/tuned-home-tests.el \
+            tests/tuned-perf-trace-tests.el \
+            tests/tuned-spinner-tests.el \
+            tests/tuned-dired-tests.el \
+            tests/tuned-git-core-tests.el \
+            tests/tuned-jobs-tests.el \
+            tests/tuned-lookup-tests.el \
+            tests/tuned-windows-tests.el \
+            tests/tuned-package-install-tests.el \
+            tests/tuned-package-fetch-tests.el \
+            tests/tuned-async-tests.el \
+            tests/tuned-async-compat-tests.el; do
+            echo "== $suite"
+            emacs -Q --batch -L lisp -L tests -l "$suite" -f ert-run-tests-batch-and-exit
+          done
