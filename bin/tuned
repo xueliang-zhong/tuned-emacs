@@ -294,6 +294,9 @@ cmd_autoloads() {
 cmd_smoke() {
     require_emacs
     require_profile
+    # Byte code left by an earlier checkout would be loaded in place of the
+    # source; the compile step writes it again, so clearing it is safe.
+    find "$REPO" -name '*.elc' -not -path '*/.git/*' -delete
     emacs_batch --eval '(message "smoke ok: Emacs %s, %s" emacs-version user-emacs-directory)'
 }
 
