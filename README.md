@@ -34,8 +34,7 @@ Each item links to the report that describes the measurement and the change.
   [evil-lookup-perf-tuning](reports/evil-lookup-perf-tuning.md).
 - **Faster large Org files.** Buffers over 1 MB open unfolded instead of
   folding every heading, and `org-indent` works in short idle slices with a
-  visible spinner. See [org-perf-tuning](reports/org-perf-tuning.md) and
-  [configs/xueliang-config.el](configs/xueliang-config.el).
+  visible spinner. See [org-perf-tuning](reports/org-perf-tuning.md).
 - **Less garbage collection while typing.** The allocation budget is raised
   after startup, and collections run when Emacs is idle. See
   [gc-perf-tuning](reports/gc-perf-tuning.md).
