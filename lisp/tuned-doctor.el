@@ -102,17 +102,11 @@ patterns are fontified.")
       (tuned-doctor--result 'ok "version" version))))
 
 (defun tuned-doctor--check-emacs ()
-  "Check the Emacs version and native compilation."
+  "Check the Emacs version."
   (let ((old (< emacs-major-version 30)))
-    (list
-     (tuned-doctor--result
-      (if old 'fail 'ok) "Emacs" emacs-version
-      (when old "install Emacs 30 or newer"))
-     (if (native-comp-available-p)
-         (tuned-doctor--result 'ok "native compilation" "available")
-       (tuned-doctor--result
-        'warn "native compilation" "not available"
-        "install an Emacs built with libgccjit")))))
+    (tuned-doctor--result
+     (if old 'fail 'ok) "Emacs" emacs-version
+     (when old "install Emacs 30 or newer"))))
 
 (defun tuned-doctor--check-programs ()
   "Check the external programs package installation needs."
@@ -171,37 +165,6 @@ patterns are fontified.")
       (tuned-doctor--result
        'warn "user folder" "none found" "run tuned install"))))
 
-(defun tuned-doctor--check-old-profile ()
-  "Warn while the old crafted profile symlink still exists."
-  (let* ((profile (directory-file-name user-emacs-directory))
-         (old (expand-file-name "crafted" (file-name-directory profile))))
-    (if (file-symlink-p old)
-        (tuned-doctor--result
-         'warn "old profile name"
-         (format "%s -> %s" old (file-symlink-p old))
-         "delete the symlink after the next version")
-      (tuned-doctor--result 'ok "old profile name" "no crafted symlink"))))
-
-(defun tuned-doctor--check-xl-names ()
-  "Warn when the profile still holds names from before the tuned- rename."
-  (let ((count 0)
-        (files nil))
-    (dolist (file (list (expand-file-name "custom.el" user-emacs-directory)
-                        (expand-file-name "history" user-emacs-directory)))
-      (when (file-regular-p file)
-        (with-temp-buffer
-          (insert-file-contents file)
-          (goto-char (point-min))
-          (while (re-search-forward "\\_<xl-" nil t)
-            (setq count (1+ count))
-            (push (file-name-nondirectory file) files)))))
-    (if (> count 0)
-        (tuned-doctor--result
-         'warn "old xl- names"
-         (format "%d in %s" count (string-join (sort (delete-dups files) #'string<) ", "))
-         "quit every Emacs, then rewrite them")
-      (tuned-doctor--result 'ok "old xl- names" "none in custom.el or history"))))
-
 (defun tuned-doctor--check-elc ()
   "Check for stale or orphaned .elc files in lisp/."
   (let* ((root (tuned-doctor--distro-root))
@@ -245,22 +208,6 @@ patterns are fontified.")
              (format "older than %s" (file-name-nondirectory newer))
              "run tuned sync")
           (tuned-doctor--result 'ok "autoloads" "current")))))))
-
-(defun tuned-doctor--check-trampolines ()
-  "Check the cached subr trampolines."
-  (if (not (native-comp-available-p))
-      (tuned-doctor--result 'ok "trampolines" "not needed without native compilation")
-    (let* ((load-path (bound-and-true-p native-comp-eln-load-path))
-           (version-dir (bound-and-true-p comp-native-version-dir))
-           (dir (and load-path version-dir
-                     (expand-file-name version-dir (car load-path))))
-           (count (and dir (file-directory-p dir)
-                       (length (directory-files
-                                dir nil "\\`subr--trampoline-")))))
-      (if (and count (> count 0))
-          (tuned-doctor--result 'ok "trampolines" (format "%d cached" count))
-        (tuned-doctor--result 'warn "trampolines" "none cached"
-                              "run tuned sync")))))
 
 (defun tuned-doctor--check-packages-lock ()
   "Compare installed package versions with packages.lock.
@@ -357,11 +304,8 @@ still run."
    (tuned-doctor--guard "ELPA keyring" #'tuned-doctor--check-keyring)
    (tuned-doctor--guard "profile stubs" #'tuned-doctor--check-stubs)
    (tuned-doctor--guard "user folder" #'tuned-doctor--check-user-folder)
-   (tuned-doctor--guard "old profile name" #'tuned-doctor--check-old-profile)
-   (tuned-doctor--guard "old xl- names" #'tuned-doctor--check-xl-names)
    (tuned-doctor--guard "byte code" #'tuned-doctor--check-elc)
    (tuned-doctor--guard "autoloads" #'tuned-doctor--check-autoloads)
-   (tuned-doctor--guard "trampolines" #'tuned-doctor--check-trampolines)
    (tuned-doctor--guard "packages" #'tuned-doctor--check-packages-lock)
    (tuned-doctor--guard "slow start" #'tuned-doctor--check-startup-log)))
 
