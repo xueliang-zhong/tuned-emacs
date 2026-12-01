@@ -229,11 +229,10 @@ write_profile_stubs() {
         # A stub variable wins over the environment: a Dock-started Emacs does
         # not see shell variables.  install writes it when the user folder is
         # known at install time.
-        if [ "${TUNED_AUTHOR_CONFIG:-${TUNED_EXAMPLE:-}}" = 1 ]; then
+        if [ "${TUNED_AUTHOR_CONFIG:-}" = 1 ]; then
             # TUNED_AUTHOR_CONFIG=1 loads the author's configs/xueliang-*.el in
             # place of a user folder; see tuned-load-author-config in
-            # lisp/tuned-core.el.  TUNED_EXAMPLE is the old name and still
-            # works.
+            # lisp/tuned-core.el.
             echo '(setq tuned-load-author-config t)'
         elif [ -n "${TUNED_EMACS_USER_DIR:-}" ]; then
             printf '(defvar tuned-user-dir "%s/")\n' \
@@ -827,63 +826,6 @@ cmd_compile_lisp() {
 "
 }
 
-# Record the installed version of every selected package.  The checkout's
-# tuned-emacs/packages.lock is the lock the setup expects; the profile's copy
-# is kept for older profiles.  `tuned sync' checks the lock instead; this is
-# the explicit "accept what is installed" command behind `tuned relock'.
-cmd_write_packages_lock() {
-    require_emacs
-    require_profile
-    emacs_batch --eval '(progn (require (quote tuned-core))
-                               (tuned-write-packages-lock))'
-}
-
-# The lock file in use: the checkout's lock, else the profile copy.
-packages_lock_path() {
-    if [ -s "$DOTFILES/tuned-emacs/packages.lock" ]; then
-        printf '%s' "$DOTFILES/tuned-emacs/packages.lock"
-    elif [ -s "$PROFILE_DIR/packages.lock" ]; then
-        printf '%s' "$PROFILE_DIR/packages.lock"
-    fi
-}
-
-# Compare the installed versions with the lock.  Drift is reported, and the
-# command suggests `tuned relock'; it only fails the setup step when
-# TUNED_STRICT_LOCK=1.  With no lock at all, write the first one.
-cmd_check_packages_lock() {
-    require_emacs
-    require_profile
-    local lock tmp status
-    lock=$(packages_lock_path)
-    if [ -z "$lock" ]; then
-        say "No packages.lock yet; recording the installed versions"
-        cmd_write_packages_lock
-        return 0
-    fi
-    tmp=$(mktemp "${TMPDIR:-/tmp}/tuned-lock.XXXXXX" 2>/dev/null ||
-        printf '%s' "${TMPDIR:-/tmp}/tuned-lock.$$")
-    if ! emacs_batch --eval "(tuned-write-packages-lock \"$(winpath "$tmp")\")" \
-        >/dev/null 2>&1; then
-        rm -f "$tmp"
-        die "could not read the installed package versions"
-    fi
-    status=0
-    if diff -u "$lock" "$tmp" >/dev/null 2>&1; then
-        say "packages.lock matches the installed packages"
-    else
-        status=1
-        say "packages.lock differs from the installed packages:"
-        diff -u "$lock" "$tmp" || true
-        say "Accept them with: $0 relock"
-        say "Restore a snapshot with: $0 rollback"
-    fi
-    rm -f "$tmp"
-    if [ "$status" -ne 0 ] && [ "${TUNED_STRICT_LOCK:-0}" = 1 ]; then
-        return "$status"
-    fi
-    return 0
-}
-
 # Report the ispell-compatible checker without failing the check.  See
 # doc/tuned-consult-spell.md.
 cmd_spell_check() {
@@ -909,7 +851,6 @@ cmd_sync() {
     progress_step "Install Emacs packages" run_progress cmd_smoke
     progress_step "Byte-compile own Lisp" run_quiet cmd_compile_lisp
     progress_step "Build trampolines" run_quiet cmd_trampolines
-    progress_step "Check packages.lock" cmd_check_packages_lock
     progress_finish "Sync complete"
 }
 
@@ -931,8 +872,8 @@ cmd_doctor() {
 user_folder() {
     local stub xdg
     # The author's profile uses configs/ instead of a user folder.
-    if [ "${TUNED_AUTHOR_CONFIG:-${TUNED_EXAMPLE:-}}" = 1 ] ||
-        grep -qs 'tuned-load-\(author-config\|example\) t' "$PROFILE_DIR/init.el"; then
+    if [ "${TUNED_AUTHOR_CONFIG:-}" = 1 ] ||
+        grep -qs 'tuned-load-author-config t' "$PROFILE_DIR/init.el"; then
         printf '%s' "$DOTFILES/tuned-emacs/configs"
         return 0
     fi
@@ -1049,12 +990,6 @@ cmd_snapshot() {
         say "No packages to snapshot in $PROFILE_DIR"
         return 0
     fi
-    if [ -f "$PROFILE_DIR/packages.lock" ]; then
-        cp "$PROFILE_DIR/packages.lock" "$dir/packages.lock"
-    fi
-    if [ -f "$DOTFILES/tuned-emacs/packages.lock" ]; then
-        cp "$DOTFILES/tuned-emacs/packages.lock" "$dir/packages.lock.repo"
-    fi
     {
         printf 'label: %s\n' "$label"
         printf 'date: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
@@ -1111,12 +1046,6 @@ cmd_rollback() {
             die "could not restore $f (the previous packages are in $aside)"
         restored=$((restored + 1))
     done
-    if [ -f "$target/packages.lock" ]; then
-        cp "$target/packages.lock" "$PROFILE_DIR/packages.lock"
-    fi
-    if [ -f "$target/packages.lock.repo" ]; then
-        cp "$target/packages.lock.repo" "$DOTFILES/tuned-emacs/packages.lock"
-    fi
     # Native code is keyed by package version; old eln files must not win.
     rm -rf "$PROFILE_DIR/eln-cache"
     say "Rolled back $restored package directories from ${target##*/}"
@@ -1139,9 +1068,6 @@ cmd_upgrade() {
         say "Sync failed. Restore the packages with: $0 rollback"
         return 1
     fi
-    # The upgrade is the deliberate moment to accept new package versions.
-    cmd_write_packages_lock
-    say "packages.lock updated; review and commit tuned-emacs/packages.lock"
 }
 
 # When config advises a C primitive (evil: select-window, read-key-sequence,
@@ -1223,7 +1149,6 @@ cmd_setup_macos() {
     progress_step "Generate autoloads" run_quiet cmd_autoloads
     progress_step "Byte-compile own Lisp" run_quiet cmd_compile_lisp
     progress_step "Build trampolines" run_quiet cmd_trampolines
-    progress_step "Check packages.lock" cmd_check_packages_lock
     progress_step "Make Crafted the default Emacs" cmd_make_default
     progress_finish "macOS setup complete"
 }
@@ -1242,7 +1167,6 @@ cmd_setup_linux() {
     progress_step "Generate autoloads" run_quiet cmd_autoloads
     progress_step "Byte-compile own Lisp" run_quiet cmd_compile_lisp
     progress_step "Build trampolines" run_quiet cmd_trampolines
-    progress_step "Check packages.lock" cmd_check_packages_lock
     progress_step "Make Crafted the default Emacs" cmd_make_default
     progress_finish "Linux setup complete"
 }
@@ -1285,7 +1209,7 @@ cmd_windows_move_old_configs() {
 cmd_setup_windows() {
     case "$(uname -s)" in
         MINGW* | MSYS* | CYGWIN*) ;;
-        *) [ -n "${TUNED_FORCE_WINDOWS:-}" ] || die "run this from Git Bash on Windows" ;;
+        *) die "run this from Git Bash on Windows" ;;
     esac
     local d
     progress_init 9
@@ -1298,7 +1222,6 @@ cmd_setup_windows() {
     progress_step "Generate autoloads" run_quiet cmd_autoloads
     PROFILE_DIR="$d" progress_step "Byte-compile own Lisp" run_quiet cmd_compile_lisp
     PROFILE_DIR="$d" progress_step "Build trampolines" run_quiet cmd_trampolines
-    PROFILE_DIR="$d" progress_step "Check packages.lock" cmd_check_packages_lock
     progress_finish "Done. Start Emacs from the Start menu or run: runemacs"
 }
 
@@ -1315,8 +1238,7 @@ usage: tuned COMMAND [ARGS]
 install:
   install                install dotfiles + Crafted profile, create the user
                          folder, make it ~/.emacs.d
-  sync                   install packages, autoloads, byte-compile, trampolines,
-                         check packages.lock
+  sync                   install packages, autoloads, byte-compile, trampolines
   doctor                 explain what is wrong on this machine
   test [NAME] [--stress|--fault|--deep|--all] [--repeat N]
                          run every ERT suite, or tests/tuned-NAME-tests.el;
@@ -1327,8 +1249,7 @@ install:
                          measure each module with testcover; --check compares
                          with reports/coverage-baseline.json
   upgrade                snapshot packages, pull the dotfiles, move Crafted to
-                         the new pin, sync, relock
-  relock                 accept the installed package versions in packages.lock
+                         the new pin, sync
   snapshot [LABEL]       save the installed packages under the profile
   snapshots              list the saved package snapshots
   rollback [SNAPSHOT]    restore the packages from a snapshot (latest by
@@ -1342,12 +1263,11 @@ use:
 The old subcommand names still work through install/emacs-setup.sh.
 
 environment: EMACS, PROFILE, PROFILES, PROFILE_DIR, DOTFILES,
-             TUNED_SKIP_DOTFILES=1 (skip env.sh), TUNED_FORCE_WINDOWS=1,
+             TUNED_SKIP_DOTFILES=1 (skip env.sh),
              TUNED_VERBOSE=1 (show each step's output; setup hides it by default)
              TUNED_AUTHOR_CONFIG=1 (load configs/xueliang-*.el instead of a user
-             folder; the old name TUNED_EXAMPLE still works),
-             TUNED_EMACS_USER_DIR=DIR (user folder; written into the profile stub),
-             TUNED_STRICT_LOCK=1 (make sync fail when packages.lock has drifted)
+             folder),
+             TUNED_EMACS_USER_DIR=DIR (user folder; written into the profile stub)
 EOF
 }
 
@@ -1360,7 +1280,6 @@ case "${1:-}" in
     bench) shift; cmd_bench "$@" ;;
     coverage) shift; cmd_coverage "$@" ;;
     upgrade) shift; cmd_upgrade "$@" ;;
-    relock) shift; cmd_write_packages_lock "$@" ;;
     snapshot) shift; cmd_snapshot "$@" ;;
     snapshots) shift; cmd_snapshots "$@" ;;
     rollback) shift; cmd_rollback "$@" ;;
@@ -1375,7 +1294,6 @@ case "${1:-}" in
     check) shift; cmd_check "$@" ;;
     trampolines) shift; cmd_trampolines "$@" ;;
     compile-lisp) shift; cmd_compile_lisp "$@" ;;
-    write-packages-lock) shift; cmd_write_packages_lock "$@" ;;
     make-default) shift; cmd_make_default "$@" ;;
     setup-macos) shift; cmd_setup_macos "$@" ;;
     setup-linux) shift; cmd_setup_linux "$@" ;;
