@@ -1,0 +1,52 @@
+name: tuned-emacs (Windows)
+
+# Install check on a real Windows host: GNU Emacs 31.1 is installed, and
+# `tuned setup-windows` downloads and installs the profile (Crafted, packages,
+# autoloads, byte code). The job passes when the setup succeeds. Tests are not
+# run here.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      EMACS_VERSION: '31.1'
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Install GNU Emacs for Windows
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'emacs.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'emacs'
+          $url = "https://ftp.gnu.org/gnu/emacs/windows/emacs-31/emacs-$env:EMACS_VERSION.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $dir
+          $exe = Get-ChildItem -Path $dir -Recurse -Filter emacs.exe | Select-Object -First 1
+          Add-Content -Path $env:GITHUB_PATH -Value $exe.DirectoryName
+
+      - name: Show the Emacs and Git Bash versions
+        run: |
+          emacs --version | head -n 1
+          bash --version | head -n 1
+          git --version
+
+      # GNU ELPA signature checks are off in CI only: the Windows runner's gpg
+      # cannot verify archive-contents.sig, so packages come over HTTPS without
+      # verification. This is a throwaway install runner.
+      - name: Set up the profile
+        env:
+          TUNED_ALLOW_UNSIGNED: '1'
+        run: bash -x bin/tuned setup-windows

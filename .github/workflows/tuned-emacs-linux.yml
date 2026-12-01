@@ -1,0 +1,42 @@
+name: tuned-emacs (Linux)
+
+# Install check: GNU Emacs 31.1 is installed, and `tuned setup-linux` downloads
+# and installs the profile (Crafted, packages, autoloads, byte code). The job
+# passes when the setup succeeds. Tests are not run here.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Install GNU Emacs 31
+        uses: purcell/setup-emacs@master
+        with:
+          version: '31.1'
+
+      - name: Show the Emacs, gpg and git versions
+        run: |
+          emacs --version | head -n 1
+          emacs --batch -Q --eval '(princ (format "native-comp-available-p=%S\n" (native-comp-available-p)))'
+          gpg --version | head -n 1
+          git --version
+
+      # GNU ELPA signatures stay checked: the Ubuntu image has gpg.
+      - name: Set up the profile
+        env:
+          TUNED_SKIP_DOTFILES: '1'
+        run: bash -x bin/tuned setup-linux
