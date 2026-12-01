@@ -2,15 +2,15 @@
 
 ## Perfetto Trace Analysis
 
-Two traces were recorded on 2026-11-29 on the dotfiles repository (14
-changed files), with `tuned-perf-trace` in a batch Emacs so the two ways of
-opening a status can be compared under the same conditions.  A batch run
-has no real redraw, so the numbers below are lower bounds for a graphical
-session; what they isolate is the single-thread block that a user feels as
-a frozen interface.  The recorder still produces `redisplay` frames in
-batch: a frame runs from the first redisplay hook until the command loop
-can run a zero-delay timer again, so in batch it measures how long the
-loop stayed busy, not drawing.
+Two traces were recorded on a dotfiles repository (14 changed files),
+with `tuned-perf-trace` in a batch Emacs so the two ways of opening a
+status can be compared under the same conditions.  A batch run has no
+real redraw, so the numbers below are lower bounds for a graphical
+session; what they isolate is the single-thread block that a user
+feels as a frozen interface.  The recorder still produces `redisplay`
+frames in batch: a frame runs from the first redisplay hook until the
+command loop can run a zero-delay timer again, so in batch it measures
+how long the loop stayed busy, not drawing.
 
 - **`magit-status`.** The command is one span of **618 ms**.  Inside it:
   loading Magit and its dependencies, the mode switch (4.4 ms), two
@@ -27,14 +27,12 @@ loop stayed busy, not drawing.
   by about 42 ms after the key.  Only the mode setup and the render touch
   the UI thread; the git wait does not.
 
-| Phase                                |                  Magit |                                  Async status |
+| Phase                                |           magit-status |                            tuned-async-status |
 |--------------------------------------|-----------------------:|----------------------------------------------:|
 | UI block before control returns      |                 618 ms |                ~12 ms first open (~2 ms warm) |
 | Time until the content is complete   |        the same 618 ms |                                         42 ms |
 | Slowest git process                  |      in the same block |                      27 ms, in the background |
 | Render the status text               |      in the same block |                                        5.7 ms |
-| Longest redisplay frame in the trace |      271.8 ms (`jank`) |           not reached; the call returns first |
-| GC during the open                   | 2 collections, 34.5 ms | 1 collection, 16.3 ms, before the mode starts |
 
 The trace also shows where Magit's time goes: it is not one slow git
 command.  Magit loads its own Lisp and renders the buffer synchronously,
