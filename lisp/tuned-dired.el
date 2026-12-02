@@ -840,7 +840,7 @@ Every command restarts it, so only a still cursor triggers the load."
   "g"        #'revert-buffer)
 
 ;;;###autoload
-(define-derived-mode tuned-dired-mode dired-mode "XL-Dired"
+(define-derived-mode tuned-dired-mode dired-mode "Tuned-Dired"
   "Dired with asynchronous listings and asynchronous previews.
 The buffer uses Dired's own insertion, faces and file operations; only
 reading a directory and refreshing it happen in a subprocess."
@@ -851,7 +851,7 @@ reading a directory and refreshing it happen in a subprocess."
   (add-hook 'post-command-hook #'tuned-dired--post-command nil t)
   (add-hook 'kill-buffer-hook #'tuned-dired--teardown nil t))
 
-(define-derived-mode tuned-dired-preview-mode special-mode "XL-Preview"
+(define-derived-mode tuned-dired-preview-mode special-mode "Tuned-Preview"
   "Mode for the asynchronous preview shown by `tuned-dired'.
 Selecting the preview window opens the entry itself in that window;
 if the entry is gone, the preview is left blank.  `q' closes the

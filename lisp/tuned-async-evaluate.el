@@ -11,8 +11,8 @@
 ;; there is no shell quoting and no command-line length limit.  The child
 ;; answers with one line per request:
 ;;
-;;   XL-ASYNC-RESULT <NONCE> <ID> (:ok VALUE)
-;;   XL-ASYNC-RESULT <NONCE> <ID> (:error MESSAGE)
+;;   TUNED-ASYNC-RESULT <NONCE> <ID> (:ok VALUE)
+;;   TUNED-ASYNC-RESULT <NONCE> <ID> (:error MESSAGE)
 ;;
 ;; NONCE is random for each child and is passed on its command line, so
 ;; output that merely prints a marker cannot forge a result.
@@ -39,7 +39,7 @@
 (defvar tuned-async-evaluate-program nil
   "The Emacs to run for each request.  Nil means this binary.")
 
-(defconst tuned-async-evaluate-result-marker "XL-ASYNC-RESULT "
+(defconst tuned-async-evaluate-result-marker "TUNED-ASYNC-RESULT "
   "What the child prints before a result.")
 
 (defconst tuned-async-evaluate--max-result-bytes (* 8 1024 1024)

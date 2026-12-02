@@ -455,9 +455,9 @@ lists, while `RET' in the dashboard can still show it."
     (unwind-protect
         (cl-letf (((symbol-function 'tuned-async-native-compile--start)
                    (lambda (&rest _)
-                     (setq proc (start-process "xl-nc-test" nil "sleep" "100"))))
+                     (setq proc (start-process "tuned-nc-test" nil "sleep" "100"))))
                   ((symbol-function 'tuned-native-compile--buffer)
-                   (lambda () (get-buffer-create " *xl-nc-test*"))))
+                   (lambda () (get-buffer-create " *tuned-nc-test*"))))
           (tuned-native-compile-request "/fake/first.el" nil)
           (tuned-native-compile-request "/fake/second.el" nil)
           (should (string-match-p "child-emacs (1 running, 1 waiting)"
@@ -467,14 +467,14 @@ lists, while `RET' in the dashboard can still show it."
           (tuned-native-compile--cancel-waiting "/fake/second.el"))
       (ignore-errors (tuned-async-queue-clear 'tuned-native-compile))
       (when (processp proc) (ignore-errors (delete-process proc)))
-      (kill-buffer " *xl-nc-test*"))))
+      (kill-buffer " *tuned-nc-test*"))))
 
 (ert-deftest tuned-jobs-adopt-restarts-the-clock-for-a-task-that-waited ()
   "A task registered while queued gets its start time when it runs."
   (let* ((tuned-jobs--tasks nil)
          (task (tuned-jobs-register :kind 'view :resource 'test
                                     :label "waited" :status 'queued))
-         (proc (start-process "xl-adopt-test" nil "sleep" "0")))
+         (proc (start-process "tuned-adopt-test" nil "sleep" "0")))
     (unwind-protect
         (progn
           (setf (tuned-jobs--task-started task) (- (float-time) 500))
