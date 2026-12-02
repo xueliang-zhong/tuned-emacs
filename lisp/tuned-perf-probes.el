@@ -81,13 +81,50 @@ Records its status, exit code and output size."
   (list :candidates (if (boundp 'vertico--total) vertico--total 0))
   nil "It includes the candidate count.")
 
+;; The three parts of one update, so a trace shows where its time goes:
+;; filtering (vertico--compute, which runs orderless and the other styles),
+;; annotation (vertico--affixate, where marginalia adds its text) and drawing
+;; (vertico--display-candidates).  All on the completion track, under the update.
+
+(tuned-perf-define-span-advice tuned-perf--vertico-compute-around
+  vertico--compute (input) (funcall original input)
+  "completion" 9 "vertico--compute" nil nil
+  "The filtering step: completion-all-completions and the completion styles.")
+
+(tuned-perf-define-span-advice tuned-perf--vertico-affixate-around
+  vertico--affixate (cands) (funcall original cands)
+  "completion" 9 "vertico--affixate" (list :candidates (length cands)) nil
+  "The annotation step: affixation, where marginalia adds its text.")
+
+(tuned-perf-define-span-advice tuned-perf--vertico-display-around
+  vertico--display-candidates (&rest args) (apply original args)
+  "completion" 9 "vertico--display-candidates" nil nil
+  "The drawing step: the candidate lines shown in the minibuffer.")
+
 (defun tuned-perf--install-vertico ()
-  "Advise `vertico--update' when vertico is loaded."
+  "Advise `vertico--update' and its parts when vertico is loaded."
   (when (fboundp 'vertico--update)
     (advice-add 'vertico--update :around #'tuned-perf--vertico-around)
     (push (lambda ()
             (advice-remove 'vertico--update #'tuned-perf--vertico-around))
-          tuned-perf--installed)))
+          tuned-perf--installed)
+    (when (fboundp 'vertico--compute)
+      (advice-add 'vertico--compute :around #'tuned-perf--vertico-compute-around)
+      (push (lambda ()
+              (advice-remove 'vertico--compute #'tuned-perf--vertico-compute-around))
+            tuned-perf--installed))
+    (when (fboundp 'vertico--affixate)
+      (advice-add 'vertico--affixate :around #'tuned-perf--vertico-affixate-around)
+      (push (lambda ()
+              (advice-remove 'vertico--affixate #'tuned-perf--vertico-affixate-around))
+            tuned-perf--installed))
+    (when (fboundp 'vertico--display-candidates)
+      (advice-add 'vertico--display-candidates :around
+                  #'tuned-perf--vertico-display-around)
+      (push (lambda ()
+              (advice-remove 'vertico--display-candidates
+                             #'tuned-perf--vertico-display-around))
+            tuned-perf--installed))))
 
 ;;; ============================================================
 ;;; Completion menu (tuned-completion)
