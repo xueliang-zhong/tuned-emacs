@@ -46,6 +46,17 @@
 (defvar evil-complete-next-func)
 (defvar evil-complete-previous-func)
 
+;; Minibuffer settings from Vertico's own README (version 2.15):
+;; recursive minibuffers, a prompt the cursor cannot enter, and M-x offering
+;; only the commands that work in the current buffer.  Fewer candidates in M-x
+;; means less work per keystroke.
+(setq enable-recursive-minibuffers t
+      minibuffer-prompt-properties
+      '(read-only t cursor-intangible t face minibuffer-prompt)
+      read-extended-command-predicate #'command-completion-default-include-p)
+(when (fboundp 'context-menu-mode)
+  (context-menu-mode 1))
+
 (defgroup tuned-completion nil
   "Vim-like in-buffer completion with a menu."
   :group 'convenience
