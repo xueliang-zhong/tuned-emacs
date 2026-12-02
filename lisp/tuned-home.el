@@ -97,6 +97,11 @@ Each entry is (KEY LABEL COMMAND HELP).  KEY opens COMMAND, the way
 the digit keys open the listed recent files.  The keys are capitals: they
 are the tool's initial, not an order.")
 
+(defconst tuned-home--start-actions
+  '(("O" "Open a File" find-file)
+    ("T" "Open Tuned-Emacs Folder" tuned-home--open-tuned-emacs))
+  "Links under \"To start\", on one line, as (KEY LABEL COMMAND).")
+
 (defconst tuned-home--native-compile-major-modes
   '(("Emacs Lisp" . "elisp-mode.el")
     ("Org" . "org.el")
@@ -228,16 +233,18 @@ Evaluate the lines you want; nothing is compiled until you do."
   "Insert the quick links, the distro links and the startup time."
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "To start:")
-  (fancy-splash-insert
-   :face 'variable-pitch
-   "\n"
-   :link `("Open a File" ,(lambda (_button) (call-interactively #'find-file)))
-   "     "
-   :link `("Open Home Directory" ,(lambda (_button) (dired "~")))
-   "     "
-   :link `("Open Tuned-Emacs Folder"
-           ,(lambda (_button) (tuned-home--open-tuned-emacs)))
-   "\n")
+  (fancy-splash-insert :face 'variable-pitch "\n")
+  (seq-do-indexed
+   (lambda (action i)
+     (when (> i 0) (insert "     "))
+     (let ((command (nth 2 action)))
+       (fancy-splash-insert
+        :face 'variable-pitch
+        (format "[%s] " (nth 0 action))
+        :link (list (nth 1 action)
+                    (lambda (_button) (call-interactively command))))))
+   tuned-home--start-actions)
+  (insert "\n")
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "\nQuick Links:")
   (dolist (action tuned-home--actions)
@@ -304,6 +311,16 @@ link and \\[revert-buffer] redraws."
         (dolist (state '(normal motion))
           (evil-local-set-key state key command))))))
 
+(defun tuned-home--bind-start-actions ()
+  "Bind the keys of the \"To start\" links, in Emacs and in Evil's normal and motion states."
+  (dolist (action tuned-home--start-actions)
+    (let ((key (kbd (nth 0 action)))
+          (command (nth 2 action)))
+      (local-set-key key command)
+      (when (fboundp 'evil-local-set-key)
+        (dolist (state '(normal motion))
+          (evil-local-set-key state key command))))))
+
 (defun tuned-home--bind-digits ()
   "Bind 1 to 9 in this buffer, in Emacs and in Evil's normal and motion states."
   (dotimes (n 9)
@@ -343,6 +360,7 @@ link and \\[revert-buffer] redraws."
       (switch-to-buffer buffer)
       (tuned-home--draw)
       (tuned-home--bind-digits)
+      (tuned-home--bind-start-actions)
       (tuned-home--bind-actions))
     buffer))
 

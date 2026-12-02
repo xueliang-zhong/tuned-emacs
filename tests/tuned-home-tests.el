@@ -81,8 +81,7 @@
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
       (should (string-match-p
-               (concat "To start:\nOpen a File     Open Home Directory"
-                       "     Open Tuned-Emacs Folder\n")
+               (concat "To start:\n\\[O\\] Open a File     \\[T\\] Open Tuned-Emacs Folder\n")
                (buffer-string)))
       (should (string-match-p "Quick Links:\n\\[A\\] Async" (buffer-string)))
       (should (string-match-p "\\[A\\] Async Jobs Report$"
