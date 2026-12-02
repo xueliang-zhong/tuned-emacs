@@ -162,6 +162,31 @@ patterns are fontified.")
       (tuned-doctor--result
        'warn "user folder" "none found" "run tuned install"))))
 
+(defun tuned-doctor--elc-detail (root files)
+  "One line per bad .elc in FILES, relative to ROOT, with why it is bad.
+A stale .elc is older than its .el, and the times say by how much; an
+orphan has no .el at all."
+  (let ((lines
+         (mapcar
+          (lambda (elc)
+            (let* ((src (string-remove-suffix "c" elc))
+                   (name (file-relative-name elc root)))
+              (if (file-exists-p src)
+                  (format "%s  stale: %s changed %s, the .elc was built %s"
+                          name
+                          (file-name-nondirectory src)
+                          (format-time-string "%Y-%m-%d %H:%M"
+                                              (file-attribute-modification-time
+                                               (file-attributes src)))
+                          (format-time-string "%Y-%m-%d %H:%M"
+                                              (file-attribute-modification-time
+                                               (file-attributes elc))))
+                (format "%s  orphan: no %s" name
+                        (file-name-nondirectory src)))))
+          files)))
+    (format "%d stale or orphan .elc:\n  %s"
+            (length files) (string-join lines "\n  "))))
+
 (defun tuned-doctor--check-elc ()
   "Check for stale or orphaned .elc files in lisp/."
   (let* ((root (tuned-doctor--distro-root))
@@ -180,7 +205,8 @@ patterns are fontified.")
                    files)))
         (if bad
             (tuned-doctor--result
-             'fail "byte code" (format "%d stale or orphan .elc" (length bad))
+             'fail "byte code"
+             (tuned-doctor--elc-detail root bad)
              "run tuned sync")
           (tuned-doctor--result 'ok "byte code" "no stale .elc")))))))
 
@@ -278,7 +304,10 @@ still run."
             (fix (plist-get result :fix))
             (label (pcase status ('ok "ok") ('warn "warn") (_ "FAIL"))))
        (concat (format "%-5s %s" label title)
-               (if detail (format ": %s" detail) "")
+               (if detail
+                   (format ": %s"
+                           (replace-regexp-in-string "\n" "\n      " detail))
+                 "")
                (if (and fix (not (eq status 'ok))) (format "  -> %s" fix) ""))))
    results "\n"))
 
