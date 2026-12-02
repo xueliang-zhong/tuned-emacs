@@ -88,7 +88,7 @@ the home screen never has to redraw when a task starts or ends."
      "Show what is wrong: version, load failures, packages and startup")
     ("P" "Profiling" "Perfetto Trace Folder" tuned-perf-trace-open-directory
      "Open the trace folder; drag a trace file into ui.perfetto.dev")
-    ("N" "Native Compilation" "Native Compilation Selection"
+    ("N" "Native Compile" "Native Compilation Selection"
      tuned-home-native-compile-selection
      "Choose which packages to native-compile, one line each"))
   "Quick links at the bottom of the home screen.
