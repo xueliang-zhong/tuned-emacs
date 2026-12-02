@@ -11,10 +11,10 @@ those recordings.
 
 Each item links to the report that describes the measurement and the change.
 
-- All optimizations are implemented in Emacs Lisp, for GNU Emacs 30.1 or later.
-- Blocking operations are found with Perfetto trace analysis and fixed
-  with asynchronous rewrites or configuration changes. The analyses
-  are in [reports/](reports/).
+- **All optimizations are implemented in Emacs Lisp.**
+- Blocking operations are found with **Perfetto trace analysis** and
+  fixed with asynchronous rewrites or configuration changes. The
+  analyses are in [reports/](reports/).
 - **Perfetto tracing support.** `tuned-perf-trace-start` and
   `tuned-perf-trace-stop` record commands, timers, process callbacks,
   GC and redisplay frames (with jank marks) to a JSON file that can be
