@@ -87,11 +87,66 @@ the home screen never has to redraw when a task starts or ends."
     ("D" "Doctor" "Tuned Doctor Report" tuned-doctor
      "Show what is wrong: version, load failures, packages and startup")
     ("P" "Profiling" "Perfetto Trace Folder" tuned-perf-trace-open-directory
-     "Open the trace folder; drag a trace file into ui.perfetto.dev"))
+     "Open the trace folder; drag a trace file into ui.perfetto.dev")
+    ("N" "Native Compilation" "Native Compilation Selection"
+     tuned-home-native-compile-selection
+     "Choose which packages to native-compile, one line each"))
   "Quick links at the bottom of the home screen.
 Each entry is (KEY GROUP LABEL COMMAND HELP).  KEY opens COMMAND, the way
 the digit keys open the listed recent files.  The keys are capitals: they
 are the tool's initial, not an order.")
+
+(defconst tuned-home--native-compile-packages
+  '(("Org Mode" . "org.el")
+    ("Evil" . "evil.el")
+    ("Evil Ex" . "evil-ex.el")
+    ("Magit" . "magit.el")
+    ("Vertico" . "vertico.el")
+    ("Consult" . "consult.el")
+    ("Orderless" . "orderless.el")
+    ("Marginalia" . "marginalia.el")
+    ("Embark" . "embark.el")
+    ("Cape" . "cape.el")
+    ("Yasnippet" . "yasnippet.el")
+    ("Diff-hl" . "diff-hl.el")
+    ("Avy" . "avy.el"))
+  "Packages worth native-compiling, as (LABEL . LIBRARY).
+Only the ones installed here get a line in the selection buffer.")
+
+(defun tuned-home--native-compile-text ()
+  "The text of the native-compilation selection buffer.
+Each installed package is one live form, so the user chooses by evaluating
+the lines they want (for example with `eval-region').  A package that is
+not installed is listed as a comment."
+  (let ((profile (format "%S" (file-name-as-directory
+                               (expand-file-name user-emacs-directory)))))
+    (concat
+     ";; Evaluate the lines you want (e.g. select them and use eval-region).\n"
+     ";; Each one native-compiles that package in a child Emacs, in the background.\n"
+     ";; Packages that are not installed are listed as comments.\n"
+     (mapconcat
+      (lambda (package)
+        (let ((label (car package))
+              (library (cdr package)))
+          (if (locate-library library)
+              (format "\n;; %s\n(tuned-async-native-compile (locate-library %S) nil :profile %s)\n"
+                      label library profile)
+            (format "\n;; %s: not installed (%s)\n" label library))))
+      tuned-home--native-compile-packages
+      ""))))
+
+(defun tuned-home-native-compile-selection ()
+  "Open a Lisp buffer with one native-compile line per important package.
+Evaluate the lines you want; nothing is compiled until you do."
+  (interactive)
+  (let ((buffer (get-buffer-create "*Native Compile Selection*")))
+    (with-current-buffer buffer
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (tuned-home--native-compile-text)))
+      (emacs-lisp-mode)
+      (goto-char (point-min)))
+    (pop-to-buffer buffer)))
 
 (defun tuned-home--insert-tail ()
   "Insert the quick links, the distro links and the startup time."

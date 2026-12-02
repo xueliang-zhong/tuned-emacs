@@ -145,9 +145,20 @@
           (button-activate button))
         (should called)))))
 
-(ert-deftest tuned-home-quick-links-are-async-doctor-and-profiling ()
-  "The quick links are the three distribution tools, in their order."
-  (should (equal (mapcar #'car tuned-home--actions) '("A" "D" "P"))))
+(ert-deftest tuned-home-quick-links-are-async-doctor-profiling-and-compile ()
+  "The quick links are the four distribution tools, in their order."
+  (should (equal (mapcar #'car tuned-home--actions) '("A" "D" "P" "N"))))
+
+(ert-deftest tuned-home-native-compile-text-has-a-live-line-per-package ()
+  "An installed package gets one evaluable line; a missing one is a comment."
+  (cl-letf (((symbol-function 'locate-library)
+             (lambda (library &rest _)
+               (when (equal library "org.el") "/fake/org.el"))))
+    (let ((text (tuned-home--native-compile-text)))
+      (should (string-match-p
+               "^(tuned-async-native-compile (locate-library \"org.el\") nil :profile "
+               text))
+      (should (string-match-p "^;; Evil: not installed (evil.el)$" text)))))
 
 (ert-deftest tuned-home-shows-each-quick-link-with-its-key ()
   "Every quick link is listed with its bracketed key and its name."
