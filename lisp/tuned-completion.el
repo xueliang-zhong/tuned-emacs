@@ -57,6 +57,54 @@
 (when (fboundp 'context-menu-mode)
   (context-menu-mode 1))
 
+;; Narrowing cache for large candidate lists.  Every keystroke makes vertico
+;; filter the whole list again.  The completion styles other than `basic' are
+;; written in Lisp, so each candidate costs a call: about 15 ms for 12,700
+;; lines in one org file, on every keystroke.  When the input only grows, a
+;; longer input can only match a subset of what the shorter one matched, so the
+;; next filter runs over the previous matches instead of the whole list.  The
+;; cache is used only for big lists, only in the minibuffer, and only while the
+;; table is the same object, so other completions never see it.
+(defconst tuned-completion-narrow-threshold 2000
+  "Candidate lists longer than this use the narrowing cache.")
+
+(defvar tuned-completion--narrow-cache nil
+  "Cache of the last filter: (TABLE INPUT MATCHES), MATCHES as plain strings.")
+
+(defun tuned-completion--narrow-around (original string table pred point
+                                                &optional metadata)
+  "Call ORIGINAL, narrowing the minibuffer's big TABLE from the last match.
+Only when STRING extends the cached input for the same TABLE."
+  (if (not (and (listp table)
+                (> (length table) tuned-completion-narrow-threshold)
+                (eq table minibuffer-completion-table)
+                (null pred)))
+      (funcall original string table pred point metadata)
+    (let* ((cache tuned-completion--narrow-cache)
+           (narrowable (and cache
+                            (eq (car cache) table)
+                            (string-prefix-p (nth 1 cache) string)))
+           (source (if narrowable (nth 2 cache) table))
+           (result (funcall original string source pred point metadata)))
+      (setq tuned-completion--narrow-cache
+            (list table string (tuned-completion--plain-matches result)))
+      result)))
+
+(defun tuned-completion--plain-matches (result)
+  "The matching strings of RESULT as plain strings.
+RESULT ends in a base offset rather than nil, so `seq-filter' cannot be
+used on it; walk the list by hand."
+  (let (matches (tail result))
+    (while (consp tail)
+      (when (stringp (car tail))
+        (push (substring-no-properties (car tail)) matches))
+      (setq tail (cdr tail)))
+    (nreverse matches)))
+
+(with-eval-after-load 'vertico
+  (advice-add 'completion-all-completions :around
+              #'tuned-completion--narrow-around))
+
 (defgroup tuned-completion nil
   "Vim-like in-buffer completion with a menu."
   :group 'convenience
