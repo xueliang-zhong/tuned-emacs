@@ -57,7 +57,8 @@ jobs:
             tests/tuned-package-install-tests.el \
             tests/tuned-package-fetch-tests.el \
             tests/tuned-async-tests.el \
-            tests/tuned-async-compat-tests.el; do
+            tests/tuned-async-compat-tests.el \
+            tests/tuned-eshell-tests.el; do
             echo "== $suite"
             emacs -Q --batch -L lisp -L tests -l "$suite" -f ert-run-tests-batch-and-exit
           done

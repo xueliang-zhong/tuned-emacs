@@ -96,6 +96,8 @@
 (tuned-load-module 'tuned-git-commands)
 (with-eval-after-load 'org
   (tuned-load-module 'tuned-org-babel-async))
+(with-eval-after-load 'eshell
+  (tuned-load-module 'tuned-eshell))  ; the zsh history in eshell
 (tuned-load-module 'tuned-consult-spinner)
 (tuned-load-module 'tuned-lookup)     ; K, without WoMan's synchronous formatting
 
