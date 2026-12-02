@@ -539,6 +539,60 @@ clears the unseen count: the failures it counted are gone from the registry."
 ;;; Dashboard
 ;;; ------------------------------------------------------------
 
+(defgroup tuned-jobs-faces nil
+  "Colours of the Tuned Jobs dashboard."
+  :group 'tuned-jobs)
+
+(defface tuned-jobs-title
+  '((t (:inherit font-lock-function-name-face :weight bold :height 1.2)))
+  "The Tuned Jobs heading." :group 'tuned-jobs-faces)
+(defface tuned-jobs-section
+  '((t (:inherit font-lock-keyword-face :weight bold)))
+  "Section headings: Running and queued, Failures, Recent." :group 'tuned-jobs-faces)
+(defface tuned-jobs-column-header
+  '((t (:inherit shadow :weight bold)))
+  "The KIND, LABEL, RESOURCE, PID, TIME, STATE line." :group 'tuned-jobs-faces)
+(defface tuned-jobs-summary
+  '((t (:inherit font-lock-doc-face)))
+  "The count and queue lines under the heading." :group 'tuned-jobs-faces)
+(defface tuned-jobs-kind
+  '((t (:inherit font-lock-type-face)))
+  "The KIND column." :group 'tuned-jobs-faces)
+(defface tuned-jobs-resource
+  '((t (:inherit font-lock-constant-face)))
+  "The RESOURCE column." :group 'tuned-jobs-faces)
+(defface tuned-jobs-time
+  '((t (:inherit font-lock-builtin-face)))
+  "The TIME column." :group 'tuned-jobs-faces)
+(defface tuned-jobs-running
+  '((t (:inherit success :weight bold)))
+  "A task that is running." :group 'tuned-jobs-faces)
+(defface tuned-jobs-queued
+  '((t (:inherit warning)))
+  "A task waiting in its queue." :group 'tuned-jobs-faces)
+(defface tuned-jobs-stalled
+  '((t (:inherit warning :weight bold)))
+  "A running task with no output for a while." :group 'tuned-jobs-faces)
+(defface tuned-jobs-done
+  '((t (:inherit success)))
+  "A task that finished." :group 'tuned-jobs-faces)
+(defface tuned-jobs-failed
+  '((t (:inherit error :weight bold)))
+  "A task that failed or timed out." :group 'tuned-jobs-faces)
+(defface tuned-jobs-cancelled
+  '((t (:inherit shadow)))
+  "A task that was cancelled." :group 'tuned-jobs-faces)
+
+(defun tuned-jobs--state-face (state)
+  "The face for the STATE column text STATE, or nil."
+  (cond ((string-match-p "stalled" state) 'tuned-jobs-stalled)
+        ((string-match-p "\\`running" state) 'tuned-jobs-running)
+        ((string-match-p "\\`queued" state) 'tuned-jobs-queued)
+        ((string-match-p "\\`\\(failed\\|timeout\\)" state) 'tuned-jobs-failed)
+        ((string-match-p "\\`cancelled" state) 'tuned-jobs-cancelled)
+        ((string-match-p "\\`done" state) 'tuned-jobs-done)
+        (t nil)))
+
 (defconst tuned-jobs--row-format
   "  %-11s %-38s %-18s %7s %5s  %s\n"
   "Columns of one task row: kind, label, resource, pid, time and state.")
@@ -623,23 +677,31 @@ Only resources with queued or running work are named."
 
 (defun tuned-jobs--insert-task (task)
   "Insert one row for TASK, and its reason when it failed."
-  (let* ((result (tuned-jobs--task-result task))
-         (face (pcase result
-                 ((or 'failed 'timeout) 'error)
-                 ('cancelled 'warning)
-                 (_ nil)))
-         (line (format tuned-jobs--row-format
-                       (symbol-name (tuned-jobs--task-kind task))
-                       (tuned-jobs--truncate (tuned-jobs--task-label task) 38)
-                       (let ((resource (tuned-jobs--task-resource task)))
-                         (tuned-jobs--truncate
-                          (tuned-jobs--resource-string resource) 18))
-                       (tuned-jobs--pid-string task)
-                       (tuned-jobs--age-string task)
-                       (tuned-jobs--state-string task))))
-    (insert (propertize line
-                        'tuned-jobs-task (tuned-jobs--task-id task)
-                        'face face))
+  (let* ((state (tuned-jobs--state-string task))
+         (row (concat
+               "  "
+               (propertize (format "%-11s" (symbol-name (tuned-jobs--task-kind task)))
+                           'face 'tuned-jobs-kind)
+               " "
+               (format "%-38s" (tuned-jobs--truncate (tuned-jobs--task-label task) 38))
+               " "
+               (propertize (format "%-18s"
+                                   (tuned-jobs--truncate
+                                    (tuned-jobs--resource-string
+                                     (tuned-jobs--task-resource task))
+                                    18))
+                           'face 'tuned-jobs-resource)
+               " "
+               (propertize (format "%7s" (tuned-jobs--pid-string task)) 'face 'shadow)
+               " "
+               (propertize (format "%5s" (tuned-jobs--age-string task)) 'face 'tuned-jobs-time)
+               "  "
+               (propertize state 'face (tuned-jobs--state-face state))
+               "\n")))
+    (add-text-properties 0 (length row)
+                         (list 'tuned-jobs-task (tuned-jobs--task-id task))
+                         row)
+    (insert row)
     (when-let* ((detail (tuned-jobs--task-detail task)))
       (insert (propertize
                (concat (make-string tuned-jobs--detail-indent ?\s)
@@ -649,10 +711,10 @@ Only resources with queued or running work are named."
 (defun tuned-jobs--insert-section (title tasks)
   "Insert TITLE and the rows of TASKS, unless TASKS is empty."
   (when tasks
-    (insert "\n" (propertize (concat title "\n") 'face 'bold))
+    (insert "\n" (propertize (concat title "\n") 'face 'tuned-jobs-section))
     (insert (propertize (format tuned-jobs--row-format
                                 "KIND" "LABEL" "RESOURCE" "PID" "TIME" "STATE")
-                        'face 'bold))
+                        'face 'tuned-jobs-column-header))
     (insert (propertize (make-string 96 ?-) 'face 'shadow) "\n")
     (dolist (task tasks)
       (tuned-jobs--insert-task task))))
@@ -661,12 +723,12 @@ Only resources with queued or running work are named."
   "Fill the current buffer with the task dashboard."
   (let ((inhibit-read-only t))
     (erase-buffer)
-    (insert (propertize "Tuned Jobs\n" 'face 'bold))
-    (insert (tuned-jobs--summary-line))
+    (insert (propertize "Tuned Jobs\n" 'face 'tuned-jobs-title))
+    (insert (propertize (tuned-jobs--summary-line) 'face 'tuned-jobs-summary))
     (when-let* ((queues (tuned-jobs--queue-summary)))
-      (insert queues))
+      (insert (propertize queues 'face 'tuned-jobs-summary)))
     (when-let* ((pool (tuned-jobs--pool-summary)))
-      (insert pool))
+      (insert (propertize pool 'face 'tuned-jobs-summary)))
     (let* ((running (tuned-jobs-running))
            (finished (tuned-jobs-history))
            (failures (seq-filter
