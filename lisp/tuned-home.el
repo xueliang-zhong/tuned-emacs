@@ -90,7 +90,7 @@ the home screen never has to redraw when a task starts or ends."
     ("P" "Perfetto Trace Folder" tuned-perf-trace-show-folder
      "Open the trace folder; drag a trace file into ui.perfetto.dev")
     ("N" "Native Async Compilation Selection"
-     tuned-home-native-compile-selection
+     tuned-native-compile-selection
      "Choose which packages to native-compile, one line each"))
   "Quick links at the bottom of the home screen.
 Each entry is (KEY LABEL COMMAND HELP).  KEY opens COMMAND, the way
@@ -211,7 +211,7 @@ not installed is listed as a comment."
     packages
     "")))
 
-(defun tuned-home-native-compile-selection ()
+(defun tuned-native-compile-selection ()
   "Open a Lisp buffer with one native-compile line per important package.
 Evaluate the lines you want; nothing is compiled until you do."
   (interactive)

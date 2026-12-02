@@ -200,7 +200,7 @@ or shows the commit at point.
 
 (autoload 'tuned-home "tuned-home"
 "Draw the home screen, show it and return its buffer." t)
-(register-definition-prefixes "tuned-home" '("tuned-home-"))
+(register-definition-prefixes "tuned-home" '("tuned-"))
 
 
 ;;; Generated autoloads from tuned-jobs.el
