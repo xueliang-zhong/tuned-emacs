@@ -9,8 +9,7 @@ files stay on this machine; nothing is uploaded.
 
 1. In Emacs, run `M-x tuned-perf-trace-browse`. This shows this folder in
    Dired with the newest trace selected; in a graphical Emacs it also opens
-   <https://ui.perfetto.dev>. The `P` key on the Home Screen only shows the
-   folder.
+   <https://ui.perfetto.dev>.
 2. In the Perfetto page, choose **Open trace file** and pick the selected
    JSON file, or drag it into the page.
 
