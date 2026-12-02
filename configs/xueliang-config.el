@@ -580,44 +580,60 @@ disappearing with the shell command's temporary buffer."
 ;; Garbage collection: keep the allocation budget high while working and
 ;; collect when idle.  tuned-early.el sets 128 MiB after startup; raise it
 ;; here so a burst of typing does not collect in the middle of a redisplay.
-;; A regular timer checks whether Emacs has been idle for a second; a
-;; repeating idle timer is not enough, because it fires only once per idle
-;; stretch, so the five-second guard would postpone a collection forever.
-(defvar xueliang-gc-last-collection (float-time)
-  "Wall-clock time of the last garbage collection.")
-
+;;
+;; The idle collection runs from an idle timer: once per idle stretch, after
+;; a second without input, and only when enough was allocated since the last
+;; collection to be worth it.  The old version polled every second and
+;; collected every five seconds for as long as Emacs sat idle: 10 full
+;; collections a minute, 50 ms each, freeing nothing, and waking the CPU
+;; all day.  Idle Emacs allocates almost nothing, so now it does not collect.
 (defvar xueliang-gc-timer nil
-  "The repeating timer that collects garbage when Emacs is idle, or nil.")
+  "The idle timer that collects garbage, or nil.")
 
 (defconst xueliang-gc-cons-threshold (* 256 1024 1024)
   "Allocation budget while working, in bytes.")
 
+(defconst xueliang-gc-idle-min-allocated (* 32 1024 1024)
+  "Bytes allocated since the last collection before an idle one runs.")
+
+(defun xueliang-gc-allocated ()
+  "Return an estimate of the bytes allocated since Emacs started.
+`memory-use-counts' counts objects; each is weighted by its size."
+  (pcase-let ((`(,conses ,floats ,vector-cells ,symbols ,string-chars
+                 ,intervals ,strings)
+               (memory-use-counts)))
+    (+ (* 16 conses) (* 16 floats) (* 8 vector-cells) (* 48 symbols)
+       string-chars (* 56 intervals) (* 32 strings))))
+
+(defvar xueliang-gc-allocated-at-last (xueliang-gc-allocated)
+  "`xueliang-gc-allocated' when the last collection finished.")
+
 (defun xueliang-gc-note-collection ()
-  "Remember when the last collection finished."
-  (setq xueliang-gc-last-collection (float-time)))
+  "Remember how much was allocated when the last collection finished."
+  (setq xueliang-gc-allocated-at-last (xueliang-gc-allocated)))
 
 (defun xueliang-gc-raise-threshold ()
   "Raise the allocation budget after startup."
   (setq gc-cons-threshold xueliang-gc-cons-threshold))
 
 (defun xueliang-gc-collect-when-idle ()
-  "Collect garbage after a second of idle time, at most every five seconds.
-The timer that calls this runs every second; it does nothing while the user
-is typing, so a collection never interrupts a redisplay.  The minibuffer is
-left alone because a collection there would stall completion."
-  (let ((idle (current-idle-time)))
-    (when (and idle
-               (> (float-time idle) 1)
-               (not (active-minibuffer-window))
-               (> (- (float-time) xueliang-gc-last-collection) 5))
-      (garbage-collect))))
+  "Collect garbage after a second of idle time, if there is enough of it.
+The idle timer calls this once per idle stretch, so a collection never
+interrupts typing or a redisplay.  The minibuffer is left alone because a
+collection there would stall completion."
+  (when (and (not (active-minibuffer-window))
+             (> (- (xueliang-gc-allocated) xueliang-gc-allocated-at-last)
+                xueliang-gc-idle-min-allocated))
+    (garbage-collect)))
 
 (add-hook 'post-gc-hook #'xueliang-gc-note-collection)
 ;; Append: tuned-early.el also sets the threshold from `emacs-startup-hook',
 ;; and `add-hook' puts a new function at the front, so ours must come after.
 (add-hook 'emacs-startup-hook #'xueliang-gc-raise-threshold t)
+(when (timerp xueliang-gc-timer)
+  (cancel-timer xueliang-gc-timer))
 (setq xueliang-gc-timer
-      (run-with-timer 1 1 #'xueliang-gc-collect-when-idle))
+      (run-with-idle-timer 1 t #'xueliang-gc-collect-when-idle))
 
 ;; ============================================================
 ;; Global Settings
