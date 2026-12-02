@@ -5,8 +5,8 @@ name: tuned-emacs (macOS)
 # Linux and Windows jobs run, one Emacs per suite.
 
 on:
-  push:
-  pull_request:
+  # Automatic runs are off: macOS jobs keep timing out in the GitHub queue.
+  # Start it by hand from the Actions tab when needed.
   workflow_dispatch:
 
 permissions:
