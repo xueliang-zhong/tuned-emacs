@@ -347,7 +347,7 @@ so the block sees the same shell as the rest of this config."
         ;; is: a block the user started, stopped from `k' as from `C-c C-k'.
         (condition-case err
             (tuned-jobs-register
-             :kind 'operation
+             :kind 'task
              :label (format "Org block %s:%d" (buffer-name) line)
              :owner (current-buffer)
              :log out

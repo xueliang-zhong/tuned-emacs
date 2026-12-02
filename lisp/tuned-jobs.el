@@ -14,7 +14,7 @@
 ;; A task is registered once:
 ;;
 ;;   (tuned-jobs-register
-;;    :kind 'operation
+;;    :kind 'task
 ;;    :resource (tuned-git-core-queue-key root)
 ;;    :label "Pushing master to origin"
 ;;    :cancel (lambda () (tuned-git-core-cancel root)))
@@ -29,7 +29,7 @@
 ;;
 ;; The policy in `tuned-jobs-policy' decides what a kind of task may do:
 ;; open a window, message on failure, keep a log, take a timeout, and show
-;; a stall after so many seconds without output.  A successful operation or
+;; a stall after so many seconds without output.  A successful task or
 ;; maintenance task is silent; a failure is messaged once and stays in
 ;; `M-x tuned-jobs' until it has been seen.  The dashboard counts what is
 ;; running, queued, stalled and unseen, shows the queues and the child pool,
@@ -68,7 +68,7 @@ A task policy may override this with `:stall'."
 
 (defcustom tuned-jobs-policy
   '((view        :window role :notify result  :timeout 30  :replace t)
-    (operation   :window nil  :notify failure :timeout nil :stall 30
+    (task        :window nil  :notify failure :timeout nil :stall 30
                  :queue resource)
     (maintenance :window nil  :notify failure :timeout nil :queue global
                  :idle t)
@@ -107,7 +107,7 @@ until they end; finished tasks are trimmed to `tuned-jobs-history-size'.")
 (defun tuned-jobs-policy-for (kind)
   "Return the policy plist for KIND."
   (or (cdr (assq kind tuned-jobs-policy))
-      (cdr (assq 'operation tuned-jobs-policy))))
+      (cdr (assq 'task tuned-jobs-policy))))
 
 (defun tuned-jobs--finished-p (task)
   "Non-nil when TASK has ended."
@@ -129,8 +129,8 @@ until they end; finished tasks are trimmed to `tuned-jobs-history-size'.")
 The value may also be one plist, so both keyword arguments and a quoted
 list work.  Recognised keys:
 
-  :kind      `view', `operation', `maintenance' or `speculative';
-             default `operation'
+  :kind      `view', `task', `maintenance' or `speculative';
+             default `task'
   :resource  what the task competes for, such as a queue key or buffer
   :label     the line the user reads
   :process   the running process, when it is already known
@@ -147,7 +147,7 @@ Return the task, which `tuned-jobs-adopt' and `tuned-jobs-finish' take."
              (listp (car plist))
              (keywordp (caar plist)))
     (setq plist (car plist)))
-  (let* ((kind (or (plist-get plist :kind) 'operation))
+  (let* ((kind (or (plist-get plist :kind) 'task))
          (process (plist-get plist :process))
          (command (plist-get plist :command))
          (task (tuned-jobs--make-task
@@ -182,14 +182,21 @@ Return the task, which `tuned-jobs-adopt' and `tuned-jobs-finish' take."
     task))
 
 ;;;###autoload
-(defun tuned-jobs-adopt (task process)
+(defun tuned-jobs-adopt (task process &optional log cancel)
   "Make PROCESS the process of TASK and start watching it.
 A retry may adopt a new process; handlers of the old process then ignore
-it, so only the current one settles the task."
+it, so only the current one settles the task.  LOG and CANCEL, when
+non-nil, replace the task's log buffer and cancel function, so a task
+registered while it waited can take the ones it has when it runs.  The
+task's start time becomes now: its TIME is how long it ran, not how long
+it waited."
   (when (and (tuned-jobs--running-p task) (processp process))
     (setf (tuned-jobs--task-process task) process
           (tuned-jobs--task-status task) 'running
+          (tuned-jobs--task-started task) (float-time)
           (tuned-jobs--task-last-output task) (float-time))
+    (when log (setf (tuned-jobs--task-log task) log))
+    (when cancel (setf (tuned-jobs--task-cancel task) cancel))
     ;; Drop the speculative record the `tuned-async-start' advice made for
     ;; this process; this task is what it really is.
     (setq tuned-jobs--tasks
@@ -399,10 +406,10 @@ process is marked cancelled here."
              tuned-jobs--tasks))
 
 (defun tuned-jobs--age-string (task)
-  "Return a short age or duration for TASK."
+  "Return a short age or duration for TASK, to 0.1 second below a minute."
   (let ((seconds (max 0 (- (or (tuned-jobs--task-ended task) (float-time))
                            (tuned-jobs--task-started task)))))
-    (cond ((< seconds 60) (format "%ds" (round seconds)))
+    (cond ((< seconds 60) (format "%.1fs" seconds))
           ((< seconds 3600) (format "%dm" (round (/ seconds 60))))
           (t (format "%.1fh" (/ seconds 3600.0))))))
 

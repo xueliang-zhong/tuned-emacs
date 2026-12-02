@@ -197,7 +197,7 @@ cancel."
                             (plist-get job :attempts)))
          (cancelled nil)
          (task (tuned-jobs-register
-                :kind 'operation
+                :kind 'task
                 :resource key
                 :label (or (plist-get job :progress) action)
                 :status 'queued

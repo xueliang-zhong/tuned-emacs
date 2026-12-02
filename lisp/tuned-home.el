@@ -11,6 +11,7 @@
 
 (require 'seq)
 (require 'recentf)
+(require 'tuned-core) ; tuned-lisp-dir, for the native-compile list
 (require 'evil nil t) ; optional: digit keys in normal and motion state
 
 (autoload 'tuned-jobs "tuned-jobs")
@@ -154,6 +155,16 @@ are the tool's initial, not an order.")
     ("Doom Themes" . "doom-themes.el"))
   "Minor modes and packages worth native-compiling, as (LABEL . LIBRARY).")
 
+(defun tuned-home--own-modules ()
+  "The (LABEL . LIBRARY) pairs of tuned-emacs's own modules in lisp/.
+The generated autoloads file is left out."
+  (when (file-directory-p tuned-lisp-dir)
+    (mapcar (lambda (file) (cons (file-name-sans-extension file) file))
+            (seq-remove (lambda (file) (equal file "tuned-autoloads.el"))
+                        (sort (directory-files tuned-lisp-dir nil
+                                               "\\`tuned-.*\\.el\\'")
+                              #'string<)))))
+
 (defun tuned-home--native-compiled-p (source)
   "Non-nil when SOURCE already has a native-compiled file that is not stale.
 The .eln is looked up where Emacs would load it from."
@@ -178,7 +189,9 @@ not installed is listed as a comment."
      (tuned-home--native-compile-section
       "Major modes" tuned-home--native-compile-major-modes profile)
      (tuned-home--native-compile-section
-      "Minor modes and packages" tuned-home--native-compile-minor-modes profile)))))
+      "Minor modes and packages" tuned-home--native-compile-minor-modes profile)
+     (tuned-home--native-compile-section
+      "tuned-emacs modules" (tuned-home--own-modules) profile)))))
 
 (defun tuned-home--native-compile-section (title packages profile)
   "The text for TITLE: one line per package in PACKAGES, for PROFILE."

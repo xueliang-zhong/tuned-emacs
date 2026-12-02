@@ -179,6 +179,17 @@
                text))
       (should (string-match-p "^;; Evil: not installed (evil.el)$" text)))))
 
+(ert-deftest tuned-home-native-compile-lists-tuned-emacs-modules ()
+  "The selection has a section with tuned-emacs's own lisp/ modules."
+  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () t))
+            ((symbol-function 'tuned-home--native-compiled-p) (lambda (_) nil)))
+    (let ((text (tuned-home--native-compile-text)))
+      (should (string-match-p "^;; == tuned-emacs modules ==$" text))
+      (should (string-match-p
+               "^(tuned-async-native-compile (locate-library \"tuned-home.el\") nil :profile "
+               text))
+      (should-not (string-match-p "tuned-autoloads.el" text)))))
+
 (ert-deftest tuned-home-shows-each-quick-link-with-its-key ()
   "Every quick link is listed with its bracketed key and its name."
   (tuned-home-test--with-recent nil

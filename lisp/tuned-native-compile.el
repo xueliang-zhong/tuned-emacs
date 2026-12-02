@@ -19,6 +19,8 @@
 
 ;; `tuned-jobs' loads on the first task, not at startup.
 (autoload 'tuned-jobs-register "tuned-jobs" nil nil)
+(autoload 'tuned-jobs-adopt "tuned-jobs")
+(autoload 'tuned-jobs-finish "tuned-jobs")
 
 (declare-function tuned-async-evaluate-result "tuned-async-evaluate" (proc &optional id))
 
@@ -98,9 +100,33 @@ START is the position in BUFFER where this compilation's output begins."
         (format "native-compiling %s (%d waiting)" name waiting)
       (format "native-compiling %s" name))))
 
+(defvar tuned-native-compile--tasks nil
+  "Dashboard tasks of the requests still waiting, as (FILE . TASK).
+A task is removed when its compilation starts, or when it is cancelled.")
+
+(defun tuned-native-compile--cancel-waiting (file)
+  "Drop the waiting request for FILE, so its queued job does nothing."
+  (let ((entry (assoc file tuned-native-compile--tasks)))
+    (when entry
+      (setq tuned-native-compile--tasks
+            (assq-delete-all file tuned-native-compile--tasks))
+      (setq tuned-native-compile--pending
+            (delete file tuned-native-compile--pending))
+      (tuned-jobs-finish (cdr entry) 'cancelled))))
+
 (defun tuned-native-compile--run (file args)
   "Start the child that compiles FILE with ARGS; the queue runs one at a time.
-Return the child process, which the queue waits for."
+Return the child process, which the queue waits for, or nil when the
+request was cancelled while it waited."
+  (let ((entry (assoc file tuned-native-compile--tasks)))
+    (if (null entry)
+        nil
+      (setq tuned-native-compile--tasks
+            (assq-delete-all file tuned-native-compile--tasks))
+      (tuned-native-compile--start-task (cdr entry) file args))))
+
+(defun tuned-native-compile--start-task (task file args)
+  "Start the child that compiles FILE for TASK, which waited in the queue."
   (let* ((name (tuned-native-compile--short-name file))
          (buffer (tuned-native-compile--buffer))
          (start (with-current-buffer buffer (point-max)))
@@ -125,13 +151,8 @@ Return the child process, which the queue waits for."
          ;; after this exit handler; finish on the next turn so it is seen.
          (run-at-time 0 nil #'tuned-native-compile--finish
                       buffer name proc start))))
-    (tuned-jobs-register
-     :kind 'view
-     :resource 'child-emacs
-     :label (format "Native-compile %s" name)
-     :process process
-     :log buffer
-     :cancel (lambda () (tuned-async-interrupt process)))
+    (tuned-jobs-adopt task process buffer
+                      (lambda () (tuned-async-interrupt process)))
     process))
 
 (defun tuned-native-compile--short-name (file)
@@ -158,6 +179,14 @@ process runs when the queue reaches this request."
            (t (format "compiling %s" short)))))
     (unless (member file ahead)
       (setq tuned-native-compile--pending (append ahead (list file)))
+      (push (cons file
+                  (tuned-jobs-register
+                   :kind 'task
+                   :resource 'child-emacs
+                   :status 'queued
+                   :label (format "Native-compile %s" short)
+                   :cancel (lambda () (tuned-native-compile--cancel-waiting file))))
+            tuned-native-compile--tasks)
       (tuned-async-queue-push
        tuned-native-compile--queue-key
        (tuned-async-job (lambda () (tuned-native-compile--run file args)))))

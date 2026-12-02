@@ -210,8 +210,8 @@ or shows the commit at point.
 The value may also be one plist, so both keyword arguments and a quoted
 list work.  Recognised keys:
 
-  :kind      `view', `operation', `maintenance' or `speculative';
-             default `operation'
+  :kind      `view', `task', `maintenance' or `speculative';
+             default `task'
   :resource  what the task competes for, such as a queue key or buffer
   :label     the line the user reads
   :process   the running process, when it is already known
@@ -229,9 +229,13 @@ Return the task, which `tuned-jobs-adopt' and `tuned-jobs-finish' take.
 (autoload 'tuned-jobs-adopt "tuned-jobs"
 "Make PROCESS the process of TASK and start watching it.
 A retry may adopt a new process; handlers of the old process then ignore
-it, so only the current one settles the task.
+it, so only the current one settles the task.  LOG and CANCEL, when
+non-nil, replace the task's log buffer and cancel function, so a task
+registered while it waited can take the ones it has when it runs.  The
+task's start time becomes now: its TIME is how long it ran, not how long
+it waited.
 
-(fn TASK PROCESS)")
+(fn TASK PROCESS &optional LOG CANCEL)")
 (autoload 'tuned-jobs-finish "tuned-jobs"
 "Finish TASK with RESULT, OUTPUT and exit CODE.
 RESULT is `done', `failed', `cancelled' or `timeout'.  Finishing twice

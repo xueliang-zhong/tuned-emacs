@@ -1117,7 +1117,6 @@ built-in mode such as `text-mode' costs nothing and is kept."
            "g b" "blame"          #'tuned-gblame
            "g g" "git status"     #'xueliang-git-status-window)
 
-
 ;; ============================================================
 ;; Modules outside this repo
 ;; ============================================================

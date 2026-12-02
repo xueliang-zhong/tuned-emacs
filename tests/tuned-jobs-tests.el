@@ -43,9 +43,9 @@
 
 (ert-deftest tuned-jobs-policy-has-the-four-kinds ()
   "Every task kind has a policy, with operation failures reported."
-  (dolist (kind '(view operation maintenance speculative))
+  (dolist (kind '(view task maintenance speculative))
     (should (tuned-jobs-policy-for kind)))
-  (should (eq 'failure (plist-get (tuned-jobs-policy-for 'operation) :notify)))
+  (should (eq 'failure (plist-get (tuned-jobs-policy-for 'task) :notify)))
   (should (eq 'result (plist-get (tuned-jobs-policy-for 'view) :notify)))
   (should-not (plist-get (tuned-jobs-policy-for 'speculative) :notify)))
 
@@ -53,7 +53,7 @@
   "A successful operation prints nothing and keeps a log."
   (tuned-jobs-test--clean
     (let ((task (tuned-jobs-register
-                 :kind 'operation
+                 :kind 'task
                  :label "Quiet operation"
                  :process (tuned-jobs-test--run "printf ok"))))
       (let ((messages (tuned-jobs-test--messages
@@ -72,7 +72,7 @@ The leading space keeps it out of the buffer menu and the default completion
 lists, while `RET' in the dashboard can still show it."
   (tuned-jobs-test--clean
     (let ((task (tuned-jobs-register
-                 :kind 'operation
+                 :kind 'task
                  :label "Hidden process log"
                  :process (tuned-jobs-test--run "printf ok"))))
       (should (tuned-jobs-test--wait
@@ -91,7 +91,7 @@ lists, while `RET' in the dashboard can still show it."
   "A failed operation prints one line and stays in the registry."
   (tuned-jobs-test--clean
     (let ((task (tuned-jobs-register
-                 :kind 'operation
+                 :kind 'task
                  :label "Broken operation"
                  :process (tuned-jobs-test--run "echo boom >&2; exit 1"))))
       (let ((messages (tuned-jobs-test--messages
@@ -112,7 +112,7 @@ lists, while `RET' in the dashboard can still show it."
   "Cancelling a running task marks it cancelled without a failure mark."
   (tuned-jobs-test--clean
     (let ((task (tuned-jobs-register
-                 :kind 'operation
+                 :kind 'task
                  :label "Long operation"
                  :process (tuned-jobs-test--run "sleep 30"))))
       (should (tuned-jobs-cancel task))
@@ -146,12 +146,12 @@ lists, while `RET' in the dashboard can still show it."
 (ert-deftest tuned-jobs-clear-history-keeps-running-tasks ()
   "Clear the finished tasks and their logs, but not the queued or running."
   (tuned-jobs-test--clean
-    (let* ((running (tuned-jobs-register :kind 'operation
+    (let* ((running (tuned-jobs-register :kind 'task
                                          :label "Still running"
                                          :status 'running))
-           (queued (tuned-jobs-register :kind 'operation
+           (queued (tuned-jobs-register :kind 'task
                                         :label "Still waiting"))
-           (failed (tuned-jobs-register :kind 'operation
+           (failed (tuned-jobs-register :kind 'task
                                         :label "Broken")))
       (tuned-jobs-test--messages
        (lambda () (tuned-jobs-finish failed 'failed "boom" 1)))
@@ -167,7 +167,7 @@ lists, while `RET' in the dashboard can still show it."
 (ert-deftest tuned-jobs-list-shows-and-cancels-a-task ()
   "The list renders a task and finds it at point."
   (tuned-jobs-test--clean
-    (let ((task (tuned-jobs-register :kind 'operation
+    (let ((task (tuned-jobs-register :kind 'task
                                      :label "Listed operation"
                                      :status 'queued)))
       (let ((buffer nil))
@@ -187,15 +187,15 @@ lists, while `RET' in the dashboard can still show it."
 (ert-deftest tuned-jobs-dashboard-counts-and-explains ()
   "The dashboard groups tasks, counts the queues and explains a failure."
   (tuned-jobs-test--clean
-    (let ((running (tuned-jobs-register :kind 'operation
+    (let ((running (tuned-jobs-register :kind 'task
                                         :resource 'origin/main
                                         :label "Pushing main"
                                         :status 'running))
-          (queued (tuned-jobs-register :kind 'operation
+          (queued (tuned-jobs-register :kind 'task
                                        :resource 'origin/main
                                        :label "Fetching origin"
                                        :status 'queued))
-          (failed (tuned-jobs-register :kind 'operation
+          (failed (tuned-jobs-register :kind 'task
                                        :resource 'origin/main
                                        :label "Pulling main")))
       (tuned-jobs-test--messages
@@ -298,7 +298,7 @@ lists, while `RET' in the dashboard can still show it."
                                   messages))
             (let ((task (car (tuned-jobs-history))))
               (should (eq 'done (tuned-jobs--task-result task)))
-              (should (eq 'operation (tuned-jobs--task-kind task)))))
+              (should (eq 'task (tuned-jobs--task-kind task)))))
         (delete-directory dir t)))))
 
 (ert-deftest tuned-jobs-queue-skip-drops-a-cancelled-job ()
@@ -341,7 +341,7 @@ lists, while `RET' in the dashboard can still show it."
   "A running task with no output past its stall limit is marked once."
   (tuned-jobs-test--clean
     (let ((task (tuned-jobs-register
-                 :kind 'operation
+                 :kind 'task
                  :label "quiet"
                  :status 'running
                  :process nil)))
@@ -359,7 +359,7 @@ lists, while `RET' in the dashboard can still show it."
 (ert-deftest tuned-jobs-detail-uses-the-last-useful-line ()
   "A failure detail is the last non-empty line, cut to a readable width."
   (let ((task (tuned-jobs-register
-               :kind 'operation
+               :kind 'task
                :label "failed"
                :status 'failed)))
     (setf (tuned-jobs--task-result task) 'failed
@@ -381,7 +381,7 @@ lists, while `RET' in the dashboard can still show it."
                  "repo (git-writes)"))
   (should (equal (tuned-jobs--resource-string '("/a/repo/" . nil))
                  "repo"))
-  (let ((task (tuned-jobs-register :kind 'operation :label "x")))
+  (let ((task (tuned-jobs-register :kind 'task :label "x")))
     (setf (tuned-jobs--task-status task) 'queued)
     (should (equal (tuned-jobs--state-string task) "queued"))
     (setf (tuned-jobs--task-status task) 'running)
@@ -403,7 +403,7 @@ lists, while `RET' in the dashboard can still show it."
   "Dropping a finished task also kills a log that is not on screen."
   (tuned-jobs-test--clean
     (let* ((task (tuned-jobs-register
-                  :kind 'operation :label "drop-me" :status 'done))
+                  :kind 'task :label "drop-me" :status 'done))
            (log (tuned-jobs--new-log-buffer task)))
       (setf (tuned-jobs--task-log task) log)
       (tuned-jobs--drop task)
@@ -414,7 +414,7 @@ lists, while `RET' in the dashboard can still show it."
   "A queued task that never started is cancelled in the registry."
   (tuned-jobs-test--clean
     (let ((task (tuned-jobs-register
-                 :kind 'operation :label "never-started" :status 'queued)))
+                 :kind 'task :label "never-started" :status 'queued)))
       (should-not (tuned-jobs-cancel task))
       (should (eq (tuned-jobs--task-result task) 'cancelled))
       (should (tuned-jobs--finished-p task)))))
@@ -444,6 +444,43 @@ lists, while `RET' in the dashboard can still show it."
                      (lambda () (tuned-jobs--notify task)))))
       (should-not (seq-some (lambda (m) (string-match-p "a view" m)) messages))
       (should-not (tuned-jobs--task-seen task)))))
+
+(ert-deftest tuned-jobs-counts-native-compiles-waiting-in-the-queue ()
+  "A native compile that waits for the child Emacs is listed as queued."
+  (require 'tuned-native-compile)
+  (let ((tuned-jobs--tasks nil)
+        (tuned-native-compile--pending nil)
+        (tuned-native-compile--tasks nil)
+        (proc nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-async-native-compile--start)
+                   (lambda (&rest _)
+                     (setq proc (start-process "xl-nc-test" nil "sleep" "100"))))
+                  ((symbol-function 'tuned-native-compile--buffer)
+                   (lambda () (get-buffer-create " *xl-nc-test*"))))
+          (tuned-native-compile-request "/fake/first.el" nil)
+          (tuned-native-compile-request "/fake/second.el" nil)
+          (should (string-match-p "child-emacs (1 running, 1 waiting)"
+                                  (tuned-jobs--queue-summary)))
+          (should (string-match-p "1 running · 1 queued"
+                                  (tuned-jobs--summary-line)))
+          (tuned-native-compile--cancel-waiting "/fake/second.el"))
+      (ignore-errors (tuned-async-queue-clear 'tuned-native-compile))
+      (when (processp proc) (ignore-errors (delete-process proc)))
+      (kill-buffer " *xl-nc-test*"))))
+
+(ert-deftest tuned-jobs-adopt-restarts-the-clock-for-a-task-that-waited ()
+  "A task registered while queued gets its start time when it runs."
+  (let* ((tuned-jobs--tasks nil)
+         (task (tuned-jobs-register :kind 'view :resource 'test
+                                    :label "waited" :status 'queued))
+         (proc (start-process "xl-adopt-test" nil "sleep" "0")))
+    (unwind-protect
+        (progn
+          (setf (tuned-jobs--task-started task) (- (float-time) 500))
+          (tuned-jobs-adopt task proc)
+          (should (< (- (float-time) (tuned-jobs--task-started task)) 5)))
+      (ignore-errors (delete-process proc)))))
 
 (provide 'tuned-jobs-tests)
 ;;; tuned-jobs-tests.el ends here
