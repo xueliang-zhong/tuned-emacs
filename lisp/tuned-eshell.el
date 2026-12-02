@@ -55,6 +55,7 @@
 ;;; Code:
 
 (require 'ring)
+(require 'seq)
 (require 'subr-x)
 (require 'evil nil t) ; optional: evil-define-key* below is a function
 
@@ -154,6 +155,12 @@ The last entry is incomplete while zsh is still writing it."
         (delete-char 1)
         (insert (unibyte-char-to-multibyte byte))))))
 
+(defun tuned-eshell--trim-right (entry)
+  "Return ENTRY without the newlines and spaces a paste leaves at its end."
+  (if (string-match "[ \t\n]+\\'" entry)
+      (substring entry 0 (match-beginning 0))
+    entry))
+
 (defun tuned-eshell--parse-entries ()
   "Return the entries of the decoded buffer, oldest first.
 The buffer is edited in place: a newline inside a command becomes a NUL
@@ -170,9 +177,7 @@ Lisp, the parse took 40 ms for 10000 entries; this takes a few."
         (setq line (substring line (match-end 0))))
       (when (string-search "\0" line)
         (setq line (subst-char-in-string ?\0 ?\n line t)))
-      ;; A pasted command often ends in a newline or a space.
-      (when (string-match "[ \t\n]+\\'" line)
-        (setq line (substring line 0 (match-beginning 0))))
+      (setq line (tuned-eshell--trim-right line))
       (unless (string-empty-p line)
         (push line entries)))
     (nreverse entries)))
@@ -325,7 +330,11 @@ source.  Each entry is kept at its newest place only.  Return (LIST
     ;; Only this session's commands may reach eshell's history file: the
     ;; ring now holds zsh's too.
     (setq-local eshell-history-append t)
-    (setq tuned-eshell--own-history (ring-elements eshell-history-ring))
+    ;; Eshell's file keeps a pasted trailing newline; it would come back at
+    ;; the prompt with the entry, and shows as a multi-line candidate.
+    (setq tuned-eshell--own-history
+          (delete "" (mapcar #'tuned-eshell--trim-right
+                             (ring-elements eshell-history-ring))))
     (tuned-eshell-sync-history)
     (add-hook 'eshell-post-command-hook #'tuned-eshell-sync-history nil t)))
 
@@ -338,6 +347,57 @@ source.  Each entry is kept at its newest place only.  Return (LIST
   (if (fboundp 'consult-history)
       (call-interactively #'consult-history)
     (call-interactively #'eshell-previous-matching-input)))
+
+;;; The newline marker in the history list
+
+;; Vertico shows a multi-line candidate on one line, with `↲' (U+21B2) where
+;; each newline was.  Many programming fonts, JetBrains Mono among them, have
+;; no `↲'.  The first time Emacs draws one, it searches every installed font
+;; for a fallback: 468 ms on macOS here, inside the first C-r, every session.
+;; After that the font is cached and C-r opens in 4 ms.  When the default
+;; font lacks `↲', a marker it has is used instead, so no search happens.
+
+(defvar vertico-multiline)
+
+(defcustom tuned-eshell-newline-markers '("⏎" "↩" "¶")
+  "Markers for a newline in Vertico, tried when the font has no `↲'.
+The first one the default font has is used."
+  :type '(repeat string)
+  :group 'tuned-eshell)
+
+(defvar tuned-eshell--marker-font nil
+  "The font `tuned-eshell-fix-newline-marker' last checked.")
+
+(defun tuned-eshell-newline-marker (has-char-p)
+  "Return the newline marker to use, or nil to keep Vertico's.
+HAS-CHAR-P is called with a character and says whether the default font
+has it."
+  (unless (funcall has-char-p ?↲)
+    (seq-find (lambda (marker) (funcall has-char-p (string-to-char marker)))
+              tuned-eshell-newline-markers)))
+
+(defun tuned-eshell-fix-newline-marker ()
+  "Use a newline marker in Vertico that the default font can draw.
+Only while `vertico-multiline' starts with Vertico's own `↲' or a
+marker set here; a marker the user chose is kept."
+  (when (and (boundp 'vertico-multiline)
+             (display-graphic-p)
+             (member (substring-no-properties (car vertico-multiline))
+                     (cons "↲" tuned-eshell-newline-markers)))
+    (let ((font (face-attribute 'default :font)))
+      (when (and (fontp font 'font-object)
+                 (not (eq font tuned-eshell--marker-font)))
+        (setq tuned-eshell--marker-font font)
+        (let ((marker (or (tuned-eshell-newline-marker
+                           (lambda (char) (font-has-char-p font char)))
+                          "↲")))
+          (setq vertico-multiline
+                (cons (propertize marker 'face 'vertico-multiline)
+                      (cdr vertico-multiline))))))))
+
+(with-eval-after-load 'vertico
+  ;; Early, before Vertico shows the first candidates of the minibuffer.
+  (add-hook 'minibuffer-setup-hook #'tuned-eshell-fix-newline-marker -90))
 
 ;;; Defaults
 
