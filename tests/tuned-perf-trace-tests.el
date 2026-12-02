@@ -1276,7 +1276,7 @@ its prefix, when the marker goes; it signals nothing on a bad marker."
       (when tuned-perf--recording (tuned-perf--stop))
       (delete-directory dir t))))
 
-(ert-deftest tuned-perf-trace-browse-creates-and-shows-the-folder ()
+(ert-deftest tuned-perf-trace-show-folder-creates-and-shows-the-folder ()
   "Without a trace, the command creates the folder, shows it, and opens no browser."
   (let* ((parent (file-name-as-directory (make-temp-file "xlpt-open-" t)))
          (dir (expand-file-name "traces/" parent))
@@ -1288,10 +1288,29 @@ its prefix, when the marker goes; it signals nothing on a bad marker."
           (should-not (file-exists-p dir))
           (cl-letf (((symbol-function 'dired) (lambda (d &rest _) (setq shown d)))
                     ((symbol-function 'browse-url) (lambda (&rest _) (setq browsed t))))
-            (tuned-perf-trace-browse))
+            (tuned-perf-trace-show-folder))
           (should (file-directory-p dir))
           (should (equal shown dir))
           (should-not browsed))
+      (delete-directory parent t))))
+
+(ert-deftest tuned-perf-trace-browse-shows-the-folder-and-opens-perfetto-in-a-gui ()
+  "Browse always shows the folder; it opens ui.perfetto.dev only in a GUI."
+  (let* ((parent (file-name-as-directory (make-temp-file "xlpt-browse-" t)))
+         (dir (expand-file-name "traces/" parent))
+         (tuned-perf-trace-directory dir)
+         (tuned-perf--last-file nil)
+         shown browsed)
+    (unwind-protect
+        (cl-letf (((symbol-function 'dired) (lambda (d &rest _) (setq shown d)))
+                  ((symbol-function 'browse-url) (lambda (u &rest _) (setq browsed u))))
+          (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) nil)))
+            (tuned-perf-trace-browse))
+          (should (equal shown dir))
+          (should-not browsed)
+          (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t)))
+            (tuned-perf-trace-browse))
+          (should (equal browsed "https://ui.perfetto.dev")))
       (delete-directory parent t))))
 
 (provide 'tuned-perf-trace-tests)

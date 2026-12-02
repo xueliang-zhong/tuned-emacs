@@ -391,11 +391,15 @@ unless native compilation is unavailable.
 "Stop tracing FUNCTION, now and in later recordings.  A Lisp API.
 
 (fn FUNCTION)")
-(autoload 'tuned-perf-trace-browse "tuned-perf-trace"
+(autoload 'tuned-perf-trace-show-folder "tuned-perf-trace"
 "Show the trace folder in Dired, with the newest trace selected.
-The folder is created if it is missing.  Open ui.perfetto.dev yourself and
-drag the file in: this command does not open a browser, and the trace
-never leaves the machine." t)
+The folder is created if it is missing.  This only shows the folder: it
+opens no browser, and the trace never leaves the machine." t)
+(autoload 'tuned-perf-trace-browse "tuned-perf-trace"
+"Show the trace folder in Dired; in a GUI, also open ui.perfetto.dev.
+The folder is always shown.  In a graphical Emacs the Perfetto UI is opened
+too, so the newest trace can be dragged into it.  The trace never leaves
+the machine." t)
 (register-definition-prefixes "tuned-perf-trace" '("tuned-perf-"))
 
 
