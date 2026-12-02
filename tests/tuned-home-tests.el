@@ -149,6 +149,13 @@
   "The quick links are the four distribution tools, in their order."
   (should (equal (mapcar #'car tuned-home--actions) '("A" "D" "P" "N"))))
 
+(ert-deftest tuned-home-native-compile-says-when-unsupported ()
+  "Without native compilation the selection says so and offers no lines."
+  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil)))
+    (let ((text (tuned-home--native-compile-text)))
+      (should (string-match-p "doesn't have native-compile support" text))
+      (should-not (string-match-p "tuned-async-native-compile" text)))))
+
 (ert-deftest tuned-home-native-compile-text-has-a-live-line-per-package ()
   "An installed package gets one evaluable line; a missing one is a comment."
   (cl-letf (((symbol-function 'locate-library)

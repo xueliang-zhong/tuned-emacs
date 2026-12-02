@@ -118,6 +118,8 @@ Only the ones installed here get a line in the selection buffer.")
 Each installed package is one live form, so the user chooses by evaluating
 the lines they want (for example with `eval-region').  A package that is
 not installed is listed as a comment."
+  (if (not (native-comp-available-p))
+      ";; This emacs doesn't have native-compile support enabled.\n"
   (let ((profile (format "%S" (file-name-as-directory
                                (expand-file-name user-emacs-directory)))))
     (concat
@@ -133,7 +135,7 @@ not installed is listed as a comment."
                       label library profile)
             (format "\n;; %s: not installed (%s)\n" label library))))
       tuned-home--native-compile-packages
-      ""))))
+      "")))))
 
 (defun tuned-home-native-compile-selection ()
   "Open a Lisp buffer with one native-compile line per important package.
