@@ -74,7 +74,7 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
   "Return the text of the home screen's link to `*Tuned Jobs*'.
 The name alone: the buffer, not the home screen, carries the counts, so
 the home screen never has to redraw when a task starts or ends."
-  "Async Jobs")
+  "Async Jobs Report")
 
 (defun tuned-home--open-tuned-emacs ()
   "Open the tuned-emacs distribution folder in Dired."
@@ -82,17 +82,17 @@ the home screen never has to redraw when a task starts or ends."
   (dired tuned-root))
 
 (defconst tuned-home--actions
-  `(("A" "Async" ,(tuned-home--jobs-label) tuned-jobs
+  `(("A" ,(tuned-home--jobs-label) tuned-jobs
      "Open *Tuned Jobs*: running, queued and failed tasks, with their logs")
-    ("D" "Doctor" "Tuned Doctor Report" tuned-doctor
+    ("D" "Tuned Doctor Report" tuned-doctor
      "Show what is wrong: version, load failures, packages and startup")
-    ("P" "Profiling" "Perfetto Trace Folder" tuned-perf-trace-open-directory
+    ("P" "Perfetto Trace Folder" tuned-perf-trace-open-directory
      "Open the trace folder; drag a trace file into ui.perfetto.dev")
-    ("N" "Native Compile" "Native Compilation Selection"
+    ("N" "Native Async Compilation Selection"
      tuned-home-native-compile-selection
      "Choose which packages to native-compile, one line each"))
   "Quick links at the bottom of the home screen.
-Each entry is (KEY GROUP LABEL COMMAND HELP).  KEY opens COMMAND, the way
+Each entry is (KEY LABEL COMMAND HELP).  KEY opens COMMAND, the way
 the digit keys open the listed recent files.  The keys are capitals: they
 are the tool's initial, not an order.")
 
@@ -178,13 +178,13 @@ Evaluate the lines you want; nothing is compiled until you do."
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "\nQuick Links:")
   (dolist (action tuned-home--actions)
-    (let ((command (nth 3 action)))
+    (let ((command (nth 2 action)))
       (fancy-splash-insert
        :face 'variable-pitch
-       (format "\n[%s] %-16s" (nth 0 action) (nth 1 action))
-       :link (list (nth 2 action)
+       (format "\n[%s] " (nth 0 action))
+       :link (list (nth 1 action)
                    (lambda (_button) (funcall command))
-                   (nth 4 action)))))
+                   (nth 3 action)))))
   (insert "\n")
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "\nStartup Time:")
@@ -235,7 +235,7 @@ link and \\[revert-buffer] redraws."
   "Bind the action keys, in Emacs and in Evil's normal and motion states."
   (dolist (action tuned-home--actions)
     (let ((key (kbd (nth 0 action)))
-          (command (nth 3 action)))
+          (command (nth 2 action)))
       (local-set-key key command)
       (when (fboundp 'evil-local-set-key)
         (dolist (state '(normal motion))

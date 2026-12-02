@@ -74,7 +74,7 @@
 
 (ert-deftest tuned-home-shows-the-job-link-without-counts ()
   "The link is the name alone, so the screen never redraws for a task."
-  (should (equal "Async Jobs" (tuned-home--jobs-label))))
+  (should (equal "Async Jobs Report" (tuned-home--jobs-label))))
 
 (ert-deftest tuned-home-links-to-the-task-list ()
   "The home screen has an `Async Jobs' link that opens the list."
@@ -85,10 +85,10 @@
                        "     Open Tuned-Emacs Folder\n")
                (buffer-string)))
       (should (string-match-p "Quick Links:\n\\[A\\] Async" (buffer-string)))
-      (should (string-match-p "\\[A\\] Async           Async Jobs\\([ \t]*\\)$"
+      (should (string-match-p "\\[A\\] Async Jobs Report$"
                               (buffer-string)))
       (goto-char (point-min))
-      (search-forward "Async Jobs")
+      (search-forward "Async Jobs Report")
       (let ((button (button-at (match-beginning 0)))
             called)
         (should button)
@@ -101,7 +101,7 @@
   "The `Perfetto Trace Folder' link opens the trace folder."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "\\[P\\] Profiling       Perfetto Trace Folder\\([ \t]*\\)$"
+      (should (string-match-p "\\[P\\] Perfetto Trace Folder$"
                               (buffer-string)))
       (goto-char (point-min))
       (search-forward "Perfetto Trace Folder")
@@ -133,7 +133,7 @@
   "The `Tuned Doctor Report' link runs the health checks."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "\\[D\\] Doctor          Tuned Doctor Report\\([ \t]*\\)$"
+      (should (string-match-p "\\[D\\] Tuned Doctor Report$"
                               (buffer-string)))
       (goto-char (point-min))
       (search-forward "Tuned Doctor Report")
@@ -185,7 +185,7 @@
     (with-current-buffer (tuned-home)
       (dolist (action tuned-home--actions)
         (should (string-match-p
-                 (format "\\[%s\\] %s" (car action) (regexp-quote (cadr action)))
+                 (format "\\[%s\\] %s" (car action) (regexp-quote (nth 1 action)))
                  (buffer-string)))))))
 
 (ert-deftest tuned-home-binds-letter-keys-to-the-links ()
