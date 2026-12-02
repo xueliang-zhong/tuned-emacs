@@ -113,6 +113,14 @@ are the tool's initial, not an order.")
   "Packages worth native-compiling, as (LABEL . LIBRARY).
 Only the ones installed here get a line in the selection buffer.")
 
+(defun tuned-home--native-compiled-p (source)
+  "Non-nil when SOURCE already has a native-compiled file that is not stale.
+The .eln is looked up where Emacs would load it from."
+  (let ((eln (ignore-errors (comp-el-to-eln-filename source))))
+    (and eln
+         (file-exists-p eln)
+         (not (file-newer-than-file-p source eln)))))
+
 (defun tuned-home--native-compile-text ()
   "The text of the native-compilation selection buffer.
 Each installed package is one live form, so the user chooses by evaluating
@@ -128,12 +136,15 @@ not installed is listed as a comment."
      ";; Packages that are not installed are listed as comments.\n"
      (mapconcat
       (lambda (package)
-        (let ((label (car package))
-              (library (cdr package)))
-          (if (locate-library library)
-              (format "\n;; %s\n(tuned-async-native-compile (locate-library %S) nil :profile %s)\n"
-                      label library profile)
-            (format "\n;; %s: not installed (%s)\n" label library))))
+        (let* ((label (car package))
+               (library (cdr package))
+               (source (locate-library library)))
+          (cond
+           ((null source)
+            (format "\n;; %s: not installed (%s)\n" label library))
+           ((tuned-home--native-compiled-p source) "")
+           (t (format "\n;; %s\n(tuned-async-native-compile (locate-library %S) nil :profile %s)\n"
+                      label library profile)))))
       tuned-home--native-compile-packages
       "")))))
 

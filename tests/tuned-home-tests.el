@@ -149,6 +149,15 @@
   "The quick links are the four distribution tools, in their order."
   (should (equal (mapcar #'car tuned-home--actions) '("A" "D" "P" "N"))))
 
+(ert-deftest tuned-home-native-compile-hides-compiled-packages ()
+  "A package that already has a current .eln is not offered again."
+  (cl-letf (((symbol-function 'locate-library)
+             (lambda (library &rest _)
+               (when (equal library "org.el") "/fake/org.el")))
+            ((symbol-function 'tuned-home--native-compiled-p) (lambda (_) t)))
+    (let ((text (tuned-home--native-compile-text)))
+      (should-not (string-match-p "tuned-async-native-compile (locate-library \"org.el\")" text)))))
+
 (ert-deftest tuned-home-native-compile-says-when-unsupported ()
   "Without native compilation the selection says so and offers no lines."
   (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil)))
@@ -160,7 +169,8 @@
   "An installed package gets one evaluable line; a missing one is a comment."
   (cl-letf (((symbol-function 'locate-library)
              (lambda (library &rest _)
-               (when (equal library "org.el") "/fake/org.el"))))
+               (when (equal library "org.el") "/fake/org.el")))
+            ((symbol-function 'tuned-home--native-compiled-p) (lambda (_) nil)))
     (let ((text (tuned-home--native-compile-text)))
       (should (string-match-p
                "^(tuned-async-native-compile (locate-library \"org.el\") nil :profile "
