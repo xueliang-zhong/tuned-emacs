@@ -210,8 +210,41 @@ orphan has no .el at all."
              "run tuned sync")
           (tuned-doctor--result 'ok "byte code" "no stale .elc")))))))
 
+(defun tuned-doctor--autoloads-body (file)
+  "Return the text of autoloads FILE after its Code marker, or nil.
+`bin/tuned' replaces the preamble `loaddefs-generate' writes, so only
+the part after the marker can be compared."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (goto-char (point-min))
+    (and (search-forward "\n;;; Code:\n" nil t)
+         (buffer-substring-no-properties (point) (point-max)))))
+
+(defun tuned-doctor--generated-autoloads-body (lisp autoloads)
+  "Generate the autoloads of LISP into a temporary file; return its body.
+AUTOLOADS, the file in LISP, is left out of the scan, as `bin/tuned'
+does.  The temporary file has the same name, so its `provide' matches."
+  (let* ((dir (make-temp-file "tuned-autoloads-" t))
+         (output (expand-file-name "tuned-autoloads.el" dir))
+         ;; Library names are written relative to the output's folder:
+         ;; "../../repo/lisp/tuned-dired" here, "tuned-dired" in LISP.
+         (prefix (file-relative-name (file-name-as-directory lisp) dir))
+         (inhibit-message t)
+         (message-log-max nil))
+    (require 'loaddefs-gen)
+    (unwind-protect
+        (progn
+          (loaddefs-generate lisp output (list autoloads output) nil nil t)
+          (let ((body (tuned-doctor--autoloads-body output)))
+            (and body (string-replace prefix "" body))))
+      (delete-directory dir t))))
+
 (defun tuned-doctor--check-autoloads ()
-  "Check that the generated autoloads are current."
+  "Check that the generated autoloads are current.
+A source newer than the autoload file is only a hint: most edits change
+no autoload cookie and no definition prefix.  Then the autoloads are
+generated again and compared, so the warning means `tuned sync' would
+really change the file."
   (let* ((root (tuned-doctor--distro-root))
          (lisp (and root (expand-file-name "lisp/" root)))
          (autoloads (and lisp (expand-file-name "tuned-autoloads.el" lisp))))
@@ -221,16 +254,16 @@ orphan has no .el at all."
                             "run tuned sync"))
      (t
       (let* ((sources (directory-files lisp t "\\.el\\'"))
-             (newer (seq-find (lambda (src) (file-newer-than-file-p src autoloads))
-                              sources)))
-        (if newer
-            ;; A stale autoload file still works for the commands it
-            ;; already lists; only the missing file breaks an install.
-            (tuned-doctor--result
-             'warn "autoloads"
-             (format "older than %s" (file-name-nondirectory newer))
-             "run tuned sync")
-          (tuned-doctor--result 'ok "autoloads" "current")))))))
+             (newer (seq-filter (lambda (src) (file-newer-than-file-p src autoloads))
+                                sources)))
+        (if (or (null newer)
+                (equal (tuned-doctor--autoloads-body autoloads)
+                       (tuned-doctor--generated-autoloads-body lisp autoloads)))
+            (tuned-doctor--result 'ok "autoloads" "current")
+          ;; A stale autoload file still works for the commands it
+          ;; already lists; only the missing file breaks an install.
+          (tuned-doctor--result 'warn "autoloads" "out of date"
+                                "run tuned sync")))))))
 
 (defun tuned-doctor--check-load-failures ()
   "Report startup load steps that failed but were isolated by `init.el'."

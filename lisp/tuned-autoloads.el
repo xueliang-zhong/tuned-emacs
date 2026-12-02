@@ -153,6 +153,11 @@ penultimate step during initialization.
 (register-definition-prefixes "tuned-early" '("ffap-c" "package-" "tuned-"))
 
 
+;;; Generated autoloads from tuned-eshell.el
+
+(register-definition-prefixes "tuned-eshell" '("tuned-eshell-"))
+
+
 ;;; Generated autoloads from tuned-git-commands.el
 
 (register-definition-prefixes "tuned-git-commands" '("Gcommit" "Gstatus" "Gwrite" "tuned-g"))
