@@ -151,7 +151,8 @@
 
 (ert-deftest tuned-home-native-compile-hides-compiled-packages ()
   "A package that already has a current .eln is not offered again."
-  (cl-letf (((symbol-function 'locate-library)
+  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () t))
+            ((symbol-function 'locate-library)
              (lambda (library &rest _)
                (when (equal library "org.el") "/fake/org.el")))
             ((symbol-function 'tuned-home--native-compiled-p) (lambda (_) t)))
@@ -167,7 +168,8 @@
 
 (ert-deftest tuned-home-native-compile-text-has-a-live-line-per-package ()
   "An installed package gets one evaluable line; a missing one is a comment."
-  (cl-letf (((symbol-function 'locate-library)
+  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () t))
+            ((symbol-function 'locate-library)
              (lambda (library &rest _)
                (when (equal library "org.el") "/fake/org.el")))
             ((symbol-function 'tuned-home--native-compiled-p) (lambda (_) nil)))
