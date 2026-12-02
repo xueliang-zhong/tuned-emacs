@@ -16,6 +16,7 @@
 
 (autoload 'tuned-jobs "tuned-jobs")
 (autoload 'tuned-perf-trace-show-folder "tuned-perf-trace" nil t)
+(autoload 'tuned-leader-describe-bindings "tuned-key-bindings" nil t)
 (autoload 'tuned-doctor "tuned-doctor")
 
 ;; ============================================================
@@ -99,7 +100,8 @@ are the tool's initial, not an order.")
 
 (defconst tuned-home--start-actions
   '(("O" "Open a File" find-file)
-    ("T" "Open Tuned-Emacs Folder" tuned-home--open-tuned-emacs))
+    ("T" "Open Tuned Emacs Repo" tuned-home--open-tuned-emacs)
+    ("?" "Key Bindings" tuned-leader-describe-bindings))
   "Links under \"To start\", on one line, as (KEY LABEL COMMAND).")
 
 (defconst tuned-home--native-compile-major-modes

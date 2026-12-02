@@ -81,7 +81,8 @@
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
       (should (string-match-p
-               (concat "To start:\n\\[O\\] Open a File     \\[T\\] Open Tuned-Emacs Folder\n")
+               (concat "To start:\n\\[O\\] Open a File     \\[T\\] Open Tuned Emacs Repo"
+                       "     \\[\\?\\] Key Bindings\n")
                (buffer-string)))
       (should (string-match-p "Quick Links:\n\\[A\\] Async" (buffer-string)))
       (should (string-match-p "\\[A\\] Async Jobs Report$"
@@ -113,13 +114,12 @@
         (should called)))))
 
 (ert-deftest tuned-home-links-to-the-tuned-emacs-folder ()
-  "The `Open Tuned-Emacs Folder' link opens the distribution in Dired."
+  "The `Open Tuned Emacs Repo' link opens the distribution in Dired."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "Open Tuned-Emacs Folder\\([ \t]*\\)$"
-                              (buffer-string)))
+      (should (string-match-p "\\[T\\] Open Tuned Emacs Repo" (buffer-string)))
       (goto-char (point-min))
-      (search-forward "Open Tuned-Emacs Folder")
+      (search-forward "Open Tuned Emacs Repo")
       (let ((button (button-at (match-beginning 0)))
             opened)
         (should button)

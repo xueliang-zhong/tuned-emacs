@@ -362,10 +362,77 @@ forgets the saved place."
 (add-hook 'emacs-startup-hook #'tuned-sk--restore-restart-place)
 (setq initial-buffer-choice #'tuned-sk-initial-buffer-choice)
 
+;;; SPC ?: every leader key with its label, command and what the command does
+(defun tuned-leader--normalize (binding)
+  "Return (LABEL . DEF) for BINDING from a keymap, LABEL nil when it has none."
+  (cond
+   ((and (consp binding) (stringp (car binding)))
+    (cons (car binding) (cdr binding)))
+   ((eq (car-safe binding) 'menu-item)
+    (and (nth 2 binding) (cons (nth 1 binding) (nth 2 binding))))
+   (t (cons nil binding))))
+
+(defun tuned-leader--collect (map prefix)
+  "The (KEY LABEL COMMAND) entries under MAP, with KEY spelled after PREFIX.
+Prefix keys are not listed themselves; their entries are."
+  (let (entries)
+    (map-keymap
+     (lambda (event binding)
+       (let* ((key (string-trim-left
+                    (concat prefix " " (key-description (vector event)))))
+              (normal (tuned-leader--normalize binding)))
+         (when normal
+           (let ((label (car normal)) (def (cdr normal)))
+             (cond
+              ((keymapp def)
+               (setq entries (append entries (tuned-leader--collect def key))))
+              ((symbolp def)
+               (push (list key (or label "") def) entries))
+              (t (push (list key (or label "") "(a lambda)") entries)))))))
+     map)
+    entries))
+
+(defun tuned-leader--doc-line (command)
+  "The first line of COMMAND's documentation, or an empty string."
+  (let ((doc (and (symbolp command) (fboundp command)
+                  (ignore-errors (documentation command t)))))
+    (if doc (car (split-string doc "\n")) "")))
+
+(defun tuned-leader-describe-bindings ()
+  "Find a key under SPC by typing part of its key, label, command or what it does.
+The candidates are completed with Vertico, so words match in any order.
+Choosing one runs its command."
+  (interactive)
+  (let* ((rows (sort (tuned-leader--collect tuned-leader-map "SPC")
+                     (lambda (a b) (string< (car a) (car b)))))
+         (alist
+          (mapcar (lambda (row)
+                    (let* ((command (nth 2 row))
+                           (name (if (symbolp command) (symbol-name command) command))
+                           (doc (if (symbolp command) (tuned-leader--doc-line command) "")))
+                      (cons (format "%-12s %-24s %-36s %s"
+                                    (nth 0 row) (nth 1 row) name doc)
+                            command)))
+                  rows))
+         (choice (completing-read
+                  "SPC key: "
+                  (lambda (string predicate action)
+                    (if (eq action 'metadata)
+                        '(metadata (category . tuned-leader-binding)
+                                   ;; Keep the keys in order, not Vertico's history order.
+                                   (display-sort-function . identity)
+                                   (cycle-sort-function . identity))
+                      (complete-with-action action (mapcar #'car alist)
+                                            string predicate)))
+                  nil t)))
+    (let ((command (cdr (assoc choice alist))))
+      (when (symbolp command)
+        (call-interactively command)))))
+
 ;;; Leader keys that sit on Spacemacs' own positions, with the commands I use
 (tuned-sk-bind tuned-leader-map
   "RET" "switch buffer"  #'consult-buffer
-  "?"   "all keys"       #'which-key-show-top-level
+  "?"   "all keys"       #'tuned-leader-describe-bindings
   "*"   "project symbol" #'xueliang-search-project-at-point
   "/"   "search buffer"  #'consult-line
   "x"   "M-x"            #'execute-extended-command
