@@ -1138,7 +1138,9 @@ built-in mode such as `text-mode' costs nothing and is kept."
   (list (format "Access-Control-Allow-Origin: %s" xueliang-perfetto-origin)
         "Access-Control-Allow-Methods: GET, OPTIONS"
         "Access-Control-Allow-Headers: *"
-        "Access-Control-Allow-Private-Network: true"))
+        "Access-Control-Allow-Private-Network: true"
+        ;; Chrome's Local Network Access check (127.0.0.1 is a local address).
+        "Access-Control-Allow-Local-Network: true"))
 
 (defun xueliang-perfetto--send (proc status headers &optional body)
   "Send an HTTP response with STATUS, HEADERS and BODY on PROC, then end it."
