@@ -41,9 +41,9 @@ Each item links to the report that describes the measurement and the change.
 - **Less garbage collection while typing.** The allocation budget is raised
   after startup, and collections run when Emacs is idle. See
   [gc-perf-tuning](reports/gc-perf-tuning.md).
-- **Background Org shell blocks.** Blocks with `:async yes` (the default for
-  `bash` and `sh` here) run in the background, stream their output and can be
-  cancelled. See [lisp/tuned-org-babel-async.el](lisp/tuned-org-babel-async.el).
+- **Background Org shell blocks.** Org code blocks with `:async yes`
+  run in the background, stream their output and can be cancelled. See
+  [lisp/tuned-org-babel-async.el](lisp/tuned-org-babel-async.el).
 
 ## Installing
 
