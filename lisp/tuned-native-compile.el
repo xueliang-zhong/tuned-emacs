@@ -59,9 +59,22 @@ The lines the child uses for its result protocol are not shown."
             (insert shown))
           (when at-end (goto-char (point-max))))))))
 
-(defun tuned-native-compile--finish (buffer name process)
-  "Stop the spinner in BUFFER and report the result of compiling NAME."
-  (let ((result (tuned-async-evaluate-result process)))
+(defun tuned-native-compile--child-tail (log)
+  "The last few non-empty lines of LOG, the child's output, or nil.
+A child that dies before it reports a result leaves its error here."
+  (when log
+    (let ((lines (seq-remove (lambda (line) (string-empty-p (string-trim line)))
+                             (split-string log "\n"))))
+      (when lines
+        (string-join (last lines 6) "\n")))))
+
+(defun tuned-native-compile--finish (buffer name process &optional start)
+  "Stop the spinner in BUFFER and report the result of compiling NAME.
+START is the position in BUFFER where this compilation's output begins."
+  (let ((result (tuned-async-evaluate-result process))
+        (log (and start (buffer-live-p buffer)
+                  (with-current-buffer buffer
+                    (buffer-substring-no-properties start (point-max))))))
     (when (buffer-live-p buffer)
       (with-current-buffer buffer
         (let ((inhibit-read-only t))
@@ -72,7 +85,9 @@ The lines the child uses for its result protocol are not shown."
                 (insert (format "\nCompiled %s\n-> %s\n" name (cadr result))))
             (tuned-spinner-mode-line-stop (format "native compile of %s failed" name))
             (insert (format "\nFailed: %s\n"
-                            (or (cadr result) "no result from the child Emacs")))
+                            (or (cadr result)
+                                (tuned-native-compile--child-tail log)
+                                "no result from the child Emacs")))
             (message "Native compile of %s failed; see %s" name
                      tuned-native-compile-buffer-name)))))))
 
@@ -88,6 +103,7 @@ The lines the child uses for its result protocol are not shown."
 Return the child process, which the queue waits for."
   (let* ((name (tuned-native-compile--short-name file))
          (buffer (tuned-native-compile--buffer))
+         (start (with-current-buffer buffer (point-max)))
          (process (tuned-async-native-compile--start file args nil)))
     (with-current-buffer buffer
       (let ((inhibit-read-only t))
@@ -105,7 +121,10 @@ Return the child process, which the queue waits for."
          (tuned-native-compile--append buffer chunk)))
       (tuned-async-on-exit
        (lambda (proc)
-         (tuned-native-compile--finish buffer name proc))))
+         ;; The child's result line is delivered on a timer, which may run
+         ;; after this exit handler; finish on the next turn so it is seen.
+         (run-at-time 0 nil #'tuned-native-compile--finish
+                      buffer name proc start))))
     (tuned-jobs-register
      :kind 'view
      :resource 'child-emacs
