@@ -41,8 +41,7 @@ Each item links to the report that describes the measurement and the change.
   folding every heading, and `org-indent` works in short idle slices
   with a visible spinner. See [org-perf-tuning](reports/org-perf-tuning.md).
 - **Less garbage collection while typing.** The allocation budget is raised
-  after startup, and collections run when Emacs is idle. See
-  [gc-perf-tuning](reports/gc-perf-tuning.md).
+  after startup, and collections run when Emacs is idle.
 - **Background Org shell blocks.** Org code blocks with `:async yes`
   run in the background, stream their output and can be cancelled. See
   [lisp/tuned-org-babel-async.el](lisp/tuned-org-babel-async.el).
