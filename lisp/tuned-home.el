@@ -96,22 +96,63 @@ Each entry is (KEY LABEL COMMAND HELP).  KEY opens COMMAND, the way
 the digit keys open the listed recent files.  The keys are capitals: they
 are the tool's initial, not an order.")
 
-(defconst tuned-home--native-compile-packages
-  '(("Org Mode" . "org.el")
-    ("Evil" . "evil.el")
-    ("Evil Ex" . "evil-ex.el")
+(defconst tuned-home--native-compile-major-modes
+  '(("Emacs Lisp" . "elisp-mode.el")
+    ("Org" . "org.el")
+    ("Markdown" . "markdown-mode.el")
+    ("Text" . "text-mode.el")
+    ("Dired" . "dired.el")
+    ("Eshell" . "esh-mode.el")
     ("Magit" . "magit.el")
+    ("Diff" . "diff-mode.el")
+    ("Help" . "help-mode.el")
+    ("Info" . "info.el")
+    ("Python" . "python.el")
+    ("Ruby (tree-sitter)" . "ruby-ts-mode.el")
+    ("Go (tree-sitter)" . "go-ts-mode.el")
+    ("JavaScript" . "js.el")
+    ("CSS" . "css-mode.el")
+    ("C" . "cc-mode.el")
+    ("Shell" . "sh-script.el")
+    ("Lua" . "lua-mode.el")
+    ("Just" . "just-mode.el")
+    ("Graphviz" . "graphviz-dot-mode.el")
+    ("CMake" . "cmake-mode.el")
+    ("Dockerfile" . "dockerfile-mode.el"))
+  "Major modes worth native-compiling, as (LABEL . LIBRARY).")
+
+(defconst tuned-home--native-compile-minor-modes
+  '(("Evil" . "evil.el")
+    ("Evil Collection" . "evil-collection.el")
+    ("Evil Surround" . "evil-surround.el")
+    ("Evil Escape" . "evil-escape.el")
+    ("Evil Nerd Commenter" . "evil-nerd-commenter.el")
+    ("Evil Org" . "evil-org.el")
+    ("Evil Ex" . "evil-ex.el")
+    ("Which-key" . "which-key.el")
+    ("Golden Ratio" . "golden-ratio.el")
+    ("Winum" . "winum.el")
+    ("Avy" . "avy.el")
     ("Vertico" . "vertico.el")
-    ("Consult" . "consult.el")
     ("Orderless" . "orderless.el")
     ("Marginalia" . "marginalia.el")
+    ("Consult" . "consult.el")
     ("Embark" . "embark.el")
+    ("Embark Consult" . "embark-consult.el")
     ("Cape" . "cape.el")
     ("Yasnippet" . "yasnippet.el")
     ("Diff-hl" . "diff-hl.el")
-    ("Avy" . "avy.el"))
-  "Packages worth native-compiling, as (LABEL . LIBRARY).
-Only the ones installed here get a line in the selection buffer.")
+    ("Denote" . "denote.el")
+    ("Org Superstar" . "org-superstar.el")
+    ("Org Indent" . "org-indent.el")
+    ("Org Appear" . "org-appear.el")
+    ("Pyim" . "pyim.el")
+    ("Pyim Basedict" . "pyim-basedict.el")
+    ("Persistent Scratch" . "persistent-scratch.el")
+    ("Posframe" . "posframe.el")
+    ("Spacemacs Theme" . "spacemacs-theme.el")
+    ("Doom Themes" . "doom-themes.el"))
+  "Minor modes and packages worth native-compiling, as (LABEL . LIBRARY).")
 
 (defun tuned-home--native-compiled-p (source)
   "Non-nil when SOURCE already has a native-compiled file that is not stale.
@@ -134,19 +175,28 @@ not installed is listed as a comment."
      ";; Evaluate the lines you want (e.g. select them and use eval-region).\n"
      ";; Each one native-compiles that package in a child Emacs, in the background.\n"
      ";; Packages that are not installed are listed as comments.\n"
-     (mapconcat
-      (lambda (package)
-        (let* ((label (car package))
-               (library (cdr package))
-               (source (locate-library library)))
-          (cond
-           ((null source)
-            (format "\n;; %s: not installed (%s)\n" label library))
-           ((tuned-home--native-compiled-p source) "")
-           (t (format "\n;; %s\n(tuned-async-native-compile (locate-library %S) nil :profile %s)\n"
-                      label library profile)))))
-      tuned-home--native-compile-packages
-      "")))))
+     (tuned-home--native-compile-section
+      "Major modes" tuned-home--native-compile-major-modes profile)
+     (tuned-home--native-compile-section
+      "Minor modes and packages" tuned-home--native-compile-minor-modes profile)))))
+
+(defun tuned-home--native-compile-section (title packages profile)
+  "The text for TITLE: one line per package in PACKAGES, for PROFILE."
+  (concat
+   (format "\n;; == %s ==\n" title)
+   (mapconcat
+    (lambda (package)
+      (let* ((label (car package))
+             (library (cdr package))
+             (source (locate-library library)))
+        (cond
+         ((null source)
+          (format "\n;; %s: not installed (%s)\n" label library))
+         ((tuned-home--native-compiled-p source) "")
+         (t (format "\n;; %s\n(tuned-async-native-compile (locate-library %S) nil :profile %s)\n"
+                    label library profile)))))
+    packages
+    "")))
 
 (defun tuned-home-native-compile-selection ()
   "Open a Lisp buffer with one native-compile line per important package.
