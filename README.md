@@ -20,7 +20,7 @@ Each item links to the report that describes the measurement and the change.
   GC and redisplay frames (with jank marks) to a JSON file that can be
   analyzed in the Perfetto UI or by agents. See
   [lisp/tuned-perf-trace.el](lisp/tuned-perf-trace.el).
-- **Avoid native-compile everything, user chooses what to
+- **Avoid native-compile everything, allow the user to choose what to
   native-compile.**  `tuned-native-compile-selection` lists the
   packages and tuned-emacs modules worth native-compiling. Evaluate
   the lines you want; each one compiles in the background.
