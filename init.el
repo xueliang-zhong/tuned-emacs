@@ -73,15 +73,14 @@
 (when (fboundp 'tuned-crafted-load-modules)
   (tuned-protect "Crafted modules" #'tuned-crafted-load-modules))
 
-;; Crafted's modules set `load-prefer-newer' to t with
-;; `customize-set-variable', so a plain `setq' is undone when a theme is
-;; enabled (`custom-theme-recalc-variable' re-applies the customized value).
-;; Set it the same way.  A comment-only edit then does not reload the file as
-;; source on the next start, re-run its advice, and force a trampoline compile
-;; on the main thread.  Normal starts prefer the compiled files; TUNED_DEV=1
-;; keeps Crafted's behaviour while developing.  A change is active at the next
-;; start after `bin/tuned sync' (or after the idle child has compiled it).
-(customize-set-variable 'load-prefer-newer (equal (getenv "TUNED_DEV") "1"))
+;; Always load the newer of each .el and its .elc.  A patched source then takes
+;; effect at the next start, with no rebuild step.  Without this, Emacs loads
+;; a stale .elc in preference to a newer .el.  Native compilation is not used,
+;; so there is no trampoline cost to avoid, and the check is one file-time
+;; comparison per load.  Crafted's modules also set this, and
+;; `customize-set-variable' keeps it set when a theme is enabled, so the same
+;; call is used here.
+(customize-set-variable 'load-prefer-newer t)
 
 ;; ============================================================
 ;; The distribution's modules

@@ -117,9 +117,8 @@ Returns the file written, or nil."
 ;; needs a "trampoline", compiled once on the main thread and cached in
 ;; eln-cache; `just emacs-check' builds them in batch, before a GUI start.
 ;; Crafted sets `load-prefer-newer' to t while its modules load, so an edited
-;; .el wins over an older .elc.  The effective setting is made in init.el,
-;; after Crafted: normal starts prefer compiled files, and TUNED_DEV=1 keeps
-;; the source-preferring behaviour while developing.
+;; .el wins over an older .elc.  init.el sets it the same way, after Crafted,
+;; so this holds for every start.
 (setq native-comp-jit-compilation nil  ; no on-the-fly compiles: they block the main thread
       package-native-compile nil          ; do not pre-compile packages nobody uses
       native-comp-async-report-warnings-errors 'silent)
