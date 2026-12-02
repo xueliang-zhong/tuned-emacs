@@ -1117,6 +1117,97 @@ built-in mode such as `text-mode' costs nothing and is kept."
            "g b" "blame"          #'tuned-gblame
            "g g" "git status"     #'xueliang-git-status-window)
 
+;; === Perfetto (personal): open the newest trace without uploading it ===
+;; A small server on 127.0.0.1 serves the newest trace to the browser, and
+;; ui.perfetto.dev loads it from this machine through `?url='.  Nothing is
+;; uploaded anywhere.  The server stops after ten idle minutes.
+(require 'url-util)
+(defconst xueliang-perfetto-origin "https://ui.perfetto.dev")
+(defconst xueliang-perfetto-idle-seconds 600)
+(defvar xueliang-perfetto--server nil)
+(defvar xueliang-perfetto--timer nil)
+
+(defun xueliang-perfetto--latest ()
+  "The newest trace file in `tuned-perf-trace-directory', or nil."
+  (car (sort (file-expand-wildcards
+              (expand-file-name "emacs-trace-*.json" tuned-perf-trace-directory))
+             (lambda (a b) (file-newer-than-file-p a b)))))
+
+(defun xueliang-perfetto--cors ()
+  "The headers that let the Perfetto page read the trace."
+  (list (format "Access-Control-Allow-Origin: %s" xueliang-perfetto-origin)
+        "Access-Control-Allow-Methods: GET, OPTIONS"
+        "Access-Control-Allow-Headers: *"
+        "Access-Control-Allow-Private-Network: true"))
+
+(defun xueliang-perfetto--send (proc status headers &optional body)
+  "Send an HTTP response with STATUS, HEADERS and BODY on PROC, then end it."
+  (process-send-string
+   proc
+   (concat (format "HTTP/1.1 %s\r\n" status)
+           (mapconcat #'identity headers "\r\n")
+           "\r\nConnection: close\r\n\r\n"))
+  (when body (process-send-string proc body))
+  (process-send-eof proc))
+
+(defun xueliang-perfetto--bytes (file)
+  "The bytes of FILE, unchanged."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert-file-contents-literally file)
+    (buffer-string)))
+
+(defun xueliang-perfetto--handle (proc request)
+  "Answer the HTTP REQUEST on PROC.  Only the newest trace, at /trace.json."
+  (cond
+   ((string-match-p "\\`OPTIONS " request)
+    (xueliang-perfetto--send proc "204 No Content" (xueliang-perfetto--cors)))
+   ((and (string-match-p "\\`GET /trace\\.json[ ?]" request)
+         (xueliang-perfetto--latest))
+    (let ((body (xueliang-perfetto--bytes (xueliang-perfetto--latest))))
+      (xueliang-perfetto--send
+       proc "200 OK"
+       (append (xueliang-perfetto--cors)
+               (list "Content-Type: application/json"
+                     (format "Content-Length: %d" (string-bytes body))))
+       body)))
+   (t (xueliang-perfetto--send proc "404 Not Found" (xueliang-perfetto--cors)))))
+
+(defun xueliang-perfetto--stop ()
+  "Stop the trace server."
+  (when (timerp xueliang-perfetto--timer) (cancel-timer xueliang-perfetto--timer))
+  (setq xueliang-perfetto--timer nil)
+  (when (process-live-p xueliang-perfetto--server)
+    (delete-process xueliang-perfetto--server))
+  (setq xueliang-perfetto--server nil))
+
+(defun xueliang-perfetto--ensure-server ()
+  "Start the trace server if needed, restart its idle timer, return the port."
+  (unless (process-live-p xueliang-perfetto--server)
+    (setq xueliang-perfetto--server
+          (make-network-process
+           :name "xueliang-perfetto" :server t :noquery t
+           :host "127.0.0.1" :service t :family 'ipv4
+           :filter (lambda (proc string) (xueliang-perfetto--handle proc string))
+           :sentinel #'ignore)))
+  (when (timerp xueliang-perfetto--timer) (cancel-timer xueliang-perfetto--timer))
+  (setq xueliang-perfetto--timer
+        (run-at-time xueliang-perfetto-idle-seconds nil #'xueliang-perfetto--stop))
+  (process-contact xueliang-perfetto--server :service))
+
+(defun xueliang-perfetto-browse ()
+  "Open the newest trace in ui.perfetto.dev, served from this machine."
+  (interactive)
+  (if (not (xueliang-perfetto--latest))
+      (message "No trace yet; record one first")
+    (let* ((port (xueliang-perfetto--ensure-server))
+           (source (format "http://127.0.0.1:%d/trace.json" port)))
+      (browse-url (format "%s/#!/?url=%s" xueliang-perfetto-origin
+                          (url-hexify-string source)))
+      (message "Serving %s on 127.0.0.1:%d" (file-name-nondirectory
+                                            (xueliang-perfetto--latest)) port))))
+;; === end Perfetto (personal) ===
+
 ;; ============================================================
 ;; Modules outside this repo
 ;; ============================================================
