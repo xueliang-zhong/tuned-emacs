@@ -14,7 +14,7 @@
 (require 'evil nil t) ; optional: digit keys in normal and motion state
 
 (autoload 'tuned-jobs "tuned-jobs")
-(autoload 'tuned-perf-trace-open-directory "tuned-perf-trace")
+(autoload 'tuned-perf-trace-browse "tuned-perf-trace" nil t)
 (autoload 'tuned-doctor "tuned-doctor")
 
 ;; ============================================================
@@ -86,7 +86,7 @@ the home screen never has to redraw when a task starts or ends."
      "Open *Tuned Jobs*: running, queued and failed tasks, with their logs")
     ("D" "Tuned Doctor Report" tuned-doctor
      "Show what is wrong: version, load failures, packages and startup")
-    ("P" "Perfetto Trace Folder" tuned-perf-trace-open-directory
+    ("P" "Perfetto Trace Folder" tuned-perf-trace-browse
      "Open the trace folder; drag a trace file into ui.perfetto.dev")
     ("N" "Native Async Compilation Selection"
      tuned-home-native-compile-selection

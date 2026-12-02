@@ -1124,6 +1124,10 @@ built-in mode such as `text-mode' costs nothing and is kept."
 (require 'url-util)
 (defconst xueliang-perfetto-origin "https://ui.perfetto.dev")
 (defconst xueliang-perfetto-idle-seconds 600)
+;; ui.perfetto.dev's Content-Security-Policy allows connect-src only to a few
+;; loopback ports; 9001 is the one its local trace processor uses.  Any other
+;; port is blocked by the page before CORS is even checked.
+(defconst xueliang-perfetto-port 9001)
 (defvar xueliang-perfetto--server nil)
 (defvar xueliang-perfetto--timer nil)
 
@@ -1189,7 +1193,7 @@ built-in mode such as `text-mode' costs nothing and is kept."
     (setq xueliang-perfetto--server
           (make-network-process
            :name "xueliang-perfetto" :server t :noquery t
-           :host "127.0.0.1" :service t :family 'ipv4
+           :host "127.0.0.1" :service xueliang-perfetto-port :family 'ipv4
            :filter (lambda (proc string) (xueliang-perfetto--handle proc string))
            :sentinel #'ignore)))
   (when (timerp xueliang-perfetto--timer) (cancel-timer xueliang-perfetto--timer))
@@ -1208,6 +1212,18 @@ built-in mode such as `text-mode' costs nothing and is kept."
                           (url-hexify-string source)))
       (message "Serving %s on 127.0.0.1:%d" (file-name-nondirectory
                                             (xueliang-perfetto--latest)) port))))
+;; For this author, the shared command (which only shows the trace folder)
+;; is replaced by the one above, so the home screen's "P" link opens Perfetto.
+(with-eval-after-load 'tuned-perf-trace
+  (advice-add 'tuned-perf-trace-browse :override #'xueliang-perfetto-browse))
+;; Keep this command out of M-x completion; it still runs from the home
+;; screen's "P" link and from M-: or a key binding.  The previous filter is kept.
+(let ((previous read-extended-command-predicate))
+  (setq read-extended-command-predicate
+        (lambda (symbol buffer)
+          (and (not (eq symbol 'xueliang-perfetto-browse))
+               (funcall (or previous #'command-completion-default-include-p)
+                        symbol buffer)))))
 ;; === end Perfetto (personal) ===
 
 ;; ============================================================

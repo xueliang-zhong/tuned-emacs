@@ -391,12 +391,10 @@ unless native compilation is unavailable.
 "Stop tracing FUNCTION, now and in later recordings.  A Lisp API.
 
 (fn FUNCTION)")
-(autoload 'tuned-perf-trace-open-directory "tuned-perf-trace"
-"Open the trace output folder in Dired, creating it if it is missing." t)
 (autoload 'tuned-perf-trace-browse "tuned-perf-trace"
-"Open ui.perfetto.dev and show the trace files in a Dired buffer.
-Drag the newest file from Dired into the page.  This command does not
-read a trace inside Emacs: Perfetto draws it in the browser, and the file
+"Show the trace folder in Dired, with the newest trace selected.
+The folder is created if it is missing.  Open ui.perfetto.dev yourself and
+drag the file in: this command does not open a browser, and the trace
 never leaves the machine." t)
 (register-definition-prefixes "tuned-perf-trace" '("tuned-perf-"))
 
@@ -417,8 +415,6 @@ never leaves the machine." t)
 (autoload 'tuned-tagbar-toggle "tuned-tagbar"
 "Toggle the Tagbar-like imenu sidebar." t)
 (register-definition-prefixes "tuned-tagbar" '("tuned-tagbar-"))
-
-
 
 
 ;;; Generated autoloads from tuned-windows.el

@@ -1276,19 +1276,22 @@ its prefix, when the marker goes; it signals nothing on a bad marker."
       (when tuned-perf--recording (tuned-perf--stop))
       (delete-directory dir t))))
 
-(ert-deftest tuned-perf-trace-open-directory-creates-and-shows-it ()
-  "The command creates the trace folder and shows it in Dired."
+(ert-deftest tuned-perf-trace-browse-creates-and-shows-the-folder ()
+  "Without a trace, the command creates the folder, shows it, and opens no browser."
   (let* ((parent (file-name-as-directory (make-temp-file "xlpt-open-" t)))
          (dir (expand-file-name "traces/" parent))
          (tuned-perf-trace-directory dir)
-         shown)
+         (tuned-perf--last-file nil)
+         shown browsed)
     (unwind-protect
         (progn
           (should-not (file-exists-p dir))
-          (cl-letf (((symbol-function 'dired) (lambda (d &rest _) (setq shown d))))
-            (tuned-perf-trace-open-directory))
+          (cl-letf (((symbol-function 'dired) (lambda (d &rest _) (setq shown d)))
+                    ((symbol-function 'browse-url) (lambda (&rest _) (setq browsed t))))
+            (tuned-perf-trace-browse))
           (should (file-directory-p dir))
-          (should (equal shown dir)))
+          (should (equal shown dir))
+          (should-not browsed))
       (delete-directory parent t))))
 
 (provide 'tuned-perf-trace-tests)

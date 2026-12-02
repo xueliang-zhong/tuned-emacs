@@ -2267,26 +2267,20 @@ unless native compilation is unavailable."
                            (file-newer-than-file-p first second)))))))
 
 ;;;###autoload
-(defun tuned-perf-trace-open-directory ()
-  "Open the trace output folder in Dired, creating it if it is missing."
+(defun tuned-perf-trace-browse ()
+  "Show the trace folder in Dired, with the newest trace selected.
+The folder is created if it is missing.  Open ui.perfetto.dev yourself and
+drag the file in: this command does not open a browser, and the trace
+never leaves the machine."
   (interactive)
   (let ((directory (tuned-perf--trace-directory)))
     (make-directory directory t)
-    (dired directory)))
-
-;;;###autoload
-(defun tuned-perf-trace-browse ()
-  "Open ui.perfetto.dev and show the trace files in a Dired buffer.
-Drag the newest file from Dired into the page.  This command does not
-read a trace inside Emacs: Perfetto draws it in the browser, and the file
-never leaves the machine."
-  (interactive)
-  (browse-url "https://ui.perfetto.dev")
-  (if-let* ((file (tuned-perf--latest-file)))
-      (progn
-        (tuned-perf--reveal-file file)
-        (message "tuned-perf: drag %s into ui.perfetto.dev" file))
-    (message "tuned-perf: no trace file yet; record one first")))
+    (if-let* ((file (tuned-perf--latest-file)))
+        (progn
+          (tuned-perf--reveal-file file)
+          (message "tuned-perf: drag %s into ui.perfetto.dev" file))
+      (dired directory)
+      (message "tuned-perf: no trace file yet; record one first"))))
 
 (provide 'tuned-perf-trace)
 ;;; tuned-perf-trace.el ends here
