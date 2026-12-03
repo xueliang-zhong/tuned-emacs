@@ -32,6 +32,7 @@
 
 ;;; Code:
 
+(require 'tuned-help) ; the ? key
 (require 'cl-lib)
 (require 'consult-imenu)
 (require 'seq)
@@ -200,6 +201,16 @@ buffer.  See `tuned-tagbar-toggle' for the commands."
                 (overlay-put overlay 'priority 1)
                 overlay))
   (add-hook 'kill-buffer-hook #'tuned-tagbar--buffer-killed nil t))
+(tuned-help-bind tuned-tagbar-mode-map)
+
+(tuned-help-define-menu tuned-tagbar-mode
+  ("Move"
+   ("<" "Go to the beginning" beginning-of-buffer)
+   (">" "Go to the end" end-of-buffer))
+  ("Tags"
+   ("n" "Next tag" tuned-tagbar-next)
+   ("p" "Previous tag" tuned-tagbar-previous)
+   ("g" "Refresh the tags" tuned-tagbar-refresh)))
 
 ;;; Small helpers
 

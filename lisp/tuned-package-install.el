@@ -10,6 +10,7 @@
 
 ;;; Code:
 
+(require 'tuned-help) ; the ? key
 (require 'cl-lib)
 (require 'subr-x)
 (require 'package)
@@ -27,6 +28,12 @@
 (define-derived-mode tuned-package-install-mode special-mode "Package-Install"
   "Monitor of a package installed by `tuned-package-install'."
   (tuned-spinner-mode-line-install))
+(tuned-help-bind tuned-package-install-mode-map)
+
+(tuned-help-define-menu tuned-package-install-mode
+  ("Move"
+   ("<" "Go to the beginning" beginning-of-buffer)
+   (">" "Go to the end" end-of-buffer)))
 
 (defvar package-archive-contents)
 

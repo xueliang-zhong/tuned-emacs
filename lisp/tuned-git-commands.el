@@ -17,6 +17,7 @@
 
 ;;; Code:
 
+(require 'tuned-help) ; the ? key
 (require 'subr-x)         ; truncate-string-to-width
 (require 'tuned-git-show) ; faces, `--show-commit' and, through it, the core
 (require 'tuned-async)    ; owned processes
@@ -434,6 +435,14 @@ blocking.
   ;; The blame window is narrow: keep the loader at the left edge of the
   ;; mode line, where it is not truncated.
   (tuned-spinner-mode-line-install))
+(tuned-help-bind tuned-gblame-mode-map)
+
+(tuned-help-define-menu tuned-gblame-mode
+  ("Move"
+   ("<" "Go to the beginning" beginning-of-buffer)
+   (">" "Go to the end" end-of-buffer))
+  ("View"
+   ("g" "Refresh the blame" tuned-gblame-refresh)))
 
 ;; Evil's normal state would otherwise take RET, g and q first.
 (require 'evil nil t) ; evil-define-key* below is a function, safe in compiled code

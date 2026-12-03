@@ -39,6 +39,7 @@
 
 ;;; Code:
 
+(require 'tuned-help) ; the ? key
 (require 'cl-lib)        ; cl-letf around `insert-directory'
 (require 'dired)
 (require 'seq)           ; seq-find, seq-take
@@ -850,6 +851,71 @@ reading a directory and refreshing it happen in a subprocess."
   (hl-line-mode 1)
   (add-hook 'post-command-hook #'tuned-dired--post-command nil t)
   (add-hook 'kill-buffer-hook #'tuned-dired--teardown nil t))
+(tuned-help-bind tuned-dired-mode-map)
+
+(tuned-help-define-menu tuned-dired-mode
+  ("Move"
+   ("n" "Next line" dired-next-line)
+   ("p" "Previous line" dired-previous-line)
+   ("j" "Next line (Vim)" dired-next-line)
+   ("k" "Previous line (Vim)" dired-previous-line)
+   ("<" "Previous directory line" dired-prev-dirline)
+   (">" "Next directory line" dired-next-dirline)
+   ("^" "Up to the parent folder" dired-up-directory)
+   ("h" "Up to the parent folder" tuned-dired-up-directory)
+   ("J" "Jump to a file by name" dired-goto-file))
+  ("Open"
+   ("l" "Open the file, or enter the folder" tuned-dired-open)
+   ("a" "Open in place of this folder" dired-find-alternate-file)
+   ("v" "View the file read-only" dired-view-file)
+   ("F" "Open all marked files" dired-do-find-marked-files)
+   ("E" "Open with the system program" dired-do-open)
+   ("W" "Open in a browser" browse-url-of-dired-file))
+  ("Mark"
+   ("m" "Mark" dired-mark)
+   ("u" "Unmark" dired-unmark)
+   ("U" "Unmark all" dired-unmark-all-marks)
+   ("t" "Toggle marks" dired-toggle-marks)
+   ("d" "Flag for deletion" dired-flag-file-deletion)
+   ("x" "Delete the flagged files" dired-do-flagged-delete)
+   ("#" "Flag auto-save files" dired-flag-auto-save-files))
+  ("On marked files"
+   ("C" "Copy" dired-do-copy)
+   ("R" "Rename or move" dired-do-rename)
+   ("D" "Delete" dired-do-delete)
+   ("S" "Make symbolic links" dired-do-symlink)
+   ("H" "Make hard links" dired-do-hardlink)
+   ("T" "Touch (set time)" dired-do-touch)
+   ("M" "Change mode" dired-do-chmod)
+   ("G" "Change group" dired-do-chgrp)
+   ("O" "Change owner" dired-do-chown)
+   ("Z" "Compress or uncompress" dired-do-compress)
+   ("c" "Compress to an archive" dired-do-compress-to)
+   ("B" "Byte-compile" dired-do-byte-compile)
+   ("L" "Load as Emacs Lisp" dired-do-load)
+   ("P" "Print" dired-do-print)
+   ("!" "Run a shell command" dired-do-shell-command)
+   ("&" "Run a command asynchronously" dired-do-async-shell-command)
+   ("@" "Open with sudo" tramp-dired-find-file-with-sudo))
+  ("View"
+   ("g" "Refresh" revert-buffer)
+   ("r" "Redisplay" dired-do-redisplay)
+   ("o" "Toggle sort order" dired-sort-toggle-or-edit)
+   ("(" "Show or hide details" dired-hide-details-mode)
+   ("$" "Show or hide the subfolder" dired-hide-subdir)
+   ("I" "Insert the subfolder" dired-maybe-insert-subdir)
+   ("i" "Toggle read-only" dired-toggle-read-only)
+   ("=" "Diff with the file" dired-diff)
+   ("y" "Show the file type" dired-show-file-type)
+   ("w" "Copy the file name" dired-copy-filename-as-kill)
+   ("+" "Create a folder" dired-create-directory)
+   ("." "Clean up backup files" dired-clean-directory)
+   ("Q" "Find and replace in marked files" dired-do-find-regexp-and-replace)
+   ("A" "Find a regexp in marked files" dired-do-find-regexp)
+   ("V" "Run a mail command" dired-do-run-mail)
+   ("N" "Show the man page" dired-do-man)
+   ("X" "Run a shell command" dired-do-shell-command)
+   ("Y" "Copy the file name" dired-copy-filename-as-kill)))
 
 (define-derived-mode tuned-dired-preview-mode special-mode "Tuned-Preview"
   "Mode for the asynchronous preview shown by `tuned-dired'.
@@ -864,6 +930,14 @@ preview window and `g' loads the file again."
   (add-hook 'window-selection-change-functions #'tuned-dired-preview--enter nil t)
   (add-hook 'window-buffer-change-functions #'tuned-dired-preview--enter nil t)
   (add-hook 'kill-buffer-hook #'tuned-dired-preview--teardown nil t))
+(tuned-help-bind tuned-dired-preview-mode-map)
+
+(tuned-help-define-menu tuned-dired-preview-mode
+  ("Move"
+   ("<" "Go to the beginning" beginning-of-buffer)
+   (">" "Go to the end" end-of-buffer))
+  ("View"
+   ("g" "Refresh the preview" revert-buffer)))
 
 (defvar-keymap tuned-dired-preview-mode-map
   :doc "Keymap for `tuned-dired-preview-mode'."

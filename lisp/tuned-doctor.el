@@ -13,6 +13,7 @@
 
 ;;; Code:
 
+(require 'tuned-help) ; the ? key
 (require 'package)
 (require 'seq)
 (require 'subr-x)
@@ -366,6 +367,12 @@ still run."
   (setq-local font-lock-defaults '(tuned-doctor-font-lock-keywords t))
   (setq-local revert-buffer-function #'tuned-doctor--revert)
   (font-lock-mode 1))
+(tuned-help-bind tuned-doctor-mode-map)
+
+(tuned-help-define-menu tuned-doctor-mode
+  ("Move"
+   ("<" "Go to the beginning" beginning-of-buffer)
+   (">" "Go to the end" end-of-buffer)))
 
 ;;;###autoload
 (defun tuned-doctor ()

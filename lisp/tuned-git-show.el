@@ -13,6 +13,7 @@
 
 ;;; Code:
 
+(require 'tuned-help) ; the ? key
 (require 'subr-x)
 (require 'seq)
 (require 'tuned-async)
@@ -332,6 +333,12 @@ The buffer opens at once and fills when `git show' answers."
 (define-derived-mode tuned-git-show-mode special-mode "Git-Show"
   "Major mode for `tuned-git-show-commit' buffers."
   (require 'diff-mode))
+(tuned-help-bind tuned-git-show-mode-map)
+
+(tuned-help-define-menu tuned-git-show-mode
+  ("Move"
+   ("<" "Go to the beginning" beginning-of-buffer)
+   (">" "Go to the end" end-of-buffer)))
 
 (provide 'tuned-git-show)
 ;;; tuned-git-show.el ends here

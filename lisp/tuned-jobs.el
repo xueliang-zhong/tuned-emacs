@@ -43,6 +43,7 @@
 
 ;;; Code:
 
+(require 'tuned-help) ; the ? key
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
@@ -293,6 +294,12 @@ A failure usually ends with the line that says why, after progress."
 (define-derived-mode tuned-jobs-log-mode special-mode "Tuned-Jobs-Log"
   "Major mode for the output of one task shown by `tuned-jobs'."
   (setq-local truncate-lines t))
+(tuned-help-bind tuned-jobs-log-mode-map)
+
+(tuned-help-define-menu tuned-jobs-log-mode
+  ("Move"
+   ("<" "Go to the beginning" beginning-of-buffer)
+   (">" "Go to the end" end-of-buffer)))
 
 (defun tuned-jobs--log-name (task)
   "Return a fresh hidden buffer name for TASK's log.
@@ -535,6 +542,15 @@ clears the unseen count: the failures it counted are gone from the registry."
 (define-derived-mode tuned-jobs-mode special-mode "Tuned-Jobs"
   "Major mode for the dashboard of asynchronous tasks."
   (setq-local truncate-lines t))
+(tuned-help-bind tuned-jobs-mode-map)
+
+(tuned-help-define-menu tuned-jobs-mode
+  ("Move"
+   ("<" "Go to the beginning" beginning-of-buffer)
+   (">" "Go to the end" end-of-buffer))
+  ("Tasks"
+   ("k" "Cancel the task at point" tuned-jobs-cancel-at-point)
+   ("g" "Refresh the list" tuned-jobs-refresh)))
 
 (defun tuned-jobs--task-at-point ()
   "Return the task on the current line, or nil."

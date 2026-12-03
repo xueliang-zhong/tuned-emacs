@@ -33,6 +33,7 @@
 
 ;;; Code:
 
+(require 'tuned-help) ; the ? key
 (require 'subr-x)
 (require 'tuned-async)
 (require 'tuned-spinner)
@@ -309,6 +310,14 @@ prefix argument, always look for a man page."
 The page is read-only.  `g' looks it up again, `RET' or a mouse click
 on a cross reference opens that page, and `q' quits."
   (setq-local truncate-lines t))
+(tuned-help-bind tuned-lookup-mode-map)
+
+(tuned-help-define-menu tuned-lookup-mode
+  ("Move"
+   ("<" "Go to the beginning" beginning-of-buffer)
+   (">" "Go to the end" end-of-buffer))
+  ("View"
+   ("g" "Look up the topic again" tuned-lookup-revert)))
 
 ;; Evil owns `K'; replacing only its lookup function keeps every other
 ;; Evil motion and every mode that remaps `K' unchanged.

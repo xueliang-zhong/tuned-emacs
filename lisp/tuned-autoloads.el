@@ -201,6 +201,14 @@ or shows the commit at point.
 (register-definition-prefixes "tuned-git-status" '("tuned-git-s"))
 
 
+;;; Generated autoloads from tuned-help.el
+
+(autoload 'tuned-help "tuned-help"
+"Show the keys of this buffer in a menu, the same in every tuned-emacs buffer.
+A key in the menu runs its command.  ESC and C-g leave the menu." t)
+(register-definition-prefixes "tuned-help" '("tuned-help-"))
+
+
 ;;; Generated autoloads from tuned-home.el
 
 (autoload 'tuned-home "tuned-home"

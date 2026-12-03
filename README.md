@@ -29,6 +29,11 @@ Each item links to the report that describes the measurement and the change.
   and works without native compilation. The Home screen's [N] link opens
   whichever selection this Emacs supports. Both share one queue and
   monitor, so one child Emacs runs at a time.
+- **`?` in every tuned-emacs buffer.** Dired, Git status, the jobs list,
+  the doctor and the others open a transient menu of the keys that work
+  in that buffer, each with what it does. Press a key to run it; ESC or
+  C-g leaves the menu. The home screen is the one exception. See
+  [lisp/tuned-help.el](lisp/tuned-help.el).
 - **Async Git status (`tuned-git-status`).** A git status buffer that
   works like magit-status, so opening it does not block the UI. The
   git commands run in parallel, and only the render runs on the UI

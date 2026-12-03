@@ -29,6 +29,7 @@
 
 ;;; Code:
 
+(require 'tuned-help) ; the ? key
 (require 'subr-x)       ; string-trim-right
 (require 'seq)          ; seq-find, seq-remove
 (require 'tuned-async)  ; the shared loading indicator and write queue
@@ -920,10 +921,29 @@ starts four processes instead of over fifty."
   (setq-local revert-buffer-function
               (lambda (_ignore-auto _noconfirm)
                 (tuned-git-status))))
+(tuned-help-bind tuned-git-status-mode-map)
+
+(tuned-help-define-menu tuned-git-status-mode
+  ("Stage"
+   ("s" "Stage the hunk, file or section" tuned-git-status-stage)
+   ("u" "Unstage the hunk, file or section" tuned-git-status-unstage)
+   ("S" "Stage every change" tuned-git-status-stage-all)
+   ("U" "Unstage everything" tuned-git-status-unstage-all)
+   ("x" "Discard the change" tuned-git-status-discard)
+   ("X" "Discard the change" tuned-git-status-discard))
+  ("Remote"
+   ("f" "Fetch" tuned-git-status-fetch)
+   ("F" "Pull" tuned-git-status-pull)
+   ("p" "Push" tuned-git-status-push)
+   ("P" "Push to a chosen remote" tuned-git-status-push))
+  ("Move"
+   ("<" "Go to the beginning" beginning-of-buffer)
+   (">" "Go to the end" end-of-buffer)))
 
 (define-derived-mode tuned-git-show-mode special-mode "Git-Show"
   "Major mode for `tuned-git-show-commit' buffers."
   (require 'diff-mode))
+(tuned-help-bind tuned-git-show-mode-map)
 
 (defun tuned-git-status--root ()
   "Return the expanded Git root for `default-directory', or nil.

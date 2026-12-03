@@ -16,6 +16,7 @@
 
 ;;; Code:
 
+(require 'tuned-help) ; the ? key
 (require 'cl-lib)
 (require 'subr-x)
 (require 'tuned-async)
@@ -56,6 +57,12 @@ dashboard task, and WORD starts the messages.")
   "Monitor of compilations started by `tuned-async-native-compile' and
 `tuned-async-byte-compile'."
   (tuned-spinner-mode-line-install))
+(tuned-help-bind tuned-native-compile-mode-map)
+
+(tuned-help-define-menu tuned-native-compile-mode
+  ("Move"
+   ("<" "Go to the beginning" beginning-of-buffer)
+   (">" "Go to the end" end-of-buffer)))
 
 (defun tuned-native-compile--buffer ()
   "The monitor buffer, shown if it is not already visible."
