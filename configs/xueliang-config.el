@@ -1136,6 +1136,14 @@ built-in mode such as `text-mode' costs nothing and is kept."
            "g g" "git status"     #'xueliang-git-status-window)
 
 ;; ============================================================
+;; Perf trace: also record the file-opening functions
+;; ============================================================
+;; The trace records commands, timers and find-file on its own; these two
+;; add the wrappers themselves, so a recording shows their own cost too.
+(tuned-perf-trace-function 'tuned-find-file)
+(tuned-perf-trace-function 'tuned-find-file-noselect)
+
+;; ============================================================
 ;; Modules outside this repo
 ;; ============================================================
 ;; A folder outside this repo may hold Emacs Lisp that builds on these

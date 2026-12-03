@@ -47,6 +47,7 @@
 (require 'tuned-async)   ; owned processes
 (require 'tuned-spinner) ; the loader
 (require 'tuned-windows) ; source and special windows do not mix
+(require 'tuned-find-file) ; opening a file without waiting for git
 (require 'evil nil t)    ; optional: the normal-state bindings below
 
 ;; `tuned-jobs' loads on the first task, not at startup.
@@ -392,7 +393,7 @@ No other window is touched, and focus stays where it is."
 
 (defun tuned-dired--open-other-window (file)
   "Visit FILE in a source window, select it and return the window."
-  (let* ((buffer (find-file-noselect file))
+  (let* ((buffer (tuned-find-file-noselect file))
          (window (tuned-dired--display-in
                   (tuned-dired--target-window buffer t) buffer)))
     (select-window window)
@@ -486,7 +487,7 @@ is cancelled, so it cannot fill the buffer again after this."
 
 (defun tuned-dired-preview--entry-buffer (entry)
   "Return the buffer visiting the file ENTRY.  Folders are never previewed."
-  (find-file-noselect entry))
+  (tuned-find-file-noselect entry))
 
 (defun tuned-dired-preview--enter (&optional window)
   "Show this preview's entry in WINDOW once WINDOW is selected.

@@ -9,6 +9,7 @@
 
 ;;; Code:
 
+(require 'tuned-find-file) ; opening a file without waiting for git
 (require 'seq)
 (require 'recentf)
 (require 'tuned-core) ; tuned-lisp-dir, for the native-compile list
@@ -66,7 +67,7 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
      (lambda (file i)
        (fancy-splash-insert
         :face 'default (if (< i 9) (format "[%d]  " (1+ i)) "     ")
-        :link (list file (lambda (_button) (find-file file)))
+        :link (list file (lambda (_button) (tuned-find-file file)))
         "\n"))
      tuned-home--files)))
 
@@ -113,7 +114,7 @@ Both open a selection of packages to compile in the background, the way
   (append tuned-home--actions (list (tuned-home--compile-action))))
 
 (defconst tuned-home--start-actions
-  '(("O" "Open a File" find-file)
+  '(("O" "Open a File" tuned-find-file)
     ("T" "Open Tuned Emacs Repo" tuned-home--open-tuned-emacs)
     ("?" "Key Bindings" tuned-leader-describe-bindings))
   "Links under \"To start\", on one line, as (KEY LABEL COMMAND).")
@@ -356,7 +357,7 @@ link and \\[revert-buffer] redraws."
        ,(format "Open the recent file that key %d lists." digit)
        (interactive)
        (when-let* ((file (nth ,(1- digit) tuned-home--files)))
-         (find-file file)))))
+         (tuned-find-file file)))))
 
 (tuned-home--define-open-recent 1)
 (tuned-home--define-open-recent 2)

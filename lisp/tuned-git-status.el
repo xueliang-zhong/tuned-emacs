@@ -29,6 +29,7 @@
 
 ;;; Code:
 
+(require 'tuned-find-file) ; opening a file without waiting for git
 (require 'tuned-help) ; the ? key
 (require 'subr-x)       ; string-trim-right
 (require 'seq)          ; seq-find, seq-remove
@@ -764,7 +765,7 @@ On a hunk, open its file at the line the hunk line belongs to."
                 (display-buffer-overriding-action
                  '(tuned-windows-display-buffer-action
                    (inhibit-same-window . t))))
-            (find-file path))
+            (tuned-find-file path))
           (goto-char (point-min))
           (forward-line (1- line))
           (when (get-buffer-window (current-buffer) t)

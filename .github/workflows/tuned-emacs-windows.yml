@@ -75,7 +75,8 @@ jobs:
             tests/tuned-eshell-tests.el \
             tests/tuned-native-compile-tests.el \
             tests/tuned-help-tests.el \
-            tests/tuned-completion-tests.el; do
+            tests/tuned-completion-tests.el \
+            tests/tuned-find-file-tests.el; do
             echo "== $suite"
             emacs -Q --batch -L lisp -L tests -l "$suite" -f ert-run-tests-batch-and-exit
           done

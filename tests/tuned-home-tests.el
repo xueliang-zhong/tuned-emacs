@@ -51,7 +51,7 @@
         (should (equal tuned-home--files (delete-dups (copy-sequence tuned-home--files))))
         (should (string-match-p "\\[9\\]  /tmp/tuned-home-09.txt" (buffer-string)))
         (should-not (string-match-p "tuned-home-10.txt" (buffer-string)))
-        (cl-letf (((symbol-function 'find-file) (lambda (f) (setq opened f))))
+        (cl-letf (((symbol-function 'tuned-find-file) (lambda (f &rest _) (setq opened f))))
           (call-interactively (local-key-binding (kbd "3"))))
         (should (equal opened "/tmp/tuned-home-03.txt"))))))
 

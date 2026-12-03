@@ -17,6 +17,7 @@
 
 ;;; Code:
 
+(require 'tuned-find-file) ; opening a file without waiting for git
 (require 'evil nil t) ; evil-define-key below is a macro: loaded now, or it is compiled as a call
 (require 'seq)
 ;; tuned-root and tuned-user-file, for SPC f e d.
@@ -52,7 +53,7 @@
 (defun tuned-sk-open-dotfile ()
   "Open the user's config, or the template when there is no user folder."
   (interactive)
-  (find-file (or (tuned-user-file "config.el")
+  (tuned-find-file (or (tuned-user-file "config.el")
                  (expand-file-name "configs/config.el" tuned-root))))
 (defun tuned-sk-relative-line-numbers () "Toggle relative line numbers." (interactive)
   (setq-local display-line-numbers
@@ -113,7 +114,7 @@
   "e r" "spell: region" #'tuned-consult-spell-region
 
   "f" "files" nil
-  "f f" "find file"     #'find-file
+  "f f" "find file"     #'tuned-find-file
   "f r" "recent files"  #'consult-recent-file
   "f s" "save"          #'save-buffer
   "f S" "save all"      #'save-some-buffers
@@ -300,7 +301,7 @@ temporary: a restart from it goes to the home buffer."
             (dir (plist-get place :dired)))
         (cond
          ((and file (file-exists-p file))
-          (find-file-noselect file))
+          (tuned-find-file-noselect file))
          ((and dir (file-directory-p (if (consp dir) (car dir) dir)))
           (dired-noselect dir))))
     (error nil)))
