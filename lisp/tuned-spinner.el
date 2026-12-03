@@ -50,14 +50,22 @@
   :group 'convenience)
 
 (defcustom tuned-spinner-style 'auto
-  "Which frames loaders use.
-`auto' uses the dot wave when the display can draw it from the mode
-line's own font (or, in a terminal, over UTF-8), and ASCII otherwise.
-`dots' and `ascii' force one of them, e.g. `ascii' for a terminal whose
-font lacks the dots."
-  :type '(choice (const :tag "Dots when safe, else ASCII" auto)
-                 (const :tag "Always dots" dots)
-                 (const :tag "Always ASCII" ascii))
+  "Which animation loaders use.
+`auto' (the default) is the dot wave when the display can draw it from the
+mode line's own font (or, in a terminal, over UTF-8), and the ASCII bar
+otherwise.  `dots' forces the dot wave.  `pacman' is the Pac-Man chase and
+`bounce' a bar bouncing in a box, and `spin' a three-character rotor
+[-] [\\] [|] [/]; all are plain ASCII and draw everywhere.  `ascii' is the
+same rotor in its older order, kept as the fallback for a terminal.
+`random' picks one of `tuned-spinner-random-styles' each time a loader starts,
+so each animation can differ from the last."
+  :type '(choice (const :tag "Dot wave when safe, else ASCII bar" auto)
+                 (const :tag "Dot wave" dots)
+                 (const :tag "Pac-Man" pacman)
+                 (const :tag "Bouncing bar" bounce)
+                 (const :tag "Spinning rotor" spin)
+                 (const :tag "ASCII bar" ascii)
+                 (const :tag "Random, a different one each time" random))
   :group 'tuned-spinner)
 
 (defcustom tuned-spinner-show-delay 0.1
@@ -87,15 +95,67 @@ tint.  Terminals with fewer than 256 colours get no tint."
 (defvar tuned-spinner-frames '("[|]" "[/]" "[-]" "[\\]")
   "ASCII frames, which every display draws.")
 
+(defvar tuned-spinner-spin-frames '("[-]" "[\\]" "[|]" "[/]")
+  "A three-character rotor turning - \\ | /, for the `spin' style.
+Every frame is three cells wide, so text beside it never moves.")
+
 (defvar tuned-spinner-dot-frames '("●··" "·●·" "··●" "·●·")
   "Dot-wave frames, used when the display draws them from its own font.
 ● and · are in JetBrains Mono, Menlo and Consolas, so the wave shows on
 macOS, Windows and most Linux setups alike.")
 
+(defface tuned-spinner-pacman
+  '((t :foreground "#f5c518" :weight bold))
+  "The Pac-Man of the loader: a warm yellow that reads on light and dark."
+  :group 'tuned-spinner)
+
+(defface tuned-spinner-pellet
+  '((t :inherit shadow))
+  "The dots Pac-Man eats, and the empty track: quiet, so Pac-Man stands out."
+  :group 'tuned-spinner)
+
+(defface tuned-spinner-power
+  '((t :foreground "#4f8cff" :weight bold))
+  "The power pellet Pac-Man chases: a blue that stands out from the yellow."
+  :group 'tuned-spinner)
+
+(defun tuned-spinner--pacman-frame (text)
+  "Return TEXT with each character in the face of its part of the chase.
+`c' is Pac-Man, `O' the power pellet, and the rest the dots and the track."
+  (let ((frame (copy-sequence text)))
+    (dotimes (i (length frame))
+      (put-text-property
+       i (1+ i) 'face
+       (pcase (aref frame i)
+         (?c 'tuned-spinner-pacman)
+         (?O 'tuned-spinner-power)
+         (_ 'tuned-spinner-pellet))
+       frame))
+    frame))
+
+(defvar tuned-spinner-pacman-frames
+  (mapcar #'tuned-spinner--pacman-frame
+          '("c...O" ".c..O" "..c.O" "...cO" "....c"))
+  "Pac-Man chasing the power pellet: five frames, each five cells wide.
+Pac-Man eats the pellet, and the loader starts again.  Every frame is the
+same width, so text beside it never moves.")
+
+(defvar tuned-spinner-bounce-frames
+  '("[=  ]" "[ = ]" "[  =]" "[ = ]")
+  "A bar bouncing inside a box: four frames, each five cells wide.
+Five cells is the most a frame here needs: a bar with two cells either
+side of it.  Every frame is the same width, so text beside it never moves.")
+
 (defvar tuned-spinner-interval 0.1
-  "Seconds between frames.
+  "Seconds between frames of the dot wave and the ASCII bar.
 Ten frames a second reads as motion without flicker, and keeps the
 redraws cheap over ssh.")
+
+(defvar tuned-spinner-pacman-interval 0.15
+  "Seconds between frames of Pac-Man, which moves in larger steps.")
+
+(defvar tuned-spinner-bounce-interval 0.15
+  "Seconds between frames of the bouncing bar.")
 
 ;; ============================================================
 ;; Frames
@@ -116,17 +176,58 @@ redraws cheap over ssh.")
                 (eq (coding-system-type coding) 'utf-8)
                 (char-displayable-p char))))))
 
+(defun tuned-spinner--auto-dots-p ()
+  "Non-nil when `auto' draws the dot wave on the selected frame's display."
+  (seq-every-p #'tuned-spinner--glyph-safe-p
+               (delete-dups (string-to-list
+                             (apply #'concat tuned-spinner-dot-frames)))))
+
+(defcustom tuned-spinner-random-styles '(dots pacman bounce spin)
+  "The styles `random' chooses from, each time a loader starts.
+`dots' is left out on a display that cannot draw its dots.  `ascii' is not
+here: `spin' is the same rotor."
+  :type '(repeat (choice (const dots) (const pacman) (const bounce)
+                         (const spin) (const ascii))))
+
+(defun tuned-spinner--resolve-style ()
+  "Return the concrete style a loader that starts now uses.
+`auto' is the dot wave or the ASCII bar; `random' picks from
+`tuned-spinner-random-styles', once per loader."
+  (pcase tuned-spinner-style
+    ('random
+     (let ((pool (seq-filter (lambda (style)
+                               (or (not (eq style 'dots))
+                                   (tuned-spinner--auto-dots-p)))
+                             tuned-spinner-random-styles)))
+       (if pool (nth (random (length pool)) pool) 'ascii)))
+    ('auto (if (tuned-spinner--auto-dots-p) 'dots 'ascii))
+    (style style)))
+
+(defun tuned-spinner--frames-for (style)
+  "The frames of the concrete STYLE."
+  (pcase style
+    ('ascii tuned-spinner-frames)
+    ('dots tuned-spinner-dot-frames)
+    ('pacman tuned-spinner-pacman-frames)
+    ('bounce tuned-spinner-bounce-frames)
+    ('spin tuned-spinner-spin-frames)
+    (_ tuned-spinner-frames)))
+
+(defun tuned-spinner--interval-for (style)
+  "The seconds per frame of the concrete STYLE."
+  (pcase style
+    ('pacman tuned-spinner-pacman-interval)
+    ('bounce tuned-spinner-bounce-interval)
+    (_ tuned-spinner-interval)))
+
 (defun tuned-spinner-default-frames ()
   "Return the frames loaders use on the selected frame's display.
 See `tuned-spinner-style'."
-  (pcase tuned-spinner-style
-    ('ascii tuned-spinner-frames)
-    ('dots tuned-spinner-dot-frames)
-    (_ (if (seq-every-p #'tuned-spinner--glyph-safe-p
-                        (delete-dups (string-to-list
-                                      (apply #'concat tuned-spinner-dot-frames))))
-           tuned-spinner-dot-frames
-         tuned-spinner-frames))))
+  (tuned-spinner--frames-for (tuned-spinner--resolve-style)))
+
+(defun tuned-spinner-default-interval ()
+  "Return the seconds per frame of the frames `tuned-spinner-default-frames' gives."
+  (tuned-spinner--interval-for (tuned-spinner--resolve-style)))
 
 
 (defvar tuned-spinner-two-dot-frames
@@ -178,10 +279,16 @@ loader stops, so it can both draw and clear the loader.  ARGS is a plist:
 Frames are drawn in the `tuned-spinner' face.  The first frame is drawn
 before this function returns.  Return the state."
   (tuned-spinner-stop)
-  (let* ((frames (mapcar (lambda (frame) (propertize frame 'face 'tuned-spinner))
+  (let* ((style (tuned-spinner--resolve-style))
+         (frames (mapcar (lambda (frame)
+                           ;; A frame with its own faces keeps them.
+                           (if (text-properties-at 0 frame)
+                               frame
+                             (propertize frame 'face 'tuned-spinner)))
                          (or (plist-get args :frames)
-                             (tuned-spinner-default-frames))))
-         (interval (or (plist-get args :interval) tuned-spinner-interval))
+                             (tuned-spinner--frames-for style))))
+         (interval (or (plist-get args :interval)
+                       (tuned-spinner--interval-for style)))
          (buffer (current-buffer)))
     (unless frames
       (user-error "A spinner needs at least one frame"))

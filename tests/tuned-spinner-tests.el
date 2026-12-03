@@ -141,3 +141,82 @@
       (should (equal "#333333" (tuned-spinner--tint-color 'mode-line-active))))
     (let ((tuned-spinner-tint nil))
       (should-not (tuned-spinner--tint-color 'mode-line-active)))))
+
+;;; Selectable styles
+
+(ert-deftest tuned-spinner-style-picks-its-frames-and-interval ()
+  "Each style gives its own frames, and Pac-Man and the bounce have their own pace."
+  (let ((tuned-spinner-style 'pacman))
+    (should (equal (tuned-spinner-default-frames) tuned-spinner-pacman-frames))
+    (should (= tuned-spinner-pacman-interval (tuned-spinner-default-interval))))
+  (let ((tuned-spinner-style 'bounce))
+    (should (equal (tuned-spinner-default-frames) tuned-spinner-bounce-frames))
+    (should (= tuned-spinner-bounce-interval (tuned-spinner-default-interval))))
+  (let ((tuned-spinner-style 'dots))
+    (should (equal (tuned-spinner-default-frames) tuned-spinner-dot-frames))
+    (should (= tuned-spinner-interval (tuned-spinner-default-interval)))))
+
+(ert-deftest tuned-spinner-styles-keep-a-fixed-width ()
+  "Every frame of every style is the same width, at most five cells."
+  (dolist (frames (list tuned-spinner-pacman-frames tuned-spinner-bounce-frames
+                        tuned-spinner-dot-frames tuned-spinner-frames))
+    (let ((width (string-width (car frames))))
+      (should (<= width 5))
+      (dolist (frame frames)
+        (should (= width (string-width frame)))))))
+
+(ert-deftest tuned-spinner-bounce-is-plain-ascii ()
+  "The bouncing bar is ASCII, so it draws the same on every display."
+  (should (seq-every-p (lambda (c) (< c 128))
+                       (apply #'concat tuned-spinner-bounce-frames))))
+
+(ert-deftest tuned-spinner-pacman-frames-have-their-colours ()
+  "Pac-Man is yellow, the power pellet blue, and a loader keeps those faces."
+  (let ((frame (nth 0 tuned-spinner-pacman-frames)))
+    (should (eq 'tuned-spinner-pacman (get-text-property 0 'face frame)))
+    (should (eq 'tuned-spinner-power (get-text-property 4 'face frame))))
+  (let ((tuned-spinner-style 'pacman) seen)
+    (tuned-spinner-start (lambda (text) (push text seen)) :limit 1)
+    (should (eq 'tuned-spinner-pacman (get-text-property 0 'face (car (last seen)))))
+    (tuned-spinner-stop)))
+
+(ert-deftest tuned-spinner-spin-turns-a-rotor ()
+  "The spin style is a three-cell rotor turning - \\ | /, in that order."
+  (let ((tuned-spinner-style 'spin))
+    (should (equal (tuned-spinner-default-frames) '("[-]" "[\\]" "[|]" "[/]")))
+    (should (= tuned-spinner-interval (tuned-spinner-default-interval))))
+  (dolist (frame (mapcar (lambda (f) (apply #'string (seq-subseq (string-to-list f) 1 2)))
+                         tuned-spinner-spin-frames))
+    (should (= 1 (length frame))))
+  (should (seq-every-p (lambda (f) (= 3 (string-width f))) tuned-spinner-spin-frames)))
+
+(ert-deftest tuned-spinner-random-picks-from-its-pool ()
+  "Random chooses a style from `tuned-spinner-random-styles', and sometimes differs."
+  (let ((tuned-spinner-style 'random)
+        (tuned-spinner-random-styles '(pacman bounce spin))
+        seen)
+    (dotimes (_ 60)
+      (push (tuned-spinner--resolve-style) seen))
+    (should (seq-every-p (lambda (style) (memq style '(pacman bounce spin))) seen))
+    (should (> (length (delete-dups seen)) 1))))
+
+(ert-deftest tuned-spinner-random-keeps-dots-out-when-they-cannot-draw ()
+  "On a display without the dots, random does not choose the dot wave."
+  (let ((tuned-spinner-style 'random)
+        (tuned-spinner-random-styles '(dots spin)))
+    (cl-letf (((symbol-function 'tuned-spinner--auto-dots-p) (lambda () nil)))
+      (dotimes (_ 30)
+        (should (eq 'spin (tuned-spinner--resolve-style)))))))
+
+(ert-deftest tuned-spinner-random-frames-and-interval-agree ()
+  "A loader that starts with random uses one style's frames and interval together."
+  (let ((tuned-spinner-style 'random)
+        (tuned-spinner-random-styles '(pacman bounce)))
+    (dotimes (_ 20)
+      (let ((state (tuned-spinner-start (lambda (_text) nil) :limit 1)))
+        (unwind-protect
+            (should (or (and (equal (plist-get state :frames) tuned-spinner-pacman-frames)
+                             (= (plist-get state :interval) tuned-spinner-pacman-interval))
+                        (and (equal (plist-get state :frames) tuned-spinner-bounce-frames)
+                             (= (plist-get state :interval) tuned-spinner-bounce-interval))))
+          (tuned-spinner-stop))))))
