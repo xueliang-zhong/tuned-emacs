@@ -47,6 +47,11 @@
   ;; so both leaders work everywhere.  Must be set before the evil module.
   (setq evil-collection-key-blacklist '("SPC" ","))
   (require 'crafted-defaults-config)   ; sane built-in defaults
+  ;; Crafted turns on `global-completion-preview-mode' there: the grey
+  ;; completion text after point, in every buffer, eshell included.  This
+  ;; profile wants the TAB completion only, so it is off.
+  (when (fboundp 'global-completion-preview-mode)
+    (global-completion-preview-mode -1))
   (require 'crafted-completion-config) ; vertico, consult, cape
   ;; Crafted's Cape block puts this on `eshell-mode-hook' even when corfu is
   ;; absent; it calls `corfu-mode', which would be a void function here.
