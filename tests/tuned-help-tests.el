@@ -113,5 +113,21 @@
     (define-key map "k" #'undo)
     (should (equal '(("k" . undo)) (tuned-help-tests--keys map)))))
 
+(ert-deftest tuned-help-columns-stay-within-the-frame-height ()
+  "A written menu is split into columns no taller than the limit, unless one group alone is."
+  (dolist (entry tuned-help--menu-specs)
+    (dolist (column (tuned-help--columns (cdr entry)))
+      (let ((rows (apply #'+ (mapcar (lambda (g) (1+ (length (cdr g)))) column))))
+        (should (or (<= rows tuned-help-menu-column-rows)
+                    (= 1 (length column))))))))
+
+(ert-deftest tuned-help-columns-keep-every-group-once ()
+  "Packing a menu into columns keeps all its groups, in order."
+  (let* ((groups (mapcar (lambda (n) (cons (format "G%d" n)
+                                          (make-list 10 '("k" "d" ignore))))
+                         (number-sequence 1 7)))
+         (packed (apply #'append (tuned-help--columns groups))))
+    (should (equal groups packed))))
+
 (provide 'tuned-help-tests)
 ;;; tuned-help-tests.el ends here

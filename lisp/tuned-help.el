@@ -157,21 +157,53 @@ shows what the key really does."
           (evil-define-key* 'normal map key command)
           (evil-define-key* 'motion map key command))))))
 
+(defconst tuned-help-menu-column-rows 26
+  "The most lines a column of a written help menu may take.
+A column taller than the frame is cut off at the bottom, and a menu wider
+than the frame at the right, so a long menu is split into more columns.")
+
+(defun tuned-help--columns (groups)
+  "Pack GROUPS, in order, into columns of at most `tuned-help-menu-column-rows'.
+Each group takes its title line and one line per key; a group is never split
+between columns, and a group taller than a column gets a column of its own.
+Return a list of columns, each a list of groups."
+  (let (columns column (rows 0))
+    (dolist (group groups)
+      (let ((size (1+ (length (cdr group)))))
+        (when (and column (> (+ rows size) tuned-help-menu-column-rows))
+          (push (nreverse column) columns)
+          (setq column nil rows 0))
+        (push group column)
+        (setq rows (+ rows size))))
+    (when column (push (nreverse column) columns))
+    (nreverse columns)))
+
+(defun tuned-help--column-layout (column)
+  "The transient layout vector of COLUMN, a list of groups shown one under another.
+The first group's title heads the column.  Each later group's title is a
+line of its own inside the column, under the keys before it: transient
+allows only one level of groups, so the sections are headings of one group."
+  (let ((items nil) (first t))
+    (dolist (group column)
+      (unless first (push (car group) items))
+      (setq first nil)
+      (dolist (spec (cdr group))
+        (push (list (nth 0 spec) (nth 1 spec) (nth 2 spec)) items)))
+    `[,(car (car column)) ,@(nreverse items)]))
+
 (defmacro tuned-help-define-menu (mode &rest groups)
   "Define the help menu of the major mode MODE, laid out as GROUPS.
 Each group is (TITLE (KEY DESCRIPTION COMMAND) ...).  The groups are shown
-side by side, as Magit's menu shows its sections.  KEY must be a key that
-MODE's buffer really binds to COMMAND; the keys are also bound in Evil's
-normal and motion states, so they work there too."
+side by side, as Magit's menu shows its sections, and a group that would
+make a column taller than `tuned-help-menu-column-rows' starts a new column.
+KEY must be a key that MODE's buffer really binds to COMMAND; the keys are
+also bound in Evil's normal and motion states, so they work there too."
   (let ((name (intern (format "tuned-help-%s-menu" mode))))
     `(progn
        (transient-define-prefix ,name ()
          ,(format "The keys of %s." mode)
-         [,@(mapcar (lambda (group)
-                      `[,(car group)
-                        ,@(mapcar (lambda (spec) (list (nth 0 spec) (nth 1 spec) (nth 2 spec)))
-                                  (cdr group))])
-                    groups)])
+         [,@(mapcar #'tuned-help--column-layout
+                    (tuned-help--columns groups))])
        (tuned-help--bind-menu-keys ,(intern (format "%s-map" mode)) ',groups)
        (tuned-help--register ',mode ',name ',groups))))
 
