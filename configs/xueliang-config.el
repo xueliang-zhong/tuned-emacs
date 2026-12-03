@@ -7,7 +7,7 @@
 (defconst xueliang-win-p (eq system-type 'windows-nt))
 ;; The same font weight looks different per platform: `semi-bold' is right on
 ;; macOS, while Windows needs `medium' to get the same visual weight.
-(defconst xueliang-font-weight (if xueliang-win-p 'medium 'semi-bold))
+(defconst xueliang-font-weight (if xueliang-win-p 'medium 'medium))
 (defvar xueliang-dotfiles-dir "~/workspace/dotfiles/"
   "The author's own dotfiles checkout, where the justfile recipes live.")
 (defvar xueliang-links-file "~/workspace/xzhong-links.txt")
@@ -547,6 +547,19 @@ disappearing with the shell command's temporary buffer."
   (set-frame-parameter nil 'fullscreen 'maximized))
 
 (add-to-list 'default-frame-alist '(fullscreen . maximized)) ; new frames too
+
+;; Bold text is too heavy here: every face a theme makes bold (keywords,
+;; the `bold' face, Org markup) is drawn at `xueliang-font-weight' instead.
+;; Themes set faces again whenever they are enabled, so the change runs on
+;; `enable-theme-functions' as well as now.
+(defun xueliang-faces-medium-weight (&rest _)
+  "Draw every face heavier than medium at `xueliang-font-weight'."
+  (dolist (face (face-list))
+    (when (memq (face-attribute face :weight nil t)
+                '(semi-bold bold extra-bold ultra-bold))
+      (set-face-attribute face nil :weight xueliang-font-weight))))
+(add-hook 'enable-theme-functions #'xueliang-faces-medium-weight)
+(xueliang-faces-medium-weight)
 
 ;; Fall back to tokyo-night if the theme is missing
 ;; `spacemacs-theme` passes :background nil unless this is non-nil, which
