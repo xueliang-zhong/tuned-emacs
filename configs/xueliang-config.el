@@ -1136,12 +1136,32 @@ built-in mode such as `text-mode' costs nothing and is kept."
            "g g" "git status"     #'xueliang-git-status-window)
 
 ;; ============================================================
-;; Perf trace: also record the file-opening functions
+;; Opening files without waiting for git
 ;; ============================================================
-;; The trace records commands, timers and find-file on its own; these two
-;; add the wrappers themselves, so a recording shows their own cost too.
-(tuned-perf-trace-function 'tuned-find-file)
-(tuned-perf-trace-function 'tuned-find-file-noselect)
+;; `vc-refresh-state' is on `find-file-hook'.  It asks git for the file's state
+;; and branch name and waits for the answer: about 37 ms on this profile, on
+;; every file opened, and the whole of find-file's time.  The refresh now waits
+;; until Emacs has been idle for a moment.  The file opens at once, and its
+;; branch shows in the mode line a moment later, while nothing is typed.
+;; Every way of opening a file gets this, not only the commands we wrote.
+(defvar xueliang-vc-idle-delay 0.3
+  "Seconds of idle time before a newly opened file's VC state is refreshed.")
+
+(defun xueliang-vc-refresh-when-idle ()
+  "Refresh this file buffer's VC state once Emacs has been idle a moment."
+  (when buffer-file-name
+    (let ((buffer (current-buffer)))
+      (run-with-idle-timer
+       xueliang-vc-idle-delay nil
+       (lambda ()
+         (when (buffer-live-p buffer)
+           (with-current-buffer buffer (vc-refresh-state))))))))
+
+;; vc-hooks puts `vc-refresh-state' on the hook when it loads, so the change
+;; waits for it.
+(with-eval-after-load 'vc-hooks
+  (remove-hook 'find-file-hook #'vc-refresh-state)
+  (add-hook 'find-file-hook #'xueliang-vc-refresh-when-idle))
 
 ;; ============================================================
 ;; Modules outside this repo

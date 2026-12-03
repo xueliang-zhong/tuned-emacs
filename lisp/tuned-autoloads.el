@@ -158,23 +158,6 @@ penultimate step during initialization.
 (register-definition-prefixes "tuned-eshell" '("tuned-eshell-"))
 
 
-;;; Generated autoloads from tuned-find-file.el
-
-(autoload 'tuned-find-file "tuned-find-file"
-"Visit FILENAME like `find-file', without waiting for git.
-The VC state follows once Emacs is idle for `tuned-find-file-vc-delay'.
-
-(fn FILENAME &optional WILDCARDS)" t)
-(autoload 'tuned-find-file-noselect "tuned-find-file"
-"Return the buffer visiting FILENAME, like `find-file-noselect', without git.
-Nothing is selected or displayed.  The VC state follows once Emacs is idle.
-Use it wherever a file is read into a buffer for later, such as a preview,
-a session restore or a Dired entry.
-
-(fn FILENAME &optional NOWARN RAWFILE WILDCARDS)")
-(register-definition-prefixes "tuned-find-file" '("tuned-find-file-"))
-
-
 ;;; Generated autoloads from tuned-git-commands.el
 
 (register-definition-prefixes "tuned-git-commands" '("Gcommit" "Gstatus" "Gwrite" "tuned-g"))
