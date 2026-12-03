@@ -65,21 +65,6 @@ disabled.
 (register-definition-prefixes "tuned-completion" '("tuned-completion"))
 
 
-;;; Generated autoloads from tuned-consult-spell.el
-
-(autoload 'tuned-consult-spell "tuned-consult-spell"
-"Spell-check the current buffer asynchronously in a consult list.
-The checker runs in list mode; its words become consult candidates.
-RET jumps to an occurrence; correct it with `ispell-word'." t)
-(autoload 'tuned-consult-spell-region "tuned-consult-spell"
-"Spell-check the region between BEG and END.
-
-(fn BEG END)" t)
-(autoload 'tuned-consult-spell-doctor "tuned-consult-spell"
-"Show which ispell-compatible spell checker Emacs can use." t)
-(register-definition-prefixes "tuned-consult-spell" '("tuned-consult-spell-"))
-
-
 ;;; Generated autoloads from tuned-consult-spinner.el
 
 (register-definition-prefixes "tuned-consult-spinner" '("tuned-consult-spinner-"))
@@ -431,6 +416,23 @@ The folder is always shown.  In a graphical Emacs the Perfetto UI is opened
 too, so the newest trace can be dragged into it.  The trace never leaves
 the machine." t)
 (register-definition-prefixes "tuned-perf-trace" '("tuned-perf-"))
+
+
+;;; Generated autoloads from tuned-spell.el
+
+(autoload 'tuned-spell "tuned-spell"
+"Spell-check the current buffer asynchronously in a consult list.
+The checker runs in list mode; its words become consult candidates.
+RET jumps to an occurrence; correct it with `ispell-word'." t)
+(autoload 'tuned-spell-region "tuned-spell"
+"Spell-check the region between BEG and END.
+
+(fn BEG END)" t)
+(autoload 'tuned-spell-doctor "tuned-spell"
+"Show which ispell-compatible spell checker Emacs can use.
+The checker's version is asked for in a background process: the buffer
+shows \"checking...\" until the answer arrives, so Emacs does not wait." t)
+(register-definition-prefixes "tuned-spell" '("tuned-spell-"))
 
 
 ;;; Generated autoloads from tuned-spinner.el

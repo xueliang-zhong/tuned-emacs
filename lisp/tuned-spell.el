@@ -1,4 +1,4 @@
-;;; tuned-consult-spell.el --- Async ispell in a consult list -*- lexical-binding: t; -*-
+;;; tuned-spell.el --- Async ispell in a consult list -*- lexical-binding: t; -*-
 
 ;; Author: Xueliang Zhong
 ;; Version: 0.2.0
@@ -26,7 +26,7 @@
 ;; Everything uses argument lists rather than shell strings,
 ;; `executable-find', `temporary-file-directory' indirectly through
 ;; `tuned-async', and UTF-8 process coding.  There is no `sh -c', `xargs',
-;; `grep', `/tmp' or unexpanded "~".  See doc/tuned-consult-spell.md.
+;; `grep', `/tmp' or unexpanded "~".  See doc/tuned-spell.md.
 
 ;;; Code:
 
@@ -39,34 +39,34 @@
 
 (defvar ispell-program-name)
 
-(defgroup tuned-consult-spell nil
+(defgroup tuned-spell nil
   "Asynchronous spell checking with a consult interface."
   :group 'tools
-  :prefix "tuned-consult-spell-")
+  :prefix "tuned-spell-")
 
-(defcustom tuned-consult-spell-programs
+(defcustom tuned-spell-programs
   '("aspell" "hunspell" "ispell")
   "Programs tried when `ispell-program-name' is not usable.
 The variable `ispell-program-name' is tried first when it is set."
   :type '(repeat string)
-  :group 'tuned-consult-spell)
+  :group 'tuned-spell)
 
-(defvar tuned-consult-spell--history nil
-  "Input history for `tuned-consult-spell' commands.")
+(defvar tuned-spell--history nil
+  "Input history for `tuned-spell' commands.")
 
 ;;; Program
 
-(defun tuned-consult-spell--program ()
+(defun tuned-spell--program ()
   "Return the absolute path of the first available checker, or nil."
   (seq-some #'executable-find
             (delete-dups
              (delq nil
                    (cons (bound-and-true-p ispell-program-name)
-                         tuned-consult-spell-programs)))))
+                         tuned-spell-programs)))))
 
-(defun tuned-consult-spell--command ()
+(defun tuned-spell--command ()
   "Return the list-mode command for the selected program."
-  (let* ((program (tuned-consult-spell--program))
+  (let* ((program (tuned-spell--program))
          (name (file-name-sans-extension
                 (file-name-nondirectory program))))
     (cons program
@@ -75,7 +75,7 @@ The variable `ispell-program-name' is tried first when it is set."
             ("hunspell" '("-l" "-i" "utf-8"))
             (_ '("-l"))))))
 
-(defun tuned-consult-spell--install-hint ()
+(defun tuned-spell--install-hint ()
   "Return a platform-neutral installation hint."
   (concat
    "Install an ispell-compatible spell checker:\n"
@@ -83,23 +83,23 @@ The variable `ispell-program-name' is tried first when it is set."
    "  Linux:   sudo apt install aspell aspell-en (or hunspell)\n"
    "  Windows: install Aspell or Hunspell and put its .exe on PATH;\n"
    "           set `ispell-program-name' if Emacs does not find it\n"
-   "M-x tuned-consult-spell-doctor shows what Emacs found."))
+   "M-x tuned-spell-doctor shows what Emacs found."))
 
-(defun tuned-consult-spell--missing ()
+(defun tuned-spell--missing ()
   "Signal a user-error explaining that no checker was found."
   (user-error "No usable spell checker.\n%s"
-              (tuned-consult-spell--install-hint)))
+              (tuned-spell--install-hint)))
 
 ;;; Words and positions
 
-(defun tuned-consult-spell--lines (output)
+(defun tuned-spell--lines (output)
   "Split OUTPUT into lines, removing a trailing carriage return.
 Windows tools write CRLF even when Emacs asks for UTF-8; the checker
 output must not keep the CR in a word."
   (mapcar (lambda (line) (string-remove-suffix "\r" line))
           (split-string output "\n" t)))
 
-(defun tuned-consult-spell--whole-lines (beg end)
+(defun tuned-spell--whole-lines (beg end)
   "Return BEG and END widened to whole lines."
   (save-excursion
     (goto-char beg)
@@ -108,7 +108,7 @@ output must not keep the CR in a word."
     (setq end (line-end-position))
     (list beg end)))
 
-(defun tuned-consult-spell--locate-words (words buffer beg end)
+(defun tuned-spell--locate-words (words buffer beg end)
   "Return entries for WORDS between BEG and END in BUFFER.
 WORDS must be in the order the checker printed them.  A word that
 cannot be found is skipped; the rest keep their positions."
@@ -140,34 +140,34 @@ cannot be found is skipped; the rest keep their positions."
                         entries))))))
         (nreverse entries)))))
 
-(defun tuned-consult-spell--entry-candidate (entry)
+(defun tuned-spell--entry-candidate (entry)
   "Return a propertized consult candidate for ENTRY."
   (let ((text (format "%s:%d: %s"
                       (or (plist-get entry :display) "")
                       (or (plist-get entry :line) 0)
                       (or (plist-get entry :word) ""))))
     (propertize text
-                'tuned-consult-spell-entry entry
+                'tuned-spell-entry entry
                 'consult--group (plist-get entry :display))))
 
 ;;; Consult front-end
 
-(defun tuned-consult-spell--lookup (selected candidates &rest _)
+(defun tuned-spell--lookup (selected candidates &rest _)
   "Return the entry for SELECTED from CANDIDATES.
 Consult strips text properties from the candidate before preview and
 before returning it, so the entry cannot be read from SELECTED.  Find
 the original, propertized candidate in CANDIDATES instead."
   (when-let* ((candidate (car (member selected candidates))))
-    (get-text-property 0 'tuned-consult-spell-entry candidate)))
+    (get-text-property 0 'tuned-spell-entry candidate)))
 
-(defun tuned-consult-spell--entry-position (data)
+(defun tuned-spell--entry-position (data)
   "Return the marker stored in DATA, or nil.
-DATA is an entry plist from `tuned-consult-spell--lookup', or a candidate
+DATA is an entry plist from `tuned-spell--lookup', or a candidate
 string when called directly.  Consult calls the state function with an
 empty string when the minibuffer preview exits; `get-text-property'
 would signal `args-out-of-range' on that string."
   (let ((entry (if (and (stringp data) (> (length data) 0))
-                   (get-text-property 0 'tuned-consult-spell-entry data)
+                   (get-text-property 0 'tuned-spell-entry data)
                  data)))
     (when (and (listp entry)
                (plist-get entry :buffer)
@@ -178,37 +178,37 @@ would signal `args-out-of-range' on that string."
           (with-current-buffer buffer
             (copy-marker pos)))))))
 
-(defun tuned-consult-spell--state ()
+(defun tuned-spell--state ()
   "Return the consult state function for spell candidates."
   (let ((jump (consult--jump-state)))
     (lambda (action data)
       (funcall jump action
-               (tuned-consult-spell--entry-position data)))))
+               (tuned-spell--entry-position data)))))
 
-(defun tuned-consult-spell--read-entries (entries prompt)
+(defun tuned-spell--read-entries (entries prompt)
   "Read one of ENTRIES with PROMPT."
   (if (null entries)
       (message "No misspellings found")
     (consult--read
-     (mapcar #'tuned-consult-spell--entry-candidate entries)
+     (mapcar #'tuned-spell--entry-candidate entries)
      :prompt prompt
-     :state (tuned-consult-spell--state)
-     :lookup #'tuned-consult-spell--lookup
-     :category 'tuned-consult-spell
+     :state (tuned-spell--state)
+     :lookup #'tuned-spell--lookup
+     :category 'tuned-spell
      :group #'consult--prefix-group
      :sort nil
      :require-match t
-     :history '(:input tuned-consult-spell--history))))
+     :history '(:input tuned-spell--history))))
 
 ;;; Asynchronous scan
 
-(defun tuned-consult-spell--scan (buffer beg end on-done on-error)
+(defun tuned-spell--scan (buffer beg end on-done on-error)
   "Scan BUFFER between BEG and END, then call ON-DONE with entries.
 ON-ERROR receives a message when the checker exits non-zero."
-  (let ((command (tuned-consult-spell--command))
+  (let ((command (tuned-spell--command))
         (text (buffer-substring-no-properties beg end)))
     (tuned-async-run
-     :name "tuned-consult-spell"
+     :name "tuned-spell"
      :command command
      :directory (buffer-local-value 'default-directory buffer)
      :owner buffer
@@ -218,31 +218,31 @@ ON-ERROR receives a message when the checker exits non-zero."
      (lambda (output code)
        (if (zerop code)
            (funcall on-done
-                    (tuned-consult-spell--locate-words
-                     (tuned-consult-spell--lines output) buffer beg end))
+                    (tuned-spell--locate-words
+                     (tuned-spell--lines output) buffer beg end))
          (funcall on-error
                   (format "%s exited %d: %s"
                           (car command) code (string-trim output))))))))
 
-(defun tuned-consult-spell--start (beg end)
+(defun tuned-spell--start (beg end)
   "Scan the current buffer between BEG and END."
   (let* ((buffer (current-buffer))
-         (program (tuned-consult-spell--program))
+         (program (tuned-spell--program))
          (name (and program
                     (file-name-sans-extension
                      (file-name-nondirectory program))))
          (prompt (format "Spell [%s]: " (or name "ispell"))))
     (unless program
-      (tuned-consult-spell--missing))
+      (tuned-spell--missing))
     (tuned-spinner-mode-line-start "spell")
     (condition-case err
-        (tuned-consult-spell--scan
+        (tuned-spell--scan
          buffer beg end
          (lambda (entries)
            (when (buffer-live-p buffer)
              (with-current-buffer buffer
                (tuned-spinner-mode-line-stop)))
-           (tuned-consult-spell--read-entries entries prompt))
+           (tuned-spell--read-entries entries prompt))
          (lambda (message)
            (when (buffer-live-p buffer)
              (with-current-buffer buffer
@@ -257,64 +257,89 @@ ON-ERROR receives a message when the checker exits non-zero."
 ;;; Entry points
 
 ;;;###autoload
-(defun tuned-consult-spell ()
+(defun tuned-spell ()
   "Spell-check the current buffer asynchronously in a consult list.
 The checker runs in list mode; its words become consult candidates.
 RET jumps to an occurrence; correct it with `ispell-word'."
   (interactive)
-  (tuned-consult-spell--start (point-min) (point-max)))
+  (tuned-spell--start (point-min) (point-max)))
 
 ;;;###autoload
-(defun tuned-consult-spell-region (beg end)
+(defun tuned-spell-region (beg end)
   "Spell-check the region between BEG and END."
   (interactive "r")
   (unless (use-region-p)
     (user-error "No active region"))
-  (let ((lines (tuned-consult-spell--whole-lines beg end)))
-    (tuned-consult-spell--start (car lines) (cadr lines))))
+  (let ((lines (tuned-spell--whole-lines beg end)))
+    (tuned-spell--start (car lines) (cadr lines))))
 
 ;;; Doctor
 
-(defun tuned-consult-spell--version (program &rest args)
-  "Return the version output of PROGRAM, or \"unknown\"."
+(defun tuned-spell--version (program args callback)
+  "Call CALLBACK with PROGRAM's output for ARGS, without blocking Emacs.
+The output is trimmed.  A checker that cannot start gives \"unknown\"."
   (condition-case nil
-      (string-trim
-       (with-temp-buffer
-         (apply #'call-process program nil t nil args)
-         (buffer-string)))
-    (error "unknown")))
+      (tuned-async-run
+       :name "tuned-spell-version"
+       :command (cons program args)
+       :slot 'spell-doctor
+       :on-done (lambda (output _code)
+                  (funcall callback (string-trim output))))
+    (error (funcall callback "unknown"))))
 
-(defun tuned-consult-spell--doctor-line (name program &rest args)
-  "Return a doctor line for NAME and PROGRAM."
-  (if-let* ((path (and program (executable-find program))))
+(defun tuned-spell--doctor-line (name path version)
+  "Return a doctor line for NAME found at PATH, with its VERSION text."
+  (if path
       (format "%-10s %s\n           %s"
               name path
-              (replace-regexp-in-string
-               "\n" "\n           "
-               (apply #'tuned-consult-spell--version path args)))
+              (replace-regexp-in-string "\n" "\n           " version))
     (format "%-10s not found" name)))
 
+(defun tuned-spell--doctor-fill (buffer beg end line)
+  "Replace the text between BEG and END in BUFFER with LINE, if BUFFER lives."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (let ((inhibit-read-only t))
+        (delete-region beg end)
+        (goto-char beg)
+        (insert line)))))
+
 ;;;###autoload
-(defun tuned-consult-spell-doctor ()
-  "Show which ispell-compatible spell checker Emacs can use."
+(defun tuned-spell-doctor ()
+  "Show which ispell-compatible spell checker Emacs can use.
+The checker's version is asked for in a background process: the buffer
+shows \"checking...\" until the answer arrives, so Emacs does not wait."
   (interactive)
-  (let ((buffer (get-buffer-create "*tuned-consult-spell-doctor*")))
+  (let* ((buffer (get-buffer-create "*tuned-spell-doctor*"))
+         (program (tuned-spell--program))
+         (path (and program (executable-find program)))
+         (name "ispell"))
     (with-current-buffer buffer
       (let ((inhibit-read-only t))
         (erase-buffer)
-        (insert "tuned-consult-spell doctor\n\n")
-        (insert (tuned-consult-spell--doctor-line
-                 "ispell" (tuned-consult-spell--program) "--version")
-                "\n\n")
+        (insert "tuned-spell doctor\n\n")
+        (let* ((beg (point-marker))
+               (placeholder (if path
+                                (format "%-10s %s\n           checking..." name path)
+                              (format "%-10s not found" name))))
+          (insert placeholder)
+          (let ((end (point-marker)))
+            (insert "\n\n")
+            (if path
+                (tuned-spell--version
+                 path '("--version")
+                 (lambda (version)
+                   (tuned-spell--doctor-fill
+                    buffer (marker-position beg) (marker-position end)
+                    (tuned-spell--doctor-line name path version))))
+              nil)))
         (insert (format "backend    %s\n"
-                        (if-let* ((program (tuned-consult-spell--program)))
-                            (file-name-nondirectory program)
-                          "none")))
+                        (if program (file-name-nondirectory program) "none")))
         (insert "scope      buffer, region\n\n")
-        (insert (tuned-consult-spell--install-hint) "\n"))
+        (insert (tuned-spell--install-hint) "\n"))
       (special-mode))
     (display-buffer buffer)))
 
-(provide 'tuned-consult-spell)
+(provide 'tuned-spell)
 
-;;; tuned-consult-spell.el ends here
+;;; tuned-spell.el ends here
