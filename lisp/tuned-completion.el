@@ -606,19 +606,35 @@ first candidate; nil inserts it at once."
           (add-hook 'post-command-hook #'tuned-completion--post-command)
           t)))))
 
+(defun tuned-completion--typed-first-p (session)
+  "Non-nil when the text typed so far is the first candidate of SESSION.
+Then the first candidate is already the one the user has, and TAB should
+go on to the next one rather than insert the same word again."
+  (let* ((start (plist-get session :start))
+         (candidates (plist-get session :candidates)))
+    (and (markerp start) (marker-position start)
+         (> (length candidates) 1)
+         (equal (buffer-substring-no-properties (marker-position start) (point))
+                (car candidates)))))
+
 (defun tuned-completion--step (direction)
   "Complete in DIRECTION, `next' or `previous'."
   (let ((session tuned-completion--session))
     (cond
      ((and session (tuned-completion--live-p session))
       (if (plist-get session :preview)
-          (progn
+          (cond
+           ;; The typed word is the first candidate: it is selected already.
+           ((and (eq direction 'next) (tuned-completion--typed-first-p session))
+            (tuned-completion--set :preview nil)
+            (tuned-completion--move 1))
+           (t
             (tuned-completion--set :preview nil)
             (when (eq direction 'previous)
               (tuned-completion--set
                :index (1- (length (plist-get session :candidates)))))
             (tuned-completion--insert-current)
-            (tuned-completion--show))
+            (tuned-completion--show)))
         (tuned-completion--move (if (eq direction 'next) 1 -1))))
      (t
       (tuned-completion--quit)
