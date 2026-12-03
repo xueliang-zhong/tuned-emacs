@@ -174,17 +174,22 @@
       (should-not (string-match-p "tuned-async-native-compile" text))
       (should-not (string-match-p "doesn't have native-compile" text)))))
 
-(ert-deftest tuned-home-byte-text-hides-current-and-read-only ()
-  "A current .elc is left out, and a read-only source is a comment."
+(ert-deftest tuned-home-byte-text-comments-already-compiled-packages ()
+  "A package with a current .elc is a comment saying there is nothing to do."
   (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil))
+            ((symbol-function 'tuned-home--byte-compilable-p) (lambda (_) t))
             ((symbol-function 'tuned-home--byte-compiled-p) (lambda (_) t)))
-    (should-not (string-match-p "tuned-async-byte-compile (locate-library \"org.el\")"
-                                (tuned-home--compile-text 'byte))))
+    (let ((text (tuned-home--compile-text 'byte)))
+      (should-not (string-match-p "^(tuned-async-byte-compile" text))
+      (should (string-match-p "already byte-compiled, nothing to do" text)))))
+
+(ert-deftest tuned-home-byte-text-hides-read-only ()
+  "A read-only source is a comment, not a line."
   (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil))
             ((symbol-function 'tuned-home--byte-compilable-p) (lambda (_) nil))
             ((symbol-function 'tuned-home--byte-compiled-p) (lambda (_) nil)))
     (let ((text (tuned-home--compile-text 'byte)))
-      (should (string-match-p "read-only, not byte-compiled" text))
+      (should (string-match-p "read-only, nothing to do" text))
       (should-not (string-match-p "^(tuned-async-byte-compile" text)))))
 
 (ert-deftest tuned-home-native-compile-hides-compiled-packages ()

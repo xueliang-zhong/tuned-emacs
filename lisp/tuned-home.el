@@ -172,8 +172,16 @@ Both open a selection of packages to compile in the background, the way
     ("Pyim Basedict" . "pyim-basedict.el")
     ("Persistent Scratch" . "persistent-scratch.el")
     ("Posframe" . "posframe.el")
-    ("Spacemacs Theme" . "spacemacs-theme.el")
-    ("Doom Themes" . "doom-themes.el"))
+    ("Spacemacs Theme" . "spacemacs-common.el")
+    ("Doom Themes" . "doom-themes.el")
+    ("Dash" . "dash.el")
+    ("Magit Section" . "magit-section.el")
+    ("With-Editor" . "with-editor.el")
+    ("Async" . "async.el")
+    ("Cond-let" . "cond-let.el")
+    ("Goto-chg" . "goto-chg.el")
+    ("Llama" . "llama.el")
+    ("XR" . "xr.el"))
   "Minor modes and packages worth native-compiling, as (LABEL . LIBRARY).")
 
 (defun tuned-home--own-modules ()
@@ -221,8 +229,8 @@ not installed is listed as a comment."
      (t
       (concat
        (if native
-           ";; Evaluate the lines you want (e.g. select them and use eval-region).\n;; Each one native-compiles that package in a child Emacs, in the background.\n;; Packages that are not installed are listed as comments.\n"
-         ";; Evaluate the lines you want (e.g. select them and use eval-region).\n;; Each one byte-compiles that package in a child Emacs, in the background.\n;; Packages that are not installed, or whose folder is read-only, are listed\n;; as comments.\n")
+           ";; Evaluate the lines you want (e.g. select them and use eval-region).\n;; Each live line native-compiles that package in a child Emacs, in the background.\n;; A package shown as a comment needs nothing: it is not installed or already\n;; native-compiled.\n"
+         ";; Evaluate the lines you want (e.g. select them and use eval-region).\n;; Each live line byte-compiles that package in a child Emacs, in the background.\n;; A package shown as a comment needs nothing: it is not installed, already\n;; compiled, or read-only.\n")
        (tuned-home--compile-section
         kind "Major modes" tuned-home--native-compile-major-modes profile)
        (tuned-home--compile-section
@@ -247,10 +255,12 @@ not installed is listed as a comment."
         (cond
          ((null source)
           (format "\n;; %s: not installed (%s)\n" label library))
-         ((and native (tuned-home--native-compiled-p source)) "")
+         ((and native (tuned-home--native-compiled-p source))
+          (format "\n;; %s: already native-compiled, nothing to do\n" label))
          ((and (not native) (not (tuned-home--byte-compilable-p source)))
-          (format "\n;; %s: read-only, not byte-compiled (%s)\n" label source))
-         ((and (not native) (tuned-home--byte-compiled-p source)) "")
+          (format "\n;; %s: read-only, nothing to do (%s)\n" label source))
+         ((and (not native) (tuned-home--byte-compiled-p source))
+          (format "\n;; %s: already byte-compiled, nothing to do\n" label))
          (t (format "\n;; %s\n(%s (locate-library %S) nil :profile %s)\n"
                     label
                     (if native "tuned-async-native-compile" "tuned-async-byte-compile")
