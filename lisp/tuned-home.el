@@ -89,14 +89,28 @@ the home screen never has to redraw when a task starts or ends."
     ("D" "Tuned Doctor Report" tuned-doctor
      "Show what is wrong: version, load failures, packages and startup")
     ("P" "Perfetto Trace Folder" tuned-perf-trace-show-folder
-     "Open the trace folder; drag a trace file into ui.perfetto.dev")
-    ("N" "Native Async Compilation Selection"
-     tuned-native-compile-selection
-     "Choose which packages to native-compile, one line each"))
+     "Open the trace folder; drag a trace file into ui.perfetto.dev"))
   "Quick links at the bottom of the home screen.
 Each entry is (KEY LABEL COMMAND HELP).  KEY opens COMMAND, the way
 the digit keys open the listed recent files.  The keys are capitals: they
-are the tool's initial, not an order.")
+are the tool's initial, not an order.  The [N] link is added by
+`tuned-home--quick-actions', because which one it is depends on the Emacs.")
+
+(defun tuned-home--compile-action ()
+  "The [N] link: native compilation where this Emacs has it, else byte compilation.
+Both open a selection of packages to compile in the background, the way
+`tuned-home--start-actions' lists its links."
+  (if (and (fboundp 'native-comp-available-p) (native-comp-available-p))
+      '("N" "Native Async Compilation Selection"
+        tuned-native-compile-selection
+        "Choose which packages to native-compile, one line each")
+    '("N" "Byte Async Compilation Selection"
+      tuned-byte-compile-selection
+      "Choose which packages to byte-compile, one line each; this Emacs has no native compilation")))
+
+(defun tuned-home--quick-actions ()
+  "The quick links in order: `tuned-home--actions', then the [N] link."
+  (append tuned-home--actions (list (tuned-home--compile-action))))
 
 (defconst tuned-home--start-actions
   '(("O" "Open a File" find-file)
@@ -180,53 +194,94 @@ The .eln is looked up where Emacs would load it from."
          (file-exists-p eln)
          (not (file-newer-than-file-p source eln)))))
 
-(defun tuned-home--native-compile-text ()
-  "The text of the native-compilation selection buffer.
+(defun tuned-home--byte-compiled-p (source)
+  "Non-nil when SOURCE already has a .elc that is not older than it."
+  (let ((elc (concat source "c")))
+    (and (file-exists-p elc)
+         (not (file-newer-than-file-p source elc)))))
+
+(defun tuned-home--byte-compilable-p (source)
+  "Non-nil when SOURCE is an .el whose .elc folder is writable.
+Emacs's own libraries are .el.gz in a read-only install folder: they are
+listed as comments instead."
+  (and (string-suffix-p ".el" source)
+       (file-writable-p (concat source "c"))))
+
+(defun tuned-home--compile-text (kind)
+  "The text of the selection buffer for compilations of KIND, `native' or `byte'.
 Each installed package is one live form, so the user chooses by evaluating
 the lines they want (for example with `eval-region').  A package that is
 not installed is listed as a comment."
-  (if (not (native-comp-available-p))
-      ";; This emacs doesn't have native-compile support enabled.\n"
   (let ((profile (format "%S" (file-name-as-directory
-                               (expand-file-name user-emacs-directory)))))
-    (concat
-     ";; Evaluate the lines you want (e.g. select them and use eval-region).\n"
-     ";; Each one native-compiles that package in a child Emacs, in the background.\n"
-     ";; Packages that are not installed are listed as comments.\n"
-     (tuned-home--native-compile-section
-      "Major modes" tuned-home--native-compile-major-modes profile)
-     (tuned-home--native-compile-section
-      "Minor modes and packages" tuned-home--native-compile-minor-modes profile)
-     (tuned-home--native-compile-section
-      "tuned-emacs modules" (tuned-home--own-modules) profile)))))
+                               (expand-file-name user-emacs-directory))))
+        (native (eq kind 'native)))
+    (cond
+     ((and native (not (native-comp-available-p)))
+      ";; This emacs doesn't have native-compile support enabled.\n;; Use `tuned-byte-compile-selection' instead.\n")
+     (t
+      (concat
+       (if native
+           ";; Evaluate the lines you want (e.g. select them and use eval-region).\n;; Each one native-compiles that package in a child Emacs, in the background.\n;; Packages that are not installed are listed as comments.\n"
+         ";; Evaluate the lines you want (e.g. select them and use eval-region).\n;; Each one byte-compiles that package in a child Emacs, in the background.\n;; Packages that are not installed, or whose folder is read-only, are listed\n;; as comments.\n")
+       (tuned-home--compile-section
+        kind "Major modes" tuned-home--native-compile-major-modes profile)
+       (tuned-home--compile-section
+        kind "Minor modes and packages" tuned-home--native-compile-minor-modes profile)
+       (tuned-home--compile-section
+        kind "tuned-emacs modules" (tuned-home--own-modules) profile))))))
 
-(defun tuned-home--native-compile-section (title packages profile)
-  "The text for TITLE: one line per package in PACKAGES, for PROFILE."
+(defun tuned-home--native-compile-text ()
+  "The text of the native-compilation selection buffer."
+  (tuned-home--compile-text 'native))
+
+(defun tuned-home--compile-section (kind title packages profile)
+  "The text for TITLE: one line per package in PACKAGES, for PROFILE, as KIND."
   (concat
    (format "\n;; == %s ==\n" title)
    (mapconcat
     (lambda (package)
       (let* ((label (car package))
              (library (cdr package))
-             (source (locate-library library)))
+             (source (locate-library library))
+             (native (eq kind 'native)))
         (cond
          ((null source)
           (format "\n;; %s: not installed (%s)\n" label library))
-         ((tuned-home--native-compiled-p source) "")
-         (t (format "\n;; %s\n(tuned-async-native-compile (locate-library %S) nil :profile %s)\n"
-                    label library profile)))))
+         ((and native (tuned-home--native-compiled-p source)) "")
+         ((and (not native) (not (tuned-home--byte-compilable-p source)))
+          (format "\n;; %s: read-only, not byte-compiled (%s)\n" label source))
+         ((and (not native) (tuned-home--byte-compiled-p source)) "")
+         (t (format "\n;; %s\n(%s (locate-library %S) nil :profile %s)\n"
+                    label
+                    (if native "tuned-async-native-compile" "tuned-async-byte-compile")
+                    library profile)))))
     packages
     "")))
+
+(defun tuned-home--native-compile-section (title packages profile)
+  "The text for TITLE: one line per package in PACKAGES, for PROFILE, native."
+  (tuned-home--compile-section 'native title packages profile))
 
 (defun tuned-native-compile-selection ()
   "Open a Lisp buffer with one native-compile line per important package.
 Evaluate the lines you want; nothing is compiled until you do."
   (interactive)
-  (let ((buffer (get-buffer-create "*Native Compile Selection*")))
+  (tuned-home--open-selection "*Native Compile Selection*" 'native))
+
+(defun tuned-byte-compile-selection ()
+  "Open a Lisp buffer with one byte-compile line per important package.
+Evaluate the lines you want; each one byte-compiles that package in the
+background, as `tuned-native-compile-selection' does.  Works on every Emacs."
+  (interactive)
+  (tuned-home--open-selection "*Byte Compile Selection*" 'byte))
+
+(defun tuned-home--open-selection (name kind)
+  "Show the selection buffer NAME with the lines for compilations of KIND."
+  (let ((buffer (get-buffer-create name)))
     (with-current-buffer buffer
       (let ((inhibit-read-only t))
         (erase-buffer)
-        (insert (tuned-home--native-compile-text)))
+        (insert (tuned-home--compile-text kind)))
       (emacs-lisp-mode)
       (goto-char (point-min)))
     (pop-to-buffer buffer)))
@@ -249,7 +304,7 @@ Evaluate the lines you want; nothing is compiled until you do."
   (insert "\n")
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "\nQuick Links:")
-  (dolist (action tuned-home--actions)
+  (dolist (action (tuned-home--quick-actions))
     (let ((command (nth 2 action)))
       (fancy-splash-insert
        :face 'variable-pitch
@@ -305,7 +360,7 @@ link and \\[revert-buffer] redraws."
 
 (defun tuned-home--bind-actions ()
   "Bind the action keys, in Emacs and in Evil's normal and motion states."
-  (dolist (action tuned-home--actions)
+  (dolist (action (tuned-home--quick-actions))
     (let ((key (kbd (nth 0 action)))
           (command (nth 2 action)))
       (local-set-key key command)

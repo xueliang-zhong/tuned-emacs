@@ -340,6 +340,19 @@ nothing, so CALLBACK is never called with anything but a process.
 Check `native-comp-available-p' first when that is possible.
 
 (fn FILE &optional CALLBACK &rest ARGS)")
+(autoload 'tuned-async-byte-compile "tuned-native-compile"
+"Byte-compile FILE with `byte-compile-file' in a fresh child Emacs.
+FILE is an .el source file, or a feature symbol resolved as
+`tuned-async-native-compile' resolves it.  ARGS and CALLBACK are as there:
+CALLBACK is called once with the process, and `tuned-async-evaluate-result'
+then holds (:ok ELC-PATH) or (:error MESSAGE).  Without CALLBACK the
+compilation is queued with the native compilations, in the same monitor.
+
+The .elc is written beside FILE, so its folder must be writable: a
+read-only source signals a `user-error' before anything is queued.  This
+works on every Emacs, with or without native compilation.
+
+(fn FILE &optional CALLBACK &rest ARGS)")
 (register-definition-prefixes "tuned-native-compile" '("tuned-"))
 
 

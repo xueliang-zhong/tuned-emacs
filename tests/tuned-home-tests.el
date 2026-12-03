@@ -145,8 +145,47 @@
         (should called)))))
 
 (ert-deftest tuned-home-quick-links-are-async-doctor-profiling-and-compile ()
-  "The quick links are the four distribution tools, in their order."
-  (should (equal (mapcar #'car tuned-home--actions) '("A" "D" "P" "N"))))
+  "The quick links are the distribution tools, then the [N] compile link."
+  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () t)))
+    (should (equal (mapcar #'car (tuned-home--quick-actions)) '("A" "D" "P" "N")))))
+
+(ert-deftest tuned-home-n-is-native-selection-when-supported ()
+  "With native compilation, [N] opens the native compile selection."
+  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () t)))
+    (should (eq 'tuned-native-compile-selection
+                (nth 2 (tuned-home--compile-action))))))
+
+(ert-deftest tuned-home-n-is-byte-selection-without-native ()
+  "Without native compilation, [N] opens the byte compile selection instead."
+  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil)))
+    (let ((action (tuned-home--compile-action)))
+      (should (equal "N" (nth 0 action)))
+      (should (eq 'tuned-byte-compile-selection (nth 2 action)))
+      (should (string-match-p "Byte" (nth 1 action))))))
+
+(ert-deftest tuned-home-byte-text-uses-the-async-byte-compile-line ()
+  "The byte selection offers lines for the async byte compile, native or not."
+  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil))
+            ((symbol-function 'tuned-home--byte-compilable-p) (lambda (_) t))
+            ((symbol-function 'tuned-home--byte-compiled-p) (lambda (_) nil)))
+    (let ((text (tuned-home--compile-text 'byte)))
+      (should (string-match-p
+               "^(tuned-async-byte-compile (locate-library \"org.el\") nil :profile " text))
+      (should-not (string-match-p "tuned-async-native-compile" text))
+      (should-not (string-match-p "doesn't have native-compile" text)))))
+
+(ert-deftest tuned-home-byte-text-hides-current-and-read-only ()
+  "A current .elc is left out, and a read-only source is a comment."
+  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil))
+            ((symbol-function 'tuned-home--byte-compiled-p) (lambda (_) t)))
+    (should-not (string-match-p "tuned-async-byte-compile (locate-library \"org.el\")"
+                                (tuned-home--compile-text 'byte))))
+  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil))
+            ((symbol-function 'tuned-home--byte-compilable-p) (lambda (_) nil))
+            ((symbol-function 'tuned-home--byte-compiled-p) (lambda (_) nil)))
+    (let ((text (tuned-home--compile-text 'byte)))
+      (should (string-match-p "read-only, not byte-compiled" text))
+      (should-not (string-match-p "^(tuned-async-byte-compile" text)))))
 
 (ert-deftest tuned-home-native-compile-hides-compiled-packages ()
   "A package that already has a current .eln is not offered again."
@@ -220,5 +259,13 @@
       (should (commandp command))
       (should (equal (symbol-name command)
                      (format "tuned-home-open-recent-%d" (1+ n)))))))
+
+(ert-deftest tuned-home-compiled-checks-are-real-functions ()
+  "The compile selection calls its checks unstubbed: they must be defined and answer."
+  (should (fboundp 'tuned-home--native-compiled-p))
+  (should (fboundp 'tuned-home--byte-compiled-p))
+  (should (fboundp 'tuned-home--byte-compilable-p))
+  (should-not (tuned-home--native-compiled-p "/no/such/source.el"))
+  (should-not (tuned-home--byte-compiled-p "/no/such/source.el")))
 
 ;;; tuned-home-tests.el ends here

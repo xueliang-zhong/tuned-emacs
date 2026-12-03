@@ -24,6 +24,11 @@ Each item links to the report that describes the measurement and the change.
   native-compile.**  `tuned-native-compile-selection` lists the
   packages and tuned-emacs modules worth native-compiling. Evaluate
   the lines you want; each one compiles in the background.
+- **Byte-compile in the background, on any Emacs.**
+  `tuned-byte-compile-selection` does the same with byte compilation,
+  and works without native compilation. The Home screen's [N] link opens
+  whichever selection this Emacs supports. Both share one queue and
+  monitor, so one child Emacs runs at a time.
 - **Async Git status (`tuned-git-status`).** A git status buffer that
   works like magit-status, so opening it does not block the UI. The
   git commands run in parallel, and only the render runs on the UI

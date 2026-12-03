@@ -1,0 +1,67 @@
+;;; tuned-native-compile-tests.el --- tests for native and byte compile queue -*- lexical-binding: t; -*-
+
+;; Run: emacs --batch -Q -L tuned-emacs/lisp -L tuned-emacs/tests \
+;;        -l tuned-emacs/tests/tuned-native-compile-tests.el \
+;;        -f ert-run-tests-batch-and-exit
+
+(require 'ert)
+(require 'cl-lib)
+(require 'tuned-native-compile)
+
+(ert-deftest tuned-native-compile-label-names-the-kind ()
+  "The spinner says what is running: native or byte."
+  (should (equal "native-compiling x" (tuned-native-compile--label "x" 'native)))
+  (should (equal "byte-compiling x" (tuned-native-compile--label "x" 'byte))))
+
+(ert-deftest tuned-native-compile-request-passes-the-kind-to-the-child ()
+  "A byte request starts its child as a byte compile, not a native one."
+  (let ((tuned-native-compile--pending nil)
+        (tuned-native-compile--tasks nil)
+        (kinds nil)
+        (proc nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-native-compile--start-process)
+                   (lambda (_file _args kind _callback)
+                     (push kind kinds)
+                     (setq proc (start-process "tuned-nc-kind-test" nil "sleep" "100"))))
+                  ((symbol-function 'tuned-native-compile--buffer)
+                   (lambda () (get-buffer-create " *tuned-nc-kind-test*"))))
+          (tuned-native-compile-request "/fake/bytes.el" nil 'byte)
+          (should (equal '(byte) kinds)))
+      (ignore-errors (tuned-async-queue-clear 'tuned-native-compile))
+      (when (processp proc) (ignore-errors (delete-process proc)))
+      (kill-buffer " *tuned-nc-kind-test*"))))
+
+(ert-deftest tuned-async-byte-compile-refuses-what-is-not-an-el-source ()
+  "A compressed Emacs library cannot be byte-compiled in place."
+  (should-error (tuned-async-byte-compile "/fake/org.el.gz") :type 'user-error))
+
+(ert-deftest tuned-async-byte-compile-refuses-a-read-only-folder ()
+  "A source whose .elc folder is not writable is refused before queueing."
+  (cl-letf (((symbol-function 'file-writable-p) (lambda (_) nil)))
+    (should-error (tuned-async-byte-compile "/fake/read-only.el") :type 'user-error)))
+
+(ert-deftest tuned-async-byte-compile-real-child-writes-the-elc ()
+  "A child Emacs byte-compiles a real file and reports the .elc path."
+  (let* ((dir (make-temp-file "tuned-bc-test-" t))
+         (source (expand-file-name "bytes-probe.el" dir))
+         (done nil))
+    (unwind-protect
+        (progn
+          (with-temp-file source
+            (insert ";;; bytes-probe.el --- probe -*- lexical-binding: t; -*-\n"
+                    "(defun tuned-bc-probe-fn () 42)\n"
+                    "(provide 'bytes-probe)\n"))
+          (tuned-async-byte-compile
+           source
+           (lambda (proc) (setq done proc)))
+          (with-timeout (60 (error "The child did not finish"))
+            (while (not done) (accept-process-output nil 0.1)))
+          (let ((result (tuned-async-evaluate-result done)))
+            (should (eq :ok (car-safe result)))
+            (should (equal (concat source "c") (cadr result)))
+            (should (file-exists-p (concat source "c")))))
+      (delete-directory dir t))))
+
+(provide 'tuned-native-compile-tests)
+;;; tuned-native-compile-tests.el ends here
