@@ -114,15 +114,58 @@ Press a key to run its command; ESC or C-g leaves the menu."
 ;;;###autoload
 (defun tuned-help ()
   "Show the keys of this buffer in a menu, the same in every tuned-emacs buffer.
-A key in the menu runs its command.  ESC and C-g leave the menu."
+A key in the menu runs its command.  ESC and C-g leave the menu.  A buffer
+with more keys than `tuned-help-menu-max-keys' lists them with completion."
   (interactive)
   (let ((menu (tuned-help--menu-for)))
     (if menu
-        (funcall menu)
+        (let ((items (tuned-help--written-items (tuned-help--written-groups))))
+          (if (> (length items) tuned-help-menu-max-keys)
+              (tuned-help--choose items)
+            (funcall menu)))
       (setq tuned-help--entries (tuned-help--collect))
-      (if (null tuned-help--entries)
-          (message "No keys to show in %s" (buffer-name))
-        (transient-setup (quote tuned-help-menu))))))
+      (cond ((null tuned-help--entries)
+             (message "No keys to show in %s" (buffer-name)))
+            ((> (length tuned-help--entries) tuned-help-menu-max-keys)
+             (tuned-help--choose (tuned-help--automatic-items tuned-help--entries)))
+            (t (transient-setup 'tuned-help-menu))))))
+
+(defvar tuned-help-menu-max-keys 20
+  "The most keys a `?' menu shows as a transient menu.
+A buffer with more keys than this lists them with completion, as a list
+the minibuffer (vertico) filters as you type: a transient menu that is
+wider than the frame has its columns cut off.")
+
+(defun tuned-help--written-groups ()
+  "The groups of the written menu for this buffer's mode, or nil."
+  (cdr (seq-find (lambda (entry) (derived-mode-p (car entry)))
+                 tuned-help--menu-specs)))
+
+(defun tuned-help--written-items (groups)
+  "The (GROUP KEY DESCRIPTION COMMAND) items of the written menu GROUPS."
+  (mapcan (lambda (group)
+            (mapcar (lambda (spec)
+                      (list (car group) (nth 0 spec) (nth 1 spec) (nth 2 spec)))
+                    (cdr group)))
+          groups))
+
+(defun tuned-help--automatic-items (entries)
+  "The (GROUP KEY DESCRIPTION COMMAND) items of the automatic menu ENTRIES."
+  (mapcar (lambda (entry)
+            (list "" (car entry) (tuned-help--description (cdr entry)) (cdr entry)))
+          entries))
+
+(defun tuned-help--choose (items)
+  "Ask for one of ITEMS by completion, and run its command.
+Typing filters the list, by key or by description."
+  (let* ((table (mapcar (lambda (item)
+                          (cons (string-trim
+                                 (format "%-3s %-44s %s"
+                                         (nth 1 item) (nth 2 item) (nth 0 item)))
+                                (nth 3 item)))
+                        items))
+         (choice (completing-read "Key: " table nil t)))
+    (call-interactively (cdr (assoc choice table)))))
 
 (defvar tuned-help--menus nil
   "The written menus, as (MODE . PREFIX-COMMAND), newest first.")

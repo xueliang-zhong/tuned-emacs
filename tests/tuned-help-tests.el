@@ -129,5 +129,39 @@
          (packed (apply #'append (tuned-help--columns groups))))
     (should (equal groups packed))))
 
+(defvar tuned-help-tests--ran nil)
+(defun tuned-help-tests--record ()
+  "A test command that records it ran."
+  (interactive)
+  (setq tuned-help-tests--ran t))
+
+(ert-deftest tuned-help-choose-runs-the-picked-command ()
+  "The completion list offers each key and runs the one picked."
+  (let ((items (list (list "G" "a" "Record" 'tuned-help-tests--record)
+                     (list "G" "b" "Other" 'ignore)))
+        (offered nil))
+    (setq tuned-help-tests--ran nil)
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (_prompt table &rest _)
+                 (setq offered (length table))
+                 (car (car table)))))
+      (tuned-help--choose items))
+    (should (= 2 offered))
+    (should tuned-help-tests--ran)))
+
+(ert-deftest tuned-help-many-keys-are-completed-not-transient ()
+  "Past `tuned-help-menu-max-keys' keys, ? uses the completion list."
+  (let ((tuned-help-menu-max-keys 2)
+        (tuned-help--entries nil)
+        (chosen nil))
+    (cl-letf (((symbol-function 'tuned-help--collect)
+               (lambda () '(("a" . forward-char) ("b" . backward-char) ("c" . undo))))
+              ((symbol-function 'tuned-help--choose)
+               (lambda (items) (setq chosen (length items))))
+              ((symbol-function 'transient-setup)
+               (lambda (&rest _) (setq chosen 'transient))))
+      (tuned-help))
+    (should (= 3 chosen))))
+
 (provide 'tuned-help-tests)
 ;;; tuned-help-tests.el ends here
