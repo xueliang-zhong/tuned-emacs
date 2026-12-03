@@ -2185,11 +2185,6 @@ break the work it watches."
        ((and tuned-perf--recording (or (null info) (<= left 0)))
         (tuned-perf--stop))))))
 
-(defun tuned-perf-follow-finish ()
-  "Stop this process's following recording, write it and return the file."
-  (when (and tuned-perf--follower tuned-perf--recording)
-    (ignore-errors (tuned-perf--stop))))
-
 ;;;###autoload
 (defun tuned-perf-trace-start (&optional max-seconds)
   "Start recording Emacs Lisp activity.

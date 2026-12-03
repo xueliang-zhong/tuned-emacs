@@ -18,11 +18,9 @@
 ;; output that merely prints a marker cannot forge a result.
 ;;
 ;; `tuned-async-evaluate' sends one request and closes the input.
-;; `tuned-async-worker-start' keeps the child alive and answers requests in
-;; order, so state persists between them.  `tuned-async-child-command' builds
-;; the command line every child Emacs of this config uses; native
-;; compilation (tuned-native-compile.el) is `(native-compile FILE)' sent to a
-;; fresh child.
+;; `tuned-async-child-command' builds the command line every child Emacs of
+;; this config uses; native compilation (tuned-native-compile.el) is
+;; `(native-compile FILE)' sent to a fresh child.
 ;;
 ;; The output buffer is *async-buffer <pid>*, kept after the task ends.
 ;; Only the ten most recent such buffers are kept; older finished ones
@@ -418,56 +416,6 @@ given, is called once with the process; read the result with
     (tuned-async-evaluate--request proc 0 form)
     (tuned-async-close-input proc)
     proc))
-
-;;; ============================================================
-;;; Worker
-;;; ============================================================
-
-(defun tuned-async-worker-start (&rest args)
-  "Start a child Emacs that keeps its state between requests.
-ARGS may give `:load-path' (a list of directories), `:directory',
-`:coding' and `:name'.  Return the process, so ownership and timeouts
-apply to the worker like any other `tuned-async-start' task."
-  (tuned-async-evaluate--prune-buffers)
-  (let ((default-directory (or (plist-get args :directory)
-                               default-directory)))
-    (let* ((nonce (tuned-async-evaluate--make-nonce))
-           (proc (tuned-async-start
-                  (tuned-async-evaluate--command nonce)
-                  :keep-input t
-                  :buffer-name "*async-buffer %d*"
-                  :coding (plist-get args :coding)
-                  :name (or (plist-get args :name) "tuned-async-worker"))))
-      (tuned-async-evaluate--init proc 'worker (plist-get args :load-path) nonce)
-      proc)))
-
-(defun tuned-async-worker-eval (worker form &optional callback)
-  "Evaluate FORM in WORKER and return the request ID.
-CALLBACK, when given, is called once with WORKER; read that request's
-result with `tuned-async-evaluate-result'.  Requests are served in order."
-  (let ((id (process-get worker 'tuned-async-evaluate-next-id)))
-    (process-put worker 'tuned-async-evaluate-next-id (1+ id))
-    (if (tuned-async-live-p worker)
-        (progn
-          (when callback
-            (tuned-async-evaluate--register worker id callback))
-          (tuned-async-evaluate--request worker id form))
-      (when callback
-        (tuned-async-evaluate--register worker id callback))
-      (tuned-async-evaluate--deliver
-       worker id
-       (list :error
-             (format "worker exited: %s"
-                     (tuned-async-evaluate--exit-reason worker)))))
-    id))
-
-(defun tuned-async-worker-stop (worker)
-  "Close WORKER's input and drop its pending callbacks.
-The child exits after the request it is running.  Return WORKER."
-  (process-put worker 'tuned-async-evaluate-stop-requested t)
-  (process-put worker 'tuned-async-evaluate-requests nil)
-  (tuned-async-close-input worker)
-  worker)
 
 (provide 'tuned-async-evaluate)
 ;;; tuned-async-evaluate.el ends here

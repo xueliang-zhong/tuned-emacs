@@ -62,7 +62,9 @@ jobs:
             tests/tuned-native-compile-tests.el \
             tests/tuned-help-tests.el \
             tests/tuned-completion-tests.el \
-            tests/tuned-spell-tests.el; do
+            tests/tuned-spell-tests.el \
+            tests/tuned-git-status-tests.el \
+            tests/tuned-tagbar-tests.el; do
             echo "== $suite"
             emacs -Q --batch -L lisp -L tests -l "$suite" -f ert-run-tests-batch-and-exit
           done

@@ -183,7 +183,7 @@ the upstream and `e' elsewhere.  `RET' opens the file at the hunk line,
 or shows the commit at point.
 
 (fn &optional NO-DISPLAY)" t)
-(register-definition-prefixes "tuned-git-status" '("tuned-git-s"))
+(register-definition-prefixes "tuned-git-status" '("tuned-git-status-"))
 
 
 ;;; Generated autoloads from tuned-help.el

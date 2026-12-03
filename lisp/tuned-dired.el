@@ -342,25 +342,6 @@ window and does not leave a trail of buffers behind."
   (tuned-dired--cd (file-name-directory
                  (directory-file-name (tuned-dired--directory)))))
 
-(defun tuned-dired--editing-window-p (window)
-  "Non-nil when WINDOW shows a source buffer another window may replace.
-The selected window, side windows, dedicated windows and every special
-buffer such as Dired, the preview, Git status, eshell or the tagbar
-never qualify."
-  (and (not (eq window (selected-window)))
-       (tuned-windows-source-window-p window)))
-
-(defun tuned-dired--preview-window-p (window)
-  "Non-nil when WINDOW shows a preview that a file may replace.
-The preview is a view of the entry at point, so opening the file there
-is what selecting its window does; a side or dedicated window still does
-not qualify."
-  (and (window-live-p window)
-       (not (eq window (selected-window)))
-       (not (window-parameter window 'window-side))
-       (not (window-dedicated-p window))
-       (eq (tuned-windows-window-role window) 'preview)))
-
 (defun tuned-dired--new-window ()
   "Create a window beside the source area, without closing anything.
 The split comes from `tuned-windows-new-window', so a Dired sidebar or

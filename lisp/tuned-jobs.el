@@ -394,10 +394,6 @@ process is marked cancelled here."
   "Return the finished tasks, newest first."
   (seq-filter #'tuned-jobs--finished-p tuned-jobs--tasks))
 
-(defun tuned-jobs-all ()
-  "Return every registered task, newest first."
-  tuned-jobs--tasks)
-
 (defun tuned-jobs--unseen-failures ()
   "Return the number of failed tasks that have not been seen."
   (seq-count (lambda (task)

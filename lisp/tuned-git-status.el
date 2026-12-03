@@ -940,11 +940,6 @@ starts four processes instead of over fifty."
    ("<" "Go to the beginning" beginning-of-buffer)
    (">" "Go to the end" end-of-buffer)))
 
-(define-derived-mode tuned-git-show-mode special-mode "Git-Show"
-  "Major mode for `tuned-git-show-commit' buffers."
-  (require 'diff-mode))
-(tuned-help-bind tuned-git-show-mode-map)
-
 (defun tuned-git-status--root ()
   "Return the expanded Git root for `default-directory', or nil.
 Dired and some other buffers use an abbreviated directory such as

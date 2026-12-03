@@ -268,10 +268,6 @@ not installed is listed as a comment."
     packages
     "")))
 
-(defun tuned-home--native-compile-section (title packages profile)
-  "The text for TITLE: one line per package in PACKAGES, for PROFILE, native."
-  (tuned-home--compile-section 'native title packages profile))
-
 (defun tuned-native-compile-selection ()
   "Open a Lisp buffer with one native-compile line per important package.
 Evaluate the lines you want; nothing is compiled until you do."
