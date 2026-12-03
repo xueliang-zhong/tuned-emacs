@@ -27,7 +27,8 @@
       (cl-letf (((symbol-function 'vc-refresh-state) (lambda () (cl-incf calls))))
         (tuned-find-file file))
       (should (= 0 calls))
-      (should (equal file (buffer-file-name (current-buffer)))))))
+      ;; On Windows the temp folder has a short and a long name: compare files, not strings.
+      (should (file-equal-p file (buffer-file-name (current-buffer)))))))
 
 (ert-deftest tuned-find-file-refreshes-vc-once-when-idle ()
   "The VC state is refreshed once, in the opened buffer, after the idle delay."
@@ -70,7 +71,7 @@
                 ((symbol-function 'run-with-idle-timer) #'ignore))
         (setq buffer (tuned-find-file-noselect file)))
       (should (= 0 calls))
-      (should (equal file (buffer-local-value 'buffer-file-name buffer)))
+      (should (file-equal-p file (buffer-local-value 'buffer-file-name buffer)))
       (should (memq 'vc-refresh-state find-file-hook))
       (kill-buffer buffer))))
 
