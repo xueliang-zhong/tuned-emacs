@@ -42,24 +42,35 @@
 ;;; tuned-spinner: frames per display and the mode-line slot
 ;;; ============================================================
 
-(ert-deftest tuned-spinner-frames-fall-back-to-ascii ()
-  "Dots only when every dot glyph keeps the mode line's size, else ASCII."
-  (let ((tuned-spinner-style 'auto))
-    (cl-letf (((symbol-function 'tuned-spinner--glyph-safe-p) #'always))
-      (should (equal (tuned-spinner-default-frames) tuned-spinner-dot-frames)))
-    ;; One glyph from a fallback font (taller mode line) means ASCII.
-    (cl-letf (((symbol-function 'tuned-spinner--glyph-safe-p)
-               (lambda (char) (/= char ?●))))
-      (should (equal (tuned-spinner-default-frames) tuned-spinner-frames))))
+(ert-deftest tuned-spinner-frames-per-style ()
+  "Auto and pacman use Pac-Man, dots use the dot wave, ascii the bar."
+  (dolist (style '(auto pacman))
+    (let ((tuned-spinner-style style))
+      (should (equal (tuned-spinner-default-frames) tuned-spinner-pacman-frames))))
   (let ((tuned-spinner-style 'ascii))
     (should (equal (tuned-spinner-default-frames) tuned-spinner-frames)))
   (let ((tuned-spinner-style 'dots))
     (should (equal (tuned-spinner-default-frames) tuned-spinner-dot-frames)))
-  ;; A terminal without UTF-8 (e.g. LANG=C over ssh) gets ASCII.
-  (cl-letf (((symbol-function 'display-graphic-p) #'ignore)
-            ((symbol-function 'terminal-coding-system)
-             (lambda (&rest _) 'us-ascii)))
-    (should-not (tuned-spinner--glyph-safe-p ?●))))
+  ;; Pac-Man is ASCII, so no font or terminal can make it the wrong size.
+  (should (seq-every-p (lambda (c) (< c 128))
+                       (apply #'concat tuned-spinner-pacman-frames))))
+
+(ert-deftest tuned-spinner-pacman-frames-keep-their-width-and-colours ()
+  "Every Pac-Man frame is five cells, and Pac-Man and the power pellet have their own faces."
+  (dolist (frame tuned-spinner-pacman-frames)
+    (should (= 5 (length frame)))
+    (should (= 5 (string-width frame))))
+  (let ((frame (nth 0 tuned-spinner-pacman-frames)))
+    (should (eq 'tuned-spinner-pacman (get-text-property 0 'face frame)))
+    (should (eq 'tuned-spinner-power (get-text-property 4 'face frame)))
+    (should (eq 'tuned-spinner-pellet (get-text-property 2 'face frame)))))
+
+(ert-deftest tuned-spinner-start-keeps-the-frame-faces ()
+  "A loader draws the Pac-Man faces, not one face for the whole frame."
+  (let ((tuned-spinner-style 'auto) seen)
+    (tuned-spinner-start (lambda (text) (push text seen)) :limit 1)
+    (should (eq 'tuned-spinner-pacman (get-text-property 0 'face (car (last seen)))))
+    (tuned-spinner-stop)))
 
 (ert-deftest tuned-spinner-slot-never-flashes-a-fast-operation ()
   "Work that ends before the delay leaves the mode line untouched."

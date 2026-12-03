@@ -28,11 +28,10 @@
 ;;
 ;; - Frames come from the mode line's own font.  A glyph the font lacks is
 ;;   drawn from a fallback font, and in a GUI that font's height makes the
-;;   mode line taller: with JetBrains Mono, ⠋ (Apple Braille) and ▰ grew it
-;;   from 23 to 24 pixels, so the whole window shifted each time the loader
-;;   came and went.  `tuned-spinner-default-frames' uses the dot wave only when
-;;   the display draws it from that font, and ASCII otherwise.  A terminal
-;;   (Emacs over ssh) draws in a fixed cell grid, so it only needs UTF-8.
+;;   mode line taller, so the whole window shifts when the loader comes and
+;;   goes.  The default Pac-Man frames are plain ASCII, so they never need a
+;;   fallback.  The dot wave (`dots') is used only when the display draws its
+;;   dots from the mode line's font.
 ;; - The slot appears after `tuned-spinner-show-delay' and, once shown, stays
 ;;   `tuned-spinner-min-duration', so a fast operation never flashes it.
 ;; - While busy the slot never gets narrower, so a label that changes from
@@ -51,13 +50,13 @@
 
 (defcustom tuned-spinner-style 'auto
   "Which frames loaders use.
-`auto' uses the dot wave when the display can draw it from the mode
-line's own font (or, in a terminal, over UTF-8), and ASCII otherwise.
-`dots' and `ascii' force one of them, e.g. `ascii' for a terminal whose
-font lacks the dots."
-  :type '(choice (const :tag "Dots when safe, else ASCII" auto)
-                 (const :tag "Always dots" dots)
-                 (const :tag "Always ASCII" ascii))
+`auto' and `pacman' use the Pac-Man chase, which is plain ASCII and so
+draws the same on every display.  `dots' is the dot wave, which needs the
+mode line's font to have the dots, and `ascii' is the four-character bar."
+  :type '(choice (const :tag "Pac-Man (default)" auto)
+                 (const :tag "Pac-Man" pacman)
+                 (const :tag "Dot wave" dots)
+                 (const :tag "ASCII bar" ascii))
   :group 'tuned-spinner)
 
 (defcustom tuned-spinner-show-delay 0.1
@@ -84,6 +83,42 @@ tint.  Terminals with fewer than 256 colours get no tint."
   "Face of the loader frames, and the colour of the mode-line tint."
   :group 'tuned-spinner)
 
+(defface tuned-spinner-pacman
+  '((t :foreground "#f5c518" :weight bold))
+  "The Pac-Man of the loader: a warm yellow that reads on light and dark."
+  :group 'tuned-spinner)
+
+(defface tuned-spinner-pellet
+  '((t :inherit shadow))
+  "The dots Pac-Man eats, and the empty track: quiet, so Pac-Man stands out."
+  :group 'tuned-spinner)
+
+(defface tuned-spinner-power
+  '((t :foreground "#4f8cff" :weight bold))
+  "The last pellet, drawn as a power pellet: a blue that stands out from the yellow."
+  :group 'tuned-spinner)
+
+(defun tuned-spinner--pacman-frame (text)
+  "Return TEXT with each character in the face of its part of the chase.
+`c' is Pac-Man, `O' the power pellet, and the rest the dots and the track."
+  (let ((frame (copy-sequence text)))
+    (dotimes (i (length frame))
+      (put-text-property
+       i (1+ i) 'face
+       (pcase (aref frame i)
+         (?c 'tuned-spinner-pacman)
+         (?O 'tuned-spinner-power)
+         (_ 'tuned-spinner-pellet))
+       frame))
+    frame))
+
+(defvar tuned-spinner-pacman-frames
+  (mapcar #'tuned-spinner--pacman-frame
+          '("c...O" ".c..O" "..c.O" "...cO" "....c"))
+  "Pac-Man chasing the power pellet, five frames, each five cells wide.
+Pac-Man eats the pellet, and the loader starts again.  Every frame is the
+same width, so text beside it never moves.")
+
 (defvar tuned-spinner-frames '("[|]" "[/]" "[-]" "[\\]")
   "ASCII frames, which every display draws.")
 
@@ -92,10 +127,10 @@ tint.  Terminals with fewer than 256 colours get no tint."
 ● and · are in JetBrains Mono, Menlo and Consolas, so the wave shows on
 macOS, Windows and most Linux setups alike.")
 
-(defvar tuned-spinner-interval 0.1
+(defvar tuned-spinner-interval 0.15
   "Seconds between frames.
-Ten frames a second reads as motion without flicker, and keeps the
-redraws cheap over ssh.")
+About six and a half frames a second keeps Pac-Man moving smoothly, and
+keeps the redraws cheap over ssh.")
 
 ;; ============================================================
 ;; Frames
@@ -122,11 +157,7 @@ See `tuned-spinner-style'."
   (pcase tuned-spinner-style
     ('ascii tuned-spinner-frames)
     ('dots tuned-spinner-dot-frames)
-    (_ (if (seq-every-p #'tuned-spinner--glyph-safe-p
-                        (delete-dups (string-to-list
-                                      (apply #'concat tuned-spinner-dot-frames))))
-           tuned-spinner-dot-frames
-         tuned-spinner-frames))))
+    (_ tuned-spinner-pacman-frames)))
 
 
 (defvar tuned-spinner-two-dot-frames
@@ -178,7 +209,11 @@ loader stops, so it can both draw and clear the loader.  ARGS is a plist:
 Frames are drawn in the `tuned-spinner' face.  The first frame is drawn
 before this function returns.  Return the state."
   (tuned-spinner-stop)
-  (let* ((frames (mapcar (lambda (frame) (propertize frame 'face 'tuned-spinner))
+  (let* ((frames (mapcar (lambda (frame)
+                           ;; A frame with its own faces keeps them.
+                           (if (text-properties-at 0 frame)
+                               frame
+                             (propertize frame 'face 'tuned-spinner)))
                          (or (plist-get args :frames)
                              (tuned-spinner-default-frames))))
          (interval (or (plist-get args :interval) tuned-spinner-interval))
