@@ -63,5 +63,52 @@
             (should (file-exists-p (concat source "c")))))
       (delete-directory dir t))))
 
+(ert-deftest tuned-native-compile-buffer-is-not-shown-by-a-job ()
+  "Getting the monitor buffer for a job does not display it: a closed monitor stays closed."
+  (let ((shown 0))
+    (cl-letf (((symbol-function 'tuned-windows-display-buffer)
+               (lambda (&rest _) (cl-incf shown))))
+      (let ((buffer (tuned-native-compile--buffer)))
+        (should (buffer-live-p buffer))
+        (should (= 0 shown))
+        (kill-buffer buffer)))))
+
+(ert-deftest tuned-native-compile-show-displays-once-when-not-visible ()
+  "On a failure the monitor is shown, but not again while it is already visible."
+  (let ((shown 0))
+    (cl-letf (((symbol-function 'tuned-windows-display-buffer)
+               (lambda (&rest _) (cl-incf shown)))
+              ((symbol-function 'get-buffer-window) (lambda (&rest _) nil)))
+      (tuned-native-compile--show)
+      (should (= 1 shown)))
+    (cl-letf (((symbol-function 'tuned-windows-display-buffer)
+               (lambda (&rest _) (cl-incf shown)))
+              ((symbol-function 'get-buffer-window) (lambda (&rest _) 'window)))
+      (tuned-native-compile--show)
+      (should (= 1 shown)))
+    (kill-buffer (tuned-native-compile--buffer))))
+
 (provide 'tuned-native-compile-tests)
 ;;; tuned-native-compile-tests.el ends here
+
+(ert-deftest tuned-native-compile-shows-the-monitor-once-per-batch ()
+  "A batch shows the monitor when it starts, not for each file queued behind it."
+  (let ((tuned-native-compile--pending nil)
+        (tuned-native-compile--tasks nil)
+        (shown 0)
+        (proc nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-native-compile--start-process)
+                   (lambda (&rest _)
+                     (setq proc (start-process "tuned-batch-test" nil "sleep" "100"))))
+                  ((symbol-function 'tuned-native-compile--buffer)
+                   (lambda () (get-buffer-create " *tuned-batch-test*")))
+                  ((symbol-function 'tuned-native-compile--show)
+                   (lambda () (cl-incf shown))))
+          (tuned-native-compile-request "/fake/one.el" nil 'byte)
+          (tuned-native-compile-request "/fake/two.el" nil 'byte)
+          (tuned-native-compile-request "/fake/three.el" nil 'native)
+          (should (= 1 shown)))
+      (ignore-errors (tuned-async-queue-clear 'tuned-native-compile))
+      (when (processp proc) (ignore-errors (delete-process proc)))
+      (kill-buffer " *tuned-batch-test*"))))

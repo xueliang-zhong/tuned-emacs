@@ -533,7 +533,7 @@ clears the unseen count: the failures it counted are gone from the registry."
 (defvar-keymap tuned-jobs-mode-map
   :doc "Keymap for `tuned-jobs-mode'."
   :parent special-mode-map
-  "k" #'tuned-jobs-cancel-at-point
+  "C-k" #'tuned-jobs-cancel-at-point
   "RET" #'tuned-jobs-show-log
   "<return>" #'tuned-jobs-show-log
   "g" #'tuned-jobs-refresh
@@ -549,7 +549,7 @@ clears the unseen count: the failures it counted are gone from the registry."
    ("<" "Go to the beginning" beginning-of-buffer)
    (">" "Go to the end" end-of-buffer))
   ("Tasks"
-   ("k" "Cancel the task at point" tuned-jobs-cancel-at-point)
+   ("C-k" "Cancel the task at point" tuned-jobs-cancel-at-point)
    ("g" "Refresh the list" tuned-jobs-refresh)))
 
 (defun tuned-jobs--task-at-point ()

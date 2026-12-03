@@ -65,15 +65,24 @@ dashboard task, and WORD starts the messages.")
    (">" "Go to the end" end-of-buffer)))
 
 (defun tuned-native-compile--buffer ()
-  "The monitor buffer, shown if it is not already visible."
+  "The monitor buffer, created if needed.  It is not shown: a job that
+starts only writes to it.  See `tuned-native-compile--show'."
   (let ((buffer (get-buffer-create tuned-native-compile-buffer-name)))
     (with-current-buffer buffer
       (unless (derived-mode-p 'tuned-native-compile-mode)
         (tuned-native-compile-mode)))
-    ;; The monitor is not a respected role: it reuses a free window, but
-    ;; never the Git status, Dired, tagbar or eshell window.
-    (tuned-windows-display-buffer buffer)
     buffer))
+
+(defun tuned-native-compile--show ()
+  "Show the monitor buffer in a free window, unless it is already visible.
+Called when a batch of compilations starts, and when one fails.  Within a
+batch the monitor is not opened again for each file, so a window the user
+closed stays closed until the next batch."
+  (let ((buffer (tuned-native-compile--buffer)))
+    (unless (get-buffer-window buffer t)
+      ;; The monitor is not a respected role: it reuses a free window, but
+      ;; never the Git status, Dired, tagbar or eshell window.
+      (tuned-windows-display-buffer buffer))))
 
 (defun tuned-native-compile--append (buffer text)
   "Append the child's output TEXT to BUFFER.
@@ -120,6 +129,7 @@ KIND is `native' or `byte'."
                             (or (cadr result)
                                 (tuned-native-compile--child-tail log)
                                 "no result from the child Emacs")))
+            (tuned-native-compile--show)
             (message "%s of %s failed; see %s" word name
                      tuned-native-compile-buffer-name)))))))
 
@@ -213,6 +223,9 @@ process runs when the queue reaches this request."
                     (length ahead)))
            (t (format "compiling %s" short)))))
     (unless (member file ahead)
+      ;; A batch starts when the queue was empty: show the monitor once for
+      ;; the batch, not once per file, so a long run does not keep opening it.
+      (unless ahead (tuned-native-compile--show))
       (setq tuned-native-compile--pending (append ahead (list file)))
       (push (cons file
                   (tuned-jobs-register

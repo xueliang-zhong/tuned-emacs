@@ -153,7 +153,7 @@ shows what the key really does."
   (when (fboundp 'evil-define-key*)
     (dolist (group groups)
       (dolist (spec (cdr group))
-        (let ((key (nth 0 spec)) (command (nth 2 spec)))
+        (let ((key (kbd (nth 0 spec))) (command (nth 2 spec)))
           (evil-define-key* 'normal map key command)
           (evil-define-key* 'motion map key command))))))
 
