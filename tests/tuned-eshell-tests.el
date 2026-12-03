@@ -209,7 +209,9 @@
         (eshell-write-history nil eshell-history-append)
         (with-temp-buffer
           (insert-file-contents own)
-          (should (equal "old-eshell\necho hello\n" (buffer-string))))))))
+          ;; Windows writes CR LF; compare the lines, not the line endings.
+          (should (equal "old-eshell\necho hello\n"
+                         (string-replace "\r" "" (buffer-string)))))))))
 
 (ert-deftest tuned-eshell-buffer-picks-up-new-zsh-commands ()
   "A command typed in zsh is in the ring after the next eshell command."
@@ -223,6 +225,17 @@
                        (ring-elements eshell-history-ring)))
         ;; The zsh entry did not count as this session's.
         (should (= 1 eshell-hist--new-items))))))
+
+(ert-deftest tuned-eshell-buffer-trims-carriage-returns-of-its-history ()
+  "A history file with CR LF line ends, as Windows writes it, gives clean entries."
+  (tuned-eshell-tests-with-history zsh
+    (let ((own (expand-file-name "eshell-history" (file-name-directory zsh))))
+      (tuned-eshell-tests-write own (tuned-eshell-tests-bytes "open https://x\177\r\nls\r\n"))
+      (tuned-eshell-tests-with-eshell own
+        (should (equal '("ls" "open https://x")
+                       (ring-elements eshell-history-ring)))
+        (should-not (seq-some (lambda (e) (string-search "\r" e))
+                              (ring-elements eshell-history-ring)))))))
 
 (ert-deftest tuned-eshell-buffer-trims-its-own-history ()
   "A trailing newline saved in eshell's file does not come back."

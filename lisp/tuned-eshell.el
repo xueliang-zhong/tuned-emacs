@@ -156,8 +156,10 @@ The last entry is incomplete while zsh is still writing it."
         (insert (unibyte-char-to-multibyte byte))))))
 
 (defun tuned-eshell--trim-right (entry)
-  "Return ENTRY without the newlines and spaces a paste leaves at its end."
-  (if (string-match "[ \t\n]+\\'" entry)
+  "Return ENTRY without the newlines, carriage returns and spaces at its end.
+A history file written on Windows ends each line with CR LF, so the CR is
+trimmed as well as a paste's newline."
+  (if (string-match "[ \t\r\n]+\\'" entry)
       (substring entry 0 (match-beginning 0))
     entry))
 
