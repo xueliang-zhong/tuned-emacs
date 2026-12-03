@@ -788,6 +788,16 @@ collection there would stall completion."
 (add-hook 'minibuffer-setup-hook #'vertico-repeat-save)
 
 (add-hook 'minibuffer-setup-hook #'xueliang-vertico-golden-count)
+;; Vertico as a floating, centred window, like Telescope's list, in graphical
+;; Emacs.  The terminal keeps the minibuffer.
+(when (display-graphic-p)
+  (with-eval-after-load 'vertico
+    (require 'vertico-posframe)
+    (setq vertico-posframe-border-width 1
+          vertico-posframe-width 110
+          vertico-posframe-min-height 12)
+    (vertico-posframe-mode 1)))
+
 
 ;; minibuffer may grow past the default 25%
 (setq max-mini-window-height 0.5)
