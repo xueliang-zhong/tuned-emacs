@@ -429,6 +429,78 @@ Choosing one runs its command."
       (when (symbolp command)
         (call-interactively command)))))
 
+;;; Every key bound now, not only the SPC tree (the home screen's [?] link)
+(defconst tuned-key-bindings--hidden-keys
+  "\\(mouse\\|menu-bar\\|tool-bar\\|tab-bar\\|wheel\\|drag\\|down-\\|up-\\|double-\\|triple-\\)"
+  "Keys whose description matches this are pointer and menu events: not listed.")
+
+(defconst tuned-key-bindings--named-keys
+  "\\`<\\(f[0-9]+\\|return\\|backspace\\|tab\\|escape\\|delete\\|home\\|end\\|prior\\|next\\|left\\|right\\|up\\|down\\)>\\'"
+  "The named keys worth listing: function keys and the editing keys.
+Other keys in angle brackets, such as <Scroll_Lock> or <XF86Back>, are left out.")
+
+(defun tuned-key-bindings--shown-p (key command)
+  "Non-nil when KEY bound to COMMAND belongs in the all-keys list."
+  (and (symbolp command)
+       (not (eq command 'self-insert-command))
+       (not (string-match-p tuned-key-bindings--hidden-keys key))
+       (or (not (string-prefix-p "<" key))
+           (string-match-p tuned-key-bindings--named-keys key))))
+
+(defun tuned-key-bindings--entries (sources)
+  "The (KEY LABEL COMMAND) entries of SOURCES, each a (MAP . PREFIX) pair.
+The first source that binds a key wins, so a state's own key beats the global
+one.  Entries are sorted by key."
+  (let ((seen (make-hash-table :test #'equal))
+        entries)
+    (dolist (source sources)
+      (dolist (entry (tuned-leader--collect (car source) (cdr source)))
+        (let ((key (car entry)) (command (nth 2 entry)))
+          (when (and (tuned-key-bindings--shown-p key command)
+                     (not (gethash key seen)))
+            (puthash key t seen)
+            (push entry entries)))))
+    (sort entries (lambda (a b) (string< (car a) (car b))))))
+
+(defun tuned-key-bindings--all-sources ()
+  "The keymaps that make up the keys available now, most specific first."
+  (delq nil
+        (list (cons tuned-leader-map "SPC")
+              (and (boundp 'evil-normal-state-map)
+                   (cons evil-normal-state-map ""))
+              (and (boundp 'evil-motion-state-map)
+                   (cons evil-motion-state-map ""))
+              (cons global-map ""))))
+
+(defun tuned-describe-all-key-bindings ()
+  "Find any key bound now: the SPC tree, Evil's states and the global keys.
+Type part of a key, a command name or what it does; the candidates are
+completed with Vertico.  Choosing one runs its command."
+  (interactive)
+  (let* ((rows (tuned-key-bindings--entries (tuned-key-bindings--all-sources)))
+         (alist
+          (mapcar (lambda (row)
+                    (let* ((command (nth 2 row))
+                           (name (symbol-name command)))
+                      (cons (format "%-18s %-40s %s"
+                                    (nth 0 row) name
+                                    (tuned-leader--doc-line command))
+                            command)))
+                  rows))
+         (choice (completing-read
+                  "Key: "
+                  (lambda (string predicate action)
+                    (if (eq action 'metadata)
+                        '(metadata (category . tuned-leader-binding)
+                                   (display-sort-function . identity)
+                                   (cycle-sort-function . identity))
+                      (complete-with-action action (mapcar #'car alist)
+                                            string predicate)))
+                  nil t)))
+    (let ((command (cdr (assoc choice alist))))
+      (when command
+        (call-interactively command)))))
+
 ;;; Leader keys that sit on Spacemacs' own positions, with the commands I use
 (tuned-sk-bind tuned-leader-map
   "RET" "switch buffer"  #'consult-buffer

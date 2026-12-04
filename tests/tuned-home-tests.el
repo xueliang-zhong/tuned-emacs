@@ -81,7 +81,7 @@
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
       (should (string-match-p
-               (concat "To start:\n\\[O\\] Open a File     \\[T\\] Open Tuned Emacs Repo"
+               (concat "To start:\n\\[O\\] Open a File     \\[P\\] Personal Config"
                        "     \\[\\?\\] Key Bindings\n")
                (buffer-string)))
       (should (string-match-p "Quick Links:\n\\[A\\] Async" (buffer-string)))
@@ -97,14 +97,14 @@
           (button-activate button))
         (should called)))))
 
-(ert-deftest tuned-home-links-to-the-perfetto-trace-folder ()
-  "The `Perfetto Trace Folder' link opens the trace folder."
+(ert-deftest tuned-home-links-to-the-perf-trace-folder ()
+  "The `Perf Trace Folder' link opens the trace folder."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "\\[P\\] Perfetto Trace Folder$"
+      (should (string-match-p "\\[T\\] Perf Trace Folder$"
                               (buffer-string)))
       (goto-char (point-min))
-      (search-forward "Perfetto Trace Folder")
+      (search-forward "Perf Trace Folder")
       (let ((button (button-at (match-beginning 0)))
             called)
         (should button)
@@ -113,20 +113,20 @@
           (button-activate button))
         (should called)))))
 
-(ert-deftest tuned-home-links-to-the-tuned-emacs-folder ()
-  "The `Open Tuned Emacs Repo' link opens the distribution in Dired."
+(ert-deftest tuned-home-links-to-the-personal-config ()
+  "The `Personal Config' link opens the configs/ folder in Dired."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "\\[T\\] Open Tuned Emacs Repo" (buffer-string)))
+      (should (string-match-p "\\[P\\] Personal Config" (buffer-string)))
       (goto-char (point-min))
-      (search-forward "Open Tuned Emacs Repo")
+      (search-forward "Personal Config")
       (let ((button (button-at (match-beginning 0)))
             opened)
         (should button)
         (cl-letf (((symbol-function 'dired)
                    (lambda (directory &rest _) (setq opened directory))))
           (button-activate button))
-        (should (equal opened tuned-root))))))
+        (should (equal opened (expand-file-name "configs/" tuned-root)))))))
 
 (ert-deftest tuned-home-links-to-the-doctor ()
   "The `Tuned Doctor Report' link runs the health checks."
@@ -144,24 +144,34 @@
           (button-activate button))
         (should called)))))
 
-(ert-deftest tuned-home-quick-links-are-async-doctor-profiling-and-compile ()
-  "The quick links are the distribution tools, then the [N] compile link."
-  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () t)))
-    (should (equal (mapcar #'car (tuned-home--quick-actions)) '("A" "D" "P" "N")))))
+(ert-deftest tuned-home-quick-links-are-the-tools-then-both-compile-links ()
+  "The quick links are the tools, then the byte and native compile links, both always."
+  (should (equal (mapcar #'car (tuned-home--quick-actions)) '("A" "D" "T" "B" "N"))))
 
-(ert-deftest tuned-home-n-is-native-selection-when-supported ()
-  "With native compilation, [N] opens the native compile selection."
-  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () t)))
-    (should (eq 'tuned-native-compile-selection
-                (nth 2 (tuned-home--compile-action))))))
-
-(ert-deftest tuned-home-n-is-byte-selection-without-native ()
-  "Without native compilation, [N] opens the byte compile selection instead."
+(ert-deftest tuned-home-n-opens-native-selection-even-without-native ()
+  "[N] is always the native selection; it says so itself when native is missing."
   (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil)))
-    (let ((action (tuned-home--compile-action)))
+    (let ((action (car (last (tuned-home--quick-actions)))))
       (should (equal "N" (nth 0 action)))
-      (should (eq 'tuned-byte-compile-selection (nth 2 action)))
-      (should (string-match-p "Byte" (nth 1 action))))))
+      (should (eq 'tuned-native-compile-selection (nth 2 action))))))
+
+(ert-deftest tuned-home-n-says-so-when-native-is-unsupported ()
+  "Without native compilation, the [N] line is text, not a link, and says why."
+  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil)))
+    (tuned-home-test--with-recent nil
+      (with-current-buffer (tuned-home)
+        (should (string-match-p
+                 "\\[N\\] Native Compilation Selection ;; native compilation is not supported"
+                 (buffer-string)))
+        (goto-char (point-min))
+        (search-forward "[N] Native")
+        (should-not (button-at (match-beginning 0)))))))
+
+(ert-deftest tuned-home-b-opens-byte-selection ()
+  "[B] is always the byte compile selection."
+  (let ((action (nth 3 (tuned-home--quick-actions))))
+    (should (equal "B" (nth 0 action)))
+    (should (eq 'tuned-byte-compile-selection (nth 2 action)))))
 
 (ert-deftest tuned-home-byte-text-uses-the-async-byte-compile-line ()
   "The byte selection offers lines for the async byte compile, native or not."
@@ -253,7 +263,7 @@
                    (lambda (&rest _) (interactive) (push 'traces calls)))
                   ((symbol-function 'tuned-doctor)
                    (lambda (&rest _) (interactive) (push 'doctor calls))))
-          (dolist (key '("A" "D" "P"))
+          (dolist (key '("A" "D" "T"))
             (call-interactively (local-key-binding (kbd key)))))
         (should (equal (nreverse calls) '(jobs doctor traces)))))))
 

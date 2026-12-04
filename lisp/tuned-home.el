@@ -16,7 +16,7 @@
 
 (autoload 'tuned-jobs "tuned-jobs")
 (autoload 'tuned-perf-trace-show-folder "tuned-perf-trace" nil t)
-(autoload 'tuned-leader-describe-bindings "tuned-key-bindings" nil t)
+(autoload 'tuned-describe-all-key-bindings "tuned-key-bindings" nil t)
 (autoload 'tuned-doctor "tuned-doctor")
 
 ;; ============================================================
@@ -78,44 +78,48 @@ The name alone: the buffer, not the home screen, carries the counts, so
 the home screen never has to redraw when a task starts or ends."
   "Async Jobs Report")
 
-(defun tuned-home--open-tuned-emacs ()
-  "Open the tuned-emacs distribution folder in Dired."
+(defun tuned-home--open-personal-config ()
+  "Open the folder of the personal config files, configs/, in Dired."
   (interactive)
-  (dired tuned-root))
+  (dired (expand-file-name "configs/" tuned-root)))
 
 (defconst tuned-home--actions
   `(("A" ,(tuned-home--jobs-label) tuned-jobs
      "Open *Tuned Jobs*: running, queued and failed tasks, with their logs")
     ("D" "Tuned Doctor Report" tuned-doctor
      "Show what is wrong: version, load failures, packages and startup")
-    ("P" "Perfetto Trace Folder" tuned-perf-trace-show-folder
+    ("T" "Perf Trace Folder" tuned-perf-trace-show-folder
      "Open the trace folder; drag a trace file into ui.perfetto.dev"))
   "Quick links at the bottom of the home screen.
 Each entry is (KEY LABEL COMMAND HELP).  KEY opens COMMAND, the way
 the digit keys open the listed recent files.  The keys are capitals: they
-are the tool's initial, not an order.  The [N] link is added by
-`tuned-home--quick-actions', because which one it is depends on the Emacs.")
+are the tool's initial, not an order.  The compile links are in
+`tuned-home--compile-actions', below a separator.")
 
-(defun tuned-home--compile-action ()
-  "The [N] link: native compilation where this Emacs has it, else byte compilation.
-Both open a selection of packages to compile in the background, the way
-`tuned-home--start-actions' lists its links."
-  (if (and (fboundp 'native-comp-available-p) (native-comp-available-p))
-      '("N" "Native Async Compilation Selection"
-        tuned-native-compile-selection
-        "Choose which packages to native-compile, one line each")
-    '("N" "Byte Async Compilation Selection"
-      tuned-byte-compile-selection
-      "Choose which packages to byte-compile, one line each; this Emacs has no native compilation")))
+(defconst tuned-home--compile-actions
+  '(("B" "Byte Compilation Selection" tuned-byte-compile-selection
+     "Choose which packages to byte-compile, one line each")
+    ("N" "Native Compilation Selection" tuned-native-compile-selection
+     "Choose which packages to native-compile, one line each; needs native compilation"))
+  "The compile links, shown below the quick links, as (KEY LABEL COMMAND HELP).
+Both are always shown: the native selection says so when this Emacs cannot
+native-compile.")
+
+(defconst tuned-home--separator "--------------------------------"
+  "The line that separates the compile links from the other quick links.")
+
+(defun tuned-home--native-supported-p ()
+  "Non-nil when this Emacs can native-compile."
+  (and (fboundp 'native-comp-available-p) (native-comp-available-p)))
 
 (defun tuned-home--quick-actions ()
-  "The quick links in order: `tuned-home--actions', then the [N] link."
-  (append tuned-home--actions (list (tuned-home--compile-action))))
+  "The quick links in order: `tuned-home--actions', then the compile links."
+  (append tuned-home--actions tuned-home--compile-actions))
 
 (defconst tuned-home--start-actions
   '(("O" "Open a File" find-file)
-    ("T" "Open Tuned Emacs Repo" tuned-home--open-tuned-emacs)
-    ("?" "Key Bindings" tuned-leader-describe-bindings))
+    ("P" "Personal Config" tuned-home--open-personal-config)
+    ("?" "Key Bindings" tuned-describe-all-key-bindings))
   "Links under \"To start\", on one line, as (KEY LABEL COMMAND).")
 
 (defconst tuned-home--native-compile-major-modes
@@ -310,14 +314,27 @@ background, as `tuned-native-compile-selection' does.  Works on every Emacs."
   (insert "\n")
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "\nQuick Links:")
-  (dolist (action (tuned-home--quick-actions))
-    (let ((command (nth 2 action)))
-      (fancy-splash-insert
-       :face 'variable-pitch
-       (format "\n[%s] " (nth 0 action))
-       :link (list (nth 1 action)
-                   (lambda (_button) (funcall command))
-                   (nth 3 action)))))
+  (dolist (action (append tuned-home--actions
+                          (list nil)
+                          tuned-home--compile-actions))
+    (cond
+     ((null action)
+      (fancy-splash-insert :face 'variable-pitch
+                           (format "\n%s" tuned-home--separator)))
+     ((and (eq (nth 2 action) 'tuned-native-compile-selection)
+           (not (tuned-home--native-supported-p)))
+      ;; No link: this Emacs cannot native-compile, so say so where the link is.
+      (insert (format "\n[%s] %s" (nth 0 action) (nth 1 action)))
+      (insert (propertize " ;; native compilation is not supported by this Emacs"
+                          'face 'font-lock-comment-face)))
+     (t
+      (let ((command (nth 2 action)))
+        (fancy-splash-insert
+         :face 'variable-pitch
+         (format "\n[%s] " (nth 0 action))
+         :link (list (nth 1 action)
+                     (lambda (_button) (funcall command))
+                     (nth 3 action)))))))
   (insert "\n")
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "\nStartup Time:")
