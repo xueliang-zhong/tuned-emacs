@@ -438,7 +438,7 @@ the sidebar, never the windows beside it."
   "Open my Git status, preferring a right split." (interactive)
   (setq-local split-width-threshold 10) ; prefer vsplit
   (xueliang-cd-current-dir)
-  (turn-on-diff-hl-mode) (tuned-git-status))
+  (tuned-git-status))
 
 (defun xueliang-just-run (&rest args)
   "Run `just' with ARGS in the dotfiles, asynchronously.
@@ -1021,22 +1021,6 @@ collection there would stall completion."
     "j" #'magit-next-line
     "k" #'magit-previous-line
     "l" #'evil-forward-char))
-
-;; ============================================================
-;; Git gutter - changed lines in the margin (diff-hl, as in Prelude)
-;; ============================================================
-;; Added, changed and deleted lines show in the left margin, updated on save
-;; and after magit operations.  Loaded when idle, so it never slows startup;
-;; the margin appears a moment after the first file opens.
-(xueliang-idle-require 'diff-hl 1.0)
-(with-eval-after-load 'diff-hl
-  (global-diff-hl-mode 1)
-  (add-hook 'dired-mode-hook #'diff-hl-dired-mode)                 ; changed files
-  (add-hook 'magit-post-refresh-hook #'diff-hl-magit-post-refresh)) ; refresh after magit
-;; SPC g n / p jump between hunks, SPC g h shows the hunk at point
-(keymap-set tuned-leader-map "g n" '("next hunk" . diff-hl-next-hunk))
-(keymap-set tuned-leader-map "g p" '("previous hunk" . diff-hl-previous-hunk))
-(keymap-set tuned-leader-map "g h" '("show hunk" . diff-hl-show-hunk))
 
 (defun xueliang-eshell-popup ()
   "Open eshell below the source area, in the current file's directory.
