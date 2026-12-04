@@ -57,6 +57,12 @@ alist, failed before showing their list.  For the call the nil predicate is
   (when (and (boundp mode) (symbol-value mode))
     (funcall mode -1)))
 
+;; M-x starts empty: counsel gives it the initial input "^", which anchors the
+;; match at the start of the command name, so "buffer" would not find
+;; `project-switch-to-buffer'.
+(setq ivy-initial-inputs-alist
+      (assq-delete-all 'counsel-M-x ivy-initial-inputs-alist))
+
 (ivy-mode 1)
 (counsel-mode 1)
 

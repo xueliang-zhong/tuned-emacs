@@ -518,6 +518,12 @@ completed with Vertico.  Choosing one runs its command."
 
 ;;; Vim extras that ship with Spacemacs
 (setq evil-escape-key-sequence "fd" evil-escape-delay 0.1)
+;; Not in the minibuffer: after every `f' evil-escape waits up to the delay for
+;; a `d', and the ivy list waits with it (100 ms per `f', seen in traces).
+;; C-g and ESC leave the minibuffer.
+(defvar evil-escape-inhibit-functions)
+(with-eval-after-load 'evil-escape
+  (add-hook 'evil-escape-inhibit-functions #'minibufferp))
 (when (fboundp 'evil-escape-mode) (evil-escape-mode 1))
 (when (fboundp 'global-evil-surround-mode) (global-evil-surround-mode 1))
 (setq winum-auto-setup-mode-line t)
