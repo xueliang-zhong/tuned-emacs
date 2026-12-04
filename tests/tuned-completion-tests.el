@@ -1,4 +1,4 @@
-;;; tuned-completion-tests.el --- tests for the TAB completion menu -*- lexical-binding: t; -*-
+;;; tuned-completion-tests.el --- tests for buffer completion through ivy -*- lexical-binding: t; -*-
 
 ;; Run: emacs -Q --batch -L tuned-emacs/lisp -L tuned-emacs/tests \
 ;;        -l tuned-emacs/tests/tuned-completion-tests.el -f ert-run-tests-batch-and-exit
@@ -7,49 +7,83 @@
 (require 'cl-lib)
 (require 'tuned-completion)
 
-(defmacro tuned-completion-tests-session (typed candidates &rest body)
-  "Run BODY in a buffer where TYPED is typed, with a preview of CANDIDATES.
-The preview highlights the first candidate and has not inserted it."
-  (declare (indent 2))
+;; Evil's variables, bound dynamically in the mode test below.
+(defvar evil-complete-next-func)
+(defvar evil-complete-previous-func)
+
+(defmacro tuned-completion-tests-buffer (text &rest body)
+  "Run BODY in a temporary buffer holding TEXT, with point at its end."
+  (declare (indent 1))
   `(with-temp-buffer
-     (insert ,typed)
-     (let ((tuned-completion--session
-            (list :buffer (current-buffer)
-                  :window (selected-window)
-                  :start (copy-marker (- (point) (length ,typed)))
-                  :prefix ,typed
-                  :all ,candidates
-                  :candidates ,candidates
-                  :index 0
-                  :preview t
-                  :overlay nil)))
-       (cl-letf (((symbol-function 'tuned-completion--show) #'ignore)
-                 ((symbol-function 'tuned-completion--quit) #'ignore))
-         ,@body))))
+     (insert ,text)
+     (goto-char (point-max))
+     ,@body))
 
-(defun tuned-completion-tests-text ()
-  "The text of the buffer, as TAB left it."
-  (buffer-substring-no-properties (point-min) (point-max)))
+(ert-deftest tuned-completion-tab-falls-back-when-there-is-no-word ()
+  "After a space there is no word to complete: TAB runs the fallback."
+  (let ((ran nil))
+    (let ((tuned-completion-tab-fallback (lambda () (interactive) (setq ran t)))
+          (tuned-completion-tab-before nil))
+      (tuned-completion-tests-buffer "alpha "
+        (tuned-completion-tab)))
+    (should ran)))
 
-(ert-deftest tuned-completion-tab-goes-on-when-the-word-is-the-first-candidate ()
-  "A typed word equal to the first candidate is selected: TAB moves to the second."
-  (tuned-completion-tests-session "foo" '("foo" "foo-bar" "foo-baz")
-    (tuned-completion-tab)
-    (should (equal "foo-bar" (tuned-completion-tests-text)))
-    (should (= 1 (plist-get tuned-completion--session :index)))))
+(ert-deftest tuned-completion-tab-lets-the-before-hook-handle-it ()
+  "When `tuned-completion-tab-before' handles TAB, nothing else runs."
+  (let ((ran nil) (completed nil))
+    (let ((tuned-completion-tab-fallback (lambda () (interactive) (setq ran t)))
+          (tuned-completion-tab-before (lambda () t)))
+      (cl-letf (((symbol-function 'tuned-completion-complete)
+                 (lambda () (setq completed t))))
+        (tuned-completion-tests-buffer "alp"
+          (tuned-completion-tab))))
+    (should-not ran)
+    (should-not completed)))
 
-(ert-deftest tuned-completion-tab-inserts-the-first-candidate-when-it-differs ()
-  "A typed word that differs from the first candidate is completed to it, as before."
-  (tuned-completion-tests-session "fo" '("foo" "fob")
-    (tuned-completion-tab)
-    (should (equal "foo" (tuned-completion-tests-text)))
-    (should (= 0 (plist-get tuned-completion--session :index)))))
+(ert-deftest tuned-completion-tab-completes-a-word ()
+  "A word before point is completed, not handed to the fallback."
+  (let ((completed nil) (ran nil))
+    (let ((tuned-completion-tab-fallback (lambda () (interactive) (setq ran t)))
+          (tuned-completion-tab-before nil))
+      (cl-letf (((symbol-function 'tuned-completion-complete)
+                 (lambda () (setq completed t))))
+        (tuned-completion-tests-buffer "alp"
+          (tuned-completion-tab))))
+    (should completed)
+    (should-not ran)))
 
-(ert-deftest tuned-completion-tab-with-one-candidate-inserts-it ()
-  "With a single candidate there is no second one to move to: insert it."
-  (tuned-completion-tests-session "foo" '("foo")
-    (tuned-completion-tab)
-    (should (equal "foo" (tuned-completion-tests-text)))))
+(ert-deftest tuned-completion-skips-cjk-and-read-only-buffers ()
+  "CJK words and read-only buffers are not completed."
+  (tuned-completion-tests-buffer "alp"
+    (should (tuned-completion--completable-p)))
+  (tuned-completion-tests-buffer "中文"
+    (should-not (tuned-completion--completable-p)))
+  (tuned-completion-tests-buffer "alp"
+    (setq buffer-read-only t)
+    (should-not (tuned-completion--completable-p))))
+
+(ert-deftest tuned-completion-lists-the-candidates-in-ivy ()
+  "Completion runs `completion-at-point' with ivy as the list."
+  (let (seen)
+    (cl-letf (((symbol-function 'completion-at-point)
+               (lambda () (setq seen completion-in-region-function))))
+      (tuned-completion-tests-buffer "alp"
+        (tuned-completion-complete)))
+    (should (eq seen #'ivy-completion-in-region))))
+
+(ert-deftest tuned-completion-mode-takes-evil-c-n-and-c-p ()
+  "While the mode is on, Evil's C-n and C-p complete; they are restored when it is off."
+  (let ((evil-complete-next-func 'before-next)
+        (evil-complete-previous-func 'before-previous))
+    (unwind-protect
+        (progn
+          (tuned-completion-mode 1)
+          (should (eq evil-complete-next-func #'tuned-completion-next))
+          (should (eq evil-complete-previous-func #'tuned-completion-previous))
+          (tuned-completion-mode -1)
+          (should (eq evil-complete-next-func 'before-next))
+          (should (eq evil-complete-previous-func 'before-previous)))
+      (when tuned-completion-mode (tuned-completion-mode -1)))))
 
 (provide 'tuned-completion-tests)
 ;;; tuned-completion-tests.el ends here
