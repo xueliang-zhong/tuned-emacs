@@ -457,7 +457,7 @@ disappearing with the shell command's temporary buffer."
 ;; follows the lighter in the minor-mode list, so the work is visible.
 (require 'tuned-spinner)
 ;; Spinner animation for the loaders: 'random (a different one each start), 'auto (dot wave), 'dots, 'pacman, 'bounce, 'spin, 'ascii.
-(setq tuned-spinner-style 'dots)
+(setq tuned-spinner-style 'random)
 (defvar org-indent-agentized-buffers)
 
 (defvar-local xueliang-org-indent--glyph nil
