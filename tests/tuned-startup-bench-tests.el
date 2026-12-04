@@ -87,5 +87,28 @@
       (delete-directory runs t)
       (delete-directory out t))))
 
+;; The report is UTF-8 whatever the locale: a non-ASCII dash reads back as itself.
+(ert-deftest tuned-startup-bench-report-is-utf-8 ()
+  (let ((runs (make-temp-file "tuned-bench-runs" t))
+        (out (make-temp-file "tuned-bench-out" t))
+        (coding-system-for-write 'iso-latin-1-dos))
+    (unwind-protect
+        (progn
+          (with-temp-file (expand-file-name "run-1.json" runs)
+            (insert (json-serialize
+                     '((harness . "1") (emacs . "31.1") (native_comp . t)
+                       (eln_count . 0) (cache . "post-setup") (commit . "abc")
+                       (crafted_lock . "x") (system . "gnu/linux")
+                       (init_ms . 100.0) (first_edit_ms . 10.0)
+                       (gcs_done . 0) (gc_elapsed_ms . 0.0) (loads . 0)
+                       (stretches . [])))))
+          (tuned-startup-bench-report runs out)
+          (with-temp-buffer
+            (let ((coding-system-for-read 'utf-8))
+              (insert-file-contents (expand-file-name "startup-report.md" out)))
+            (should (string-match-p "Startup report — " (buffer-string)))))
+      (delete-directory runs t)
+      (delete-directory out t))))
+
 (provide 'tuned-startup-bench-tests)
 ;;; tuned-startup-bench-tests.el ends here

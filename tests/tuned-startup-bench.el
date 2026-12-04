@@ -192,6 +192,10 @@ BUDGETS-FILE, when given, maps metric names to warn budgets in ms."
          (init (tuned-startup-bench--metric runs 'init_ms))
          (edit (tuned-startup-bench--metric runs 'first_edit_ms)))
     (make-directory out-dir t)
+    ;; The report has a dash that is not ASCII.  Write it as UTF-8: the
+    ;; default coding can't encode it on Windows, and then Emacs would ask
+    ;; which coding to use, which in batch reads stdin and fails.
+    (let ((coding-system-for-write 'utf-8-unix))
     (with-temp-file (expand-file-name "startup-report.md" out-dir)
       (insert (format "# Startup report — %s — %s\n\n"
                       (format-time-string "%Y-%m-%d")
@@ -223,7 +227,7 @@ BUDGETS-FILE, when given, maps metric names to warn budgets in ms."
                         (alist-get 'gap_ms s)
                         (alist-get 'at_ms s)
                         (alist-get 'file s))))
-      (insert "\nRe-run: `bash bin/tuned bench startup --runs 5`\n"))
+      (insert "\nRe-run: `bash bin/tuned bench startup --runs 5`\n")))
     (message "tuned-startup-bench: report -> %s"
              (expand-file-name "startup-report.md" out-dir))))
 
