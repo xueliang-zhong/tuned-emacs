@@ -73,6 +73,10 @@
     (should-not (tuned-spinner-mode-line-busy-p))
     (should-not tuned-spinner-mode-line)))
 
+(defun tuned-spinner-test--text ()
+  "The slot text with its no-break blanks read as spaces."
+  (string-replace "\u00a0" " " tuned-spinner-mode-line))
+
 (ert-deftest tuned-spinner-slot-lingers-and-keeps-its-width ()
   "A shown loader stays its minimum time, a restart keeps it, it never narrows."
   (with-temp-buffer
@@ -86,13 +90,13 @@
       (tuned-spinner-mode-line-label "Refreshing")
       (should (equal (string-width " [|] Pushing main to origin ")
                      (string-width tuned-spinner-mode-line)))
-      (should (string-prefix-p " [|] Refreshing " tuned-spinner-mode-line))
+      (should (string-prefix-p " [|] Refreshing " (tuned-spinner-test--text)))
       ;; Stopping right away lingers instead of flashing off.
       (tuned-spinner-mode-line-stop)
       (should (tuned-spinner-running-p))
       ;; New work during the linger takes the same loader over.
       (tuned-spinner-mode-line-start "Staging")
-      (should (string-prefix-p " [|] Staging " tuned-spinner-mode-line))
+      (should (string-prefix-p " [|] Staging " (tuned-spinner-test--text)))
       (tuned-spinner-mode-line-stop)
       (tuned-test--wait-for-slot (current-buffer))
       (should-not (tuned-spinner-running-p))
@@ -220,3 +224,38 @@
                         (and (equal (plist-get state :frames) tuned-spinner-bounce-frames)
                              (= (plist-get state :interval) tuned-spinner-bounce-interval))))
           (tuned-spinner-stop))))))
+
+(ert-deftest tuned-spinner-counter-walks-a-dot-under-each-digit ()
+  "The counter shows 0 through 3 and X, each with a dot that steps right and back."
+  (let ((tuned-spinner-style 'counter))
+    (should (equal (tuned-spinner-default-frames) tuned-spinner-counter-frames))
+    (should (= 25 (length tuned-spinner-counter-frames)))
+    (should (equal '("0.  " "0 . " "0  ." "0 . " "0.  ")
+                   (seq-take tuned-spinner-counter-frames 5)))
+    (should (equal '("X.  " "X . " "X  ." "X . " "X.  ")
+                   (last tuned-spinner-counter-frames 5)))
+    (should (seq-every-p (lambda (f) (= 4 (length f))) tuned-spinner-counter-frames))
+    (should (= tuned-spinner-counter-interval (tuned-spinner-default-interval)))))
+
+(ert-deftest tuned-spinner-frames-pad-to-the-same-pixel-width ()
+  "On a graphical display every frame is padded to the widest frame's pixel width."
+  (skip-unless (display-graphic-p))
+  (dolist (frame (append tuned-spinner-bounce-frames tuned-spinner-counter-frames))
+    (should (= (tuned-spinner--slot-pixel-width)
+               (string-pixel-width (tuned-spinner--pad-frame frame))))))
+
+(ert-deftest tuned-spinner-slot-blanks-survive-mode-line-compaction ()
+  "The blanks of a frame are no-break spaces: `mode-line-compact' never merges them."
+  (with-temp-buffer
+    (let ((tuned-spinner-show-delay 0)
+          (tuned-spinner-min-duration 0)
+          (tuned-spinner-style 'bounce))
+      (tuned-spinner-mode-line-install)
+      (tuned-spinner-mode-line-start "work")
+      (should tuned-spinner-mode-line)
+      ;; No run of two plain spaces anywhere: compaction has nothing to merge.
+      (should-not (string-search "  " tuned-spinner-mode-line))
+      (dolist (frame tuned-spinner-bounce-frames)
+        (should (= (string-width frame)
+                   (string-width (tuned-spinner--hard-blanks frame)))))
+      (tuned-spinner-mode-line-stop))))

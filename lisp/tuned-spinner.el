@@ -54,8 +54,9 @@
 `auto' (the default) is the dot wave when the display can draw it from the
 mode line's own font (or, in a terminal, over UTF-8), and the ASCII bar
 otherwise.  `dots' forces the dot wave.  `pacman' is the Pac-Man chase and
-`bounce' a bar bouncing in a box, and `spin' a three-character rotor
-[-] [\\] [|] [/]; all are plain ASCII and draw everywhere.  `ascii' is the
+`bounce' a bar bouncing in a box, `spin' a three-character rotor
+[-] [\\] [|] [/], and `counter' a digit with a dot walking beside it
+(0. 0 . 0  . ... X.); all are plain ASCII and draw everywhere.  `ascii' is the
 same rotor in its older order, kept as the fallback for a terminal.
 `random' picks one of `tuned-spinner-random-styles' each time a loader starts,
 so each animation can differ from the last."
@@ -64,6 +65,7 @@ so each animation can differ from the last."
                  (const :tag "Pac-Man" pacman)
                  (const :tag "Bouncing bar" bounce)
                  (const :tag "Spinning rotor" spin)
+                 (const :tag "Counter with a walking dot" counter)
                  (const :tag "ASCII bar" ascii)
                  (const :tag "Random, a different one each time" random))
   :group 'tuned-spinner)
@@ -98,6 +100,16 @@ tint.  Terminals with fewer than 256 colours get no tint."
 (defvar tuned-spinner-spin-frames '("[-]" "[\\]" "[|]" "[/]")
   "A three-character rotor turning - \\ | /, for the `spin' style.
 Every frame is three cells wide, so text beside it never moves.")
+
+(defvar tuned-spinner-counter-frames
+  (seq-mapcat (lambda (digit)
+                (mapcar (lambda (dot) (concat digit dot))
+                        '(".  " " . " "  ." " . " ".  ")))
+              '("0" "1" "2" "3" "X"))
+  "A digit with a dot walking beside it, for the `counter' style.
+For each of 0, 1, 2, 3 and X the dot steps right and back: 0.  0 . 0  . 0 . 0.
+Five frames a digit, twenty-five in all, every frame four cells wide, so text
+beside it never moves.")
 
 (defvar tuned-spinner-dot-frames '("●··" "·●·" "··●" "·●·")
   "Dot-wave frames, used when the display draws them from its own font.
@@ -157,6 +169,9 @@ redraws cheap over ssh.")
 (defvar tuned-spinner-bounce-interval 0.15
   "Seconds between frames of the bouncing bar.")
 
+(defvar tuned-spinner-counter-interval 0.12
+  "Seconds between frames of the counter: a digit every 0.6 s.")
+
 ;; ============================================================
 ;; Frames
 ;; ============================================================
@@ -182,12 +197,12 @@ redraws cheap over ssh.")
                (delete-dups (string-to-list
                              (apply #'concat tuned-spinner-dot-frames)))))
 
-(defcustom tuned-spinner-random-styles '(dots pacman bounce spin)
+(defcustom tuned-spinner-random-styles '(dots pacman bounce spin counter)
   "The styles `random' chooses from, each time a loader starts.
 `dots' is left out on a display that cannot draw its dots.  `ascii' is not
 here: `spin' is the same rotor."
   :type '(repeat (choice (const dots) (const pacman) (const bounce)
-                         (const spin) (const ascii))))
+                         (const spin) (const counter) (const ascii))))
 
 (defun tuned-spinner--resolve-style ()
   "Return the concrete style a loader that starts now uses.
@@ -211,6 +226,7 @@ here: `spin' is the same rotor."
     ('pacman tuned-spinner-pacman-frames)
     ('bounce tuned-spinner-bounce-frames)
     ('spin tuned-spinner-spin-frames)
+    ('counter tuned-spinner-counter-frames)
     (_ tuned-spinner-frames)))
 
 (defun tuned-spinner--interval-for (style)
@@ -218,6 +234,7 @@ here: `spin' is the same rotor."
   (pcase style
     ('pacman tuned-spinner-pacman-interval)
     ('bounce tuned-spinner-bounce-interval)
+    ('counter tuned-spinner-counter-interval)
     (_ tuned-spinner-interval)))
 
 (defun tuned-spinner-default-frames ()
@@ -378,6 +395,45 @@ Keys: :label, :width (the widest label of this busy period), :limit,
                           mode-line-format
                         (default-value 'mode-line-format))))))
 
+(defun tuned-spinner--slot-pixel-width ()
+  "The widest frame of any style, in pixels, in the mode line's font.
+Every frame is padded to this width, so the slot is the same width whichever
+style and frame is drawn: a frame of a different width would move the mode
+line's text after it."
+  (seq-max (mapcar #'string-pixel-width
+                   (append tuned-spinner-frames tuned-spinner-dot-frames
+                           tuned-spinner-pacman-frames tuned-spinner-bounce-frames
+                           tuned-spinner-spin-frames tuned-spinner-counter-frames
+                           tuned-spinner-two-dot-frames tuned-spinner-one-dot-frames))))
+
+(defun tuned-spinner--blank (&optional width)
+  "A blank of WIDTH columns (default 1), or of (PIXELS) when WIDTH is a list.
+It is a no-break space shown as a space.  `mode-line-compact' turns a run of
+plain spaces into one, so a frame such as \"[=  ]\" would lose a cell in a
+narrow window and push the mode line's text left and right as it animates;
+a no-break space is never compacted."
+  (propertize "\u00a0" 'display `(space :width ,(or width 1))))
+
+(defun tuned-spinner--hard-blanks (string)
+  "STRING with each space a `tuned-spinner--blank', its other text unchanged."
+  (mapconcat (lambda (i)
+               (if (eq (aref string i) ?\s)
+                   (tuned-spinner--blank)
+                 (substring string i (1+ i))))
+             (number-sequence 0 (1- (length string)))
+             ""))
+
+(defun tuned-spinner--pad-frame (frame)
+  "FRAME followed by a blank of the pixels it lacks to the slot's frame width.
+Only a graphical display has pixel widths: a terminal draws in cells, where
+every frame here is already the same width, so FRAME is returned as it is."
+  (let ((pad (if (display-graphic-p)
+                 (max 0 (- (tuned-spinner--slot-pixel-width)
+                           (string-pixel-width frame)))
+               0)))
+    (concat (tuned-spinner--hard-blanks frame)
+            (and (> pad 0) (tuned-spinner--blank (list pad))))))
+
 (defun tuned-spinner--slot-draw (frame)
   "Draw FRAME and the current label in the slot; nil empties it."
   (if (null frame)
@@ -387,10 +443,11 @@ Keys: :label, :width (the widest label of this busy period), :limit,
                        (or (plist-get tuned-spinner--slot :width) 0))))
       (setq tuned-spinner--slot (plist-put tuned-spinner--slot :width width))
       (setq tuned-spinner-mode-line
-            (concat " " frame " "
+            (concat " " (tuned-spinner--pad-frame frame) " "
                     ;; The slot is a mode line construct: `%' is a directive.
                     (string-replace "%" "%%" label)
-                    (make-string (- width (string-width label)) ?\s)
+                    (tuned-spinner--hard-blanks
+                     (make-string (- width (string-width label)) ?\s))
                     " ")))
     (when-let* ((also (plist-get tuned-spinner--slot :also)))
       (funcall also frame)))
