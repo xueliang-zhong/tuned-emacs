@@ -30,6 +30,33 @@
       ;; Words in any order, like orderless: "fo ba" finds "foo-bar".
       ivy-re-builders-alist '((t . ivy--regex-plus)))
 
+(defun tuned-ivy--reset-state-predicate (orig state)
+  "Call ORIG on STATE with a predicate that Emacs 31's `cl-remove-if-not' takes.
+Ivy 0.15 filters an alist collection with (cl-remove-if-not predicate ...)
+even when the predicate is nil, and since Emacs 31 that signals void-function
+nil: counsel-esh-history and the other history browsers, whose collection is an
+alist, failed before showing their list.  For the call the nil predicate is
+`always', which keeps every entry, as the nil predicate did before."
+  (if (and (null (ivy-state-predicate state))
+           (not (ivy-state-dynamic-collection state))
+           (consp (car-safe (ivy-state-collection state))))
+      (progn
+        (setf (ivy-state-predicate state) #'always)
+        (unwind-protect (funcall orig state)
+          (when (eq (ivy-state-predicate state) #'always)
+            (setf (ivy-state-predicate state) nil))))
+    (funcall orig state)))
+
+(advice-add 'ivy--reset-state :around #'tuned-ivy--reset-state-predicate)
+
+;; crafted-defaults-config turns on `fido-vertical-mode'; crafted-completion-
+;; config used to turn it off again, and is no longer loaded.  Left on, its
+;; keymap sits in the minibuffer over ivy's, so <down> and <up> ran
+;; `icomplete-forward-completions' and the ivy list never moved.
+(dolist (mode '(fido-vertical-mode fido-mode icomplete-vertical-mode icomplete-mode))
+  (when (and (boundp mode) (symbol-value mode))
+    (funcall mode -1)))
+
 (ivy-mode 1)
 (counsel-mode 1)
 

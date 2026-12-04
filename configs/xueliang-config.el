@@ -783,20 +783,19 @@ collection there would stall completion."
 (setq max-mini-window-height 0.5)
 
 ;; `ivy-switch-buffer' starts on the buffer you are in, not on the one before
-;; it: RET keeps you here, and moving down browses the other buffers.  The
-;; minibuffer is the current buffer while the list is built, so take the buffer
-;; of the window the minibuffer was entered from.
-(defun xueliang-ivy-current-buffer-first (names)
-  "Move the current buffer's name to the front of NAMES, the switch-buffer list."
-  (let* ((window (and (minibufferp) (minibuffer-selected-window)))
-         (name (buffer-name (if (window-live-p window)
-                                (window-buffer window)
-                              (current-buffer)))))
-    (if (member name names)
-        (cons name (delete name (copy-sequence names)))
-      names)))
+;; it: RET keeps you here, and moving down browses the other buffers.  ivy
+;; preselects `other-buffer' for it, so the preselection is replaced: the
+;; buffer current when the list opens is the one you are in.
+(defun xueliang-ivy-preselect-current-buffer (args)
+  "Make the `ivy-switch-buffer' list in ARGS preselect the current buffer.
+ARGS are the arguments of `ivy-read'; other callers' are left as they are."
+  (let ((keys (cddr args)))
+    (if (eq (plist-get keys :caller) 'ivy-switch-buffer)
+        (append (list (car args) (cadr args))
+                (plist-put (copy-sequence keys) :preselect (buffer-name)))
+      args)))
 
-(advice-add 'ivy--buffer-list :filter-return #'xueliang-ivy-current-buffer-first)
+(advice-add 'ivy-read :filter-args #'xueliang-ivy-preselect-current-buffer)
 
 ;; Minibuffer keys as the old vertico map had them: C-k deletes to the end of
 ;; the line, C-q and M-w turn the candidates into an *ivy-occur* buffer so the

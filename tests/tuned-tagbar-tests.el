@@ -60,5 +60,45 @@
   (let ((tuned-tagbar-icon-style 'none))
     (should (equal "" (tuned-tagbar--icon 'function t)))))
 
+;; The tags of an Emacs Lisp buffer, from its imenu index.
+(defconst tuned-tagbar-tests--source
+  "(defun tuned-tagbar-test-fn () nil)\n(defvar tuned-tagbar-test-var nil)\n")
+
+(ert-deftest tuned-tagbar-imenu-items-come-from-the-index ()
+  "The imenu index is flattened in order, each item carrying its section."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (insert tuned-tagbar-tests--source)
+    (let* ((items (tuned-tagbar--items))
+           (names (mapcar (lambda (item) (substring-no-properties (car item))) items))
+           (var (seq-find (lambda (item) (equal (car item) "tuned-tagbar-test-var")) items)))
+      (should (member "tuned-tagbar-test-fn" names))
+      (should var)
+      (should (equal "Variables" (tuned-tagbar--group-title var nil)))
+      (should (integerp (tuned-tagbar--item-position var))))))
+
+(ert-deftest tuned-tagbar-renders-the-tags-of-its-source ()
+  "Rendering draws each tag of the source buffer into the tagbar."
+  (let ((source (generate-new-buffer "tuned-tagbar-test-source.el"))
+        (tagbar (get-buffer-create "*tuned-tagbar-test*")))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (with-current-buffer source
+            (emacs-lisp-mode)
+            (insert tuned-tagbar-tests--source))
+          (set-window-buffer (selected-window) source)
+          (let ((side (split-window (selected-window) nil 'right)))
+            (set-window-buffer side tagbar)
+            (with-current-buffer tagbar (tuned-tagbar-mode))
+            (let ((tuned-tagbar--source-window (selected-window))
+                  (tuned-tagbar--window side))
+              (tuned-tagbar--render)
+              (with-current-buffer tagbar
+                (should (string-match-p "tuned-tagbar-test-fn" (buffer-string)))
+                (should (string-match-p "tuned-tagbar-test-var" (buffer-string)))))))
+      (kill-buffer tagbar)
+      (kill-buffer source))))
+
 (provide 'tuned-tagbar-tests)
 ;;; tuned-tagbar-tests.el ends here

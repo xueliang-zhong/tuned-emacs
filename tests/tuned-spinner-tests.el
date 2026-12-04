@@ -266,3 +266,80 @@
     (let ((ready (tuned-spinner-mode-line-frame frame)))
       (should-not (string-search "  " ready))
       (should (<= (string-width frame) (string-width ready))))))
+
+;; ============================================================
+;; tuned-ivy-spinner: counsel's asynchronous search
+;; ============================================================
+
+(require 'tuned-ivy-spinner)
+
+(defmacro tuned-test--with-fake-search (live &rest body)
+  "Run BODY with `process-live-p' and `process-status' seeing LIVE processes.
+LIVE is a list of the fake processes that still run; others have exited."
+  (declare (indent 1))
+  `(let ((tuned-ivy-spinner--process nil)
+         (minibuffer-setup-hook nil))
+     (cl-letf (((symbol-function 'process-live-p)
+                (lambda (p) (memq p ,live)))
+               ((symbol-function 'process-status)
+                (lambda (p) (if (memq p ,live) 'run 'exit))))
+       ,@body)))
+
+(ert-deftest tuned-ivy-spinner-starts-when-the-minibuffer-shows ()
+  "A search started before the minibuffer gets its frame once it shows."
+  (let ((live (list 'search)))
+    (tuned-test--with-fake-search live
+      (with-temp-buffer
+        (should (eq (tuned-ivy-spinner--start 'search) 'search))
+        (should-not (tuned-spinner-running-p))
+        (should (memq #'tuned-ivy-spinner--start-when-shown minibuffer-setup-hook))
+        (unwind-protect
+            (progn
+              (tuned-ivy-spinner--start-when-shown)
+              (should (tuned-spinner-running-p))
+              (should (overlayp tuned-ivy-spinner--overlay))
+              (should-not (memq #'tuned-ivy-spinner--start-when-shown
+                                minibuffer-setup-hook)))
+          (tuned-ivy-spinner--stop-in (current-buffer)))
+        (should-not (tuned-spinner-running-p))
+        (should-not (overlay-buffer tuned-ivy-spinner--overlay))))))
+
+(ert-deftest tuned-ivy-spinner-does-not-start-for-a-finished-search ()
+  "A search that ended before the minibuffer showed starts no frame."
+  (tuned-test--with-fake-search nil
+    (with-temp-buffer
+      (tuned-ivy-spinner--start 'search)
+      (tuned-ivy-spinner--start-when-shown)
+      (should-not (tuned-spinner-running-p)))))
+
+(ert-deftest tuned-ivy-spinner-only-the-newest-search-stops-it ()
+  "The late sentinel of a killed search leaves the newest search's frame."
+  (let ((live (list 'new)))
+    (tuned-test--with-fake-search live
+      (with-temp-buffer
+        (cl-letf (((symbol-function 'active-minibuffer-window)
+                   (lambda () (selected-window)))
+                  ((symbol-function 'window-buffer)
+                   (let ((buffer (current-buffer))) (lambda (&rest _) buffer))))
+          (unwind-protect
+              (progn
+                (setq tuned-ivy-spinner--process 'new)
+                (tuned-ivy-spinner--start-here)
+                (tuned-ivy-spinner--stop 'old "killed\n")
+                (should (tuned-spinner-running-p))
+                (setq live nil)
+                (tuned-ivy-spinner--stop 'new "finished\n")
+                (should-not (tuned-spinner-running-p))
+                (should-not tuned-ivy-spinner--process))
+            (tuned-ivy-spinner--stop-in (current-buffer))))))))
+
+(ert-deftest tuned-ivy-spinner-clears-when-the-minibuffer-exits ()
+  "Leaving the minibuffer mid-search stops its frame and the queued start."
+  (let ((live (list 'search)))
+    (tuned-test--with-fake-search live
+      (with-temp-buffer
+        (tuned-ivy-spinner--start-here)
+        (add-hook 'minibuffer-setup-hook #'tuned-ivy-spinner--start-when-shown)
+        (tuned-ivy-spinner--exit)
+        (should-not (tuned-spinner-running-p))
+        (should-not minibuffer-setup-hook)))))

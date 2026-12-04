@@ -28,6 +28,7 @@
 
 (require 'tuned-help) ; the ? key
 (require 'cl-lib)
+(require 'imenu)  ; the index the tags come from
 (require 'seq)
 (require 'subr-x)
 
@@ -460,7 +461,7 @@ modes use their imenu index."
               (let ((body-start (point)))
                 (dolist (item section-items)
                   (let* ((start (point))
-                         (display (tuned-tagbar--display-name item group-function))
+                         (display (tuned-tagbar--display-name item nil))
                          (label (substring-no-properties display))
                          (face (tuned-tagbar--item-face display))
                          (kind (tuned-tagbar--item-kind item title))

@@ -39,23 +39,60 @@
         (delete-overlay tuned-ivy-spinner--overlay))
     (overlay-put (tuned-ivy-spinner--overlay) 'before-string frame)))
 
-(defun tuned-ivy-spinner--start (&rest _)
-  "Animate this minibuffer's frame while counsel's search process runs."
-  (when (minibufferp)
-    (unless (tuned-spinner-running-p)
-      (tuned-spinner-start #'tuned-ivy-spinner--draw
-                           :frames tuned-spinner-one-dot-frames
-                           :interval tuned-spinner-one-dot-interval))))
+(defvar tuned-ivy-spinner--process nil
+  "The newest counsel search process: only its end stops the frame.
+counsel kills the previous search when a new one starts, and the killed
+process's sentinel can run after the new one has started.")
+
+(defun tuned-ivy-spinner--start-here ()
+  "Animate the frame in this minibuffer, unless it already runs."
+  (unless (tuned-spinner-running-p)
+    (tuned-spinner-start #'tuned-ivy-spinner--draw
+                         :frames tuned-spinner-one-dot-frames
+                         :interval tuned-spinner-one-dot-interval)))
+
+(defun tuned-ivy-spinner--start-when-shown ()
+  "Start the frame in the minibuffer just set up, if the search still runs.
+The first search of counsel-rg starts before `ivy-read' enters the
+minibuffer, so its frame starts here."
+  (remove-hook 'minibuffer-setup-hook #'tuned-ivy-spinner--start-when-shown)
+  (when (process-live-p tuned-ivy-spinner--process)
+    (tuned-ivy-spinner--start-here)))
+
+(defun tuned-ivy-spinner--start (process)
+  "Animate the minibuffer's frame while counsel's search PROCESS runs.
+Return PROCESS, as `counsel--async-command-1' does."
+  (setq tuned-ivy-spinner--process process)
+  (if (minibufferp)
+      (tuned-ivy-spinner--start-here)
+    (add-hook 'minibuffer-setup-hook #'tuned-ivy-spinner--start-when-shown))
+  process)
+
+(defun tuned-ivy-spinner--stop-in (buffer)
+  "Stop the frame in BUFFER and clear it."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (when (tuned-spinner-running-p)
+        (tuned-spinner-stop))
+      (tuned-ivy-spinner--draw nil))))
 
 (defun tuned-ivy-spinner--stop (process _message)
-  "Stop the frame when counsel's search PROCESS has exited."
-  (when (memq (process-status process) '(exit signal))
+  "Stop the frame when counsel's newest search PROCESS has exited."
+  (when (and (eq process tuned-ivy-spinner--process)
+             (memq (process-status process) '(exit signal)))
+    (setq tuned-ivy-spinner--process nil)
     (let ((window (active-minibuffer-window)))
       (when window
-        (with-current-buffer (window-buffer window)
-          (when (tuned-spinner-running-p)
-            (tuned-spinner-stop))
-          (tuned-ivy-spinner--draw nil))))))
+        (tuned-ivy-spinner--stop-in (window-buffer window))))))
+
+(defun tuned-ivy-spinner--exit ()
+  "Clear the frame when the minibuffer exits while a search still runs.
+The minibuffer buffer is reused, so a frame left running would go on
+drawing in it."
+  (remove-hook 'minibuffer-setup-hook #'tuned-ivy-spinner--start-when-shown)
+  (tuned-ivy-spinner--stop-in (current-buffer)))
+
+(add-hook 'minibuffer-exit-hook #'tuned-ivy-spinner--exit)
 
 (defun tuned-ivy-spinner--redraw (&rest _)
   "Draw the running frame again when the candidates change, so both stay in step."
@@ -63,7 +100,7 @@
     (tuned-ivy-spinner--draw (tuned-spinner-current-frame))))
 
 (with-eval-after-load 'counsel
-  (advice-add 'counsel--async-command-1 :after #'tuned-ivy-spinner--start)
+  (advice-add 'counsel--async-command-1 :filter-return #'tuned-ivy-spinner--start)
   (advice-add 'counsel--async-sentinel :after #'tuned-ivy-spinner--stop))
 
 (with-eval-after-load 'ivy
