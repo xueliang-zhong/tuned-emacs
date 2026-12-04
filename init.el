@@ -85,6 +85,8 @@
 ;; ============================================================
 ;; The distribution's modules
 ;; ============================================================
+;; The minibuffer first: the key bindings below name its commands.
+(tuned-load-module 'tuned-ivy)          ; ivy lists, counsel commands, swiper search
 (tuned-load-module 'tuned-key-bindings)
 (tuned-load-module 'tuned-languages)  ; tree-sitter modes, no language server
 (tuned-load-module 'tuned-windows) ; source and special buffers keep their windows
@@ -98,7 +100,7 @@
   (tuned-load-module 'tuned-org-babel-async))
 (with-eval-after-load 'eshell
   (tuned-load-module 'tuned-eshell))  ; the zsh history in eshell
-(tuned-load-module 'tuned-consult-spinner)
+(tuned-load-module 'tuned-ivy-spinner)
 (tuned-load-module 'tuned-lookup)     ; K, without WoMan's synchronous formatting
 
 ;; ============================================================

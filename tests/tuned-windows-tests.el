@@ -572,31 +572,5 @@ override that request."
       (kill-buffer other)))
   (should-not (tuned-windows--coordinated-buffer-p "no such buffer")))
 
-(ert-deftest tuned-windows-preview-replaces-the-window-it-started-in ()
-  "A completion preview shows a buffer in the window it was entered from, not a new split."
-  (let ((source (tuned-windows-test--source "tuned-windows-test-preview.el"))
-        (dired (tuned-windows-test--buffer "*tuned-dired: /tmp/*")))
-    (unwind-protect
-        (save-window-excursion
-          (delete-other-windows)
-          (set-window-buffer (selected-window) source)
-          (let ((origin (selected-window))
-                (count (length (window-list))))
-            (let ((tuned-windows--preview-window origin))
-              (should (eq origin (tuned-windows-display-buffer-action dired nil))))
-            (should (= count (length (window-list))))))
-      (tuned-windows-test--kill (list source dired)))))
-
-(ert-deftest tuned-windows-preview-wrapper-remembers-the-selected-window ()
-  "Each preview action sees the window selected when the preview started; other actions see none."
-  (let* ((seen nil)
-         (wrapped (tuned-windows--preview-wrapper
-                   (lambda (action _cand)
-                     (setq seen (cons action tuned-windows--preview-window))))))
-    (funcall wrapped 'preview "x")
-    (should (equal (cons 'preview (selected-window)) seen))
-    (funcall wrapped 'return nil)
-    (should (equal (cons 'return nil) seen))))
-
 (provide 'tuned-windows-tests)
 ;;; tuned-windows-tests.el ends here

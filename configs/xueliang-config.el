@@ -73,7 +73,7 @@ line can be switched off without deleting it."
   (when (and buffer-file-name (not (file-remote-p buffer-file-name)))
     (make-directory (file-name-directory buffer-file-name) t)))
 
-;; Completion in file order: vertico or any sorter would otherwise re-sort lists
+;; Completion in file order: ivy or any sorter would otherwise re-sort lists
 ;; such as a links file or the lines of the buffer
 (defun xueliang-read-in-order (prompt candidates &optional initial)
   "Pick one of CANDIDATES with PROMPT, keeping their order (the UI may re-sort)."
@@ -199,30 +199,19 @@ the title is evaluated at the next redisplay, after the state changed."
 ;; Golden ratio: the candidate list takes 38.2% of the frame height, like
 ;; the F9 sidebar.  Computed for every minibuffer, so a resized frame gets
 ;; a resized list, exactly like the old `ivy-height-alist' function.
-(defun xueliang-vertico-golden-count ()
-  "Size the Vertico list to the golden ratio of the frame height."
-  (setq-local vertico-count (max 5 (round (* 0.382 (frame-height))))))
+(defun xueliang-ivy-golden-height ()
+  "Size the ivy list to the golden ratio of the frame height."
+  (setq ivy-height (max 5 (round (* 0.382 (frame-height))))))
 
-;; Orderless is a search style: it matches every candidate.  In a buffer the
-;; backends hand it hundreds per keystroke (1844 Emacs Lisp symbols for a
-;; two-letter prefix), and it cost three times as much as prefix matching
-;; (20 ms against 6 ms).  Multi-word search pays off in the minibuffer
-;; (M-x, find-file, ...), so buffers keep the global prefix style and the
-;; minibuffer switches to orderless.
-(defun xueliang-minibuffer-orderless ()
-  "Match minibuffer candidates with orderless, then plain prefix matching."
-  (setq-local completion-styles '(orderless basic)))
-
-;; Project search: ripgrep where it is installed, grep where it is not (on
-;; Windows, by default).  consult-grep is asynchronous too, so the same
-;; indicator animates.  `SPC p s', `SPC s p' and `SPC *' all go through it.
+;; Project search: ripgrep where it is installed, git grep where it is not
+;; (git is on Windows too).  `SPC p s', `SPC s p' and `SPC *' all go through it.
 (defun xueliang-search-project (&optional initial)
-  "Search the project with ripgrep, or with grep where ripgrep is not installed.
+  "Search the project with ripgrep, or with git grep where ripgrep is not installed.
 INITIAL is the text the search starts with."
   (interactive)
   (if (executable-find "rg")
-      (consult-ripgrep nil initial)
-    (consult-grep nil initial)))
+      (counsel-rg initial)
+    (counsel-git-grep initial)))
 
 ;; `SPC *': like Vim's <leader>*, search the project for the symbol
 ;; under the cursor.  No symbol under point just opens an empty prompt.
@@ -234,6 +223,10 @@ INITIAL is the text the search starts with."
 ;; ============================================================
 ;; Dabbrev for CJK and large buffers
 ;; ============================================================
+;; cape supplies the candidate sources for `completion-at-point'.  Crafted's
+;; completion module that used to load it is no longer loaded, so require it.
+(require 'cape nil t)
+
 ;; `cape-dabbrev' scans the whole buffer for every candidate list, so the
 ;; query grows with the file: 20 ms in a 1.2 MB Org file.  In CJK text a
 ;; "word" has no spaces around it, so the only candidates are whole
@@ -310,7 +303,7 @@ would be whole sentences, and in buffers larger than
     ;; Readline-style keys: C-a line start, C-k kill, C-r history, C-d quit
     "C-a"        #'eshell-bol
     "C-k"        #'kill-line
-    "C-r"        #'consult-history
+    "C-r"        #'counsel-esh-history
     "TAB"        #'completion-at-point
     "C-d"        #'kill-buffer-and-window
     "<f1>"       #'evil-force-normal-state) ; F1 acts like ESC, just like tmux
@@ -407,8 +400,8 @@ the sidebar, never the windows beside it."
 (defun xueliang-imenu-or-org-today ()
   "In Org jump to today's timestamp, elsewhere imenu." (interactive)
   (if (derived-mode-p 'org-mode)
-      (consult-line (format-time-string "<%Y-%m-%d"))
-    (consult-imenu)))
+      (swiper (format-time-string "<%Y-%m-%d"))
+    (counsel-imenu)))
 
 ;; F12: fast search in a pre-compiled URL list
 (defun xueliang-open-knowledge-links ()
@@ -779,81 +772,55 @@ collection there would stall completion."
   (when xueliang-macism (add-hook 'evil-insert-state-exit-hook #'xueliang-ime-english)))
 
 ;; ============================================================
-;; Vertico Stack - modern minibuffer completion
+;; Ivy Stack - minibuffer completion (tuned-ivy does the setup)
 ;; ============================================================
-;; Crafted's completion module turns on vertico (list UI), marginalia
-;; (annotations), orderless (matching; file names use partial-completion)
-;; and consult; only the additions to it are here.
-(require 'vertico-repeat)                ; `SPC r l': repeat the last list
-(add-hook 'minibuffer-setup-hook #'vertico-repeat-save)
-
-(add-hook 'minibuffer-setup-hook #'xueliang-vertico-golden-count)
-;; Vertico as a floating, centred window, like Telescope's list, in graphical
-;; Emacs.  The terminal keeps the minibuffer.
-(when (display-graphic-p)
-  (with-eval-after-load 'vertico
-    (require 'vertico-posframe)
-    (setq vertico-posframe-border-width 1
-          vertico-posframe-width 110
-          vertico-posframe-min-height 12)
-    (vertico-posframe-mode 1)))
-
-;; `consult-buffer' starts on the buffer you are in, not on the one before it:
-;; RET keeps you here, and moving down browses the other buffers.  Consult's
-;; visibility sort puts the current buffer last, which made the default pick
-;; another buffer.
-(defun xueliang-consult-current-buffer-first (buffers)
-  "Move the current buffer to the front of BUFFERS, the list `consult-buffer' shows.
-Consult builds the list inside the minibuffer, so the current buffer there is
-the minibuffer; the buffer you were in is the one in the window the minibuffer
-was entered from."
-  (let ((current (or (and (minibufferp)
-                          (minibuffer-selected-window)
-                          (window-buffer (minibuffer-selected-window)))
-                     (current-buffer))))
-    (if (memq current buffers)
-        (cons current (delq current (copy-sequence buffers)))
-      buffers)))
-
-(with-eval-after-load 'consult
-  (advice-add 'consult--buffer-sort-visibility :filter-return
-              #'xueliang-consult-current-buffer-first))
+;; ivy lists, counsel commands, swiper search: see lisp/tuned-ivy.el.  The
+;; additions to it are here.
+(require 'ivy)                           ; `SPC r l': `ivy-resume' reopens the last list
+(add-hook 'minibuffer-setup-hook #'xueliang-ivy-golden-height)
 
 ;; minibuffer may grow past the default 25%
 (setq max-mini-window-height 0.5)
 
-;; Minibuffer keys as in the old ivy-mode-map: C-k deletes to end of
-;; line, C-q turns the candidates into a buffer (Embark's exporter, the
-;; modern `ivy-occur'), M-w does the same as C-q so the result is visible
-;; instead of only landing in the kill ring, C-. opens Embark's actions.
-;; RET enters a directory and DEL goes up one level, like counsel-find-file.
-;; C-. is only bound here: in normal state Evil keeps it for `evil-repeat-pop'.
-(define-keymap :keymap vertico-map
-  "RET"   #'vertico-directory-enter
-  "DEL"   #'vertico-directory-delete-char
-  "M-DEL" #'vertico-directory-delete-word
-  "C-k"   #'evil-delete-line
-  "C-q"   #'embark-export
-  "M-w"   #'embark-export
-  "C-."   #'embark-act)
+;; `ivy-switch-buffer' starts on the buffer you are in, not on the one before
+;; it: RET keeps you here, and moving down browses the other buffers.  The
+;; minibuffer is the current buffer while the list is built, so take the buffer
+;; of the window the minibuffer was entered from.
+(defun xueliang-ivy-current-buffer-first (names)
+  "Move the current buffer's name to the front of NAMES, the switch-buffer list."
+  (let* ((window (and (minibufferp) (minibuffer-selected-window)))
+         (name (buffer-name (if (window-live-p window)
+                                (window-buffer window)
+                              (current-buffer)))))
+    (if (member name names)
+        (cons name (delete name (copy-sequence names)))
+      names)))
+
+(advice-add 'ivy--buffer-list :filter-return #'xueliang-ivy-current-buffer-first)
+
+;; Minibuffer keys as the old vertico map had them: C-k deletes to the end of
+;; the line, C-q and M-w turn the candidates into an *ivy-occur* buffer so the
+;; result is visible rather than only in the kill ring, and C-. offers the
+;; actions of the candidate (ivy's dispatch menu).  C-. is only bound here: in
+;; normal state Evil keeps it for `evil-repeat-pop'.
+(keymap-set ivy-minibuffer-map "C-k"  #'evil-delete-line)
+(keymap-set ivy-minibuffer-map "C-q"  #'ivy-occur)
+(keymap-set ivy-minibuffer-map "M-w"  #'ivy-occur)
+(keymap-set ivy-minibuffer-map "C-."  #'ivy-dispatching-done)
 
 ;; ============================================================
 ;; Completion in buffers - cape sources, no popup
 ;; ============================================================
 ;; Corfu is not installed (`tuned-crafted-select-packages' drops it); the
 ;; generic entry point is `completion-at-point' (C-M-i).  Crafted points
-;; `completion-in-region-function' at `consult-completion-in-region', so the
-;; candidates appear in the minibuffer and vertico, marginalia and orderless
-;; work as they do for M-x.  File names (C-x C-f) and whole lines (C-x C-l)
+;; `completion-in-region-function' at ivy (tuned-ivy), so the candidates appear
+;; in an ivy list, as M-x does.  File names (C-x C-f) and whole lines (C-x C-l)
 ;; have their own keys in Evil insert state; both are minibuffer lists too.
 
-;; Orderless is a search style: it matches every candidate.  In a buffer the
-;; backends hand it hundreds per query (1844 Emacs Lisp symbols for a
-;; two-letter prefix), and orderless tripled the cost (20 ms against 6 ms).
-;; Multi-word search pays off in the minibuffer (M-x, find-file, ...), so
-;; buffers match by prefix and the minibuffer keeps orderless.
+;; Buffers match by prefix (completion-styles `basic'): a style that matches
+;; every candidate cost three times as much on the hundreds a backend hands
+;; over per query (20 ms against 6 ms).  The minibuffer uses ivy's own matching.
 (setq completion-styles '(basic))
-(add-hook 'minibuffer-setup-hook #'xueliang-minibuffer-orderless)
 
 ;; Text modes (org, markdown, text) put `ispell-completion-at-point' in
 ;; `completion-at-point-functions'.  Each query starts a spell checker
@@ -960,7 +927,7 @@ was entered from."
 (defalias 'eshell/e   #'find-file-other-window)
 (defalias 'eshell/vi  #'eshell/e)
 (defalias 'eshell/vim #'eshell/e)
-(defalias 'eshell/fzf (if (executable-find "fd") #'consult-fd #'consult-find))
+(defalias 'eshell/fzf (if (executable-find "fzf") #'counsel-fzf #'counsel-file-jump))
 
 ;; ============================================================
 ;; Org Mode Settings - Enhanced appearance
@@ -1124,9 +1091,9 @@ built-in mode such as `text-mode' costs nothing and is kept."
 ;; Help keys - symbol lookup with live completion
 ;; ============================================================
 ;; The stock C-h a (`apropos-command') reads a pattern first, then builds the
-;; buffer.  `describe-symbol' offers functions, variables and faces as Vertico
-;; candidates, so Orderless filters while typing; C-q exports the matches to
-;; an *Apropos* buffer.  This is the modern replacement for `consult-apropos'.
+;; buffer.  `describe-symbol' offers functions, variables and faces as ivy
+;; candidates, so the words typed match in any order while typing; C-q exports
+;; the matches to a buffer (`ivy-occur').
 (keymap-set help-map "a" #'describe-symbol)
 
 ;; ============================================================
@@ -1134,10 +1101,10 @@ built-in mode such as `text-mode' costs nothing and is kept."
 ;; ============================================================
 (define-keymap :keymap global-map
   "<f2>"   #'xueliang-toggle-chinese-input ; pyim on/off, see above
-  "<f3>"   #'consult-imenu
+  "<f3>"   #'counsel-imenu
   "<f4>"   #'evil-window-delete
   "<f5>"   #'xueliang-eshell-popup
-  "<f6>"   #'consult-yank-pop
+  "<f6>"   #'counsel-yank-pop
   "<f7>"   #'tuned-tagbar-toggle      ; Tagbar-like imenu sidebar
   "<f8>"   #'xueliang-imenu-or-org-today
   "<f9>"   #'xueliang-dired-sidebar

@@ -19,7 +19,6 @@
 (defvar crafted-init-auto-save-selected-packages)
 (defvar evil-collection-key-blacklist)
 (defvar package-selected-packages)
-(declare-function consult-preview-at-point-mode "consult" (&optional arg))
 (declare-function crafted-completion-corfu-eshell "crafted-completion-config" ())
 
 ;; Set before `crafted-init-config' loads, so Crafted skips its root lookup.
@@ -32,12 +31,8 @@
   (setq crafted-init-auto-save-customized nil
         crafted-init-auto-save-selected-packages nil)
   (load (expand-file-name "modules/crafted-init-config" tuned-crafted-home))
-  (require 'crafted-completion-packages) ; vertico, consult, orderless, cape
-  ;; This profile has its own completion menu (`tuned-completion').  Crafted
-  ;; still selects corfu and corfu-terminal; drop them here so the install
-  ;; path does not put them back and `package-autoremove' can remove them.
-  (setq package-selected-packages
-        (delq 'corfu (delq 'corfu-terminal package-selected-packages)))
+  ;; The minibuffer is ivy (`tuned-ivy'), not Crafted's vertico and consult:
+  ;; crafted-completion-packages is not loaded, so it selects nothing here.
   (require 'crafted-evil-packages)
   (require 'crafted-org-packages))
 
@@ -52,24 +47,13 @@
   ;; profile wants the TAB completion only, so it is off.
   (when (fboundp 'global-completion-preview-mode)
     (global-completion-preview-mode -1))
-  (require 'crafted-completion-config) ; vertico, consult, cape
-  ;; Crafted's Cape block puts this on `eshell-mode-hook' even when corfu is
-  ;; absent; it calls `corfu-mode', which would be a void function here.
-  (remove-hook 'eshell-mode-hook #'crafted-completion-corfu-eshell)
   (require 'crafted-evil-config)       ; evil + evil-collection
   (require 'crafted-org-config)        ; Org basics
 
   (customize-set-variable 'evil-want-C-h-delete nil) ; C-h stays the help prefix
   (with-eval-after-load 'ispell                      ; no spell checking everywhere
     (remove-hook 'text-mode-hook #'flyspell-mode)
-    (remove-hook 'prog-mode-hook #'flyspell-prog-mode))
-
-  ;; Consult 3.4 removed `consult-preview-at-point-mode', but Crafted still
-  ;; puts it on `embark-collect-mode-hook'.  That hook then breaks every
-  ;; Embark Collect buffer, including the collect fallback `embark-export'
-  ;; uses for types without a dedicated exporter (e.g. imenu).  Embark-Consult
-  ;; already adds the replacement, `consult--default-completion-list-preview-setup'.
-  (remove-hook 'embark-collect-mode-hook #'consult-preview-at-point-mode))
+    (remove-hook 'prog-mode-hook #'flyspell-prog-mode)))
 
 (provide 'tuned-crafted)
 ;;; tuned-crafted.el ends here

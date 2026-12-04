@@ -79,7 +79,7 @@ switch, `SPC T s' included, starts from no theme."
 (evil-define-key '(insert emacs) 'global (kbd "M-m") tuned-leader-map)
 
 (tuned-sk-bind tuned-leader-map
-  "SPC" "switch buffer"  #'consult-buffer ; Spacemacs default is M-x
+  "SPC" "switch buffer"  #'ivy-switch-buffer ; Spacemacs default is M-x
   "TAB" "last buffer"    #'mode-line-other-buffer
   "!"   "shell command"  #'shell-command
   "'"   "eshell"         #'eshell
@@ -97,7 +97,7 @@ switch, `SPC T s' included, starts from no theme."
   "a o a" "org agenda" #'org-agenda  "a o c" "org capture" #'org-capture
 
   "b" "buffers" nil
-  "b b" "switch buffer" #'consult-buffer
+  "b b" "switch buffer" #'ivy-switch-buffer
   "b h" "home"          #'tuned-home
   "b d" "kill buffer"   #'kill-current-buffer
   "b x" "kill buffer & window" #'kill-buffer-and-window
@@ -122,7 +122,7 @@ switch, `SPC T s' included, starts from no theme."
 
   "f" "files" nil
   "f f" "find file"     #'find-file
-  "f r" "recent files"  #'consult-recent-file
+  "f r" "recent files"  #'counsel-recentf
   "f s" "save"          #'save-buffer
   "f S" "save all"      #'save-some-buffers
   "f R" "rename file"   #'rename-visited-file
@@ -172,11 +172,11 @@ switch, `SPC T s' included, starts from no theme."
   "q r" "restart" #'tuned-sk-restart-emacs  "q z" "close frame" #'delete-frame
 
   "r" "resume/registers" nil
-  "r l" "resume list" #'vertico-repeat
-  "r y" "kill ring" #'consult-yank-pop
+  "r l" "resume list" #'ivy-resume
+  "r y" "kill ring" #'counsel-yank-pop
 
   "s" "search" nil
-  "s s" "this buffer" #'consult-line
+  "s s" "this buffer" #'swiper
   "s p" "project" #'xueliang-search-project
   "s j" "imenu" #'imenu
   "s c" "clear highlight" #'evil-ex-nohighlight
@@ -511,10 +511,10 @@ completed with Vertico.  Choosing one runs its command."
 
 ;;; Leader keys that sit on Spacemacs' own positions, with the commands I use
 (tuned-sk-bind tuned-leader-map
-  "RET" "switch buffer"  #'consult-buffer
+  "RET" "switch buffer"  #'ivy-switch-buffer
   "?"   "all keys"       #'tuned-leader-describe-bindings
   "*"   "project symbol" #'xueliang-search-project-at-point
-  "/"   "search buffer"  #'consult-line
+  "/"   "search buffer"  #'swiper
   "x"   "M-x"            #'execute-extended-command
   "b w" "read-only"      #'read-only-mode
   "f T" "imenu"          #'imenu
