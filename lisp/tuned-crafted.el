@@ -32,9 +32,13 @@
         crafted-init-auto-save-selected-packages nil)
   (load (expand-file-name "modules/crafted-init-config" tuned-crafted-home))
   ;; The minibuffer is ivy (`tuned-ivy'), not Crafted's vertico and consult:
-  ;; crafted-completion-packages is not loaded, so it selects nothing here.
+  ;; crafted-completion-packages is not loaded, so it selects nothing here,
+  ;; and the ivy packages are selected instead: tuned-ivy needs them on a
+  ;; fresh profile too, not only in the author's package list.
   (require 'crafted-evil-packages)
-  (require 'crafted-org-packages))
+  (require 'crafted-org-packages)
+  (dolist (package '(ivy counsel swiper))
+    (add-to-list 'package-selected-packages package)))
 
 (defun tuned-crafted-load-modules ()
   "Load the Crafted modules and apply the overrides this profile needs."
