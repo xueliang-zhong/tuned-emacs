@@ -798,13 +798,6 @@ collection there would stall completion."
           vertico-posframe-min-height 12)
     (vertico-posframe-mode 1)))
 
-;; The `?' help menu (tuned-help) and the other transient menus as a floating
-;; frame too, in graphical Emacs.  The terminal keeps them in the window.
-(when (display-graphic-p)
-  (with-eval-after-load 'transient
-    (require 'transient-posframe)
-    (transient-posframe-mode 1)))
-
 
 ;; minibuffer may grow past the default 25%
 (setq max-mini-window-height 0.5)

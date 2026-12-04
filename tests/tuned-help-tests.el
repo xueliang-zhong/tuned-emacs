@@ -7,6 +7,9 @@
 (require 'cl-lib)
 (require 'tuned-help)
 
+(define-derived-mode tuned-help-tests-mode fundamental-mode "Help-Test"
+  "A mode with a written help list, for the tests.")
+
 (defun tuned-help-tests--keys (map)
   "The (KEY . COMMAND) pairs `tuned-help--collect' finds with MAP as the buffer's keys."
   (with-temp-buffer
@@ -48,36 +51,11 @@
     (set-keymap-parent own shared)
     (should (equal '(("r" . revert-buffer)) (tuned-help-tests--keys own)))))
 
-(defun tuned-help-tests--leave-transient ()
-  "Forget an open transient.  Batch Emacs has no command loop to quit it."
-  (setq transient--prefix nil
-        overriding-terminal-local-map nil)
-  (transient--stack-zap))
-
-(ert-deftest tuned-help-setup-children-has-a-key-per-entry ()
-  "The menu's children: a suffix for each key, all in one column."
-  (let ((tuned-help--entries '(("a" . forward-char) ("x" . undo))))
-    (let ((children (tuned-help--setup-children nil)))
-      (should (= 2 (length children))))))
-
-(ert-deftest tuned-help-menu-renders ()
-  "The menu opens for a buffer's keys without an error."
-  (let ((tuned-help--entries '(("a" . forward-char) ("x" . undo))))
-    (unwind-protect
-        (progn (transient-setup 'tuned-help-menu)
-               (should (transient-active-prefix)))
-      (tuned-help-tests--leave-transient))))
-
 (ert-deftest tuned-help-bind-puts-the-key-in-the-map ()
   "tuned-help-bind binds ? to tuned-help in the map."
   (let ((map (make-sparse-keymap)))
     (tuned-help-bind map)
     (should (eq 'tuned-help (lookup-key map "?")))))
-
-(ert-deftest tuned-help-escape-leaves-a-transient ()
-  "A single ESC leaves a transient, as C-g does."
-  (should (eq 'transient-quit-one (lookup-key transient-base-map (kbd "<escape>"))))
-  (should (eq 'transient-quit-one (lookup-key transient-base-map (kbd "C-g")))))
 
 ;;; The written menus
 
@@ -113,22 +91,6 @@
     (define-key map "k" #'undo)
     (should (equal '(("k" . undo)) (tuned-help-tests--keys map)))))
 
-(ert-deftest tuned-help-columns-stay-within-the-frame-height ()
-  "A written menu is split into columns no taller than the limit, unless one group alone is."
-  (dolist (entry tuned-help--menu-specs)
-    (dolist (column (tuned-help--columns (cdr entry)))
-      (let ((rows (apply #'+ (mapcar (lambda (g) (1+ (length (cdr g)))) column))))
-        (should (or (<= rows tuned-help-menu-column-rows)
-                    (= 1 (length column))))))))
-
-(ert-deftest tuned-help-columns-keep-every-group-once ()
-  "Packing a menu into columns keeps all its groups, in order."
-  (let* ((groups (mapcar (lambda (n) (cons (format "G%d" n)
-                                          (make-list 10 '("k" "d" ignore))))
-                         (number-sequence 1 7)))
-         (packed (apply #'append (tuned-help--columns groups))))
-    (should (equal groups packed))))
-
 (defvar tuned-help-tests--ran nil)
 (defun tuned-help-tests--record ()
   "A test command that records it ran."
@@ -143,25 +105,37 @@
     (setq tuned-help-tests--ran nil)
     (cl-letf (((symbol-function 'completing-read)
                (lambda (_prompt table &rest _)
-                 (setq offered (length table))
-                 (car (car table)))))
+                 (setq offered (length (all-completions "" table)))
+                 (car (all-completions "" table)))))
       (tuned-help--choose items))
     (should (= 2 offered))
     (should tuned-help-tests--ran)))
 
-(ert-deftest tuned-help-many-keys-are-completed-not-transient ()
-  "Past `tuned-help-menu-max-keys' keys, ? uses the completion list."
-  (let ((tuned-help-menu-max-keys 2)
-        (tuned-help--entries nil)
-        (chosen nil))
-    (cl-letf (((symbol-function 'tuned-help--collect)
-               (lambda () '(("a" . forward-char) ("b" . backward-char) ("c" . undo))))
-              ((symbol-function 'tuned-help--choose)
-               (lambda (items) (setq chosen (length items))))
-              ((symbol-function 'transient-setup)
-               (lambda (&rest _) (setq chosen 'transient))))
-      (tuned-help))
-    (should (= 3 chosen))))
+(ert-deftest tuned-help-completion-keeps-the-written-order ()
+  "The labels are offered in the order the groups were written, not sorted."
+  (let ((items (list (list "Zeta" "z" "Last key" 'ignore)
+                     (list "Alpha" "a" "First key" 'ignore)))
+        (offered nil))
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (_prompt table &rest _)
+                 (setq offered (all-completions "" table))
+                 (car offered))))
+      (tuned-help--choose items))
+    (should (string-match-p "Zeta" (car offered)))
+    (should (string-match-p "Alpha" (cadr offered)))))
+
+(ert-deftest tuned-help-lists-written-keys-for-a-written-mode ()
+  "A mode with a written list offers exactly its written keys."
+  (let ((tuned-help--menu-specs
+         '((tuned-help-tests-mode ("G" ("a" "First" ignore) ("x" "Second" ignore))))))
+    (with-temp-buffer
+      (tuned-help-tests-mode)
+      (let ((offered nil))
+        (cl-letf (((symbol-function 'completing-read)
+                   (lambda (_p table &rest _) (setq offered (all-completions "" table))
+                     (car offered))))
+          (tuned-help))
+        (should (= 2 (length offered)))))))
 
 (provide 'tuned-help-tests)
 ;;; tuned-help-tests.el ends here

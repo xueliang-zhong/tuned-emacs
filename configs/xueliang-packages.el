@@ -11,7 +11,7 @@
 (setq tuned-user-packages
       '(spacemacs-theme doom-themes lua-mode just-mode graphviz-dot-mode
         markdown-mode org-superstar pyim pyim-basedict posframe
-        persistent-scratch vertico-posframe transient-posframe))
+        persistent-scratch vertico-posframe))
 
 (setq tuned-user-vc-packages
       '((pyim-tsinghua-dict
