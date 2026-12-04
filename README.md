@@ -63,10 +63,13 @@ bash bin/tuned install
 bash bin/tuned sync
 bash bin/tuned doctor
 bash bin/tuned run
+bash bin/tuned bench startup
 ```
 
 `install` sets up the profile, `sync` fetches and compiles packages, `doctor`
-checks the setup, and `run` starts Emacs with it. `install/emacs-setup.sh`
+checks the setup, and `run` starts Emacs with it. `bench startup` measures
+startup over repeated batch starts and writes a median/p95 report under
+`reports/startup/`; CI runs it measure-only. `install/emacs-setup.sh`
 is a compatibility shim for the old command names.
 
 ## CI status
