@@ -37,7 +37,7 @@
   ;; fresh profile too, not only in the author's package list.
   (require 'crafted-evil-packages)
   (require 'crafted-org-packages)
-  (dolist (package '(ivy counsel swiper))
+  (dolist (package '(ivy counsel swiper ivy-rich))
     (add-to-list 'package-selected-packages package)))
 
 (defun tuned-crafted-load-modules ()

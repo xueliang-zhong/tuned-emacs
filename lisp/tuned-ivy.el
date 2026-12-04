@@ -66,6 +66,12 @@ alist, failed before showing their list.  For the call the nil predicate is
 (ivy-mode 1)
 (counsel-mode 1)
 
+;; ivy-rich adds columns to the lists: a command's docstring in M-x, a buffer's
+;; size, mode, project and file in switch-buffer.  Only the candidates shown
+;; are transformed, the ivy-height of them, never the whole list.
+(when (require 'ivy-rich nil t)
+  (ivy-rich-mode 1))
+
 ;; swiper's line in the buffer looks like ivy's current line in the list: the
 ;; region's background under the normal text, and only the matches in colour.
 ;; doom themes paint the whole line in a bright accent with dark text, which
