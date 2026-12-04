@@ -82,3 +82,15 @@ jobs:
             echo "== $suite"
             emacs -Q --batch -L lisp -L tests -l "$suite" -f ert-run-tests-batch-and-exit
           done
+
+      # Startup bench, measure-only: it records the numbers and never fails on a
+      # slow start (budgets.json is empty while variance is learned).
+      - name: Measure startup (measure-only)
+        run: bash bin/tuned bench startup --runs 5
+
+      - name: Upload the startup report
+        uses: actions/upload-artifact@v4
+        with:
+          name: startup-report-windows
+          path: reports/startup/
+          if-no-files-found: warn
