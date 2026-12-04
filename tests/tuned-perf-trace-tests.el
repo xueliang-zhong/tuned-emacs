@@ -965,7 +965,16 @@ used to make one anonymous command cover whole seconds of idle time."
                   (tuned-perf--process-sentinel-around . "process-sentinel")
                   (tuned-perf--ivy-set-candidates-around . "ivy--set-candidates")
                   (tuned-perf--ivy-exhibit-around . "ivy--exhibit")
-                  (tuned-perf--tuned-completion-around . "tuned-completion-complete")
+                  (tuned-perf--completion-scan-around . "tuned-completion--scan")
+                  (tuned-perf--completion-show-around . "tuned-completion--show")
+                  (tuned-perf--completion-input-around
+                   . "tuned-completion--post-self-insert")
+                  (tuned-perf--completion-refilter-around
+                   . "tuned-completion--refilter")
+                  (tuned-perf--completion-insert-around
+                   . "tuned-completion--insert-current")
+                  (tuned-perf--completion-auto-around
+                   . "tuned-completion--auto-show")
                   (tuned-perf--swiper-around . "swiper")
                   (tuned-perf--swiper-isearch-around . "swiper-isearch")
                   (tuned-perf--swiper-candidates-around . "swiper--candidates")
@@ -1297,6 +1306,61 @@ its prefix, when the marker goes; it signals nothing on a bad marker."
     (should-not tuned-perf--search-opening)
     (tuned-perf-trace-stop)
     (should-not (advice-member-p #'tuned-perf--search-opened 'ivy--exhibit))))
+
+(ert-deftest tuned-perf-trace-records-completion-scan ()
+  "The bounded completion scan appears on the completion track."
+  (xlpt--with-recording _directory
+    (tuned-perf-trace-start)
+    (should (advice-member-p #'tuned-perf--completion-scan-around
+                             'tuned-completion--scan))
+    (with-temp-buffer
+      (insert "alpha alpine alphabet\n")
+      (goto-char (point-max))
+      (insert "alp")
+      (should (equal (tuned-completion--scan "alp" 10 100000)
+                     '("alphabet" "alpine" "alpha"))))
+    (let ((event (xlpt--ring-event "completion scan")))
+      (should event)
+      (should (equal "completion" (aref event 2)))
+      (should (= 9 (aref event 5)))
+      (should (= 3 (plist-get (aref event 6) :candidates)))
+      (should (= 3 (plist-get (aref event 6) :prefix-length)))
+      (should (= 100000 (plist-get (aref event 6) :window)))
+      (should (= 10 (plist-get (aref event 6) :limit))))
+    (tuned-perf-trace-stop)
+    (should-not (advice-member-p #'tuned-perf--completion-scan-around
+                                 'tuned-completion--scan))))
+
+(ert-deftest tuned-perf-trace-records-completion-menu ()
+  "The completion menu span serializes its renderer as a JSON string."
+  (xlpt--with-recording _directory
+    (tuned-perf-trace-start)
+    (with-temp-buffer
+      (insert "alpha alpine\n")
+      (goto-char (point-max))
+      (insert "al")
+      (unwind-protect
+          (progn
+            (tuned-completion--start 'next t)
+            (let ((event (xlpt--ring-event "completion menu")))
+              (should event)
+              (should (equal "completion" (aref event 2)))
+              (should (equal "overlay"
+                             (plist-get (aref event 6) :renderer)))))
+        (tuned-completion--quit)))
+    (tuned-perf-trace-stop)))
+
+(ert-deftest tuned-perf-trace-records-completion-input ()
+  "The per-keystroke completion hook is timed on the completion track."
+  (xlpt--with-recording _directory
+    (tuned-perf-trace-start)
+    (tuned-completion--post-self-insert)
+    (let ((event (xlpt--ring-event "completion input")))
+      (should event)
+      (should (equal "completion" (aref event 2)))
+      (should (= 9 (aref event 5)))
+      (should-not (plist-get (aref event 6) :session)))
+    (tuned-perf-trace-stop)))
 
 (provide 'tuned-perf-trace-tests)
 ;;; tuned-perf-trace-tests.el ends here
