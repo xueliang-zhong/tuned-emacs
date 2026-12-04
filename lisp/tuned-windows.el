@@ -491,6 +491,32 @@ recognises as special roles."
   (let ((entry (assq 'inhibit-same-window alist)))
     (and entry (null (cdr entry)))))
 
+(defvar tuned-windows--preview-window nil
+  "The window a completion preview is entered from, while it previews, or nil.
+`tuned-windows--preview-wrapper' binds it.")
+
+(defun tuned-windows--preview-target ()
+  "The window a completion preview shows its buffer in, or nil.
+A preview replaces the window the minibuffer was entered from, as consult
+does for plain buffers, and is undone when the minibuffer exits.  Splitting
+a new window for each candidate would leave a trail of windows behind."
+  (and (window-live-p tuned-windows--preview-window)
+       (not (window-dedicated-p tuned-windows--preview-window))
+       tuned-windows--preview-window))
+
+(defun tuned-windows--preview-wrapper (preview)
+  "Wrap the consult preview function PREVIEW so each preview knows its window.
+The window is the selected one when the preview starts, which is the window
+the minibuffer was entered from."
+  (lambda (action cand)
+    (let ((tuned-windows--preview-window
+           (and (eq action 'preview) (selected-window))))
+      (funcall preview action cand))))
+
+(with-eval-after-load 'consult
+  (advice-add 'consult--buffer-preview :filter-return
+              #'tuned-windows--preview-wrapper))
+
 (defun tuned-windows-display-buffer-action (buffer alist)
   "`display-buffer' action that applies the tuned window policy.
 BUFFER is the buffer to display.  An entry `direction' in ALIST
@@ -508,17 +534,20 @@ for the selected window.  Any other special buffer never keeps it,
 because that would put it in another buffer's window."
   (let* ((role (tuned-windows-buffer-role buffer))
          (home-splits (tuned-windows--home-splits-p))
+         (preview (tuned-windows--preview-target))
          (same-window (and (or (not home-splits) (eq role 'source))
                            (memq role '(source home))
                            (tuned-windows--same-window-requested-p alist)
                            (not (window-minibuffer-p))
                            (not (window-dedicated-p))))
-         (window (if same-window
-                     (selected-window)
+         (window (cond
+                  (preview preview)
+                  (same-window (selected-window))
+                  (t
                    (or (tuned-windows-reusable-window buffer)
                        (tuned-windows-new-window
                         (or (cdr (assq 'direction alist))
-                            (cdr (assq role tuned-windows-directions))))))))
+                            (cdr (assq role tuned-windows-directions)))))))))
     (tuned-windows--show window buffer)))
 
 ;;;###autoload

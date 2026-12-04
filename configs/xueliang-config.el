@@ -798,6 +798,26 @@ collection there would stall completion."
           vertico-posframe-min-height 12)
     (vertico-posframe-mode 1)))
 
+;; `consult-buffer' starts on the buffer you are in, not on the one before it:
+;; RET keeps you here, and moving down browses the other buffers.  Consult's
+;; visibility sort puts the current buffer last, which made the default pick
+;; another buffer.
+(defun xueliang-consult-current-buffer-first (buffers)
+  "Move the current buffer to the front of BUFFERS, the list `consult-buffer' shows.
+Consult builds the list inside the minibuffer, so the current buffer there is
+the minibuffer; the buffer you were in is the one in the window the minibuffer
+was entered from."
+  (let ((current (or (and (minibufferp)
+                          (minibuffer-selected-window)
+                          (window-buffer (minibuffer-selected-window)))
+                     (current-buffer))))
+    (if (memq current buffers)
+        (cons current (delq current (copy-sequence buffers)))
+      buffers)))
+
+(with-eval-after-load 'consult
+  (advice-add 'consult--buffer-sort-visibility :filter-return
+              #'xueliang-consult-current-buffer-first))
 
 ;; minibuffer may grow past the default 25%
 (setq max-mini-window-height 0.5)
