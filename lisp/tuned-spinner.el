@@ -434,6 +434,13 @@ every frame here is already the same width, so FRAME is returned as it is."
     (concat (tuned-spinner--hard-blanks frame)
             (and (> pad 0) (tuned-spinner--blank (list pad))))))
 
+(defun tuned-spinner-mode-line-frame (frame)
+  "FRAME ready to be put in a mode line by hand.
+Its blanks survive `mode-line-compact', and on a graphical display it is as
+wide as the widest frame, so the text after it never moves.  The slot uses
+it; so must any code that writes `tuned-spinner-mode-line' itself."
+  (tuned-spinner--pad-frame frame))
+
 (defun tuned-spinner--slot-draw (frame)
   "Draw FRAME and the current label in the slot; nil empties it."
   (if (null frame)
@@ -443,7 +450,7 @@ every frame here is already the same width, so FRAME is returned as it is."
                        (or (plist-get tuned-spinner--slot :width) 0))))
       (setq tuned-spinner--slot (plist-put tuned-spinner--slot :width width))
       (setq tuned-spinner-mode-line
-            (concat " " (tuned-spinner--pad-frame frame) " "
+            (concat " " (tuned-spinner-mode-line-frame frame) " "
                     ;; The slot is a mode line construct: `%' is a directive.
                     (string-replace "%" "%%" label)
                     (tuned-spinner--hard-blanks

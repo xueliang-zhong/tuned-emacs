@@ -259,3 +259,10 @@
         (should (= (string-width frame)
                    (string-width (tuned-spinner--hard-blanks frame)))))
       (tuned-spinner-mode-line-stop))))
+
+(ert-deftest tuned-spinner-mode-line-frame-keeps-every-cell ()
+  "A frame put in a mode line by hand has no run of plain spaces to compact."
+  (dolist (frame (append tuned-spinner-bounce-frames tuned-spinner-counter-frames))
+    (let ((ready (tuned-spinner-mode-line-frame frame)))
+      (should-not (string-search "  " ready))
+      (should (<= (string-width frame) (string-width ready))))))

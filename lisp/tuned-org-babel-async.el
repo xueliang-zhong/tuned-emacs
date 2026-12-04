@@ -170,8 +170,9 @@ can print megabytes, and this runs on every live redraw."
 
 (defun tuned-org-babel--mode-line-text (frame count)
   "Return the mode-line text for COUNT running blocks, drawn with FRAME."
-  (format " %s %s " frame
-          (if (= count 1) "1 block running" (format "%d blocks running" count))))
+  (concat " " (tuned-spinner-mode-line-frame frame) " "
+          (if (= count 1) "1 block running" (format "%d blocks running" count))
+          " "))
 
 (defun tuned-org-babel--spinner-frame (frame)
   "Show FRAME on every running block of this buffer and in its mode line.
