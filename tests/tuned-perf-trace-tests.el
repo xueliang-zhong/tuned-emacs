@@ -963,17 +963,12 @@ used to make one anonymous command cover whole seconds of idle time."
   (require 'tuned-perf-probes)
   (dolist (pair '((tuned-perf--process-filter-around . "process-filter")
                   (tuned-perf--process-sentinel-around . "process-sentinel")
-                  (tuned-perf--vertico-around . "vertico--update")
-                  (tuned-perf--completion-scan-around . "tuned-completion--scan")
-                  (tuned-perf--completion-show-around . "tuned-completion--show")
-                  (tuned-perf--completion-input-around
-                   . "tuned-completion--post-self-insert")
-                  (tuned-perf--completion-refilter-around
-                   . "tuned-completion--refilter")
-                  (tuned-perf--completion-insert-around
-                   . "tuned-completion--insert-current")
-                  (tuned-perf--completion-auto-around
-                   . "tuned-completion--auto-show")
+                  (tuned-perf--ivy-set-candidates-around . "ivy--set-candidates")
+                  (tuned-perf--ivy-exhibit-around . "ivy--exhibit")
+                  (tuned-perf--tuned-completion-around . "tuned-completion-complete")
+                  (tuned-perf--swiper-around . "swiper")
+                  (tuned-perf--swiper-candidates-around . "swiper--candidates")
+                  (tuned-perf--counsel-rg-around . "counsel-rg")
                   (tuned-perf--pyim-input-around . "pyim-input-method")
                   (tuned-perf--pyim-run-around . "pyim-process-run")
                   (tuned-perf--pyim-refresh-around . "pyim-page--refresh")
@@ -1125,61 +1120,6 @@ used to make one anonymous command cover whole seconds of idle time."
         (should (gethash "started" metadata))
         (should (numberp (gethash "dropped-events" metadata)))))))
 
-(ert-deftest tuned-perf-trace-records-completion-scan ()
-  "The bounded completion scan appears on the completion track."
-  (xlpt--with-recording _directory
-    (tuned-perf-trace-start)
-    (should (advice-member-p #'tuned-perf--completion-scan-around
-                             'tuned-completion--scan))
-    (with-temp-buffer
-      (insert "alpha alpine alphabet\n")
-      (goto-char (point-max))
-      (insert "alp")
-      (should (equal (tuned-completion--scan "alp" 10 100000)
-                     '("alphabet" "alpine" "alpha"))))
-    (let ((event (xlpt--ring-event "completion scan")))
-      (should event)
-      (should (equal "completion" (aref event 2)))
-      (should (= 9 (aref event 5)))
-      (should (= 3 (plist-get (aref event 6) :candidates)))
-      (should (= 3 (plist-get (aref event 6) :prefix-length)))
-      (should (= 100000 (plist-get (aref event 6) :window)))
-      (should (= 10 (plist-get (aref event 6) :limit))))
-    (tuned-perf-trace-stop)
-    (should-not (advice-member-p #'tuned-perf--completion-scan-around
-                                 'tuned-completion--scan))))
-
-(ert-deftest tuned-perf-trace-records-completion-menu ()
-  "The completion menu span serializes its renderer as a JSON string."
-  (xlpt--with-recording _directory
-    (tuned-perf-trace-start)
-    (with-temp-buffer
-      (insert "alpha alpine\n")
-      (goto-char (point-max))
-      (insert "al")
-      (unwind-protect
-          (progn
-            (tuned-completion--start 'next t)
-            (let ((event (xlpt--ring-event "completion menu")))
-              (should event)
-              (should (equal "completion" (aref event 2)))
-              (should (equal "overlay"
-                             (plist-get (aref event 6) :renderer)))))
-        (tuned-completion--quit)))
-    (tuned-perf-trace-stop)))
-
-(ert-deftest tuned-perf-trace-records-completion-input ()
-  "The per-keystroke completion hook is timed on the completion track."
-  (xlpt--with-recording _directory
-    (tuned-perf-trace-start)
-    (tuned-completion--post-self-insert)
-    (let ((event (xlpt--ring-event "completion input")))
-      (should event)
-      (should (equal "completion" (aref event 2)))
-      (should (= 9 (aref event 5)))
-      (should-not (plist-get (aref event 6) :session)))
-    (tuned-perf-trace-stop)))
-
 (ert-deftest tuned-perf-trace-records-pyim-input ()
   "A pyim composition shows on the input track, with its candidate count."
   (xlpt--with-recording _directory
@@ -1312,6 +1252,23 @@ its prefix, when the marker goes; it signals nothing on a bad marker."
             (tuned-perf-trace-browse))
           (should (equal browsed "https://ui.perfetto.dev")))
       (delete-directory parent t))))
+
+;; A stub search command: the trace attaches to `swiper' when its feature is loaded,
+;; and the tests never load swiper.
+(ert-deftest tuned-perf-trace-records-swiper-search ()
+  "A swiper search is a span on the completion track, named, with no text."
+  (unless (fboundp 'swiper)
+    (defalias 'swiper (lambda (&rest _) 'searched)))
+  (provide 'swiper)
+  (xlpt--with-recording _directory
+    (tuned-perf-trace-start)
+    (should (advice-member-p #'tuned-perf--swiper-around 'swiper))
+    (should (eq 'searched (swiper)))
+    (let ((event (xlpt--ring-event "swiper" "completion")))
+      (should event)
+      (should (= 9 (aref event 5))))
+    (tuned-perf-trace-stop)
+    (should-not (advice-member-p #'tuned-perf--swiper-around 'swiper))))
 
 (provide 'tuned-perf-trace-tests)
 ;;; tuned-perf-trace-tests.el ends here

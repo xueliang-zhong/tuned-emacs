@@ -6,7 +6,7 @@
 ;; Keywords: tools, profiling
 
 ;;; Commentary:
-;; Probes for packages outside Emacs core: tuned-async, vertico,
+;; Probes for packages outside Emacs core: tuned-async, ivy,
 ;; tuned-completion and pyim.  The recorder loads this file when a recording starts, so the core works
 ;; without it, and a package that loads during a recording installs its probe
 ;; at that moment.  The ring, JSON output and built-in probes stay in
@@ -71,208 +71,55 @@ Records its status, exit code and output size."
                :bytes (string-bytes (or (tuned-async-output process) "")))
          id)))))
 
-;; Minibuffer completion (vertico, and consult lists shown through it) does not go
-;; through `completion-at-point', so it is timed on `vertico--update', the function
-;; that recomputes and shows the candidates on each change of input.
+;; Minibuffer completion (ivy, and counsel and swiper lists shown through it) does
+;; not go through `completion-at-point', so it is timed on `ivy--set-candidates'
+;; (filtering and sorting on each change of input) and `ivy--exhibit' (drawing).
+(tuned-perf-define-span-advice tuned-perf--ivy-set-candidates-around
+  ivy--set-candidates (x) (funcall original x)
+  "completion" 9 "ivy--set-candidates"
+  (list :candidates (if (boundp 'ivy--length) ivy--length 0))
+  nil "It filters and sorts the candidates on each change of input.")
 
-(tuned-perf-define-span-advice tuned-perf--vertico-around
-  vertico--update (&rest args) (apply original args)
-  "completion" 9 "vertico--update"
-  (list :candidates (if (boundp 'vertico--total) vertico--total 0))
-  nil "It includes the candidate count.")
+(tuned-perf-define-span-advice tuned-perf--ivy-exhibit-around
+  ivy--exhibit () (funcall original)
+  "completion" 9 "ivy--exhibit" nil nil
+  "It draws the candidate list and the prompt.")
 
-;; The three parts of one update, so a trace shows where its time goes:
-;; filtering (vertico--compute, which runs orderless and the other styles),
-;; annotation (vertico--affixate, where marginalia adds its text) and drawing
-;; (vertico--display-candidates).  All on the completion track, under the update.
-
-(tuned-perf-define-span-advice tuned-perf--vertico-compute-around
-  vertico--compute (input) (funcall original input)
-  "completion" 9 "vertico--compute" nil nil
-  "The filtering step: completion-all-completions and the completion styles.")
-
-(tuned-perf-define-span-advice tuned-perf--vertico-affixate-around
-  vertico--affixate (cands) (funcall original cands)
-  "completion" 9 "vertico--affixate" (list :candidates (length cands)) nil
-  "The annotation step: affixation, where marginalia adds its text.")
-
-(tuned-perf-define-span-advice tuned-perf--vertico-display-around
-  vertico--display-candidates (&rest args) (apply original args)
-  "completion" 9 "vertico--display-candidates" nil nil
-  "The drawing step: the candidate lines shown in the minibuffer.")
-
-(defun tuned-perf--install-vertico ()
-  "Advise `vertico--update' and its parts when vertico is loaded."
-  (when (fboundp 'vertico--update)
-    (advice-add 'vertico--update :around #'tuned-perf--vertico-around)
+(defun tuned-perf--install-ivy ()
+  "Advise `ivy--set-candidates' and `ivy--exhibit' when ivy is loaded."
+  (when (fboundp 'ivy--set-candidates)
+    (advice-add 'ivy--set-candidates :around #'tuned-perf--ivy-set-candidates-around)
     (push (lambda ()
-            (advice-remove 'vertico--update #'tuned-perf--vertico-around))
-          tuned-perf--installed)
-    (when (fboundp 'vertico--compute)
-      (advice-add 'vertico--compute :around #'tuned-perf--vertico-compute-around)
-      (push (lambda ()
-              (advice-remove 'vertico--compute #'tuned-perf--vertico-compute-around))
-            tuned-perf--installed))
-    (when (fboundp 'vertico--affixate)
-      (advice-add 'vertico--affixate :around #'tuned-perf--vertico-affixate-around)
-      (push (lambda ()
-              (advice-remove 'vertico--affixate #'tuned-perf--vertico-affixate-around))
-            tuned-perf--installed))
-    (when (fboundp 'vertico--display-candidates)
-      (advice-add 'vertico--display-candidates :around
-                  #'tuned-perf--vertico-display-around)
-      (push (lambda ()
-              (advice-remove 'vertico--display-candidates
-                             #'tuned-perf--vertico-display-around))
-            tuned-perf--installed))))
-
-;;; ============================================================
-;;; Completion menu (tuned-completion)
-;;; ============================================================
-
-;; `tuned-completion' is this layer's own Vim-like menu.  Its candidate scan
-;; is bounded, but completion still touches input latency: the idle timer
-;; opens the preview, `post-self-insert-hook' maintains it, posframe draws it,
-;; and C-n/TAB rewrite the word.  These spans make each part visible on the
-;; same completion track as vertico.  No text is recorded, only
-;; counts and lengths.
-
-(defvar tuned-completion--session)
-(defvar tuned-completion--timer)
-(defvar tuned-completion-renderer)
-
-(declare-function tuned-completion--posframe-p "tuned-completion" ())
-
-(defun tuned-perf--completion-session-args ()
-  "Describe the open completion session for a trace event."
-  (let ((session tuned-completion--session))
-    (list :session (and session t)
-          :preview (and session (plist-get session :preview) t)
-          :index (and session (plist-get session :index))
-          :candidates (and session
-                           (length (plist-get session :candidates))))))
-
-(defun tuned-perf--completion-scan-around (original prefix limit window)
-  "Record the bounded candidate scan in `tuned-completion--scan'."
-  (if (or (not tuned-perf--recording) tuned-perf--inside)
-      (funcall original prefix limit window)
-    (let ((start (tuned-perf--elapsed))
-          result)
-      (unwind-protect
-          (setq result (funcall original prefix limit window))
-        (tuned-perf--record
-         "X" "completion scan" "completion" start
-         (- (tuned-perf--elapsed) start) 9
-         (list :prefix-length (length prefix)
-               :limit limit
-               :window (if window window "whole")
-               :candidates (length result))))
-      result)))
-
-(defun tuned-perf--completion-show-around (original)
-  "Record the menu draw in `tuned-completion--show'."
-  (if (or (not tuned-perf--recording) tuned-perf--inside)
-      (funcall original)
-    (let ((start (tuned-perf--elapsed)))
-      (unwind-protect
-          (funcall original)
-        (tuned-perf--record
-         "X" "completion menu" "completion" start
-         (- (tuned-perf--elapsed) start) 9
-         (append (tuned-perf--completion-session-args)
-                 (list :renderer
-                       (cond
-                        ((not (fboundp 'tuned-completion--posframe-p))
-                         (if (boundp 'tuned-completion-renderer)
-                             (format "%s" tuned-completion-renderer)
-                           "unknown"))
-                        ((tuned-completion--posframe-p) "posframe")
-                        (t "overlay")))))))))
-
-(defun tuned-perf--completion-input-around (original)
-  "Record the per-keystroke `tuned-completion--post-self-insert' hook."
-  (if (or (not tuned-perf--recording) tuned-perf--inside)
-      (funcall original)
-    (let ((start (tuned-perf--elapsed)))
-      (unwind-protect
-          (funcall original)
-        (tuned-perf--record
-         "X" "completion input" "completion" start
-         (- (tuned-perf--elapsed) start) 9
-         (append (tuned-perf--completion-session-args)
-                 (list :timer (and (boundp 'tuned-completion--timer)
-                                   tuned-completion--timer
-                                   t))))))))
-
-(defun tuned-perf--completion-refilter-around (original)
-  "Record the in-memory filtering in `tuned-completion--refilter'."
-  (if (or (not tuned-perf--recording) tuned-perf--inside)
-      (funcall original)
-    (let* ((session tuned-completion--session)
-           (before (and session (length (plist-get session :candidates))))
-           (start (tuned-perf--elapsed)))
-      (unwind-protect
-          (funcall original)
-        (tuned-perf--record
-         "X" "completion refilter" "completion" start
-         (- (tuned-perf--elapsed) start) 9
-         (append (tuned-perf--completion-session-args)
-                 (list :before before)))))))
-
-(defun tuned-perf--completion-insert-around (original)
-  "Record candidate insertion in `tuned-completion--insert-current'."
-  (if (or (not tuned-perf--recording) tuned-perf--inside)
-      (funcall original)
-    (let* ((session tuned-completion--session)
-           (candidate (and session
-                           (nth (plist-get session :index)
-                                (plist-get session :candidates))))
-           (start (tuned-perf--elapsed)))
-      (unwind-protect
-          (funcall original)
-        (tuned-perf--record
-         "X" "completion insert" "completion" start
-         (- (tuned-perf--elapsed) start) 9
-         (append (tuned-perf--completion-session-args)
-                 (list :chars (and candidate (length candidate)))))))))
-
-(defun tuned-perf--completion-auto-around (original)
-  "Record the idle callback in `tuned-completion--auto-show'."
-  (if (or (not tuned-perf--recording) tuned-perf--inside)
-      (funcall original)
-    (let ((start (tuned-perf--elapsed)))
-      (unwind-protect
-          (funcall original)
-        (tuned-perf--record
-         "X" "completion auto" "completion" start
-         (- (tuned-perf--elapsed) start) 9
-         (tuned-perf--completion-session-args))))))
-
-(defun tuned-perf--completion-install ()
-  "Advise `tuned-completion' when it is loaded."
-  (let ((pairs '((tuned-completion--scan
-                  . tuned-perf--completion-scan-around)
-                 (tuned-completion--show
-                  . tuned-perf--completion-show-around)
-                 (tuned-completion--post-self-insert
-                  . tuned-perf--completion-input-around)
-                 (tuned-completion--refilter
-                  . tuned-perf--completion-refilter-around)
-                 (tuned-completion--insert-current
-                  . tuned-perf--completion-insert-around)
-                 (tuned-completion--auto-show
-                  . tuned-perf--completion-auto-around))))
-    (dolist (pair pairs)
-      (when (fboundp (car pair))
-        (advice-add (car pair) :around (cdr pair))))
+            (advice-remove 'ivy--set-candidates
+                           #'tuned-perf--ivy-set-candidates-around))
+          tuned-perf--installed))
+  (when (fboundp 'ivy--exhibit)
+    (advice-add 'ivy--exhibit :around #'tuned-perf--ivy-exhibit-around)
     (push (lambda ()
-            (dolist (pair pairs)
-              (when (fboundp (car pair))
-                (advice-remove (car pair) (cdr pair)))))
+            (advice-remove 'ivy--exhibit #'tuned-perf--ivy-exhibit-around))
           tuned-perf--installed)))
 
-(tuned-perf-define-probe tuned-completion 'completion
-  #'tuned-perf--completion-install)
+;;; ============================================================
+;;; Buffer completion (tuned-completion)
+;;; ============================================================
+
+;; `tuned-completion-complete' is one buffer completion: the sources of
+;; `completion-at-point' and the ivy list they open.  The span is on the
+;; completion track; the candidate list itself is timed by the ivy probe above.
+
+(tuned-perf-define-span-advice tuned-perf--tuned-completion-around
+  tuned-completion-complete () (funcall original)
+  "completion" 9 "tuned-completion" nil nil
+  "It is one buffer completion, from the sources to the ivy list.")
+
+(defun tuned-perf--install-tuned-completion ()
+  "Advise `tuned-completion-complete' when it is loaded."
+  (advice-add 'tuned-completion-complete :around
+              #'tuned-perf--tuned-completion-around)
+  (push (lambda ()
+          (advice-remove 'tuned-completion-complete
+                         #'tuned-perf--tuned-completion-around))
+        tuned-perf--installed))
 
 ;;; ============================================================
 ;;; Chinese input (pyim)
@@ -336,7 +183,8 @@ Records its status, exit code and output size."
 
 
 (tuned-perf-define-probe tuned-async 'tuned-async #'tuned-perf--install-async)
-(tuned-perf-define-probe vertico 'completion #'tuned-perf--install-vertico)
+(tuned-perf-define-probe ivy 'completion #'tuned-perf--install-ivy)
+(tuned-perf-define-probe tuned-completion 'completion #'tuned-perf--install-tuned-completion)
 ;; The installer loads pyim itself, as before, so a recording made before pyim
 ;; was first used still covers typing Chinese.
 (tuned-perf-define-probe emacs 'input #'tuned-perf--install-input)

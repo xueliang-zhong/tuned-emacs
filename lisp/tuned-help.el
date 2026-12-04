@@ -9,7 +9,7 @@
 
 ;; Every tuned-emacs buffer (Dired, Git status, the jobs list and so on) binds
 ;; `?' to `tuned-help'.  It lists the keys that work in this buffer, each with
-;; what it does, in the minibuffer's completion list (vertico).  Typing filters
+;; what it does, in an ivy list.  Typing filters
 ;; the list by key or by description; RET runs the command of the entry picked.
 ;; C-g leaves it.
 ;;

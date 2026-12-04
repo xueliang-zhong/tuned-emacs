@@ -247,26 +247,5 @@
         (should (equal '("ls" "open https://x")
                        (ring-elements eshell-history-ring)))))))
 
-;;; The newline marker
-
-(ert-deftest tuned-eshell-newline-marker-keeps-a-drawable-arrow ()
-  "A font with `↲' keeps Vertico's marker."
-  (should-not (tuned-eshell-newline-marker (lambda (_) t))))
-
-(ert-deftest tuned-eshell-newline-marker-picks-one-the-font-has ()
-  "Without `↲', the first marker the font has is used."
-  (should (equal "↩" (tuned-eshell-newline-marker
-                      (lambda (char) (memq char '(?↩ ?¶)))))))
-
-(ert-deftest tuned-eshell-newline-marker-without-any ()
-  "A font with none of the markers keeps Vertico's."
-  (should-not (tuned-eshell-newline-marker (lambda (_) nil))))
-
-(ert-deftest tuned-eshell-fix-newline-marker-needs-a-graphic-display ()
-  "In a terminal or in batch, the marker is left alone."
-  (let ((vertico-multiline (cons "↲" "…")))
-    (tuned-eshell-fix-newline-marker)
-    (should (equal "↲" (car vertico-multiline)))))
-
 (provide 'tuned-eshell-tests)
 ;;; tuned-eshell-tests.el ends here

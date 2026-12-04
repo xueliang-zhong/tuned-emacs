@@ -10,8 +10,6 @@
 (require 'ert)
 (require 'cl-lib)
 
-(unless (featurep 'consult) (provide 'consult))
-(unless (featurep 'consult-imenu) (provide 'consult-imenu))
 (require 'tuned-tagbar)
 
 (ert-deftest tuned-tagbar-grouped-keeps-first-appearance-order ()

@@ -27,7 +27,7 @@
 ;; JavaScript, TypeScript, Go, Rust, Python, Ruby, PHP, Bash, Lua, Elixir,
 ;; HTML, CSS, JSON, YAML, TOML, CMake and Dockerfiles.  Their tree-sitter
 ;; modes set `treesit-simple-imenu-settings' or their own imenu function, so
-;; `imenu', `consult-imenu' and `tuned-tagbar' list functions, classes and
+;; `imenu' and `tuned-tagbar' list functions, classes and
 ;; sections from the syntax tree.
 ;;
 ;; Languages with no built-in tree-sitter mode (Kotlin, Swift, Scala and

@@ -1016,6 +1016,41 @@ switches modes, and that would bury the mode changes that matter."
         tuned-perf--installed))
 
 ;;; ============================================================
+;;; Search: swiper and counsel-rg
+;;; ============================================================
+
+;; A search is the whole session: the command, its candidate list and the
+;; minibuffer's updates (the completion track records those on its own).  The
+;; candidate list is timed separately, because it is what a large buffer makes
+;; slow.  Only the command's name is recorded, never the text searched for.
+
+(tuned-perf-define-span-advice tuned-perf--swiper-around
+  swiper (&rest args) (apply original args)
+  "completion" 9 "swiper" nil nil
+  "It is the whole search session of swiper.")
+
+(tuned-perf-define-span-advice tuned-perf--swiper-candidates-around
+  swiper--candidates (&rest args) (apply original args)
+  "completion" 9 "swiper--candidates" nil nil
+  "It builds the candidate list of the buffer searched.")
+
+(tuned-perf-define-span-advice tuned-perf--counsel-rg-around
+  counsel-rg (&rest args) (apply original args)
+  "completion" 9 "counsel-rg" nil nil
+  "It is a project search with ripgrep, from the prompt to the choice.")
+
+(defun tuned-perf--install-swiper ()
+  "Advise swiper, its candidate list and counsel's ripgrep search."
+  (advice-add 'swiper :around #'tuned-perf--swiper-around)
+  (advice-add 'swiper--candidates :around #'tuned-perf--swiper-candidates-around)
+  (advice-add 'counsel-rg :around #'tuned-perf--counsel-rg-around)
+  (push (lambda ()
+          (advice-remove 'swiper #'tuned-perf--swiper-around)
+          (advice-remove 'swiper--candidates #'tuned-perf--swiper-candidates-around)
+          (advice-remove 'counsel-rg #'tuned-perf--counsel-rg-around))
+        tuned-perf--installed))
+
+;;; ============================================================
 ;;; Files: opening and saving
 ;;; ============================================================
 
@@ -1944,6 +1979,7 @@ END at the back, so the span covers every other function in it.")
 (tuned-perf-define-probe emacs 'modes #'tuned-perf--install-modes)
 (tuned-perf-define-probe emacs 'completion #'tuned-perf--install-completion)
 (tuned-perf-define-probe emacs 'files #'tuned-perf--install-files)
+(tuned-perf-define-probe swiper 'completion #'tuned-perf--install-swiper)
 ;; The scan timer also refreshes the mode-line indicator, so it runs
 ;; whatever categories are selected.
 (tuned-perf-define-probe emacs nil #'tuned-perf--install-scan)

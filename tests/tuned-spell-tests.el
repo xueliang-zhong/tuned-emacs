@@ -8,7 +8,6 @@
 
 ;; The module needs Consult only for the completion UI, which these tests do
 ;; not use; a stand-in lets the module load in the batch test run.
-(unless (featurep 'consult) (provide 'consult))
 (require 'tuned-spell)
 
 (ert-deftest tuned-spell-doctor-line-shows-the-version ()

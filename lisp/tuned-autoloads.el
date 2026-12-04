@@ -41,11 +41,10 @@ either customize it (see the info node `Easy Customization')
 or call the function `tuned-completion-mode'.")
 (custom-autoload 'tuned-completion-mode "tuned-completion" nil)
 (autoload 'tuned-completion-mode "tuned-completion"
-"Vim-like in-buffer completion with a small menu.
+"Buffer completion with `completion-at-point', listed by ivy.
 
-The manual commands are `tuned-completion-next' and
-`tuned-completion-previous'; in Evil they are already on C-n and C-p.
-The mode controls the automatic preview and the Evil keys.
+Evil's C-n and C-p in insert state complete the word before point through
+`tuned-completion-next' and `tuned-completion-previous'.
 
 This is a global minor mode.  If called interactively, toggle the
 `Tuned-Completion mode' mode.  If the prefix argument is positive,
@@ -62,12 +61,7 @@ The mode's hook is called both when the mode is enabled and when it is
 disabled.
 
 (fn &optional ARG)" t)
-(register-definition-prefixes "tuned-completion" '("tuned-completion"))
-
-
-;;; Generated autoloads from tuned-consult-spinner.el
-
-(register-definition-prefixes "tuned-consult-spinner" '("tuned-consult-spinner-"))
+(register-definition-prefixes "tuned-completion" '("tuned-completion-"))
 
 
 ;;; Generated autoloads from tuned-core.el
@@ -189,8 +183,9 @@ or shows the commit at point.
 ;;; Generated autoloads from tuned-help.el
 
 (autoload 'tuned-help "tuned-help"
-"Show the keys of this buffer in a menu, the same in every tuned-emacs buffer.
-A key in the menu runs its command.  ESC and C-g leave the menu." t)
+"Show the keys of this buffer, the same in every tuned-emacs buffer.
+The keys are listed for completion: typing filters them, and RET runs the
+command of the entry picked.  C-g leaves the list." t)
 (register-definition-prefixes "tuned-help" '("tuned-help-"))
 
 
@@ -199,6 +194,11 @@ A key in the menu runs its command.  ESC and C-g leave the menu." t)
 (autoload 'tuned-home "tuned-home"
 "Draw the home screen, show it and return its buffer." t)
 (register-definition-prefixes "tuned-home" '("tuned-"))
+
+
+;;; Generated autoloads from tuned-ivy-spinner.el
+
+(register-definition-prefixes "tuned-ivy-spinner" '("tuned-ivy-spinner--"))
 
 
 ;;; Generated autoloads from tuned-jobs.el
@@ -313,7 +313,7 @@ prefix argument, always look for a man page.
 
 (autoload 'tuned-async-native-compile "tuned-native-compile"
 "Compile FILE with `native-compile' in a fresh child Emacs.
-FILE is a source file, or a feature symbol such as `consult', which is
+FILE is a source file, or a feature symbol such as `ivy', which is
 resolved with `locate-library' to its source (.el or .el.gz).  A symbol is
 compiled with this Emacs's profile, so that package macros resolve.
 ARGS may give `:load-path', a list of directories the child needs to
@@ -421,8 +421,8 @@ the machine." t)
 ;;; Generated autoloads from tuned-spell.el
 
 (autoload 'tuned-spell "tuned-spell"
-"Spell-check the current buffer asynchronously in a consult list.
-The checker runs in list mode; its words become consult candidates.
+"Spell-check the current buffer asynchronously in an ivy list.
+The checker runs in list mode; its words become ivy candidates.
 RET jumps to an occurrence; correct it with `ispell-word'." t)
 (autoload 'tuned-spell-region "tuned-spell"
 "Spell-check the region between BEG and END.

@@ -325,7 +325,7 @@ when non-nil, is called once with the process when it ends."
 ;;;###autoload
 (defun tuned-async-native-compile (file &optional callback &rest args)
   "Compile FILE with `native-compile' in a fresh child Emacs.
-FILE is a source file, or a feature symbol such as `consult', which is
+FILE is a source file, or a feature symbol such as `ivy', which is
 resolved with `locate-library' to its source (.el or .el.gz).  A symbol is
 compiled with this Emacs's profile, so that package macros resolve.
 ARGS may give `:load-path', a list of directories the child needs to

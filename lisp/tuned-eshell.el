@@ -10,7 +10,7 @@
 ;; Eshell keeps its own history file, so commands typed in a terminal never
 ;; show up in Emacs and the other way round.  This file makes every eshell
 ;; buffer read the zsh history as well: M-p, the history search and
-;; `consult-history' see the commands typed in zsh.
+;; `counsel-esh-history' see the commands typed in zsh.
 ;;
 ;; The zsh history is only read, never written.  Eshell's own commands still
 ;; go to eshell's history file, appended one session at a time
@@ -49,7 +49,7 @@
 ;;   eshell-scroll-to-bottom-on-input this
 ;;
 ;; C-r in Evil's insert and normal states searches the history with
-;; `consult-history'.  evil-collection already moves point to the prompt on
+;; `counsel-esh-history'.  evil-collection already moves point to the prompt on
 ;; insert, so nothing else is bound.
 
 ;;; Code:
@@ -67,7 +67,6 @@
 (defvar eshell-mode-map)
 (defvar eshell-output-filter-functions)
 (declare-function eshell-truncate-buffer "esh-mode" ())
-(declare-function consult-history "consult" (&optional history index bol))
 (declare-function eshell-previous-matching-input "em-hist" (regexp arg))
 
 (defgroup tuned-eshell nil
@@ -346,60 +345,9 @@ source.  Each entry is kept at its newest place only.  Return (LIST
   "Search the eshell history, zsh's included, and insert the choice."
   (interactive)
   (tuned-eshell-sync-history)
-  (if (fboundp 'consult-history)
-      (call-interactively #'consult-history)
+  (if (fboundp 'counsel-esh-history)
+      (call-interactively #'counsel-esh-history)
     (call-interactively #'eshell-previous-matching-input)))
-
-;;; The newline marker in the history list
-
-;; Vertico shows a multi-line candidate on one line, with `↲' (U+21B2) where
-;; each newline was.  Many programming fonts, JetBrains Mono among them, have
-;; no `↲'.  The first time Emacs draws one, it searches every installed font
-;; for a fallback: 468 ms on macOS here, inside the first C-r, every session.
-;; After that the font is cached and C-r opens in 4 ms.  When the default
-;; font lacks `↲', a marker it has is used instead, so no search happens.
-
-(defvar vertico-multiline)
-
-(defcustom tuned-eshell-newline-markers '("⏎" "↩" "¶")
-  "Markers for a newline in Vertico, tried when the font has no `↲'.
-The first one the default font has is used."
-  :type '(repeat string)
-  :group 'tuned-eshell)
-
-(defvar tuned-eshell--marker-font nil
-  "The font `tuned-eshell-fix-newline-marker' last checked.")
-
-(defun tuned-eshell-newline-marker (has-char-p)
-  "Return the newline marker to use, or nil to keep Vertico's.
-HAS-CHAR-P is called with a character and says whether the default font
-has it."
-  (unless (funcall has-char-p ?↲)
-    (seq-find (lambda (marker) (funcall has-char-p (string-to-char marker)))
-              tuned-eshell-newline-markers)))
-
-(defun tuned-eshell-fix-newline-marker ()
-  "Use a newline marker in Vertico that the default font can draw.
-Only while `vertico-multiline' starts with Vertico's own `↲' or a
-marker set here; a marker the user chose is kept."
-  (when (and (boundp 'vertico-multiline)
-             (display-graphic-p)
-             (member (substring-no-properties (car vertico-multiline))
-                     (cons "↲" tuned-eshell-newline-markers)))
-    (let ((font (face-attribute 'default :font)))
-      (when (and (fontp font 'font-object)
-                 (not (eq font tuned-eshell--marker-font)))
-        (setq tuned-eshell--marker-font font)
-        (let ((marker (or (tuned-eshell-newline-marker
-                           (lambda (char) (font-has-char-p font char)))
-                          "↲")))
-          (setq vertico-multiline
-                (cons (propertize marker 'face 'vertico-multiline)
-                      (cdr vertico-multiline))))))))
-
-(with-eval-after-load 'vertico
-  ;; Early, before Vertico shows the first candidates of the minibuffer.
-  (add-hook 'minibuffer-setup-hook #'tuned-eshell-fix-newline-marker -90))
 
 ;;; Defaults
 

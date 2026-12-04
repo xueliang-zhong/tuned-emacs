@@ -1,17 +1,17 @@
-;;; tuned-spell.el --- Async ispell in a consult list -*- lexical-binding: t; -*-
+;;; tuned-spell.el --- Async ispell in an ivy list -*- lexical-binding: t; -*-
 
 ;; Author: Xueliang Zhong
 ;; Version: 0.2.0
-;; Package-Requires: ((emacs "30.1") (consult "3.0"))
+;; Package-Requires: ((emacs "30.1") (ivy "0.15"))
 ;; Keywords: tools, spell
 
 ;;; Commentary:
 
-;; A consult front-end over the ispell-compatible spell checker that is
+;; An ivy front-end over the ispell-compatible spell checker that is
 ;; installed: aspell, hunspell or ispell.  The checker runs
 ;; asynchronously on the buffer text in list mode, and its words are
-;; turned into a consult list.  The list can be narrowed, previewed and
-;; jumped to with RET.
+;; turned into an ivy list.  The list is narrowed by typing and jumped to
+;; with RET.
 ;;
 ;; List mode reports words without positions.  The words are found again
 ;; in the buffer in the order the checker printed them.  A word that
@@ -33,14 +33,15 @@
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
-(require 'consult)
+(require 'ivy nil t) ; optional: the list is ivy's; loaded by tuned-ivy
+(declare-function ivy-read "ivy" (prompt collection &rest keys))
 (require 'tuned-async)
 (require 'tuned-spinner)
 
 (defvar ispell-program-name)
 
 (defgroup tuned-spell nil
-  "Asynchronous spell checking with a consult interface."
+  "Asynchronous spell checking with an ivy interface."
   :group 'tools
   :prefix "tuned-spell-")
 
@@ -141,64 +142,46 @@ cannot be found is skipped; the rest keep their positions."
         (nreverse entries)))))
 
 (defun tuned-spell--entry-candidate (entry)
-  "Return a propertized consult candidate for ENTRY."
+  "Return a propertized ivy candidate for ENTRY."
   (let ((text (format "%s:%d: %s"
                       (or (plist-get entry :display) "")
                       (or (plist-get entry :line) 0)
                       (or (plist-get entry :word) ""))))
     (propertize text
                 'tuned-spell-entry entry
-                'consult--group (plist-get entry :display))))
+                'tuned-spell-group (plist-get entry :display))))
 
-;;; Consult front-end
+;;; Ivy front-end
 
-(defun tuned-spell--lookup (selected candidates &rest _)
+(defun tuned-spell--lookup (selected candidates)
   "Return the entry for SELECTED from CANDIDATES.
-Consult strips text properties from the candidate before preview and
-before returning it, so the entry cannot be read from SELECTED.  Find
-the original, propertized candidate in CANDIDATES instead."
-  (when-let* ((candidate (car (member selected candidates))))
-    (get-text-property 0 'tuned-spell-entry candidate)))
+The candidate's text properties carry the entry; find the original,
+propertized candidate, since ivy may hand back a copy without them."
+  (or (get-text-property 0 'tuned-spell-entry selected)
+      (when-let* ((candidate (car (member selected candidates))))
+        (get-text-property 0 'tuned-spell-entry candidate))))
 
-(defun tuned-spell--entry-position (data)
-  "Return the marker stored in DATA, or nil.
-DATA is an entry plist from `tuned-spell--lookup', or a candidate
-string when called directly.  Consult calls the state function with an
-empty string when the minibuffer preview exits; `get-text-property'
-would signal `args-out-of-range' on that string."
-  (let ((entry (if (and (stringp data) (> (length data) 0))
-                   (get-text-property 0 'tuned-spell-entry data)
-                 data)))
-    (when (and (listp entry)
-               (plist-get entry :buffer)
-               (plist-get entry :pos))
-      (let ((buffer (plist-get entry :buffer))
-            (pos (plist-get entry :pos)))
-        (when (buffer-live-p buffer)
-          (with-current-buffer buffer
-            (copy-marker pos)))))))
-
-(defun tuned-spell--state ()
-  "Return the consult state function for spell candidates."
-  (let ((jump (consult--jump-state)))
-    (lambda (action data)
-      (funcall jump action
-               (tuned-spell--entry-position data)))))
+(defun tuned-spell--jump (entry)
+  "Show the spelling mistake ENTRY in its buffer: the window and point."
+  (let ((buffer (plist-get entry :buffer))
+        (pos (plist-get entry :pos)))
+    (when (and (buffer-live-p buffer) pos)
+      (switch-to-buffer buffer)
+      (goto-char pos)
+      (recenter))))
 
 (defun tuned-spell--read-entries (entries prompt)
-  "Read one of ENTRIES with PROMPT."
+  "Read one of ENTRIES with PROMPT, and jump to the choice."
   (if (null entries)
       (message "No misspellings found")
-    (consult--read
-     (mapcar #'tuned-spell--entry-candidate entries)
-     :prompt prompt
-     :state (tuned-spell--state)
-     :lookup #'tuned-spell--lookup
-     :category 'tuned-spell
-     :group #'consult--prefix-group
-     :sort nil
-     :require-match t
-     :history '(:input tuned-spell--history))))
+    (let ((candidates (mapcar #'tuned-spell--entry-candidate entries)))
+      (ivy-read prompt candidates
+                :require-match t
+                :sort nil
+                :caller 'tuned-spell--read-entries
+                :action (lambda (selected)
+                          (when-let* ((entry (tuned-spell--lookup selected candidates)))
+                            (tuned-spell--jump entry)))))))
 
 ;;; Asynchronous scan
 
@@ -258,8 +241,8 @@ ON-ERROR receives a message when the checker exits non-zero."
 
 ;;;###autoload
 (defun tuned-spell ()
-  "Spell-check the current buffer asynchronously in a consult list.
-The checker runs in list mode; its words become consult candidates.
+  "Spell-check the current buffer asynchronously in an ivy list.
+The checker runs in list mode; its words become ivy candidates.
 RET jumps to an occurrence; correct it with `ispell-word'."
   (interactive)
   (tuned-spell--start (point-min) (point-max)))

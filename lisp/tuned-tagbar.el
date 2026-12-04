@@ -2,17 +2,15 @@
 
 ;; Author: Xueliang Zhong
 ;; Version: 0.1.0
-;; Package-Requires: ((emacs "30.1") (consult "3.0"))
+;; Package-Requires: ((emacs "30.1"))
 ;; Keywords: convenience, tools
 
 ;;; Commentary:
 ;; A Tagbar for Emacs: a narrow side window on the right that lists the
 ;; imenu tags of the buffer shown in the window it watches.  The tags,
-;; their sections and their faces come from `consult-imenu'
-;; (`consult-imenu--items'), so every mode with an imenu backend works:
-;; Emacs Lisp functions and variables, Org headings, and so on.
-;; `consult-imenu--jump' does the jumping, and Embark (`C-.') acts on the
-;; tag at point.
+;; their sections come from `imenu--make-index-alist', so every mode with an
+;; imenu backend works: Emacs Lisp functions and variables, Org headings, and
+;; so on.  Jumping goes straight to the tag's position.
 ;;
 ;; F8 toggles the sidebar (`tuned-tagbar-toggle').  The list follows edits
 ;; after a short idle delay, saves and buffer switches.  The item that
@@ -25,16 +23,11 @@
 ;;   TAB           fold or unfold the section heading at point
 ;;   g             refresh
 ;;   q             close
-;;   C-.           Embark actions on the tag
-;;
-;; The module is an adapter: it needs Consult for the tags and Embark
-;; only for `C-.'.
 
 ;;; Code:
 
 (require 'tuned-help) ; the ? key
 (require 'cl-lib)
-(require 'consult-imenu)
 (require 'seq)
 (require 'subr-x)
 
@@ -112,8 +105,7 @@ Nerd Fonts; a patched programming font such as
     (heading   "\xf02d" "§")
     (tag       "\xf02b" "•"))
   "Icons per tag kind, as (KIND NERD-FONT UNICODE).
-The kind is chosen from the `consult-imenu' type key or from the
-section title.  The Nerd Font glyph is used when the icon font is
+The kind is chosen from the section title, or for Org from its headings.  The Nerd Font glyph is used when the icon font is
 available, and the Unicode symbol is the fallback."
   :type '(repeat (list symbol string string))
   :group 'tuned-tagbar)
@@ -152,10 +144,6 @@ available, and the Unicode symbol is the fallback."
   "Source point at the last current-tag update.")
 
 (declare-function org-get-heading "org" (&optional no-tags no-todo no-priority no-comment))
-(declare-function consult-imenu--group "consult-imenu")
-(declare-function consult-imenu--items-safe "consult-imenu")
-(declare-function consult-imenu--jump "consult-imenu")
-(declare-function consult-imenu--narrow "consult-imenu")
 
 ;;; Buttons and keys
 
@@ -183,8 +171,7 @@ available, and the Unicode symbol is the fallback."
   "n" #'tuned-tagbar-next
   "p" #'tuned-tagbar-previous
   "g" #'tuned-tagbar-refresh
-  "q" #'tuned-tagbar-close
-  "C-." #'embark-act)
+  "q" #'tuned-tagbar-close)
 
 (define-derived-mode tuned-tagbar-mode special-mode "Tagbar"
   "Major mode for the Tagbar sidebar.
@@ -250,26 +237,17 @@ Tags always start a line, so the line start is enough."
 
 (defun tuned-tagbar--item-face (string)
   "Return a usable face from imenu candidate STRING."
-  (let ((face (get-text-property 0 'face string)))
-    ;; A grouped candidate starts with the `consult-imenu-prefix' face;
-    ;; the face of the name itself comes after that prefix.
-    (when (eq face 'consult-imenu-prefix)
-      (let ((next (next-single-property-change 0 'face string)))
-        (setq face (and next (get-text-property next 'face string)))))
-    (or face 'default)))
+  (or (get-text-property 0 'face string) 'default))
 
-(defun tuned-tagbar--display-name (item group-function)
-  "Return ITEM's printable name, without the section prefix when grouped.
-The text properties that carry the face are kept."
-  (if group-function
-      (funcall group-function (car item) t)
-    (car item)))
+(defun tuned-tagbar--display-name (item _group-function)
+  "Return ITEM's printable name.  The text properties that carry the face are kept."
+  (car item))
 
-(defun tuned-tagbar--group-title (item group-function)
-  "Return ITEM's section title, or \"Tags\" when there is none."
-  (or (and group-function
-           (funcall group-function (car item) nil))
-      "Tags"))
+(defun tuned-tagbar--group-title (item _group-function)
+  "Return ITEM's section title, or \"Tags\" when there is none.
+The title is the `tagbar-section' property of the name, set when the
+index is flattened."
+  (or (get-text-property 0 'tagbar-section (car item)) "Tags"))
 
 (defun tuned-tagbar--grouped (items group-function)
   "Group ITEMS by section, preserving the order of first appearance."
@@ -285,20 +263,6 @@ The text properties that carry the face are kept."
             (nreverse order))))
 
 ;;; Icons
-
-(defconst tuned-tagbar--type-kinds
-  '((?f . function)
-    (?m . macro)
-    (?v . variable)
-    (?p . package)
-    (?t . type)
-    (?c . class)
-    (?i . interface)
-    (?e . enum)
-    (?s . struct)
-    (?n . namespace)
-    (?k . constant))
-  "Map `consult-imenu' narrowing keys to icon kinds.")
 
 (defun tuned-tagbar--kind-from-title (title)
   "Return the icon kind for a section TITLE."
@@ -323,12 +287,9 @@ The text properties that carry the face are kept."
 
 (defun tuned-tagbar--item-kind (item section-title)
   "Return the icon kind of ITEM in SECTION-TITLE.
-The `consult-imenu' type key is precise; modes without a type
-configuration fall back to the section name."
-  (or (cdr (assq (get-text-property 0 'consult--type (car item))
-                 tuned-tagbar--type-kinds))
-      ;; Org's imenu backend tags its candidates itself.
-      (and (get-text-property 0 'org-imenu (car item)) 'heading)
+Org's imenu backend tags its headings itself; other modes give the kind by
+their section name."
+  (or (and (get-text-property 0 'org-imenu (car item)) 'heading)
       (tuned-tagbar--kind-from-title section-title)))
 
 (defun tuned-tagbar--section-kind (section-title items)
@@ -403,25 +364,44 @@ what `tuned-tagbar--item-kind' looks at."
   "Return non-nil when the current buffer has a usable imenu backend.
 `imenu-default-create-index-function' signals when a mode supplies
 neither an index function of its own nor the two scanning functions;
-consult would then message on every tagbar refresh."
+imenu would then message on every tagbar refresh."
   (or (not (eq imenu-create-index-function
                #'imenu-default-create-index-function))
       imenu-generic-expression
       (and imenu-prev-index-position-function
            imenu-extract-index-name-function)))
 
+(defun tuned-tagbar--flatten-imenu (index &optional section)
+  "Flatten imenu INDEX into (NAME . POSITION) items, in order.
+A sub-list of the index is a section: its items carry the section's title in
+the `tagbar-section' property of their name.  Items outside any section have
+no title, so they are shown under \"Tags\"."
+  (let (items)
+    (dolist (entry index)
+      (if (imenu--subalist-p entry)
+          (setq items (append items
+                              (tuned-tagbar--flatten-imenu (cdr entry) (car entry))))
+        (when (and (consp entry) (stringp (car entry)))
+          (let ((name (copy-sequence (car entry))))
+            (when section
+              (put-text-property 0 (length name) 'tagbar-section section name))
+            (push (cons name (cdr entry)) items)))))
+    (nreverse items)))
+
+(defun tuned-tagbar--imenu-items ()
+  "Return the tags of the current buffer from its imenu index.
+A buffer with no usable imenu backend returns nil without asking imenu, so
+an unsupported mode does not produce a message on every refresh."
+  (when (tuned-tagbar--imenu-available-p)
+    (tuned-tagbar--flatten-imenu (imenu--make-index-alist t))))
+
 (defun tuned-tagbar--items ()
   "Return the tags of the current buffer, by the cheapest route.
-Other modes keep `consult-imenu', whose backends and cache fit them; Org
-needs only its headings, which are cheaper to find without it.  A buffer
-with no usable imenu backend returns nil without asking consult, so an
-unsupported mode does not produce a message on every refresh."
-  (cond
-   ((derived-mode-p 'org-mode)
-    (tuned-tagbar--org-items))
-   ((tuned-tagbar--imenu-available-p)
-    (consult-imenu--items-safe))
-   (t nil)))
+Org needs only its headings, which are cheaper to find without imenu; other
+modes use their imenu index."
+  (if (derived-mode-p 'org-mode)
+      (tuned-tagbar--org-items)
+    (tuned-tagbar--imenu-items)))
 
 (defun tuned-tagbar-refresh ()
   "Rebuild the tagbar from its source buffer."
@@ -434,8 +414,7 @@ unsupported mode does not produce a message on every refresh."
   (let* ((source (window-buffer tuned-tagbar--source-window))
          (tagbar (window-buffer tuned-tagbar--window))
          (items (with-current-buffer source (tuned-tagbar--items)))
-         (group-function (with-current-buffer source (consult-imenu--group)))
-         (groups (tuned-tagbar--grouped items group-function)))
+         (groups (tuned-tagbar--grouped items nil)))
     (with-current-buffer tagbar
       (let ((inhibit-read-only t)
             (entries nil)
@@ -573,7 +552,10 @@ unsupported mode does not produce a message on every refresh."
   (unless (window-live-p tuned-tagbar--source-window)
     (user-error "The tagbar's source window is gone"))
   (select-window tuned-tagbar--source-window)
-  (consult-imenu--jump item))
+  (when-let* ((position (tuned-tagbar--item-position item)))
+    (push-mark nil t)
+    (goto-char position)
+    (recenter)))
 
 (defun tuned-tagbar--button-jump (button)
   "Jump to the tag of BUTTON."
@@ -805,23 +787,6 @@ unsupported mode does not produce a message on every refresh."
       (tuned-tagbar-close)
     (tuned-tagbar-open)))
 
-;;; Embark: act on the tag at point
-
-(defun tuned-tagbar--embark-target ()
-  "Return the tag at point as an Embark symbol target."
-  (when (derived-mode-p 'tuned-tagbar-mode)
-    (when-let* ((entry (tuned-tagbar--entry-at-point))
-                (name (plist-get entry :name)))
-      (cons 'symbol name))))
-
-(defun tuned-tagbar--register-embark ()
-  "Make `embark-act' see tagbar entries."
-  (when (boundp 'embark-target-finders)
-    (add-to-list 'embark-target-finders #'tuned-tagbar--embark-target)))
-
-(with-eval-after-load 'embark
-  (tuned-tagbar--register-embark))
-
 ;;; Evil: the normal state would take n, p, g and q first.
 
 (require 'evil nil t)
@@ -835,8 +800,7 @@ unsupported mode does not produce a message on every refresh."
     "n" #'tuned-tagbar-next
     "p" #'tuned-tagbar-previous
     "g" #'tuned-tagbar-refresh
-    "q" #'tuned-tagbar-close
-    (kbd "C-.") #'embark-act))
+    "q" #'tuned-tagbar-close))
 
 (provide 'tuned-tagbar)
 ;;; tuned-tagbar.el ends here
