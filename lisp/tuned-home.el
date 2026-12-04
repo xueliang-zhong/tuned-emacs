@@ -118,7 +118,7 @@ native-compile.")
 
 (defconst tuned-home--start-actions
   '(("O" "Open a File" find-file)
-    ("P" "Personal Config" tuned-home--open-personal-config)
+    ("P" "Personal Configs" tuned-home--open-personal-config)
     ("?" "Key Bindings" tuned-describe-all-key-bindings))
   "Links under \"To start\", on one line, as (KEY LABEL COMMAND).")
 

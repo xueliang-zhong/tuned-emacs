@@ -81,7 +81,7 @@
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
       (should (string-match-p
-               (concat "To start:\n\\[O\\] Open a File     \\[P\\] Personal Config"
+               (concat "To start:\n\\[O\\] Open a File     \\[P\\] Personal Configs"
                        "     \\[\\?\\] Key Bindings\n")
                (buffer-string)))
       (should (string-match-p "Quick Links:\n\\[A\\] Async" (buffer-string)))
@@ -114,12 +114,12 @@
         (should called)))))
 
 (ert-deftest tuned-home-links-to-the-personal-config ()
-  "The `Personal Config' link opens the configs/ folder in Dired."
+  "The `Personal Configs' link opens the configs/ folder in Dired."
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
-      (should (string-match-p "\\[P\\] Personal Config" (buffer-string)))
+      (should (string-match-p "\\[P\\] Personal Configs" (buffer-string)))
       (goto-char (point-min))
-      (search-forward "Personal Config")
+      (search-forward "Personal Configs")
       (let ((button (button-at (match-beginning 0)))
             opened)
         (should button)
