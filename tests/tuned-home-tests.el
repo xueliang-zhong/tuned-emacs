@@ -156,12 +156,12 @@
       (should (eq 'tuned-native-compile-selection (nth 2 action))))))
 
 (ert-deftest tuned-home-n-says-so-when-native-is-unsupported ()
-  "Without native compilation, the [N] line is text, not a link, and says why."
+  "Without native compilation, the [N] line is plain text, not a link."
   (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil)))
     (tuned-home-test--with-recent nil
       (with-current-buffer (tuned-home)
         (should (string-match-p
-                 "\\[N\\] Native Compilation Selection ;; native compilation is not supported"
+                 "\\[N\\] Native Compilation Selection$"
                  (buffer-string)))
         (goto-char (point-min))
         (search-forward "[N] Native")

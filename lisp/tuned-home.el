@@ -323,10 +323,8 @@ background, as `tuned-native-compile-selection' does.  Works on every Emacs."
                            (format "\n%s" tuned-home--separator)))
      ((and (eq (nth 2 action) 'tuned-native-compile-selection)
            (not (tuned-home--native-supported-p)))
-      ;; No link: this Emacs cannot native-compile, so say so where the link is.
-      (insert (format "\n[%s] %s" (nth 0 action) (nth 1 action)))
-      (insert (propertize " ;; native compilation is not supported by this Emacs"
-                          'face 'font-lock-comment-face)))
+      ;; No link: this Emacs cannot native-compile, so the line is plain text.
+      (insert (format "\n[%s] %s" (nth 0 action) (nth 1 action))))
      (t
       (let ((command (nth 2 action)))
         (fancy-splash-insert
