@@ -21,6 +21,8 @@
 (require 'seq)
 ;; tuned-root and tuned-user-file, for SPC f e d.
 (require 'tuned-core)
+;; Theme switching replaces the theme, and themes load whole on Emacs 31.
+(require 'tuned-themes)
 ;; The binding tables name commands from packages that load later (Org,
 ;; winner, evil-nerd-commenter, the author's helpers), so the header turns off
 ;; the byte compiler's "not known to be defined" warnings for this file.  The
@@ -59,15 +61,6 @@
               (if (eq display-line-numbers 'relative) nil 'relative)))
 (defvar tuned-sk-themes '(spacemacs-dark doom-tokyo-night doom-spacegrey)
   "Themes cycled by SPC T n, like `dotspacemacs-themes'.")
-(defun tuned-sk--replace-themes (_theme &optional _no-confirm no-enable)
-  "Disable the enabled themes before a theme is loaded, unless NO-ENABLE.
-`load-theme' does not replace the theme that is on: both stay enabled, and
-the faces of the earlier theme show through the later one.  So every theme
-switch, `SPC T s' included, starts from no theme."
-  (unless no-enable
-    (mapc #'disable-theme custom-enabled-themes)))
-(advice-add 'load-theme :before #'tuned-sk--replace-themes)
-
 (defun tuned-sk-cycle-theme () "Switch to the next theme in `tuned-sk-themes'." (interactive)
   (let* ((now (car custom-enabled-themes))
          (next (or (cadr (memq now tuned-sk-themes)) (car tuned-sk-themes))))

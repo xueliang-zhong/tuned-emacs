@@ -967,6 +967,7 @@ used to make one anonymous command cover whole seconds of idle time."
                   (tuned-perf--ivy-exhibit-around . "ivy--exhibit")
                   (tuned-perf--tuned-completion-around . "tuned-completion-complete")
                   (tuned-perf--swiper-around . "swiper")
+                  (tuned-perf--swiper-isearch-around . "swiper-isearch")
                   (tuned-perf--swiper-candidates-around . "swiper--candidates")
                   (tuned-perf--counsel-rg-around . "counsel-rg")
                   (tuned-perf--pyim-input-around . "pyim-input-method")
@@ -1269,6 +1270,33 @@ its prefix, when the marker goes; it signals nothing on a bad marker."
       (should (= 9 (aref event 5))))
     (tuned-perf-trace-stop)
     (should-not (advice-member-p #'tuned-perf--swiper-around 'swiper))))
+
+;; Stubs again: the list showing is a stub `ivy--exhibit', and the user's time
+;; after it is a sleep.
+(ert-deftest tuned-perf-trace-search-span-ends-when-the-list-shows ()
+  "A search's span is its opening: it ends at the first list, not the exit."
+  (unless (fboundp 'ivy--exhibit)
+    (defalias 'ivy--exhibit #'ignore))
+  (unless (fboundp 'swiper-isearch)
+    (defalias 'swiper-isearch (lambda (&rest _)
+                                (ivy--exhibit)       ; the list shows
+                                (sleep-for 0.3)      ; the user reads and types
+                                (ivy--exhibit)
+                                'searched)))
+  (provide 'swiper)
+  (xlpt--with-recording _directory
+    (tuned-perf-trace-start)
+    (should (advice-member-p #'tuned-perf--search-opened 'ivy--exhibit))
+    (should (eq 'searched (swiper-isearch)))
+    (let ((spans (seq-filter (lambda (event)
+                               (and (equal (aref event 1) "swiper-isearch")
+                                    (equal (aref event 2) "completion")))
+                             (tuned-perf--events))))
+      (should (= 1 (length spans)))
+      (should (< (aref (car spans) 4) 200000)))
+    (should-not tuned-perf--search-opening)
+    (tuned-perf-trace-stop)
+    (should-not (advice-member-p #'tuned-perf--search-opened 'ivy--exhibit))))
 
 (provide 'tuned-perf-trace-tests)
 ;;; tuned-perf-trace-tests.el ends here

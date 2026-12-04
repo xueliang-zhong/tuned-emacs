@@ -1019,35 +1019,76 @@ switches modes, and that would bury the mode changes that matter."
 ;;; Search: swiper and counsel-rg
 ;;; ============================================================
 
-;; A search is the whole session: the command, its candidate list and the
-;; minibuffer's updates (the completion track records those on its own).  The
-;; candidate list is timed separately, because it is what a large buffer makes
-;; slow.  Only the command's name is recorded, never the text searched for.
+;; A search span is the opening of a search: from the command to the first time
+;; its list shows, the candidate list of the buffer included.  What follows is
+;; the user reading and typing; the keys and commands tracks show that, and the
+;; completion track records every update of the list on its own.  A span over
+;; the whole session would be seconds of the user's time drawn as work.  Only
+;; the command's name is recorded, never the text searched for.
 
-(tuned-perf-define-span-advice tuned-perf--swiper-around
-  swiper (&rest args) (apply original args)
-  "completion" 9 "swiper" nil nil
-  "It is the whole search session of swiper.")
+(defvar tuned-perf--search-opening nil
+  "The search being opened, (NAME START SLICE), until its list first shows.")
+
+(defun tuned-perf--search-opened ()
+  "End the span of the search being opened, if there is one."
+  (when tuned-perf--search-opening
+    (pcase-let ((`(,name ,start ,slice) tuned-perf--search-opening))
+      (setq tuned-perf--search-opening nil)
+      (tuned-perf--main-close slice name)
+      (tuned-perf--record "X" name "completion" start
+                          (- (tuned-perf--elapsed) start) 9 nil))))
+
+(defun tuned-perf--search-open (name original args)
+  "Call ORIGINAL with ARGS, recording the opening of the search NAME.
+The span ends when the list first shows (`tuned-perf--search-opened', after
+`ivy--exhibit'), or when ORIGINAL returns without showing one."
+  (if (or (not tuned-perf--recording) tuned-perf--inside
+          tuned-perf--search-opening)
+      (apply original args)
+    (setq tuned-perf--frame-echo nil)
+    (setq tuned-perf--search-opening
+          (list name (tuned-perf--elapsed)
+                (tuned-perf--main-push name (list :kind "span"))))
+    (unwind-protect (apply original args)
+      (tuned-perf--search-opened))))
+
+(defun tuned-perf--swiper-around (original &rest args)
+  "Record the opening of a `swiper' search around ORIGINAL, called with ARGS."
+  (tuned-perf--search-open "swiper" original args))
+
+(defun tuned-perf--swiper-isearch-around (original &rest args)
+  "Record the opening of a `swiper-isearch' search (C-s) around ORIGINAL with ARGS."
+  (tuned-perf--search-open "swiper-isearch" original args))
+
+(defun tuned-perf--counsel-rg-around (original &rest args)
+  "Record the opening of a `counsel-rg' search around ORIGINAL, called with ARGS."
+  (tuned-perf--search-open "counsel-rg" original args))
 
 (tuned-perf-define-span-advice tuned-perf--swiper-candidates-around
   swiper--candidates (&rest args) (apply original args)
   "completion" 9 "swiper--candidates" nil nil
   "It builds the candidate list of the buffer searched.")
 
-(tuned-perf-define-span-advice tuned-perf--counsel-rg-around
-  counsel-rg (&rest args) (apply original args)
-  "completion" 9 "counsel-rg" nil nil
-  "It is a project search with ripgrep, from the prompt to the choice.")
+(defconst tuned-perf--search-advice
+  '((swiper . tuned-perf--swiper-around)
+    (swiper-isearch . tuned-perf--swiper-isearch-around)
+    (counsel-rg . tuned-perf--counsel-rg-around)
+    (swiper--candidates . tuned-perf--swiper-candidates-around))
+  "The search functions and their advice.")
 
 (defun tuned-perf--install-swiper ()
-  "Advise swiper, its candidate list and counsel's ripgrep search."
-  (advice-add 'swiper :around #'tuned-perf--swiper-around)
-  (advice-add 'swiper--candidates :around #'tuned-perf--swiper-candidates-around)
-  (advice-add 'counsel-rg :around #'tuned-perf--counsel-rg-around)
+  "Advise the swiper and counsel-rg searches, and the list that ends their opening."
+  (pcase-dolist (`(,function . ,advice) tuned-perf--search-advice)
+    (advice-add function :around advice))
+  ;; Outermost, so the update's own span has closed when the opening ends.
+  ;; swiper loads ivy; only a stub swiper comes without it.
+  (when (fboundp 'ivy--exhibit)
+    (advice-add 'ivy--exhibit :after #'tuned-perf--search-opened '((depth . -100))))
   (push (lambda ()
-          (advice-remove 'swiper #'tuned-perf--swiper-around)
-          (advice-remove 'swiper--candidates #'tuned-perf--swiper-candidates-around)
-          (advice-remove 'counsel-rg #'tuned-perf--counsel-rg-around))
+          (pcase-dolist (`(,function . ,advice) tuned-perf--search-advice)
+            (advice-remove function advice))
+          (advice-remove 'ivy--exhibit #'tuned-perf--search-opened)
+          (setq tuned-perf--search-opening nil))
         tuned-perf--installed))
 
 ;;; ============================================================

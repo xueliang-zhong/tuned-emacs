@@ -60,6 +60,17 @@ alist, failed before showing their list.  For the call the nil predicate is
 (ivy-mode 1)
 (counsel-mode 1)
 
+;; swiper's line in the buffer looks like ivy's current line in the list: the
+;; region's background under the normal text, and only the matches in colour.
+;; doom themes paint the whole line in a bright accent with dark text, which
+;; drowns the matches.  Set in the user theme, so it outlives theme switches.
+;; Emacs merges the specs of every enabled theme, so the colours a theme gives
+;; this face are cleared explicitly.
+(custom-theme-set-faces
+ 'user
+ '(swiper-line-face ((t :inherit ivy-current-match :foreground unspecified
+                        :background unspecified :weight unspecified))))
+
 ;; C-s searches the buffer with swiper, as C-s did with consult-line.
 (keymap-global-set "C-s" #'swiper-isearch)
 ;; C-r in the minibuffer lists the minibuffer history, as it did with consult.

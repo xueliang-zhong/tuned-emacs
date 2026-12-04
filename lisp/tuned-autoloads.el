@@ -196,6 +196,11 @@ command of the entry picked.  C-g leaves the list." t)
 (register-definition-prefixes "tuned-home" '("tuned-"))
 
 
+;;; Generated autoloads from tuned-ivy.el
+
+(register-definition-prefixes "tuned-ivy" '("tuned-ivy--reset-state-predicate"))
+
+
 ;;; Generated autoloads from tuned-ivy-spinner.el
 
 (register-definition-prefixes "tuned-ivy-spinner" '("tuned-ivy-spinner--"))
@@ -451,6 +456,11 @@ shows \"checking...\" until the answer arrives, so Emacs does not wait." t)
 (autoload 'tuned-tagbar-toggle "tuned-tagbar"
 "Toggle the Tagbar-like imenu sidebar." t)
 (register-definition-prefixes "tuned-tagbar" '("tuned-tagbar-"))
+
+
+;;; Generated autoloads from tuned-themes.el
+
+(register-definition-prefixes "tuned-themes" '("tuned-themes--"))
 
 
 ;;; Generated autoloads from tuned-windows.el
