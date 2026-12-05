@@ -294,6 +294,16 @@ would be whole sentences, and in buffers larger than
 ;; ============================================================
 ;; Eshell Settings - Shell keys like in a terminal
 ;; ============================================================
+(defun xueliang-eshell-quit ()
+  "C-d: close this eshell.
+In the right-hand panel only its tab closes: the buffer goes and the panel
+shows another tab, or closes after its last one.  Elsewhere the eshell
+window goes with the buffer, as `kill-buffer-and-window' does."
+  (interactive)
+  (if (window-parameter nil 'tuned-panel)
+      (kill-buffer)
+    (kill-buffer-and-window)))
+
 (defun xueliang-eshell-setup ()
   "Insert-state keys for eshell, then start ready to type a command."
   (define-keymap :keymap evil-insert-state-local-map
@@ -307,7 +317,7 @@ would be whole sentences, and in buffers larger than
     "C-k"        #'kill-line
     "C-r"        #'counsel-esh-history
     "TAB"        #'completion-at-point
-    "C-d"        #'kill-buffer-and-window
+    "C-d"        #'xueliang-eshell-quit
     "<f1>"       #'evil-force-normal-state) ; F1 acts like ESC, just like tmux
   (evil-insert-state))
 
