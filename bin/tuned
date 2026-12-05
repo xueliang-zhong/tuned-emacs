@@ -208,8 +208,11 @@ write_profile_stubs() {
         printf '(defvar tuned-root "%s/")\n' "$root"
         printf '(defvar tuned-crafted-home "%s/")\n' "$src"
         # No ".el" suffix: an explicit suffix makes `load' read exactly that
-        # file, so the .elc/.eln beside it would never be used.
-        echo '(load (expand-file-name "early-init" tuned-root))'
+        # file, so the .elc/.eln beside it would never be used.  With
+        # `load-prefer-newer' a current .elc is still used, but an edited .el
+        # wins over the stale .elc, so a change works before the next sync.
+        echo '(let ((load-prefer-newer t))'
+        echo '  (load (expand-file-name "early-init" tuned-root)))'
     } >"$dir/early-init.el"
     {
         echo ';;; init.el -*- lexical-binding: t; -*-'
@@ -226,8 +229,9 @@ write_profile_stubs() {
             printf '(defvar tuned-user-dir "%s/")\n' \
                 "$(winpath "${TUNED_EMACS_USER_DIR%/}")"
         fi
-        # No ".el" suffix, for the same reason as early-init above.
-        echo '(load (expand-file-name "init" tuned-root))'
+        # No ".el" suffix, and the newer file wins, as for early-init above.
+        echo '(let ((load-prefer-newer t))'
+        echo '  (load (expand-file-name "init" tuned-root)))'
     } >"$dir/init.el"
 }
 
