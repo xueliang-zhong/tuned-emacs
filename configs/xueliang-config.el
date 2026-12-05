@@ -559,6 +559,8 @@ disappearing with the shell command's temporary buffer."
 ;; non-nil, which Emacs 31 warns about. Load with highlights on, then
 ;; clear them below.
 (setq spacemacs-theme-org-highlight t) (or
+ (ignore-errors (load-theme 'doom-moonlight t))
+ (ignore-errors (load-theme 'doom-dark+ t))
  (ignore-errors (load-theme 'spacemacs-dark t))
  (ignore-errors (load-theme 'doom-tokyo-night t))
 )
