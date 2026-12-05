@@ -106,11 +106,10 @@ Both are always shown: the native selection says so when this Emacs cannot
 native-compile.")
 
 (defconst tuned-home--panel-action
-  '("SPC ." "Side Panel: Dired, Git, Tags, Shell" tuned-panel-toggle
-    "Show or hide the side panel of tools, with a tab for each")
-  "The side-panel link, first under Quick Links while `tuned-panel-mode' is on.
-Its key is the leader key `SPC .', so it is shown but not bound in the
-home buffer: binding SPC there would take the leader away.")
+  '("S" "Side Panel" tuned-panel-toggle
+    "Show or hide the side panel of tools: Dired, Git, Tags, Shell")
+  "The side-panel link under \"To start\", shown while `tuned-panel-mode' is on.
+As (KEY LABEL COMMAND HELP).")
 
 (defvar tuned-panel-mode)
 
@@ -129,7 +128,15 @@ home buffer: binding SPC there would take the leader away.")
   '(("O" "Open a File" find-file)
     ("P" "Personal Configs" tuned-home--open-personal-config)
     ("?" "Universal Key Bindings Help" tuned-describe-all-key-bindings))
-  "Links under \"To start\", on one line, as (KEY LABEL COMMAND).")
+  "Links under \"To start\", one per line, as (KEY LABEL COMMAND).
+The side panel's link joins them, before the last, while the panel is on.")
+
+(defun tuned-home--start-links ()
+  "The \"To start\" links in order: O, P, the side panel when it is on, ?."
+  (append (butlast tuned-home--start-actions)
+          (and (bound-and-true-p tuned-panel-mode)
+               (list tuned-home--panel-action))
+          (last tuned-home--start-actions)))
 
 (defconst tuned-home--native-compile-major-modes
   '(("Emacs Lisp" . "elisp-mode.el")
@@ -305,28 +312,17 @@ background, as `tuned-native-compile-selection' does.  Works on every Emacs."
   "Insert the quick links, the distro links and the startup time."
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "To start:")
-  (fancy-splash-insert :face 'variable-pitch "\n")
-  (seq-do-indexed
-   (lambda (action i)
-     (when (> i 0) (insert "     "))
-     (let ((command (nth 2 action)))
-       (fancy-splash-insert
-        :face 'variable-pitch
-        (format "[%s] " (nth 0 action))
-        :link (list (nth 1 action)
-                    (lambda (_button) (call-interactively command))))))
-   tuned-home--start-actions)
-  (insert "\n")
-  (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
-                       "\nQuick Links:")
-  (when (bound-and-true-p tuned-panel-mode)
-    (let ((action tuned-home--panel-action))
+  (dolist (action (tuned-home--start-links))
+    (let ((command (nth 2 action)))
       (fancy-splash-insert
        :face 'variable-pitch
        (format "\n[%s] " (nth 0 action))
-       :link (list (nth 1 action)
-                   (lambda (_button) (call-interactively (nth 2 action)))
-                   (nth 3 action)))))
+       :link (append (list (nth 1 action)
+                           (lambda (_button) (call-interactively command)))
+                     (and (nth 3 action) (list (nth 3 action)))))))
+  (insert "\n")
+  (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
+                       "\nQuick Links:")
   (dolist (action (append tuned-home--actions
                           (list nil)
                           tuned-home--compile-actions))
@@ -403,8 +399,16 @@ link and \\[revert-buffer] redraws."
           (evil-local-set-key state key command))))))
 
 (defun tuned-home--bind-start-actions ()
-  "Bind the keys of the \"To start\" links, in Emacs and in Evil's normal and motion states."
-  (dolist (action tuned-home--start-actions)
+  "Bind the keys of the \"To start\" links, in Emacs and in Evil.
+They are bound in Evil's normal and motion states too.  The side panel's S
+is unbound again when the panel is off."
+  (unless (bound-and-true-p tuned-panel-mode)
+    (let ((key (kbd (nth 0 tuned-home--panel-action))))
+      (local-unset-key key)
+      (when (fboundp 'evil-local-set-key)
+        (dolist (state '(normal motion))
+          (evil-local-set-key state key nil)))))
+  (dolist (action (tuned-home--start-links))
     (let ((key (kbd (nth 0 action)))
           (command (nth 2 action)))
       (local-set-key key command)

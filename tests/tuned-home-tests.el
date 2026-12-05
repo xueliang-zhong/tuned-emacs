@@ -81,8 +81,8 @@
   (tuned-home-test--with-recent nil
     (with-current-buffer (tuned-home)
       (should (string-match-p
-               (concat "To start:\n\\[O\\] Open a File     \\[P\\] Personal Configs"
-                       "     \\[\\?\\] Universal Key Bindings Help\n")
+               (concat "To start:\n\\[O\\] Open a File\n\\[P\\] Personal Configs"
+                       "\n\\[\\?\\] Universal Key Bindings Help\n")
                (buffer-string)))
       (should (string-match-p "Quick Links:\n\\[A\\] Async" (buffer-string)))
       (should (string-match-p "\\[A\\] Async Jobs Report$"
@@ -288,20 +288,22 @@
 (defvar tuned-panel-mode)
 
 (ert-deftest tuned-home-links-the-side-panel-while-it-is-on ()
-  "With the panel on, Quick Links starts with [SPC .], which toggles it;
-SPC stays the leader in the home buffer.  With the panel off, no link."
+  "With the panel on, To start lists [S] Side Panel before [?], and S toggles
+the panel; with the panel off there is no such line."
   (tuned-home-test--with-recent nil
     (let ((tuned-panel-mode nil))
       (with-current-buffer (tuned-home)
-        (should-not (string-match-p "SPC \\." (buffer-string)))))
+        (should-not (string-match-p "Side Panel" (buffer-string)))))
     (kill-buffer tuned-home-buffer-name)
     (let ((tuned-panel-mode t)
           toggled)
       (with-current-buffer (tuned-home)
         (should (string-match-p
-                 "Quick Links:\n\\[SPC \\.\\] Side Panel: Dired, Git, Tags, Shell"
+                 (concat "To start:\n\\[O\\] Open a File\n\\[P\\] Personal Configs"
+                         "\n\\[S\\] Side Panel\n\\[\\?\\] Universal Key Bindings Help\n")
                  (buffer-string)))
-        (should-not (where-is-internal 'tuned-panel-toggle (list (current-local-map))))
+        (should-not (string-match-p "SPC \\." (buffer-string)))
+        (should (eq 'tuned-panel-toggle (keymap-lookup (current-local-map) "S")))
         (goto-char (point-min))
         (search-forward "Side Panel")
         (cl-letf (((symbol-function 'tuned-panel-toggle)
