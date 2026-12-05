@@ -1,4 +1,4 @@
-;;; tuned-panel.el --- a right-hand panel with tabs for the tool buffers -*- lexical-binding: t; -*-
+;;; tuned-panel.el --- a side panel with tabs for the tool buffers -*- lexical-binding: t; -*-
 
 ;; Author: Xueliang Zhong
 ;; Version: 0.1.0
@@ -9,8 +9,10 @@
 
 ;; Dired, the Git status, the tagbar and eshell are tools, not the files
 ;; being edited.  With `tuned-panel-mode' on they share one panel on the
-;; right of the frame, as the side panel of an IDE or of Claude Code does,
-;; and the source windows keep the rest of the frame.
+;; left of the frame, as the side panel of an IDE does, and the source
+;; windows keep the rest of the frame.  On the left, Dired's h goes up a
+;; folder and l opens, as everywhere; `tuned-panel-side' can put the panel
+;; on the right instead, as Claude Code does.
 ;;
 ;; The panel is a side window `tuned-panel-width' wide.  Splitting the source
 ;; windows never moves it, and `display-buffer' never puts a file in it.  Its
@@ -46,7 +48,7 @@
 (require 'tuned-help) ; the ? key on the launcher page
 
 (defgroup tuned-panel nil
-  "A right-hand panel with tabs for the tool buffers."
+  "A side panel with tabs for the tool buffers."
   :group 'tuned-windows
   :prefix "tuned-panel-")
 
@@ -54,6 +56,14 @@
   "Window roles whose buffers are shown in the panel, in tab order.
 The roles are the symbols `tuned-windows-buffer-role' returns."
   :type '(repeat symbol)
+  :group 'tuned-panel)
+
+(defcustom tuned-panel-side 'left
+  "Side of the frame the panel is on: `left' or `right'.
+On the left, Dired's h goes up a folder and l opens, as in any window; on
+the right the source windows are to the left of the panel, so h opens
+there instead (see `tuned-dired-left')."
+  :type '(choice (const left) (const right))
   :group 'tuned-panel)
 
 (defcustom tuned-panel-width 0.4
@@ -239,7 +249,7 @@ Return the panel window.  With SELECT, select it."
   (let ((window (or (tuned-panel-window)
                     (display-buffer-in-side-window
                      buffer
-                     `((side . right)
+                     `((side . ,tuned-panel-side)
                        (slot . 0)
                        (window-width . ,tuned-panel-width)
                        (preserve-size . (t . nil))
@@ -597,7 +607,7 @@ and any other tab line keeps the choice it had."
 
 ;;;###autoload
 (define-minor-mode tuned-panel-mode
-  "Show Dired, the Git status, the tagbar and eshell in a panel on the right.
+  "Show Dired, the Git status, the tagbar and eshell in a side panel.
 The panel has a tab per tool buffer; see `tuned-panel'.  With the mode off,
 windows follow `tuned-windows' alone."
   :global t

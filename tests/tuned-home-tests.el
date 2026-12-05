@@ -283,11 +283,11 @@
   (should-not (tuned-home--native-compiled-p "/no/such/source.el"))
   (should-not (tuned-home--byte-compiled-p "/no/such/source.el")))
 
-;;; The right-panel link
+;;; The side-panel link
 
 (defvar tuned-panel-mode)
 
-(ert-deftest tuned-home-links-the-right-panel-while-it-is-on ()
+(ert-deftest tuned-home-links-the-side-panel-while-it-is-on ()
   "With the panel on, Quick Links starts with [SPC .], which toggles it;
 SPC stays the leader in the home buffer.  With the panel off, no link."
   (tuned-home-test--with-recent nil
@@ -299,11 +299,11 @@ SPC stays the leader in the home buffer.  With the panel off, no link."
           toggled)
       (with-current-buffer (tuned-home)
         (should (string-match-p
-                 "Quick Links:\n\\[SPC \\.\\] Right Panel: Dired, Git, Tags, Shell"
+                 "Quick Links:\n\\[SPC \\.\\] Side Panel: Dired, Git, Tags, Shell"
                  (buffer-string)))
         (should-not (where-is-internal 'tuned-panel-toggle (list (current-local-map))))
         (goto-char (point-min))
-        (search-forward "Right Panel")
+        (search-forward "Side Panel")
         (cl-letf (((symbol-function 'tuned-panel-toggle)
                    (lambda () (interactive) (setq toggled t))))
           (push-button (match-beginning 0)))

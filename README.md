@@ -47,8 +47,9 @@ Each item links to the report that describes the measurement and the change.
   item, `:cn` and `:cp` or `]q` and `[q` step through the list from any
   window, and `:copen` and `:cclose` show and hide it. See
   [lisp/tuned-quickfix.el](lisp/tuned-quickfix.el).
-- **Tools in a right-hand panel with tabs (`tuned-panel-mode`).** Dired, Git
-  status, the tagbar and eshell share one panel on the right of the frame,
+- **Tools in a side panel with tabs (`tuned-panel-mode`).** Dired, Git
+  status, the tagbar and eshell share one panel on the left of the frame
+  (`tuned-panel-side` can put it on the right),
   as in an IDE, and the source windows keep the rest. A tab line at the top
   of the panel has a tab per tool buffer; click one, or press C-<tab> or
   `gt`, to switch. The + at its end opens a page in the panel, as the new

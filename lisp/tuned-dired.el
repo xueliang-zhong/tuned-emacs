@@ -23,7 +23,7 @@
 ;;   l / RET     open the file in a source window, or cd here for a directory
 ;;   TAB         preview the entry at point in a source window
 ;;
-;; In the right-hand panel (`tuned-panel-mode') the source windows are to the
+;; In a panel on the right (`tuned-panel-side') the source windows are to the
 ;; left, so h opens the entry instead (but not `.' or `..') and l just moves
 ;; the cursor; RET opens the entry everywhere.
 ;;
@@ -422,7 +422,7 @@ That is the panel of `tuned-panel-mode', whose source windows are to the left."
 
 ;;;###autoload
 (defun tuned-dired-left ()
-  "h: go up to the parent folder, or open the entry in the right-hand panel.
+  "h: go up to the parent folder, or open the entry in a panel on the right.
 In a window on the left, h moves away from the source windows, as Vim's
 file browsers do.  In the panel on the right the source windows are to the
 left, so h opens the entry at point, as l does elsewhere; on `.' and `..'
@@ -447,7 +447,7 @@ it does nothing there, since entering them is not opening anything."
 
 ;;;###autoload
 (defun tuned-dired-right ()
-  "l: open the entry at point; in the right-hand panel, just move right.
+  "l: open the entry at point; in a panel on the right, just move right.
 In the panel h opens the entry, so l keeps no Dired meaning there and moves
 the cursor, as l does in any buffer."
   (interactive)

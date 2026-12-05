@@ -296,7 +296,7 @@ would be whole sentences, and in buffers larger than
 ;; ============================================================
 (defun xueliang-eshell-quit ()
   "C-d: close this eshell.
-In the right-hand panel only its tab closes: the buffer goes and the panel
+In the side panel only its tab closes: the buffer goes and the panel
 shows another tab, or closes after its last one.  Elsewhere the eshell
 window goes with the buffer, as `kill-buffer-and-window' does."
   (interactive)
@@ -391,7 +391,7 @@ window goes with the buffer, as `kill-buffer-and-window' does."
 (declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
 
 (defun xueliang-dired-panel ()
-  "Show the current file's directory in the right-hand panel's Dired tab.
+  "Show the current file's directory in the side panel's Dired tab.
 An open Dired tab is reused: it moves to the directory, so the panel keeps
 one Dired.  The panel shows the file names only, as the far-left sidebar
 did, and the line at point is highlighted, as it was there."
@@ -418,7 +418,7 @@ did, and the line at point is highlighted, as it was there."
 The sidebar is its own window split off the frame root, so opening it
 never deletes, reuses or replaces another window; closing it deletes only
 the sidebar, never the windows beside it.  With `tuned-panel-mode' on,
-Dired is a tab of the right-hand panel instead: see `xueliang-dired-panel'."
+Dired is a tab of the side panel instead: see `xueliang-dired-panel'."
   (interactive)
   (if (bound-and-true-p tuned-panel-mode)
       (xueliang-dired-panel)
@@ -1064,7 +1064,7 @@ ARGS are the arguments of `ivy-read'; other callers' are left as they are."
 
 (defun xueliang-eshell-popup ()
   "Open eshell in the current file's directory.
-With `tuned-panel-mode' on, eshell is a tab of the right-hand panel.
+With `tuned-panel-mode' on, eshell is a tab of the side panel.
 Otherwise `tuned-windows-mode' splits the window: eshell reuses its own
 window when it has one and never replaces Git status, Dired or the tagbar."
   (interactive)
@@ -1167,7 +1167,7 @@ built-in mode such as `text-mode' costs nothing and is kept."
   "<f12>"  #'xueliang-open-knowledge-links
   "C-<f4>" #'kill-buffer-and-window)
 
-;; Tools on the right, as in an IDE: Dired (F9), Git status, the tagbar (F7)
+;; Tools on the left, as in an IDE: Dired (F9), Git status, the tagbar (F7)
 ;; and eshell (F5) share one panel with a tab per buffer.  C-<tab> or gt
 ;; switches tabs, SPC . hides and shows the panel.  See lisp/tuned-panel.el.
 (when (fboundp 'tuned-panel-mode)

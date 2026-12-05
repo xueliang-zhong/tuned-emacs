@@ -1,4 +1,4 @@
-;;; tuned-panel-tests.el --- tests for the right-hand panel with tabs -*- lexical-binding: t; -*-
+;;; tuned-panel-tests.el --- tests for the side panel with tabs -*- lexical-binding: t; -*-
 
 ;; Run: emacs -Q --batch -L tuned-emacs/lisp -L tuned-emacs/tests \
 ;;        -l tuned-emacs/tests/tuned-panel-tests.el -f ert-run-tests-batch-and-exit
@@ -57,14 +57,14 @@
       (mapc #'kill-buffer tuned-panel-tests--buffers))))
 
 (ert-deftest tuned-panel-shows-tool-buffers-in-one-right-window ()
-  "Tool buffers share one side window on the right, with the panel's tab line."
+  "Tool buffers share one side window, on `tuned-panel-side', with the tab line."
   (tuned-panel-tests--with-panel
     (let* ((git (tuned-panel-tests--buffer "*git-status: repo*"))
            (shell (tuned-panel-tests--buffer "*eshell*"))
            (first (tuned-windows-display-buffer git))
            (second (tuned-windows-display-buffer shell)))
       (should (eq first second))
-      (should (eq 'right (window-parameter first 'window-side)))
+      (should (eq tuned-panel-side (window-parameter first 'window-side)))
       (should (window-parameter first 'tuned-panel))
       (should (eq shell (window-buffer first)))
       (should (buffer-local-value 'tab-line-mode shell))

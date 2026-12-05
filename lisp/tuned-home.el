@@ -106,9 +106,9 @@ Both are always shown: the native selection says so when this Emacs cannot
 native-compile.")
 
 (defconst tuned-home--panel-action
-  '("SPC ." "Right Panel: Dired, Git, Tags, Shell" tuned-panel-toggle
-    "Show or hide the right-hand panel of tools, with a tab for each")
-  "The right-panel link, first under Quick Links while `tuned-panel-mode' is on.
+  '("SPC ." "Side Panel: Dired, Git, Tags, Shell" tuned-panel-toggle
+    "Show or hide the side panel of tools, with a tab for each")
+  "The side-panel link, first under Quick Links while `tuned-panel-mode' is on.
 Its key is the leader key `SPC .', so it is shown but not bound in the
 home buffer: binding SPC there would take the leader away.")
 
