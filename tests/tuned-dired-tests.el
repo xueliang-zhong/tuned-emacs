@@ -694,5 +694,72 @@ The program is `insert-directory-program', which is `gls' on some Macs."
   (should (eq #'tuned-dired-up-directory (keymap-lookup tuned-dired-mode-map "h")))
   (should (eq #'tuned-dired-open (keymap-lookup tuned-dired-mode-map "l"))))
 
+;;; Icons
+
+(ert-deftest tuned-dired-icon-for-picks-by-type-name-and-extension ()
+  "Directories, links, whole names and extensions each get their own icon."
+  (should (equal tuned-dired--icon-directory (tuned-dired--icon-for "lisp" ?d)))
+  (should (equal tuned-dired--icon-link (tuned-dired--icon-for "x" ?l)))
+  (should (equal "\xe632" (car (tuned-dired--icon-for "init.el" ?-))))
+  (should (equal "\xe632" (car (tuned-dired--icon-for "INIT.EL" ?-))))
+  (should (equal "\xe702" (car (tuned-dired--icon-for ".gitignore" ?-))))
+  (should (equal tuned-dired--icon-file (tuned-dired--icon-for "README" ?-))))
+
+(defun tuned-dired-tests--listing-with-icons (count)
+  "Return a Dired listing of COUNT files and a folder, with icons drawn.
+The listing is left in the current buffer."
+  (let* ((dir (make-temp-file "tuned-dired-icons" t))
+         (default-directory (file-name-as-directory dir)))
+    (make-directory "folder")
+    (dotimes (i count) (write-region "" nil (format "file%d.el" i)))
+    (let ((output (with-temp-buffer
+                    (call-process "ls" nil t nil "-alh" "--" default-directory)
+                    (buffer-string))))
+      (tuned-dired-mode)
+      (setq default-directory (file-name-as-directory dir)
+            dired-directory default-directory
+            dired-actual-switches "-alh")
+      (tuned-dired--insert-listing output)
+      (tuned-dired--draw-icons)
+      (delete-directory dir t))))
+
+(ert-deftest tuned-dired-draws-an-icon-before-each-name ()
+  "Each name gets an icon overlay before it; the text of the listing stays."
+  (skip-unless (executable-find "ls"))
+  (let ((tuned-dired-icons t))
+    (with-temp-buffer
+      (tuned-dired-tests--listing-with-icons 2)
+      (let ((text (buffer-string)))
+        ;; ., .., folder and two files.
+        (should (= 5 (length tuned-dired--icon-overlays)))
+        (should (equal text (buffer-string)))
+        (goto-char (point-min))
+        ;; The entry, not the header: macOS temp directories are under
+        ;; /var/folders.
+        (re-search-forward " \\(folder\\)$")
+        (let ((icon (seq-find (lambda (o) (overlay-get o 'tuned-dired-icon))
+                              ;; An icon is an empty overlay: `overlays-at'
+                              ;; leaves those out.
+                              (overlays-in (match-beginning 1) (match-beginning 1)))))
+          (should icon)
+          (should (string-prefix-p (car tuned-dired--icon-directory)
+                                   (overlay-get icon 'before-string))))
+        ;; Drawing again replaces the icons instead of adding more.
+        (tuned-dired--draw-icons)
+        (should (= 5 (length tuned-dired--icon-overlays)))))))
+
+(ert-deftest tuned-dired-icons-off-or-over-the-limit-draw-nothing ()
+  "No icons when they are off, or when the listing is longer than the limit."
+  (skip-unless (executable-find "ls"))
+  (with-temp-buffer
+    (let ((tuned-dired-icons nil))
+      (tuned-dired-tests--listing-with-icons 2)
+      (should-not tuned-dired--icon-overlays)))
+  (with-temp-buffer
+    (let ((tuned-dired-icons t)
+          (tuned-dired-icons-max-entries 3))
+      (tuned-dired-tests--listing-with-icons 5)
+      (should-not tuned-dired--icon-overlays))))
+
 (provide 'tuned-dired-tests)
 ;;; tuned-dired-tests.el ends here

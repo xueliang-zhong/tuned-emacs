@@ -63,6 +63,29 @@ Human-readable sizes and hidden files are on by default."
   :type 'string
   :group 'tuned-dired)
 
+(defcustom tuned-dired-icons 'auto
+  "Whether file names have an icon before them.
+`auto' draws them when the Nerd Font family `tuned-dired-icon-font' is
+installed and the frame can show it; t draws them always, nil never.  A
+listing longer than `tuned-dired-icons-max-entries' gets no icons."
+  :type '(choice (const :tag "When the Nerd Font is installed" auto)
+                 (const :tag "Always" t)
+                 (const :tag "Never" nil))
+  :group 'tuned-dired)
+
+(defcustom tuned-dired-icon-font "Symbols Nerd Font Mono"
+  "Font family of the file icons, a Nerd Font, as the tagbar uses."
+  :type 'string
+  :group 'tuned-dired)
+
+(defcustom tuned-dired-icons-max-entries 2000
+  "A listing with more entries than this gets no icons, to stay quick.
+The icons cost about 6 ms per thousand entries on top of drawing the
+listing (21 ms for /usr/bin's thousand), so the limit keeps them under
+about 12 ms."
+  :type 'integer
+  :group 'tuned-dired)
+
 (defcustom tuned-dired-preview-lines 400
   "Number of lines shown in an `tuned-dired' preview."
   :type 'natnum
@@ -178,6 +201,7 @@ directory alist; only the call to `insert-directory', which would run
   (let ((positions (ignore-errors (dired-save-positions)))
         (marks (ignore-errors (dired-remember-marks (point-min) (point-max)))))
     (tuned-dired--insert-listing output)
+    (tuned-dired--draw-icons)
     (when marks (ignore-errors (dired-mark-remembered marks)))
     (when positions (ignore-errors (dired-restore-positions positions)))
     (when (fboundp 'dired--align-all-files)
@@ -250,6 +274,134 @@ load is empty and shows the loader in both the mode line and its middle."
     (setq tuned-dired--center nil))
   (tuned-spinner-stop)
   (tuned-async-cancel 'listing))
+
+;;; ============================================================
+;;; Icons
+;;; ============================================================
+
+(defconst tuned-dired--icon-directory '("\xf07b" . font-lock-type-face)
+  "Icon of a directory: a Nerd Font glyph and its face.")
+
+(defconst tuned-dired--icon-link '("\xf0c1" . font-lock-constant-face)
+  "Icon of a symbolic link.")
+
+(defconst tuned-dired--icon-file '("\xf15b" . shadow)
+  "Icon of a file with no icon of its own.")
+
+(defconst tuned-dired--icons-by-extension
+  '((("el" "elc" "eln") "\xe632" font-lock-keyword-face)          ; Emacs
+    (("org") "\xe633" font-lock-string-face)
+    (("md" "markdown") "\xf48a" font-lock-function-name-face)
+    (("sh" "bash" "zsh" "fish") "\xf489" font-lock-string-face)
+    (("py") "\xe73c" font-lock-type-face)
+    (("js" "mjs" "cjs") "\xe74e" font-lock-constant-face)
+    (("ts" "tsx") "\xe628" font-lock-type-face)
+    (("json") "\xe60b" font-lock-constant-face)
+    (("html" "htm") "\xe736" font-lock-keyword-face)
+    (("css" "scss") "\xe749" font-lock-function-name-face)
+    (("c" "h") "\xe61e" font-lock-type-face)
+    (("cc" "cpp" "cxx" "hpp" "hh") "\xe61d" font-lock-type-face)
+    (("rs") "\xe7a8" font-lock-keyword-face)
+    (("go") "\xe626" font-lock-type-face)
+    (("java") "\xe738" font-lock-keyword-face)
+    (("lua") "\xe620" font-lock-type-face)
+    (("yml" "yaml" "toml" "ini" "conf" "cfg") "\xe615" font-lock-comment-face)
+    (("txt" "log") "\xf15c" shadow)
+    (("pdf") "\xf1c1" font-lock-warning-face)
+    (("png" "jpg" "jpeg" "gif" "svg" "webp" "ico") "\xf1c5" font-lock-constant-face)
+    (("zip" "gz" "tgz" "tar" "xz" "bz2" "7z") "\xf1c6" font-lock-warning-face)
+    (("lock") "\xf023" shadow))
+  "Icons of files by extension, as ((EXTENSION...) GLYPH FACE).")
+
+(defconst tuned-dired--icons-by-name
+  '((("Makefile" "makefile" "justfile" "Justfile") "\xf489" font-lock-builtin-face)
+    ((".gitignore" ".gitmodules" ".gitattributes") "\xe702" font-lock-warning-face))
+  "Icons of files by their whole name, which come before the extension.")
+
+(defvar-local tuned-dired--icon-overlays nil
+  "The icon overlays of this listing, deleted before the next one is drawn.")
+
+(defvar tuned-dired--icon-table nil
+  "Hash table from an extension, or a whole name, to (GLYPH . FACE).")
+
+(defun tuned-dired--icon-table ()
+  "Return the icon lookup table, built once from the two lists."
+  (or tuned-dired--icon-table
+      (let ((table (make-hash-table :test #'equal)))
+        (dolist (entry (append tuned-dired--icons-by-extension
+                               tuned-dired--icons-by-name))
+          (dolist (key (car entry))
+            (puthash key (cons (nth 1 entry) (nth 2 entry)) table)))
+        (setq tuned-dired--icon-table table))))
+
+(defun tuned-dired--icon-for (name type)
+  "Return (GLYPH . FACE) for the entry NAME of TYPE, a character of `ls -l'.
+TYPE is ?d for a directory and ?l for a symbolic link."
+  (cond
+   ((eq type ?d) tuned-dired--icon-directory)
+   ((eq type ?l) tuned-dired--icon-link)
+   (t (let ((table (tuned-dired--icon-table)))
+        (or (gethash name table)
+            (and (file-name-extension name)
+                 (gethash (downcase (file-name-extension name)) table))
+            tuned-dired--icon-file)))))
+
+(defun tuned-dired--icons-p ()
+  "Non-nil when this buffer's listing should get icons."
+  (pcase tuned-dired-icons
+    ('nil nil)
+    ('t t)
+    (_ (and (display-graphic-p)
+            (find-font (font-spec :family tuned-dired-icon-font))
+            t))))
+
+(defun tuned-dired--draw-icons ()
+  "Put an icon before every file name of this listing, as an overlay.
+The names carry the `dired-filename' property Dired inserts, so finding
+them is a jump from one name to the next; the buffer text is unchanged,
+so Dired's commands see the listing as it was.  The old icons go first,
+deleted from the list kept of them: searching the buffer for them with
+`remove-overlays' cost twice the drawing."
+  (mapc #'delete-overlay tuned-dired--icon-overlays)
+  (setq tuned-dired--icon-overlays nil)
+  (when (tuned-dired--icons-p)
+    (let ((family tuned-dired-icon-font)
+          (count 0)
+          (position (point-min))
+          (limit tuned-dired-icons-max-entries)
+          (spans nil))
+      ;; Collect the names first: a listing over the limit gets none.
+      (while (and (setq position (text-property-any position (point-max)
+                                                    'dired-filename t))
+                  (<= count limit))
+        (let ((end (or (next-single-property-change position 'dired-filename)
+                       (point-max))))
+          (push (cons position end) spans)
+          (setq count (1+ count)
+                position end)))
+      (when (<= count limit)
+        ;; One string per kind of icon, shared by every entry of that kind.
+        (let ((strings (make-hash-table :test #'eq)))
+          (save-excursion
+            (dolist (span spans)
+              (let* ((start (car span))
+                     (type (progn (goto-char start)
+                                  (char-after (+ (pos-bol) 2))))
+                     (icon (tuned-dired--icon-for
+                            (buffer-substring-no-properties start (cdr span))
+                            type))
+                     (string (or (gethash icon strings)
+                                 (puthash icon
+                                          (concat (propertize
+                                                   (car icon)
+                                                   'face (list (list :family family)
+                                                               (cdr icon)))
+                                                  " ")
+                                          strings)))
+                     (overlay (make-overlay start start nil t nil)))
+                (overlay-put overlay 'tuned-dired-icon t)
+                (overlay-put overlay 'before-string string)
+                (push overlay tuned-dired--icon-overlays)))))))))
 
 ;;; ============================================================
 ;;; Navigation: cd here, open and preview over there
