@@ -110,5 +110,29 @@
         (should (eq (nth 2 spec)
                     (keymap-lookup tuned-tagbar-mode-map (nth 0 spec))))))))
 
+(ert-deftest tuned-tagbar-l-jumps-or-unfolds ()
+  "l jumps to the tag on a tag line, and unfolds a folded section heading."
+  (with-temp-buffer
+    (tuned-tagbar-mode)
+    (let ((inhibit-read-only t)
+          jumped)
+      (insert "Functions\n  a-function\n")
+      (setq tuned-tagbar--groups
+            (list (list :title "Functions" :heading 1 :start 11 :end 24
+                        :folded t :overlay nil :arrow-overlay nil))
+            tuned-tagbar--entries
+            (list (list :item (cons "a-function" 1) :start 11 :end 24)))
+      (cl-letf (((symbol-function 'tuned-tagbar--jump-item)
+                 (lambda (item) (setq jumped (car item)))))
+        (goto-char 1)
+        (tuned-tagbar-open-at-point)
+        (should-not (plist-get (car tuned-tagbar--groups) :folded))
+        (should-not jumped)
+        (goto-char 11)
+        (tuned-tagbar-open-at-point)
+        (should (equal "a-function" jumped))))
+    (should (eq #'tuned-tagbar-open-at-point
+                (keymap-lookup tuned-tagbar-mode-map "l")))))
+
 (provide 'tuned-tagbar-tests)
 ;;; tuned-tagbar-tests.el ends here

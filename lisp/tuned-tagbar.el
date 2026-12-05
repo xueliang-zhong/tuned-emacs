@@ -19,6 +19,8 @@
 ;;
 ;; Keys in the tagbar:
 ;;   RET, mouse-1  jump to the tag
+;;   l             jump to the tag, toward the source window, as l opens in
+;;                 Dired; on a folded section heading, unfold it
 ;;   n, p          next and previous tag
 ;;   TAB           fold or unfold the section heading at point
 ;;   g             refresh
@@ -176,6 +178,7 @@ another tab; it stays alive and follows its source again when shown.")
   :parent special-mode-map
   "RET" #'tuned-tagbar--jump-at-point
   "TAB" #'tuned-tagbar--toggle-at-point
+  "l" #'tuned-tagbar-open-at-point
   "n" #'tuned-tagbar-next
   "p" #'tuned-tagbar-previous
   "g" #'tuned-tagbar-refresh
@@ -204,6 +207,7 @@ buffer.  See `tuned-tagbar-toggle' for the commands."
    (">" "Go to the end" end-of-buffer))
   ("Tags"
    ("RET" "Jump to the tag" tuned-tagbar--jump-at-point)
+   ("l" "Jump to the tag; unfold a section" tuned-tagbar-open-at-point)
    ("TAB" "Fold or unfold the section" tuned-tagbar--toggle-at-point)
    ("n" "Next tag" tuned-tagbar-next)
    ("p" "Previous tag" tuned-tagbar-previous)
@@ -567,6 +571,16 @@ modes use their imenu index."
     (goto-char position)
     (recenter)))
 
+(defun tuned-tagbar-open-at-point ()
+  "l: jump to the tag at point, or unfold the section heading at point.
+The jump goes to the source window, as l opens the entry in Dired; a
+heading that is already unfolded stays as it is."
+  (interactive)
+  (if-let* ((group (tuned-tagbar--group-at-point)))
+      (when (plist-get group :folded)
+        (tuned-tagbar--fold group nil))
+    (tuned-tagbar--jump-at-point)))
+
 (defun tuned-tagbar--button-jump (button)
   "Jump to the tag of BUTTON."
   (tuned-tagbar--jump-item (button-get button 'item)))
@@ -846,6 +860,7 @@ that is not a side window."
     (kbd "<return>") #'tuned-tagbar--jump-at-point
     (kbd "TAB") #'tuned-tagbar--toggle-at-point
     (kbd "<backtab>") #'tuned-tagbar--toggle-at-point
+    "l" #'tuned-tagbar-open-at-point
     "n" #'tuned-tagbar-next
     "p" #'tuned-tagbar-previous
     "g" #'tuned-tagbar-refresh
