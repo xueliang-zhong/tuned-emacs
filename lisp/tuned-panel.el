@@ -9,21 +9,23 @@
 
 ;; Dired, the Git status, the tagbar and eshell are tools, not the files
 ;; being edited.  With `tuned-panel-mode' on they share one panel on the
-;; left of the frame, as the side panel of an IDE does, and the source
-;; windows keep the rest of the frame.  On the left, Dired's h goes up a
-;; folder and l opens, as everywhere; `tuned-panel-side' can put the panel
-;; on the right instead, as Claude Code does.
+;; right of the frame, as the side panel of Claude Code does, and the source
+;; windows keep the rest of the frame; `tuned-panel-side' can put it on the
+;; left, at the top or at the bottom instead, and in the panel Evil's C-w H,
+;; J, K and L move it to that side for the session.  Their keys are the same in the panel as anywhere: Dired's
+;; l opens and h goes up a folder on either side.
 ;;
-;; The panel is a side window `tuned-panel-width' wide.  Splitting the source
-;; windows never moves it, and `display-buffer' never puts a file in it.  Its
-;; top line is a tab line (Emacs's own `tab-line-mode') with one tab per live
+;; The panel is a side window `tuned-panel-width' wide (`tuned-panel-height'
+;; high at the top or bottom).  Splitting the source windows never moves it,
+;; and `display-buffer' never puts a file in it.  Its top line is a tab line (Emacs's own `tab-line-mode') with one tab per live
 ;; tool buffer, so a click switches between them, and the x on the selected
 ;; tab closes it (kills its buffer); see `tuned-panel-close-button'.  C-<tab>
 ;; and C-S-<tab> (or C-<next> and C-<prior>), or gt and gT in Evil's normal
 ;; state, switch tabs from the keyboard, and C-t opens a new tab, as in
-;; Chrome on Windows (its C-w would take Evil's window keys, C-w l from the
-;; panel to the source window among them).  The + at the end of the tab line opens a page in the panel,
-;; as the new tab of the Claude app does: every tool the panel can show,
+;; Chrome on Windows (its C-w would take Evil's window keys, C-w h from the
+;; panel to the source window among them).  The + at the end of the tab line
+;; opens a page in the panel, as the new tab of the Claude app does: every
+;; tool the panel can show,
 ;; with the keys that open it.  RET or a click opens the tool, which takes
 ;; the page's place.  The tools are `tuned-panel-tools'.  SPC .
 ;; (`tuned-panel-toggle') hides the panel and brings it back with the tab last
@@ -60,16 +62,24 @@ The roles are the symbols `tuned-windows-buffer-role' returns."
   :type '(repeat symbol)
   :group 'tuned-panel)
 
-(defcustom tuned-panel-side 'left
-  "Side of the frame the panel is on: `left' or `right'.
-On the left, Dired's h goes up a folder and l opens, as in any window; on
-the right the source windows are to the left of the panel, so h opens
-there instead (see `tuned-dired-left')."
-  :type '(choice (const left) (const right))
+(defcustom tuned-panel-side 'right
+  "Side of the frame the panel is on: `right', as in Claude Code, `left',
+`top' or `bottom'.  A panel on the left or right is `tuned-panel-width'
+wide, one at the top or bottom `tuned-panel-height' high.  The tools keep
+their keys on every side: Dired's l opens and h goes up."
+  :type '(choice (const right) (const left) (const top) (const bottom))
+  :group 'tuned-panel)
+
+(defcustom tuned-panel-height 0.3
+  "Height of a panel at the top or bottom of the frame.
+A fraction of the frame height, or a number of lines."
+  :type '(choice (float :tag "Fraction of the frame")
+                 (integer :tag "Lines"))
   :group 'tuned-panel)
 
 (defcustom tuned-panel-width 0.4
-  "Width of the panel: a fraction of the frame width, or a number of columns."
+  "Width of a panel on the left or right of the frame.
+A fraction of the frame width, or a number of columns."
   :type '(choice (float :tag "Fraction of the frame")
                  (integer :tag "Columns"))
   :group 'tuned-panel)
@@ -177,7 +187,7 @@ BUFFERS, the tabs, hold more than one."
 They are Chrome's tab keys on Windows and Linux: C-<tab> and C-S-<tab> or
 C-<next> and C-<prior> switch tabs, and C-t opens a new tab (the + page).
 Chrome's closing keys are left out: C-w starts Evil's window keys, such as
-C-w l from the panel to the source window, and C-<f4> is often a key of
+C-w h from the panel to the source window, and C-<f4> is often a key of
 its own; the x on the tab closes it."
   ;; C-<next> and C-<prior> first: `where-is-internal' lists the later
   ;; binding first, and the + page should show C-<tab> before them.
@@ -186,7 +196,13 @@ its own; the x on the tab closes it."
   "C-<tab>" #'tuned-panel-next-tab
   "C-S-<tab>" #'tuned-panel-previous-tab
   "C-<iso-lefttab>" #'tuned-panel-previous-tab
-  "C-t" #'tuned-panel-new-tab)
+  "C-t" #'tuned-panel-new-tab
+  ;; Evil's C-w H, J, K and L (and SPC w H...) move a window to a side of the
+  ;; frame; a side window cannot move, so in the panel they move the panel.
+  "<remap> <evil-window-move-far-left>" #'tuned-panel-move-left
+  "<remap> <evil-window-move-far-right>" #'tuned-panel-move-right
+  "<remap> <evil-window-move-very-top>" #'tuned-panel-move-top
+  "<remap> <evil-window-move-very-bottom>" #'tuned-panel-move-bottom)
 
 (declare-function dired-hide-details-mode "dired" (&optional arg))
 (declare-function tuned-tagbar-close "tuned-tagbar" ())
@@ -255,17 +271,25 @@ whole panel for one tab.  With no other tab, the panel closes."
     (unless tuned-panel-buffer-mode
       (tuned-panel-buffer-mode 1))))
 
+(defun tuned-panel--display-alist ()
+  "Return the side-window alist that opens the panel on `tuned-panel-side'.
+A panel on the left or right keeps its width; at the top or bottom, its
+height."
+  (let ((across (memq tuned-panel-side '(top bottom))))
+    `((side . ,tuned-panel-side)
+      (slot . 0)
+      ,(if across
+           (cons 'window-height tuned-panel-height)
+         (cons 'window-width tuned-panel-width))
+      (preserve-size . ,(if across '(nil . t) '(t . nil)))
+      (window-parameters . ((tuned-panel . t))))))
+
 (defun tuned-panel-show (buffer &optional select)
   "Show the tool BUFFER in the panel, creating the panel if needed.
 Return the panel window.  With SELECT, select it."
   (let ((window (or (tuned-panel-window)
                     (display-buffer-in-side-window
-                     buffer
-                     `((side . ,tuned-panel-side)
-                       (slot . 0)
-                       (window-width . ,tuned-panel-width)
-                       (preserve-size . (t . nil))
-                       (window-parameters . ((tuned-panel . t))))))))
+                     buffer (tuned-panel--display-alist)))))
     (set-window-parameter window 'tuned-panel t)
     (unless (eq (window-buffer window) buffer)
       (set-window-buffer window buffer))
@@ -574,6 +598,41 @@ choosing another opens it."
   "Show the previous tab of the panel, or the Nth previous."
   (interactive "p")
   (tuned-panel--step (- (or n 1))))
+
+;;;###autoload
+(defun tuned-panel-move (side)
+  "Move the panel to SIDE of the frame: `left', `right', `top' or `bottom'.
+It keeps the tab it shows, and the selection.  The side lasts for the
+session; set `tuned-panel-side' to keep it."
+  (interactive (list (intern (completing-read "Move the panel to: "
+                                              '("left" "right" "top" "bottom")
+                                              nil t))))
+  (setq tuned-panel-side side)
+  (when-let* ((window (tuned-panel-window)))
+    (let ((buffer (window-buffer window))
+          (selected (eq (selected-window) window)))
+      (delete-window window)
+      (tuned-panel-show buffer selected))))
+
+(defun tuned-panel-move-left ()
+  "Move the panel to the left of the frame, as C-w H moves a window."
+  (interactive)
+  (tuned-panel-move 'left))
+
+(defun tuned-panel-move-right ()
+  "Move the panel to the right of the frame, as C-w L moves a window."
+  (interactive)
+  (tuned-panel-move 'right))
+
+(defun tuned-panel-move-top ()
+  "Move the panel to the top of the frame, as C-w K moves a window."
+  (interactive)
+  (tuned-panel-move 'top))
+
+(defun tuned-panel-move-bottom ()
+  "Move the panel to the bottom of the frame, as C-w J moves a window."
+  (interactive)
+  (tuned-panel-move 'bottom))
 
 ;;;###autoload
 (defun tuned-panel-close-tab ()

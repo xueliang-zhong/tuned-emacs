@@ -48,8 +48,8 @@ Each item links to the report that describes the measurement and the change.
   window, and `:copen` and `:cclose` show and hide it. See
   [lisp/tuned-quickfix.el](lisp/tuned-quickfix.el).
 - **Tools in a side panel with tabs (`tuned-panel-mode`).** Dired, Git
-  status, the tagbar and eshell share one panel on the left of the frame
-  (`tuned-panel-side` can put it on the right),
+  status, the tagbar and eshell share one panel on the right of the frame
+  (`tuned-panel-side` can put it on the left, top or bottom),
   as in an IDE, and the source windows keep the rest. A tab line at the top
   of the panel has a tab per tool buffer; click one, or press C-<tab> or
   `gt`, to switch. As in Chrome on Windows, C-PgDn and C-PgUp switch too

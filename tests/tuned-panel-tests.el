@@ -71,6 +71,42 @@
       (should (eq #'tuned-panel--buffers
                   (buffer-local-value 'tab-line-tabs-function shell))))))
 
+(ert-deftest tuned-panel-opens-on-every-side ()
+  "The panel opens on each side `tuned-panel-side' names, sized by width or height."
+  (dolist (side '(left right top bottom))
+    (let ((tuned-panel-side side))
+      (should (equal (if (memq side '(top bottom))
+                         (cons 'window-height tuned-panel-height)
+                       (cons 'window-width tuned-panel-width))
+                     (seq-find (lambda (entry) (memq (car-safe entry)
+                                                     '(window-height window-width)))
+                               (tuned-panel--display-alist))))
+      (tuned-panel-tests--with-panel
+        (let ((window (tuned-panel-show (tuned-panel-tests--buffer "*eshell*"))))
+          (should (eq side (window-parameter window 'window-side))))))))
+
+(ert-deftest tuned-panel-moves-to-another-side-keeping-its-tab ()
+  "Moving the panel puts it on the new side, with the same tab and selection;
+Evil's window moves are remapped to it in the panel."
+  (let ((tuned-panel-side 'right))
+    (tuned-panel-tests--with-panel
+      (let* ((shell (tuned-panel-tests--buffer "*eshell*"))
+             (window (tuned-panel-show shell t)))
+        (should (eq 'right (window-parameter window 'window-side)))
+        (tuned-panel-move 'bottom)
+        (let ((moved (tuned-panel-window)))
+          (should (eq 'bottom (window-parameter moved 'window-side)))
+          (should (eq shell (window-buffer moved)))
+          (should (eq moved (selected-window))))
+        (should (eq 'bottom tuned-panel-side)))))
+  (dolist (binding '(("evil-window-move-far-left" . tuned-panel-move-left)
+                     ("evil-window-move-far-right" . tuned-panel-move-right)
+                     ("evil-window-move-very-top" . tuned-panel-move-top)
+                     ("evil-window-move-very-bottom" . tuned-panel-move-bottom)))
+    (should (eq (cdr binding)
+                (keymap-lookup tuned-panel-buffer-mode-map
+                               (format "<remap> <%s>" (car binding)))))))
+
 (ert-deftest tuned-panel-tabs-follow-the-role-order ()
   "Tabs are Dired, Git status, tagbar, eshell, as `tuned-panel-roles' says."
   (tuned-panel-tests--with-panel

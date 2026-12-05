@@ -19,7 +19,7 @@
 ;;
 ;; Keys in the tagbar:
 ;;   RET, mouse-1  jump to the tag
-;;   l             jump to the tag, toward the source window, as l opens in
+;;   l             jump to the tag in the source window, as l opens in
 ;;                 Dired; on a folded section heading, unfold it
 ;;   h             up a level, as h goes up a folder in Dired: from a tag to
 ;;                 its section heading; on an open heading, fold it
