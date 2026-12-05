@@ -387,19 +387,31 @@ window goes with the buffer, as `kill-buffer-and-window' does."
 (declare-function tuned-panel-toggle "tuned-panel" ())
 (defvar tuned-panel-buffer-mode-map)
 
+(declare-function tuned-panel--buffers "tuned-panel" ())
+(declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
+
 (defun xueliang-dired-panel ()
-  "Show Dired in the right-hand panel, or hide the panel when it shows Dired.
-The panel shows the file names only, as the far-left sidebar did, and the
-line at point is highlighted, as it was there."
-  (let ((panel (tuned-panel-window)))
-    (if (and panel (xueliang-dired-sidebar--dired-p panel))
-        (tuned-panel-toggle)
-      (xueliang-cd-current-dir)
-      (tuned-dired default-directory)
-      (when-let* ((window (tuned-panel-window)))
-        (with-current-buffer (window-buffer window)
-          (when (derived-mode-p 'dired-mode)
-            (hl-line-mode 1)))))))
+  "Show the current file's directory in the right-hand panel's Dired tab.
+An open Dired tab is reused: it moves to the directory, so the panel keeps
+one Dired.  The panel shows the file names only, as the far-left sidebar
+did, and the line at point is highlighted, as it was there."
+  (xueliang-cd-current-dir)
+  (let ((directory default-directory)
+        (dired (seq-find (lambda (buffer)
+                           (with-current-buffer buffer
+                             (derived-mode-p 'tuned-dired-mode)))
+                         (tuned-panel--buffers))))
+    (if dired
+        (progn
+          ;; Select the open Dired, so `tuned-dired' moves it to the
+          ;; directory instead of opening another one.
+          (tuned-panel-show dired t)
+          (tuned-dired directory))
+      (tuned-dired directory))
+    (when-let* ((window (tuned-panel-window)))
+      (with-current-buffer (window-buffer window)
+        (when (derived-mode-p 'dired-mode)
+          (hl-line-mode 1))))))
 
 (defun xueliang-dired-sidebar ()
   "Toggle an async dired sidebar on the far left.
@@ -1151,7 +1163,7 @@ built-in mode such as `text-mode' costs nothing and is kept."
   "<f8>"   #'xueliang-imenu-or-org-today
   "<f9>"   #'xueliang-dired-sidebar
   "<f10>"  #'tuned-home
-  "<f11>"  #'tuned-tagbar-toggle
+  "<f11>"  #'tuned-panel-toggle
   "<f12>"  #'xueliang-open-knowledge-links
   "C-<f4>" #'kill-buffer-and-window)
 
