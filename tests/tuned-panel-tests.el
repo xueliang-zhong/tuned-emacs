@@ -178,6 +178,50 @@
       (should (window-live-p panel))
       (should (tuned-panel-buffer-p (window-buffer panel))))))
 
+(defvar tuned-panel-tests--ran-from nil
+  "The buffer of the window `tuned-panel-tests--open-shell' ran from.")
+
+(defun tuned-panel-tests--open-shell ()
+  "A stand-in for a command that opens a tool."
+  (interactive)
+  (setq tuned-panel-tests--ran-from (window-buffer (selected-window))))
+
+(ert-deftest tuned-panel-plus-button-lists-the-tools ()
+  "The + is on the tab line, and each tool's line has its keys and state."
+  (tuned-panel-tests--with-panel
+    (let ((git (tuned-panel-tests--buffer "*git-status: repo*"))
+          (tuned-panel-tools '((git-status "Git status" ignore)
+                               (eshell "Shell" tuned-panel-tests--open-shell))))
+      (tuned-panel-show git)
+      (should (buffer-local-value 'tab-line-new-button-show git))
+      (should (eq #'tuned-panel-new-tab
+                  (buffer-local-value 'tab-line-new-tab-choice git)))
+      (should (memq #'tuned-panel--buffers
+                    (buffer-local-value 'tab-line-new-button-functions git)))
+      (keymap-set global-map "C-c z z" #'tuned-panel-tests--open-shell)
+      (unwind-protect
+          (let ((shell-line (tuned-panel--tool-line (nth 1 tuned-panel-tools)))
+                (git-line (tuned-panel--tool-line (nth 0 tuned-panel-tools))))
+            (should (string-match-p "\\`Shell +C-c z z\\'" shell-line))
+            (should (string-match-p "\\`Git status .* open\\'" git-line)))
+        (keymap-unset global-map "C-c z z" t)))))
+
+(ert-deftest tuned-panel-plus-shows-an-open-tool-or-opens-one ()
+  "Choosing an open tool shows its tab; another tool's command runs from the
+source window, not from the panel."
+  (tuned-panel-tests--with-panel
+    (let* ((source-buffer (window-buffer (selected-window)))
+           (git (tuned-panel-tests--buffer "*git-status: repo*"))
+           (shell (tuned-panel-tests--buffer "*eshell*"))
+           (panel (progn (tuned-panel-show git) (tuned-panel-show shell t))))
+      (setq tuned-panel-tests--ran-from nil)
+      (tuned-panel--open-tool '(git-status "Git status" ignore))
+      (should (eq git (window-buffer panel)))
+      (kill-buffer shell)
+      (select-window panel)
+      (tuned-panel--open-tool '(eshell "Shell" tuned-panel-tests--open-shell))
+      (should (eq source-buffer tuned-panel-tests--ran-from)))))
+
 (ert-deftest tuned-panel-toggle-reopens-the-last-tab ()
   "Toggling hides the panel and brings it back with the same tab."
   (tuned-panel-tests--with-panel

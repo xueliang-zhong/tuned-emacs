@@ -1149,6 +1149,13 @@ built-in mode such as `text-mode' costs nothing and is kept."
 ;; switches tabs, SPC w p hides and shows the panel.  See lisp/tuned-panel.el.
 (when (fboundp 'tuned-panel-mode)
   (tuned-panel-mode 1))
+;; The + on the panel's tab line lists these, with the keys bound to them:
+;; my own commands, so it shows F9, F5 and SPC ' rather than the defaults.
+(setq tuned-panel-tools
+      '((dired "Dired" xueliang-dired-sidebar)
+        (git-status "Git status" xueliang-git-status-window)
+        (tagbar "Tags" tuned-tagbar-toggle)
+        (eshell "Shell" xueliang-eshell-popup)))
 
 ;; ============================================================
 ;; Leader keys on top of the Spacemacs defaults

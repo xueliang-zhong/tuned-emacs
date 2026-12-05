@@ -15,13 +15,16 @@
 ;; The panel is a side window `tuned-panel-width' wide.  Splitting the source
 ;; windows never moves it, and `display-buffer' never puts a file in it.  Its
 ;; top line is a tab line (Emacs's own `tab-line-mode') with one tab per live
-;; tool buffer, so a click switches between them and the x on the selected
-;; tab closes it (kills its buffer); see `tuned-panel-close-button'.  C-<tab> and C-S-<tab>, or gt and gT in Evil's
-;; normal state, switch tabs from the keyboard.  SPC w p or
-;; `tuned-panel-toggle' hides the panel and brings it back with the tab last
-;; shown.  A Dired listing in the narrow panel shows the file names only;
-;; `(' shows the details again.  Which buffers count as tools is `tuned-panel-roles', a list of
-;; `tuned-windows' roles.
+;; tool buffer, so a click switches between them, and the x on the selected
+;; tab closes it (kills its buffer); see `tuned-panel-close-button'.  C-<tab>
+;; and C-S-<tab>, or gt and gT in Evil's normal state, switch tabs from the
+;; keyboard.  The + at the end of the tab line lists every tool the panel
+;; can show, with the keys that open it, and opens the one chosen; the tools
+;; are `tuned-panel-tools'.  SPC w p or `tuned-panel-toggle' hides the panel
+;; and brings it back with the tab last shown.  A Dired listing in the narrow
+;; panel shows the file names only; `(' shows the details again.  Which
+;; buffers count as tools is `tuned-panel-roles', a list of `tuned-windows'
+;; roles.
 ;;
 ;; The panel follows the window policy of `tuned-windows': every command that
 ;; shows a tool buffer through `display-buffer' or the policy's functions puts
@@ -55,6 +58,22 @@ The roles are the symbols `tuned-windows-buffer-role' returns."
   "Width of the panel: a fraction of the frame width, or a number of columns."
   :type '(choice (float :tag "Fraction of the frame")
                  (integer :tag "Columns"))
+  :group 'tuned-panel)
+
+(defcustom tuned-panel-tools
+  '((dired "Dired" tuned-panel-dired)
+    (git-status "Git status" tuned-git-status)
+    (tagbar "Tags" tuned-tagbar-toggle)
+    (eshell "Shell" eshell))
+  "The tools the + on the panel's tab line offers, as (ROLE LABEL COMMAND).
+ROLE is the `tuned-windows' role of the tool's buffers: when one is open,
+choosing the tool shows its tab; otherwise COMMAND runs, from the source
+window, and opens it.  The list shows the keys bound to each COMMAND, so a
+configuration that opens a tool with a command of its own names that
+command here."
+  :type '(repeat (list (symbol :tag "Role")
+                       (string :tag "Label")
+                       (function :tag "Command")))
   :group 'tuned-panel)
 
 (defcustom tuned-panel-close-button 'selected
@@ -152,7 +171,13 @@ its source buffer."
                     tab-line-tab-name-function #'tuned-panel--tab-name
                     tab-line-close-button-show tuned-panel-close-button
                     tab-line-close-tab-function #'tuned-panel--close-tab
-                    tab-line-new-button-show nil)
+                    tab-line-new-button-show t
+                    tab-line-new-tab-choice #'tuned-panel-new-tab
+                    ;; tab-line draws the + only for the tab functions named
+                    ;; here.
+                    tab-line-new-button-functions
+                    (cons #'tuned-panel--buffers
+                          (default-value 'tab-line-new-button-functions)))
         (tab-line-mode 1)
         (add-hook 'kill-buffer-hook #'tuned-panel--before-kill nil t)
         ;; The panel is narrow: a Dired listing shows the file names only.
@@ -169,7 +194,9 @@ its source buffer."
     (kill-local-variable 'tab-line-tab-name-function)
     (kill-local-variable 'tab-line-close-button-show)
     (kill-local-variable 'tab-line-close-tab-function)
-    (kill-local-variable 'tab-line-new-button-show)))
+    (kill-local-variable 'tab-line-new-button-show)
+    (kill-local-variable 'tab-line-new-tab-choice)
+    (kill-local-variable 'tab-line-new-button-functions)))
 
 (defun tuned-panel--before-kill ()
   "Show another tab before the panel's buffer is killed.
@@ -211,6 +238,74 @@ Return the panel window.  With SELECT, select it."
   "The `tuned-windows-panel-function' of the mode: the panel for a tool BUFFER."
   (when (tuned-panel-buffer-p buffer)
     (tuned-panel-show buffer)))
+
+;;; The + button: every tool, with the keys that open it
+
+(declare-function tuned-dired "tuned-dired" (directory))
+(defvar tuned-leader-map)
+
+;;;###autoload
+(defun tuned-panel-dired ()
+  "Open Dired on the current buffer's directory; with the mode on, in the panel."
+  (interactive)
+  (tuned-dired default-directory))
+
+(defun tuned-panel--keys (command)
+  "Return the keys bound to COMMAND, as strings: global keys, then SPC keys.
+At most three are given, enough to show how to open a tool."
+  (let ((keys (append
+               (mapcar #'key-description
+                       (where-is-internal command (list (current-global-map))))
+               (and (boundp 'tuned-leader-map)
+                    (mapcar (lambda (key) (concat "SPC " (key-description key)))
+                            (where-is-internal command (list tuned-leader-map)))))))
+    (seq-take (seq-remove (lambda (key) (string-match-p "menu-bar\\|remap\\|mouse" key))
+                          (delete-dups keys))
+              3)))
+
+(defun tuned-panel--tool-buffer (role)
+  "Return an open tool buffer of ROLE, or nil."
+  (seq-find (lambda (buffer) (eq (tuned-windows-buffer-role buffer) role))
+            (tuned-panel--buffers)))
+
+(defun tuned-panel--tool-line (tool)
+  "Return the line the + list shows for TOOL: its label, keys and state."
+  (pcase-let ((`(,role ,label ,command) tool))
+    (string-trim-right
+     (format "%-12s %-26s %s"
+             label
+             (or (string-join (tuned-panel--keys command) "  ")
+                 "")
+             (if (tuned-panel--tool-buffer role) "open" "")))))
+
+(defun tuned-panel--open-tool (tool)
+  "Show TOOL's tab when it is open; otherwise run its command to open it.
+The command runs from the source window, so a command that starts from the
+current file, such as an eshell in the file's directory, starts from it."
+  (pcase-let ((`(,role ,_label ,command) tool))
+    (if-let* ((buffer (tuned-panel--tool-buffer role)))
+        (tuned-panel-show buffer t)
+      (when-let* ((source (tuned-panel--source-window)))
+        (select-window source))
+      (call-interactively command))))
+
+;;;###autoload
+(defun tuned-panel-new-tab ()
+  "Choose a tool to show in the panel: the + on the panel's tab line.
+The list has every tool in `tuned-panel-tools', the keys that open it and
+whether it is open already.  Choosing an open tool shows its tab; choosing
+another opens it."
+  (interactive)
+  (let* ((lines (mapcar (lambda (tool) (cons (tuned-panel--tool-line tool) tool))
+                        tuned-panel-tools))
+         (table (lambda (string predicate action)
+                  (if (eq action 'metadata)
+                      '(metadata (display-sort-function . identity)
+                                 (cycle-sort-function . identity))
+                    (complete-with-action action lines string predicate))))
+         (choice (completing-read "Panel tool: " table nil t)))
+    (when-let* ((tool (cdr (assoc choice lines))))
+      (tuned-panel--open-tool tool))))
 
 ;;; Commands
 
