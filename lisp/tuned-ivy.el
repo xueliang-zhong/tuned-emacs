@@ -10,8 +10,11 @@
 ;; `completing-read'; `counsel-mode' gives the commands M-x, find-file and the
 ;; rest their counsel versions; swiper is the search (C-s and the leader keys
 ;; that used to be consult-line).  Matching is ivy's own: the words typed match
-;; in any order, like orderless.  The list is the default minibuffer: no posframe,
-;; which would add a layer that is hard to debug.
+;; in any order, like orderless.  On a graphical display the list floats in a
+;; posframe child frame at the centre of the frame, as the completion menu
+;; does (see `tuned-completion'), so the text under the minibuffer stays put.
+;; A terminal keeps the list in the minibuffer: a child frame needs a window
+;; system.
 ;;
 ;; Replaces Crafted's vertico, consult, orderless, marginalia and embark
 ;; minibuffer setup: tuned-crafted no longer loads them.  cape stays, for the
@@ -22,6 +25,16 @@
 (require 'ivy)
 (require 'counsel)
 (require 'swiper)
+
+;; ivy-posframe loads only on a graphical display: declare its names here so
+;; the byte compiler knows them.
+(declare-function ivy-posframe-mode "ivy-posframe" (&optional arg))
+(defvar ivy-posframe-display-functions-alist)
+(defvar ivy-posframe-width)
+(defvar ivy-posframe-min-width)
+(defvar ivy-posframe-height)
+(defvar ivy-posframe-min-height)
+(defvar ivy-posframe-border-width)
 
 (setq ivy-use-virtual-buffers t          ; recent files appear in switch-buffer
       ivy-count-format "(%d/%d) "
@@ -71,6 +84,29 @@ alist, failed before showing their list.  For the call the nil predicate is
 ;; are transformed, the ivy-height of them, never the whole list.
 (when (require 'ivy-rich nil t)
   (ivy-rich-mode 1))
+
+;; On a graphical display the lists float in a child frame at the centre of
+;; the frame.  Only the display function changes: the matching, the candidates
+;; and the keys stay ivy's.  A terminal has no child frames, so ivy keeps
+;; drawing the list in the minibuffer there.
+;; The child frame has a fixed size and a visible border.  The size is in
+;; characters and lines: 100 columns, and 14 lines for the prompt and the
+;; 12 candidates of `ivy-height'.  The minimum is set to the same size, so the
+;; frame does not shrink to fit a short list, and a list that is shorter
+;; leaves the rest of the frame empty.  The border is 2 pixels, in gray50
+;; set in the user theme so it outlives theme switches.
+(when (and (display-graphic-p) (require 'ivy-posframe nil t))
+  (setq ivy-posframe-display-functions-alist
+        '((t . ivy-posframe-display-at-frame-center))
+        ivy-posframe-width 100
+        ivy-posframe-min-width 100
+        ivy-posframe-height 14
+        ivy-posframe-min-height 14
+        ivy-posframe-border-width 2)
+  (custom-theme-set-faces
+   'user
+   '(ivy-posframe-border ((t (:background "gray50")))))
+  (ivy-posframe-mode 1))
 
 ;; swiper's line in the buffer looks like ivy's current line in the list: the
 ;; region's background under the normal text, and only the matches in colour.

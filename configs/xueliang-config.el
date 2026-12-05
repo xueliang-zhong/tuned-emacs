@@ -200,8 +200,10 @@ the title is evaluated at the next redisplay, after the state changed."
 ;; the F9 sidebar.  Computed for every minibuffer, so a resized frame gets
 ;; a resized list, exactly like the old `ivy-height-alist' function.
 (defun xueliang-ivy-golden-height ()
-  "Size the ivy list to the golden ratio of the frame height."
-  (setq ivy-height (max 5 (round (* 0.382 (frame-height))))))
+  "Size the ivy list to the golden ratio of the frame height.
+Not in a posframe: its size is fixed in `tuned-ivy', so `ivy-height' stays."
+  (unless (bound-and-true-p ivy-posframe-mode)
+    (setq ivy-height (max 5 (round (* 0.382 (frame-height)))))))
 
 ;; Project search: ripgrep where it is installed, git grep where it is not
 ;; (git is on Windows too).  `SPC p s', `SPC s p' and `SPC *' all go through it.
