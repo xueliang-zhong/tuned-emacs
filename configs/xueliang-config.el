@@ -1160,7 +1160,8 @@ built-in mode such as `text-mode' costs nothing and is kept."
   (while specs
     (keymap-set tuned-leader-map (pop specs) (cons (pop specs) (pop specs)))))
 
-(xueliang-leader "b s" "scratch window" #'xueliang-open-scratch-buffer-window
+(xueliang-leader "'"   "eshell"         #'xueliang-eshell-popup ; as F5: here, ready to type
+           "b s" "scratch window" #'xueliang-open-scratch-buffer-window
            "c c" "just all"       #'xueliang-just-make
            "f p" "dotfiles"       #'xueliang-find-file-in-dotfiles
            "g b" "blame"          #'tuned-gblame
