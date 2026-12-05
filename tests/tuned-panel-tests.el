@@ -188,7 +188,7 @@
   (setq tuned-panel-tests--ran-from (window-buffer (selected-window))))
 
 (ert-deftest tuned-panel-plus-button-lists-the-tools ()
-  "The + is on the tab line, and each tool's line has its keys and state."
+  "The + is on the tab line; its page lists each tool, its keys and state."
   (tuned-panel-tests--with-panel
     (let ((git (tuned-panel-tests--buffer "*git-status: repo*"))
           (tuned-panel-tools '((git-status "Git status" ignore)
@@ -201,11 +201,48 @@
                     (buffer-local-value 'tab-line-new-button-functions git)))
       (keymap-set global-map "C-c z z" #'tuned-panel-tests--open-shell)
       (unwind-protect
-          (let ((shell-line (tuned-panel--tool-line (nth 1 tuned-panel-tools)))
-                (git-line (tuned-panel--tool-line (nth 0 tuned-panel-tools))))
-            (should (string-match-p "\\`Shell +C-c z z\\'" shell-line))
-            (should (string-match-p "\\`Git status .* open\\'" git-line)))
+          (progn
+            (tuned-panel-new-tab)
+            (let ((page (window-buffer (tuned-panel-window))))
+              (push page tuned-panel-tests--buffers)
+              (should (tuned-panel--launcher-p page))
+              (should (eq (selected-window) (tuned-panel-window)))
+              (should (equal " New tab " (tuned-panel--tab-name page)))
+              (with-current-buffer page
+                (should (string-match-p "Shell +C-c z z" (buffer-string)))
+                (should (string-match-p "Git status  open" (buffer-string)))
+                (should (string-match-p "Hide the panel" (buffer-string))))))
         (keymap-unset global-map "C-c z z" t)))))
+
+(ert-deftest tuned-panel-key-labels-read-as-on-the-keyboard ()
+  "Function keys read F9; the super modifier reads ⌘ on macOS only."
+  (should (equal "F9" (tuned-panel--key-label "<f9>")))
+  (should (equal "SPC ." (tuned-panel--key-label "SPC .")))
+  (should (equal (if (eq system-type 'darwin) "⌘." "s-.")
+                 (tuned-panel--key-label "s-."))))
+
+(ert-deftest tuned-panel-launcher-opens-the-tool-in-its-place ()
+  "RET on a line of the page opens that tool, and the page goes away."
+  (tuned-panel-tests--with-panel
+    (let ((tuned-panel-tools '((eshell "Shell" tuned-panel-tests--open-shell)))
+          (source-buffer (window-buffer (selected-window))))
+      (tuned-panel-show (tuned-panel-tests--buffer "*git-status: repo*"))
+      (tuned-panel-new-tab)
+      (setq tuned-panel-tests--ran-from nil)
+      (with-current-buffer (window-buffer (tuned-panel-window))
+        (should (looking-at "Shell"))
+        (tuned-panel-launcher-open))
+      (should (eq source-buffer tuned-panel-tests--ran-from))
+      (should-not (get-buffer tuned-panel--launcher-name)))))
+
+(ert-deftest tuned-panel-toggle-without-tools-opens-the-launcher ()
+  "With no tool open, showing the panel shows the page that says how to."
+  (tuned-panel-tests--with-panel
+    (dolist (buffer (tuned-panel--buffers)) (kill-buffer buffer))
+    (tuned-panel-toggle)
+    (let ((page (window-buffer (tuned-panel-window))))
+      (push page tuned-panel-tests--buffers)
+      (should (tuned-panel--launcher-p page)))))
 
 (ert-deftest tuned-panel-plus-click-from-a-source-window-lists-the-tools ()
   "A click on the panel's + while a source window is selected opens the tool

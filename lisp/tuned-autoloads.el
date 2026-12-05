@@ -392,10 +392,10 @@ Vertico and Consult apply.
 (autoload 'tuned-panel-dired "tuned-panel"
 "Open Dired on the current buffer's directory; with the mode on, in the panel." t)
 (autoload 'tuned-panel-new-tab "tuned-panel"
-"Choose a tool to show in the panel: the + on the panel's tab line.
-The list has every tool in `tuned-panel-tools', the keys that open it and
-whether it is open already.  Choosing an open tool shows its tab; choosing
-another opens it." t)
+"Open the launcher page in the panel: the + on the panel's tab line.
+The page lists every tool in `tuned-panel-tools', the keys that open it
+and whether it is open already.  Choosing an open tool shows its tab;
+choosing another opens it." t)
 (autoload 'tuned-panel-next-tab "tuned-panel"
 "Show the next tab of the panel, or the Nth next.
 

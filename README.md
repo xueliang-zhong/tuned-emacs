@@ -51,10 +51,11 @@ Each item links to the report that describes the measurement and the change.
   status, the tagbar and eshell share one panel on the right of the frame,
   as in an IDE, and the source windows keep the rest. A tab line at the top
   of the panel has a tab per tool buffer; click one, or press C-<tab> or
-  `gt`, to switch. The + at its end lists every tool the panel can show,
-  with the keys that open it, and opens the one picked; the x on the
-  selected tab closes it. `SPC w p` hides and shows the panel. Files opened from
-  the panel go to a source window. The mode is off by default. See
+  `gt`, to switch. The + at its end opens a page in the panel, as the new
+  tab of the Claude app does: every tool with the keys that open it, and
+  RET or a click opens one. The x on the selected tab closes it. `SPC .`
+  (or `SPC w p`, or the Home screen's link) hides and shows the panel.
+  Files opened from the panel go to a source window. The mode is off by default. See
   [lisp/tuned-panel.el](lisp/tuned-panel.el).
 - **Async Git status (`tuned-git-status`).** A git status buffer that
   works like magit-status, so opening it does not block the UI. The

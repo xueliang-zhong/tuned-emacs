@@ -18,13 +18,14 @@
 ;; tool buffer, so a click switches between them, and the x on the selected
 ;; tab closes it (kills its buffer); see `tuned-panel-close-button'.  C-<tab>
 ;; and C-S-<tab>, or gt and gT in Evil's normal state, switch tabs from the
-;; keyboard.  The + at the end of the tab line lists every tool the panel
-;; can show, with the keys that open it, and opens the one chosen; the tools
-;; are `tuned-panel-tools'.  SPC w p or `tuned-panel-toggle' hides the panel
-;; and brings it back with the tab last shown.  A Dired listing in the narrow
-;; panel shows the file names only; `(' shows the details again.  Which
-;; buffers count as tools is `tuned-panel-roles', a list of `tuned-windows'
-;; roles.
+;; keyboard.  The + at the end of the tab line opens a page in the panel,
+;; as the new tab of the Claude app does: every tool the panel can show,
+;; with the keys that open it.  RET or a click opens the tool, which takes
+;; the page's place.  The tools are `tuned-panel-tools'.  SPC . or SPC w p
+;; (`tuned-panel-toggle') hides the panel and brings it back with the tab last
+;; shown.  A Dired listing in the narrow panel shows the file names only;
+;; `(' shows the details again.  Which buffers count as tools is
+;; `tuned-panel-roles', a list of `tuned-windows' roles.
 ;;
 ;; The panel follows the window policy of `tuned-windows': every command that
 ;; shows a tool buffer through `display-buffer' or the policy's functions puts
@@ -42,6 +43,7 @@
 (require 'seq)
 (require 'tab-line)
 (require 'tuned-windows)
+(require 'tuned-help) ; the ? key on the launcher page
 
 (defgroup tuned-panel nil
   "A right-hand panel with tabs for the tool buffers."
@@ -93,10 +95,25 @@ makes the tab line scroll once the tabs no longer fit.  nil shows none."
 
 ;;; Which buffers are tools
 
-(defun tuned-panel-buffer-p (buffer)
-  "Non-nil when BUFFER is a live tool buffer, one shown in the panel."
+(defconst tuned-panel--launcher-name "*tuned-panel*"
+  "Name of the page the + opens in the panel.")
+
+(defun tuned-panel--launcher-p (buffer)
+  "Non-nil when BUFFER is the live launcher page."
   (and (buffer-live-p buffer)
-       (memq (tuned-windows-buffer-role buffer) tuned-panel-roles)))
+       (eq (buffer-local-value 'major-mode buffer) 'tuned-panel-launcher-mode)))
+
+(defun tuned-panel-buffer-p (buffer)
+  "Non-nil when BUFFER is a live buffer shown in the panel: a tool, or the
+launcher page the + opens."
+  (and (buffer-live-p buffer)
+       (or (memq (tuned-windows-buffer-role buffer) tuned-panel-roles)
+           (tuned-panel--launcher-p buffer))))
+
+(defun tuned-panel--rank (buffer)
+  "Return BUFFER's place in the tab order: its role's, or last for the page."
+  (or (seq-position tuned-panel-roles (tuned-windows-buffer-role buffer))
+      (length tuned-panel-roles)))
 
 (defun tuned-panel--buffers ()
   "Return the live tool buffers, in the order of `tuned-panel-roles'.
@@ -110,8 +127,8 @@ space, are left out."
                   (buffer-list))))
     (sort buffers
           (lambda (a b)
-            (let ((ra (seq-position tuned-panel-roles (tuned-windows-buffer-role a)))
-                  (rb (seq-position tuned-panel-roles (tuned-windows-buffer-role b))))
+            (let ((ra (tuned-panel--rank a))
+                  (rb (tuned-panel--rank b)))
               (if (= ra rb)
                   (string< (buffer-name a) (buffer-name b))
                 (< ra rb)))))))
@@ -132,7 +149,9 @@ BUFFERS, the tabs, hold more than one."
                 ('git-status (if (> same 1) (concat "Git " place) "Git"))
                 ('tagbar "Tags")
                 ('eshell "Shell")
-                (_ (buffer-name buffer)))))))
+                (_ (if (tuned-panel--launcher-p buffer)
+                       "New tab"
+                     (buffer-name buffer))))))))
 
 ;;; The panel window
 
@@ -229,6 +248,10 @@ Return the panel window.  With SELECT, select it."
     (unless (eq (window-buffer window) buffer)
       (set-window-buffer window buffer))
     (tuned-panel--setup buffer)
+    (when (tuned-panel--launcher-p buffer)
+      ;; Drawn each time it is shown, so the keys and open tools are current.
+      (with-current-buffer buffer
+        (tuned-panel--launcher-render)))
     (setq tuned-panel--last buffer)
     (when select
       (select-window window))
@@ -250,6 +273,14 @@ Return the panel window.  With SELECT, select it."
   (interactive)
   (tuned-dired default-directory))
 
+(defun tuned-panel--key-label (key)
+  "Return KEY, a `key-description', as a keyboard labels it.
+<f9> reads F9; on macOS, where Command is the super modifier, s-. reads ⌘."
+  (let ((label (replace-regexp-in-string "<f\\([0-9]+\\)>" "F\\1" key)))
+    (if (eq system-type 'darwin)
+        (replace-regexp-in-string "\\(\\`\\|[- ]\\)s-" "\\1⌘" label)
+      label)))
+
 (defun tuned-panel--keys (command)
   "Return the keys bound to COMMAND, as strings: global keys, then SPC keys.
 At most three are given, enough to show how to open a tool."
@@ -259,24 +290,21 @@ At most three are given, enough to show how to open a tool."
                (and (boundp 'tuned-leader-map)
                     (mapcar (lambda (key) (concat "SPC " (key-description key)))
                             (where-is-internal command (list tuned-leader-map)))))))
-    (seq-take (seq-remove (lambda (key) (string-match-p "menu-bar\\|remap\\|mouse" key))
-                          (delete-dups keys))
-              3)))
+    (mapcar #'tuned-panel--key-label
+            (seq-take (seq-remove (lambda (key)
+                                          ;; Menus, remaps and system events
+                                          ;; (frames, focus, touch) are not keys
+                                          ;; anyone presses.
+                                          (string-match-p
+                                           "menu-bar\\|remap\\|mouse\\|wheel\\|touch\\|frame\\|focus\\|-event>"
+                                           key))
+                                  (delete-dups keys))
+                      3))))
 
 (defun tuned-panel--tool-buffer (role)
   "Return an open tool buffer of ROLE, or nil."
   (seq-find (lambda (buffer) (eq (tuned-windows-buffer-role buffer) role))
             (tuned-panel--buffers)))
-
-(defun tuned-panel--tool-line (tool)
-  "Return the line the + list shows for TOOL: its label, keys and state."
-  (pcase-let ((`(,role ,label ,command) tool))
-    (string-trim-right
-     (format "%-12s %-26s %s"
-             label
-             (or (string-join (tuned-panel--keys command) "  ")
-                 "")
-             (if (tuned-panel--tool-buffer role) "open" "")))))
 
 (defun tuned-panel--open-tool (tool)
   "Show TOOL's tab when it is open; otherwise run its command to open it.
@@ -289,23 +317,116 @@ current file, such as an eshell in the file's directory, starts from it."
         (select-window source))
       (call-interactively command))))
 
+;;; The launcher page
+
+(defvar-keymap tuned-panel-launcher-mode-map
+  :doc "Keys of the launcher page."
+  :parent special-mode-map
+  "RET" #'tuned-panel-launcher-open
+  "<return>" #'tuned-panel-launcher-open
+  "q" #'tuned-panel-launcher-close)
+
+(declare-function hl-line-mode "hl-line" (&optional arg))
+
+(define-derived-mode tuned-panel-launcher-mode special-mode "Panel"
+  "The page the + opens in the panel: every tool, with the keys that open it.
+RET or a click opens the tool on the line, which takes the page's place;
+q closes the page."
+  (setq-local truncate-lines t)
+  (hl-line-mode 1))
+(tuned-help-bind tuned-panel-launcher-mode-map)
+
+(tuned-help-define-menu tuned-panel-launcher-mode
+  ("Tools"
+   ("RET" "Open the tool on this line" tuned-panel-launcher-open)))
+
+(defun tuned-panel--launcher-lines ()
+  "Return the launcher's lines, as (LABEL KEYS OPEN ACTION).
+ACTION is a tool of `tuned-panel-tools', or `hide' for the last line."
+  (append
+   (mapcar (lambda (tool)
+             (list (nth 1 tool) (tuned-panel--keys (nth 2 tool))
+                   (and (tuned-panel--tool-buffer (nth 0 tool)) t) tool))
+           tuned-panel-tools)
+   (list (list "Hide the panel" (tuned-panel--keys #'tuned-panel-toggle) nil 'hide))))
+
+(defun tuned-panel--launcher-render ()
+  "Draw the launcher page for the width of its window.
+Each line is a tool, its keys on the right, as the new-tab page of the
+Claude app; a tool already open is marked open."
+  (let* ((inhibit-read-only t)
+         (window (get-buffer-window (current-buffer)))
+         (width (if window (window-body-width window) 40))
+         (margin 3))
+    (erase-buffer)
+    (insert "\n\n")
+    (dolist (line (tuned-panel--launcher-lines))
+      (pcase-let ((`(,label ,keys ,open ,action) line))
+        (let* ((state (if open "  open" ""))
+               (right (string-join keys "  "))
+               (gap (max 2 (- width (* 2 margin) (string-width label)
+                              (string-width state) (string-width right)))))
+          (insert (make-string margin ?\s))
+          (insert-text-button label
+                              'face 'default
+                              'mouse-face 'highlight
+                              'follow-link t
+                              'help-echo "Open this tool"
+                              'tuned-panel-action action
+                              'action #'tuned-panel--launcher-button)
+          (insert (propertize state 'face 'success)
+                  (make-string gap ?\s)
+                  (propertize right 'face 'shadow)
+                  "\n\n"))))
+    (goto-char (point-min))
+    (forward-line 2)
+    (back-to-indentation)
+    ;; A window keeps its own point: put the cursor on the first tool there too.
+    (when window
+      (set-window-point window (point)))))
+
+(defun tuned-panel--launcher-run (action)
+  "Do the launcher ACTION: open a tool in the page's place, or hide the panel."
+  (let ((launcher (get-buffer tuned-panel--launcher-name)))
+    ;; The page goes first: the panel then shows another tab, or closes,
+    ;; and the tool opens in it as it would from anywhere.
+    (when (buffer-live-p launcher)
+      (kill-buffer launcher))
+    (if (eq action 'hide)
+        (when-let* ((window (tuned-panel-window)))
+          (delete-window window))
+      (tuned-panel--open-tool action))))
+
+(defun tuned-panel--launcher-button (button)
+  "Run the launcher action of BUTTON."
+  (tuned-panel--launcher-run (button-get button 'tuned-panel-action)))
+
+(defun tuned-panel-launcher-open ()
+  "Open the tool on this line of the launcher page."
+  (interactive)
+  (let ((button (or (button-at (point))
+                    (save-excursion (back-to-indentation) (button-at (point))))))
+    (unless button
+      (user-error "No tool on this line"))
+    (button-activate button)))
+
+(defun tuned-panel-launcher-close ()
+  "Close the launcher page; the panel shows another tab, or closes."
+  (interactive)
+  (kill-buffer (current-buffer)))
+
 ;;;###autoload
 (defun tuned-panel-new-tab ()
-  "Choose a tool to show in the panel: the + on the panel's tab line.
-The list has every tool in `tuned-panel-tools', the keys that open it and
-whether it is open already.  Choosing an open tool shows its tab; choosing
-another opens it."
+  "Open the launcher page in the panel: the + on the panel's tab line.
+The page lists every tool in `tuned-panel-tools', the keys that open it
+and whether it is open already.  Choosing an open tool shows its tab;
+choosing another opens it."
   (interactive)
-  (let* ((lines (mapcar (lambda (tool) (cons (tuned-panel--tool-line tool) tool))
-                        tuned-panel-tools))
-         (table (lambda (string predicate action)
-                  (if (eq action 'metadata)
-                      '(metadata (display-sort-function . identity)
-                                 (cycle-sort-function . identity))
-                    (complete-with-action action lines string predicate))))
-         (choice (completing-read "Panel tool: " table nil t)))
-    (when-let* ((tool (cdr (assoc choice lines))))
-      (tuned-panel--open-tool tool))))
+  (let ((buffer (get-buffer-create tuned-panel--launcher-name)))
+    (with-current-buffer buffer
+      (unless (derived-mode-p 'tuned-panel-launcher-mode)
+        (tuned-panel-launcher-mode)))
+    (tuned-panel-show buffer t)))
 
 ;;; Commands
 
@@ -340,9 +461,10 @@ another opens it."
     (let ((buffer (if (tuned-panel-buffer-p tuned-panel--last)
                       tuned-panel--last
                     (car (tuned-panel--buffers)))))
-      (unless buffer
-        (user-error "No tool buffer yet: open Dired, Git status, the tagbar or eshell"))
-      (tuned-panel-show buffer t))))
+      (if buffer
+          (tuned-panel-show buffer t)
+        ;; No tool open yet: the launcher page shows how to open one.
+        (tuned-panel-new-tab)))))
 
 ;;; Keeping tools in the panel and files out of it
 
@@ -461,7 +583,7 @@ windows follow `tuned-windows' alone."
     (when-let* ((window (tuned-panel-window)))
       (set-window-parameter window 'tuned-panel nil))))
 
-;;; Evil: gt and gT switch tabs, SPC w p shows and hides the panel
+;;; Evil: gt and gT switch tabs; SPC . and SPC w p show and hide the panel
 
 (declare-function evil-define-key* "evil-core" (state keymap key def &rest bindings))
 (declare-function evil-normalize-keymaps "evil-core" (&optional state))
@@ -469,12 +591,16 @@ windows follow `tuned-windows' alone."
 (defvar tuned-leader-map)
 
 (with-eval-after-load 'evil
+  (evil-define-key* 'normal tuned-panel-launcher-mode-map
+                    (kbd "q") #'tuned-panel-launcher-close)
   (evil-define-key* 'normal tuned-panel-buffer-mode-map
                     (kbd "g t") #'tuned-panel-next-tab
                     (kbd "g T") #'tuned-panel-previous-tab))
 
 (with-eval-after-load 'tuned-key-bindings
-  (tuned-sk-bind tuned-leader-map "w p" "panel" #'tuned-panel-toggle))
+  (tuned-sk-bind tuned-leader-map
+                 "."   "panel" #'tuned-panel-toggle
+                 "w p" "panel" #'tuned-panel-toggle))
 
 (provide 'tuned-panel)
 ;;; tuned-panel.el ends here
