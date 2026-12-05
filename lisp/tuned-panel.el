@@ -411,6 +411,30 @@ not change; a zero-delay timer does the work after it."
   (unless (timerp tuned-panel--fix-timer)
     (setq tuned-panel--fix-timer (run-at-time 0 nil #'tuned-panel--fix))))
 
+;;; The + when the click comes from another window
+
+(defvar tuned-panel--saved-new-tab-choice nil
+  "The default `tab-line-new-tab-choice' before the mode replaced it.")
+
+(defun tuned-panel--clicked-window ()
+  "Return the window of the mouse event that ran this command, or nil."
+  (and (consp last-nonmenu-event)
+       (windowp (posn-window (event-start last-nonmenu-event)))
+       (posn-window (event-start last-nonmenu-event))))
+
+(defun tuned-panel--new-tab-choice ()
+  "The default `tab-line-new-tab-choice' while the mode is on.
+A click on a tab line does not select its window, and `tab-line-new-tab'
+reads `tab-line-new-tab-choice' in the selected window's buffer, so the
+panel buffers' own value is not seen when a source window is selected.
+This looks at the window clicked instead: the panel's + lists the tools,
+and any other tab line keeps the choice it had."
+  (let ((window (or (tuned-panel--clicked-window) (selected-window))))
+    (if (window-parameter window 'tuned-panel)
+        (tuned-panel-new-tab)
+      (let ((tab-line-new-tab-choice tuned-panel--saved-new-tab-choice))
+        (tab-line-new-tab last-nonmenu-event)))))
+
 ;;; The mode
 
 ;;;###autoload
@@ -423,8 +447,16 @@ windows follow `tuned-windows' alone."
   (if tuned-panel-mode
       (progn
         (setq tuned-windows-panel-function #'tuned-panel--window-for)
+        (unless (eq (default-value 'tab-line-new-tab-choice)
+                    #'tuned-panel--new-tab-choice)
+          (setq tuned-panel--saved-new-tab-choice
+                (default-value 'tab-line-new-tab-choice))
+          (setq-default tab-line-new-tab-choice #'tuned-panel--new-tab-choice))
         (add-hook 'window-buffer-change-functions #'tuned-panel--buffer-changed))
     (setq tuned-windows-panel-function nil)
+    (when (eq (default-value 'tab-line-new-tab-choice) #'tuned-panel--new-tab-choice)
+      (setq-default tab-line-new-tab-choice
+                    (or tuned-panel--saved-new-tab-choice t)))
     (remove-hook 'window-buffer-change-functions #'tuned-panel--buffer-changed)
     (when-let* ((window (tuned-panel-window)))
       (set-window-parameter window 'tuned-panel nil))))

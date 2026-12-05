@@ -9,6 +9,7 @@
 ;; directly: a batch Emacs does not redisplay.
 
 (require 'ert)
+(require 'cl-lib)
 (require 'tuned-panel)
 (require 'dired)
 
@@ -205,6 +206,21 @@
             (should (string-match-p "\\`Shell +C-c z z\\'" shell-line))
             (should (string-match-p "\\`Git status .* open\\'" git-line)))
         (keymap-unset global-map "C-c z z" t)))))
+
+(ert-deftest tuned-panel-plus-click-from-a-source-window-lists-the-tools ()
+  "A click on the panel's + while a source window is selected opens the tool
+list, not Emacs's buffer menu: the click does not select the panel."
+  (let ((before (default-value 'tab-line-new-tab-choice)))
+    (tuned-panel-tests--with-panel
+      (let* ((source (selected-window))
+             (panel (tuned-panel-show (tuned-panel-tests--buffer "*eshell*")))
+             (listed nil))
+        (should (eq source (selected-window)))
+        (cl-letf (((symbol-function 'tuned-panel-new-tab) (lambda () (setq listed t))))
+          (let ((last-nonmenu-event (list 'mouse-1 (list panel 'tab-line '(0 . 0) 0))))
+            (tab-line-new-tab last-nonmenu-event)))
+        (should listed)))
+    (should (equal before (default-value 'tab-line-new-tab-choice)))))
 
 (ert-deftest tuned-panel-plus-shows-an-open-tool-or-opens-one ()
   "Choosing an open tool shows its tab; another tool's command runs from the
