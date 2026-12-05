@@ -67,8 +67,9 @@
         (dolist (spec (cdr group))
           (let ((key (nth 0 spec)))
             (should (stringp key))
-            ;; A single printable key, or a control key such as C-k.
-            (should (or (= 1 (length key)) (string-match-p "\\`C-.\\'" key)))
+            ;; A single printable key, a control key such as C-k, or RET or TAB.
+            (should (or (= 1 (length key)) (string-match-p "\\`C-.\\'" key)
+                        (member key tuned-help--named-keys)))
             (should-not (member key tuned-help--reserved))
             (should-not (member key seen))
             (push key seen))))

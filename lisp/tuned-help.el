@@ -15,7 +15,8 @@
 ;;
 ;; Each mode with a `?' list written with `tuned-help-define-menu' has its keys
 ;; grouped, with a short description of each command, in the order written.
-;; The keys are checked against the real bindings by the tests.
+;; A key there is one printable character, a control key such as C-k, or one
+;; of the named keys RET and TAB.  The keys are checked by the tests.
 ;;
 ;; A mode without a written list gets an automatic one: the keys active in the
 ;; buffer when `?' is pressed, from its keymaps.  Only single printable keys are
@@ -34,6 +35,12 @@
 (defconst tuned-help--reserved '("q" "?")
   "Keys the help list does not show: it uses them to leave or to show itself.
 C-g and ESC are not printable, so they are never shown either.")
+
+(defconst tuned-help--named-keys '("RET" "TAB")
+  "Named keys a written list may show, besides single characters and C- keys.
+RET and TAB often run a buffer's main command, such as opening the item at
+point or folding a section.  The automatic list still shows only printable
+characters.")
 
 (defconst tuned-help--max-description 44
   "The longest description of a key in the help list, in characters.")
@@ -168,8 +175,10 @@ shows what the key really does."
 
 (defmacro tuned-help-define-menu (mode &rest groups)
   "Define the help list of the major mode MODE, with GROUPS.
-Each group is (TITLE (KEY DESCRIPTION COMMAND) ...).  KEY must be a key that
-MODE's buffer really binds to COMMAND; the keys are also bound in Evil's
+Each group is (TITLE (KEY DESCRIPTION COMMAND) ...).  KEY is one character,
+a control key such as \"C-k\", or a name in `tuned-help--named-keys', and it
+must be a key that MODE's buffer really binds to COMMAND; the keys are also
+bound in Evil's
 normal and motion states, so they work there too."
   `(progn
      (tuned-help--bind-menu-keys ,(intern (format "%s-map" mode)) ',groups)

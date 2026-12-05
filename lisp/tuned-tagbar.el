@@ -196,6 +196,8 @@ buffer.  See `tuned-tagbar-toggle' for the commands."
    ("<" "Go to the beginning" beginning-of-buffer)
    (">" "Go to the end" end-of-buffer))
   ("Tags"
+   ("RET" "Jump to the tag" tuned-tagbar--jump-at-point)
+   ("TAB" "Fold or unfold the section" tuned-tagbar--toggle-at-point)
    ("n" "Next tag" tuned-tagbar-next)
    ("p" "Previous tag" tuned-tagbar-previous)
    ("g" "Refresh the tags" tuned-tagbar-refresh)))

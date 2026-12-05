@@ -100,5 +100,15 @@
       (kill-buffer tagbar)
       (kill-buffer source))))
 
+(ert-deftest tuned-tagbar-help-list-keys-run-their-commands ()
+  "Each key in the tagbar's ? list, RET and TAB included, runs the listed command."
+  (let ((groups (cdr (assq 'tuned-tagbar-mode tuned-help--menu-specs))))
+    (should (assoc "RET" (cdr (assoc "Tags" groups))))
+    (should (assoc "TAB" (cdr (assoc "Tags" groups))))
+    (dolist (group groups)
+      (dolist (spec (cdr group))
+        (should (eq (nth 2 spec)
+                    (keymap-lookup tuned-tagbar-mode-map (nth 0 spec))))))))
+
 (provide 'tuned-tagbar-tests)
 ;;; tuned-tagbar-tests.el ends here
