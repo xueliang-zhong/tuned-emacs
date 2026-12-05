@@ -105,6 +105,15 @@ are the tool's initial, not an order.  The compile links are in
 Both are always shown: the native selection says so when this Emacs cannot
 native-compile.")
 
+(defconst tuned-home--panel-action
+  '("SPC ." "Right Panel: Dired, Git, Tags, Shell" tuned-panel-toggle
+    "Show or hide the right-hand panel of tools, with a tab for each")
+  "The right-panel link, first under Quick Links while `tuned-panel-mode' is on.
+Its key is the leader key `SPC .', so it is shown but not bound in the
+home buffer: binding SPC there would take the leader away.")
+
+(defvar tuned-panel-mode)
+
 (defconst tuned-home--separator "--------------------------------"
   "The line that separates the compile links from the other quick links.")
 
@@ -310,6 +319,14 @@ background, as `tuned-native-compile-selection' does.  Works on every Emacs."
   (insert "\n")
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "\nQuick Links:")
+  (when (bound-and-true-p tuned-panel-mode)
+    (let ((action tuned-home--panel-action))
+      (fancy-splash-insert
+       :face 'variable-pitch
+       (format "\n[%s] " (nth 0 action))
+       :link (list (nth 1 action)
+                   (lambda (_button) (call-interactively (nth 2 action)))
+                   (nth 3 action)))))
   (dolist (action (append tuned-home--actions
                           (list nil)
                           tuned-home--compile-actions))
