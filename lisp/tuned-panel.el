@@ -21,7 +21,7 @@
 ;; keyboard.  The + at the end of the tab line opens a page in the panel,
 ;; as the new tab of the Claude app does: every tool the panel can show,
 ;; with the keys that open it.  RET or a click opens the tool, which takes
-;; the page's place.  The tools are `tuned-panel-tools'.  SPC . or SPC w p
+;; the page's place.  The tools are `tuned-panel-tools'.  SPC .
 ;; (`tuned-panel-toggle') hides the panel and brings it back with the tab last
 ;; shown.  A Dired listing in the narrow panel shows the file names only;
 ;; `(' shows the details again.  Which buffers count as tools is
@@ -460,7 +460,7 @@ choosing another opens it."
 (defun tuned-panel--step (n)
   "Show the tab N tabs after the one the panel shows, wrapping around."
   (let* ((window (or (tuned-panel-window)
-                     (user-error "The panel is not open: SPC w p opens it")))
+                     (user-error "The panel is not open: SPC . opens it")))
          (tabs (tuned-panel--buffers))
          (index (or (seq-position tabs (window-buffer window)) 0)))
     (when tabs
@@ -619,7 +619,7 @@ windows follow `tuned-windows' alone."
     (when-let* ((window (tuned-panel-window)))
       (set-window-parameter window 'tuned-panel nil))))
 
-;;; Evil: gt and gT switch tabs; SPC . and SPC w p show and hide the panel
+;;; Evil: gt and gT switch tabs; SPC . shows and hides the panel
 
 (declare-function evil-define-key* "evil-core" (state keymap key def &rest bindings))
 (declare-function evil-normalize-keymaps "evil-core" (&optional state))
@@ -634,9 +634,7 @@ windows follow `tuned-windows' alone."
                     (kbd "g T") #'tuned-panel-previous-tab))
 
 (with-eval-after-load 'tuned-key-bindings
-  (tuned-sk-bind tuned-leader-map
-                 "."   "panel" #'tuned-panel-toggle
-                 "w p" "panel" #'tuned-panel-toggle))
+  (tuned-sk-bind tuned-leader-map "." "panel" #'tuned-panel-toggle))
 
 (provide 'tuned-panel)
 ;;; tuned-panel.el ends here

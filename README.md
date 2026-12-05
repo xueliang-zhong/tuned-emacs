@@ -54,7 +54,7 @@ Each item links to the report that describes the measurement and the change.
   `gt`, to switch. The + at its end opens a page in the panel, as the new
   tab of the Claude app does: every tool with the keys that open it, and
   RET or a click opens one. The x on the selected tab closes it. `SPC .`
-  (or `SPC w p`, or the Home screen's link) hides and shows the panel.
+  (or the Home screen's link) hides and shows the panel.
   Files opened from the panel go to a source window. The mode is off by default. See
   [lisp/tuned-panel.el](lisp/tuned-panel.el).
 - **Async Git status (`tuned-git-status`).** A git status buffer that
