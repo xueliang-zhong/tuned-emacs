@@ -554,12 +554,15 @@ disappearing with the shell command's temporary buffer."
 (add-hook 'enable-theme-functions #'xueliang-faces-medium-weight)
 (xueliang-faces-medium-weight)
 
-;; Tokyo Night by default; fall back to spacemacs-dark if it is missing.
-;; `spacemacs-theme` passes :background nil unless this is non-nil, which
-;; Emacs 31 warns about.  Load with highlights on, then clear them below.
-(setq spacemacs-theme-org-highlight t)
-(or (ignore-errors (load-theme 'doom-tokyo-night t))
-    (ignore-errors (load-theme 'spacemacs-dark t)))
+;; Themes:
+;; The `spacemacs-theme` passes :background nil unless this is
+;; non-nil, which Emacs 31 warns about. Load with highlights on, then
+;; clear them below.
+(setq spacemacs-theme-org-highlight t) (or
+ (ignore-errors (load-theme 'spacemacs-dark t))
+ (ignore-errors (load-theme 'doom-tokyo-night t))
+)
+
 ;; Remove the muddy background strip behind comments in `spacemacs-dark'
 (set-face-attribute 'font-lock-comment-face nil :background 'unspecified)
 ;; The theme also passes nil for these two; Emacs 31 warns about nil values.
@@ -582,8 +585,8 @@ disappearing with the shell command's temporary buffer."
   (keymap-set isearch-mode-map "M-3" #'xueliang-isearch-insert-hash))
 
 ;; Priority Suggestions: 1 = high, 2 = medium, 3 = low
-(xueliang-idle-require 'org    0.5)
-(xueliang-idle-require 'eshell 1.0)
+;; (xueliang-idle-require 'org    0.5)
+;; (xueliang-idle-require 'eshell 1.0)
 
 ;; Garbage collection: keep the allocation budget high while working and
 ;; collect when idle.  tuned-early.el sets 128 MiB after startup; raise it
