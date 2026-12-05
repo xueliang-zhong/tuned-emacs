@@ -81,8 +81,21 @@
     (dolist (group (cdr entry))
       (should (stringp (car group)))
       (dolist (spec (cdr group))
-        (should (stringp (nth 1 spec)))
+        ;; A string, or a function that gives one when ? is pressed.
+        (should (or (stringp (nth 1 spec)) (functionp (nth 1 spec))))
+        (should (stringp (tuned-help--spec-description (nth 1 spec))))
         (should (symbolp (nth 2 spec)))))))
+
+(ert-deftest tuned-help-description-can-follow-where-the-key-is-used ()
+  "A description given as a function is read when ? is pressed."
+  (let* ((where "left")
+         (items (tuned-help--written-items
+                 `(("G" ("h" ,(lambda () (concat "on the " where)) ignore))))))
+    (should (equal "on the left" (nth 2 (car items))))
+    (setq where "right")
+    (should (equal "on the right"
+                   (nth 2 (car (tuned-help--written-items
+                                `(("G" ("h" ,(lambda () (concat "on the " where)) ignore))))))))))
 
 (ert-deftest tuned-help-noise-is-never-listed ()
   "Argument commands are not in the automatic menu."

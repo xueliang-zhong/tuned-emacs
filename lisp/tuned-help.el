@@ -120,11 +120,19 @@ A mode derived from one with a list uses that list."
   (cdr (seq-find (lambda (entry) (derived-mode-p (car entry)))
                  tuned-help--menu-specs)))
 
+(defun tuned-help--spec-description (description)
+  "Return DESCRIPTION as the list shows it.
+A string is shown as it is.  A function is called, in the buffer where ?
+was pressed, for a key whose meaning depends on where it is used."
+  (if (functionp description) (funcall description) description))
+
 (defun tuned-help--written-items (groups)
   "The (GROUP KEY DESCRIPTION COMMAND) items of the written GROUPS."
   (mapcan (lambda (group)
             (mapcar (lambda (spec)
-                      (list (car group) (nth 0 spec) (nth 1 spec) (nth 2 spec)))
+                      (list (car group) (nth 0 spec)
+                            (tuned-help--spec-description (nth 1 spec))
+                            (nth 2 spec)))
                     (cdr group)))
           groups))
 
@@ -178,8 +186,9 @@ shows what the key really does."
 Each group is (TITLE (KEY DESCRIPTION COMMAND) ...).  KEY is one character,
 a control key such as \"C-k\", or a name in `tuned-help--named-keys', and it
 must be a key that MODE's buffer really binds to COMMAND; the keys are also
-bound in Evil's
-normal and motion states, so they work there too."
+bound in Evil's normal and motion states, so they work there too.
+DESCRIPTION is a string, or a function called when ? is pressed, for a key
+that does different things in different places."
   `(progn
      (tuned-help--bind-menu-keys ,(intern (format "%s-map" mode)) ',groups)
      (tuned-help--register ',mode ',groups)))
