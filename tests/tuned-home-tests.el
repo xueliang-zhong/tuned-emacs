@@ -82,7 +82,7 @@
     (with-current-buffer (tuned-home)
       (should (string-match-p
                (concat "To start:\n\\[O\\] Open a File     \\[P\\] Personal Configs"
-                       "     \\[\\?\\] Key Bindings\n")
+                       "     \\[\\?\\] Universal Key Bindings Help\n")
                (buffer-string)))
       (should (string-match-p "Quick Links:\n\\[A\\] Async" (buffer-string)))
       (should (string-match-p "\\[A\\] Async Jobs Report$"

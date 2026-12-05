@@ -138,5 +138,39 @@
           (tuned-help))
         (should (= 2 (length offered)))))))
 
+;;; ? in every tuned-emacs buffer
+
+(defun tuned-help-tests--tuned-modes ()
+  "The (MODE . FEATURE) pairs of the major modes defined in tuned-emacs/lisp.
+Found by reading the sources, so a new mode is checked without a list to
+keep up to date."
+  (let ((dir (file-name-directory (locate-library "tuned-help")))
+        modes)
+    (dolist (file (directory-files dir t "\\`tuned-.*\\.el\\'"))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (while (re-search-forward
+                "^(define-derived-mode \\(tuned-[-a-z]+-mode\\)" nil t)
+          (push (cons (intern (match-string 1)) (intern (file-name-base file)))
+                modes))))
+    (nreverse modes)))
+
+(ert-deftest tuned-help-every-tuned-mode-binds-the-help-key ()
+  "? opens the help in the buffer of every tuned-emacs major mode.
+Home is the exception: its ? is the \"Universal Key Bindings Help\" link,
+bound in its buffer."
+  (let ((modes (tuned-help-tests--tuned-modes)))
+    (should (assq 'tuned-dired-mode modes))
+    (dolist (entry modes)
+      (require (cdr entry))
+      (let ((mode (car entry)))
+        (if (eq mode 'tuned-home-mode)
+            (should (equal '("?" "Universal Key Bindings Help"
+                             tuned-describe-all-key-bindings)
+                           (assoc "?" (symbol-value 'tuned-home--start-actions))))
+          (should (eq 'tuned-help
+                      (keymap-lookup (symbol-value (intern (format "%s-map" mode)))
+                                     "?"))))))))
+
 (provide 'tuned-help-tests)
 ;;; tuned-help-tests.el ends here
