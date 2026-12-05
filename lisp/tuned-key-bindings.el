@@ -363,7 +363,7 @@ forgets the saved place."
 (add-hook 'emacs-startup-hook #'tuned-sk--restore-restart-place)
 (setq initial-buffer-choice #'tuned-sk-initial-buffer-choice)
 
-;;; SPC ?: every leader key with its label, command and what the command does
+;;; Every leader key with its label, command and what the command does (M-x)
 (defun tuned-leader--normalize (binding)
   "Return (LABEL . DEF) for BINDING from a keymap, LABEL nil when it has none."
   (cond
@@ -401,7 +401,7 @@ Prefix keys are not listed themselves; their entries are."
 
 (defun tuned-leader-describe-bindings ()
   "Find a key under SPC by typing part of its key, label, command or what it does.
-The candidates are completed with Vertico, so words match in any order.
+The candidates are listed in the minibuffer, and words match in any order.
 Choosing one runs its command."
   (interactive)
   (let* ((rows (sort (tuned-leader--collect tuned-leader-map "SPC")
@@ -476,7 +476,8 @@ one.  Entries are sorted by key."
 (defun tuned-describe-all-key-bindings ()
   "Find any key bound now: the SPC tree, Evil's states and the global keys.
 Type part of a key, a command name or what it does; the candidates are
-completed with Vertico.  Choosing one runs its command."
+listed in the minibuffer.  Choosing one runs its command.  SPC ? opens it
+outside tuned-emacs buffers, and so does ? on the Home screen."
   (interactive)
   (let* ((rows (tuned-key-bindings--entries (tuned-key-bindings--all-sources)))
          (alist
@@ -502,10 +503,24 @@ completed with Vertico.  Choosing one runs its command."
       (when command
         (call-interactively command)))))
 
+(declare-function tuned-help "tuned-help" ())
+
+(defun tuned-universal-help ()
+  "Show the help for this buffer.  This is SPC ?, in every buffer.
+In a tuned-emacs buffer, whose own map binds ? to `tuned-help', it lists
+that buffer's keys, as ? does.  Anywhere else it lists every key bound now,
+with `tuned-describe-all-key-bindings'.  No Vim key is taken: ? stays Vim's
+backward search in ordinary buffers."
+  (interactive)
+  (if (and (current-local-map)
+           (eq (keymap-lookup (current-local-map) "?") 'tuned-help))
+      (call-interactively #'tuned-help)
+    (call-interactively #'tuned-describe-all-key-bindings)))
+
 ;;; Leader keys that sit on Spacemacs' own positions, with the commands I use
 (tuned-sk-bind tuned-leader-map
   "RET" "switch buffer"  #'ivy-switch-buffer
-  "?"   "all keys"       #'tuned-leader-describe-bindings
+  "?"   "help"           #'tuned-universal-help
   "*"   "project symbol" #'xueliang-search-project-at-point
   "/"   "search buffer"  #'swiper
   "x"   "M-x"            #'execute-extended-command

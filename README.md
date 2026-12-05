@@ -29,13 +29,17 @@ Each item links to the report that describes the measurement and the change.
   and works without native compilation. The Home screen's [N] link opens
   whichever selection this Emacs supports. Both share one queue and
   monitor, so one child Emacs runs at a time.
-- **`?` is the universal help key in every tuned-emacs buffer.** In Evil's
-  normal state, `?` in Dired, Git status, the jobs list, the doctor, the
-  tagbar and every other tuned-emacs buffer lists the keys that work there,
-  each with what it does. Type to filter the list, RET runs the command
-  picked, and C-g leaves. On the Home screen `?` opens every key binding.
-  Ordinary file buffers keep Vim's `?` (search backward). A test checks that
-  every tuned-emacs mode binds `?`. See [lisp/tuned-help.el](lisp/tuned-help.el).
+- **Help keys: `?` in tuned-emacs buffers, `SPC ?` anywhere, and no Vim key
+  taken.** In Evil's normal state, `?` in Dired, Git status, the jobs list,
+  the doctor, the tagbar and every other tuned-emacs buffer lists the keys
+  that work there, each with what it does. `SPC ?` is the universal help key
+  and works in every buffer: in a tuned-emacs buffer it opens the same list
+  as `?`, and anywhere else it lists every key bound now, from the `SPC`
+  tree, Evil's states and the global keys. Type to filter either list, RET
+  runs the command picked, and C-g leaves. On the Home screen `?` lists
+  every key binding. Ordinary
+  file buffers keep Vim's `?` (search backward). A test checks that every
+  tuned-emacs mode binds `?`. See [lisp/tuned-help.el](lisp/tuned-help.el).
 - **Async Git status (`tuned-git-status`).** A git status buffer that
   works like magit-status, so opening it does not block the UI. The
   git commands run in parallel, and only the render runs on the UI
