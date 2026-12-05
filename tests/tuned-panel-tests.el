@@ -210,7 +210,11 @@
               (should (equal " New tab " (tuned-panel--tab-name page)))
               (with-current-buffer page
                 (should (string-match-p "Shell +C-c z z" (buffer-string)))
-                (should (string-match-p "Git status  open" (buffer-string)))
+                (should (string-match-p "Git status ●" (buffer-string)))
+                (should (string-match-p "TOOLS" (buffer-string)))
+                (should (eq 'help-key-binding
+                            (get-text-property (string-match "C-c z z" (buffer-string))
+                                               'face (buffer-string))))
                 (should (string-match-p "Cycle through tabs +C-Tab" (buffer-string)))
                 (should (string-match-p "Hide the panel" (buffer-string))))))
         (keymap-unset global-map "C-c z z" t)))))
@@ -285,6 +289,21 @@ source window, not from the panel."
       (tuned-panel-close-tab)
       (should-not (buffer-live-p shell))
       (should (eq git (window-buffer panel))))))
+
+(ert-deftest tuned-panel-has-chromes-tab-keys ()
+  "The panel buffers have Chrome's tab keys for Windows and Linux, but not its
+closing keys: C-w starts Evil's window keys, and C-<f4> is the user's."
+  (dolist (binding '(("C-<tab>" . tuned-panel-next-tab)
+                     ("C-S-<tab>" . tuned-panel-previous-tab)
+                     ("C-<next>" . tuned-panel-next-tab)
+                     ("C-<prior>" . tuned-panel-previous-tab)
+                     ("C-t" . tuned-panel-new-tab)))
+    (should (eq (cdr binding)
+                (keymap-lookup tuned-panel-buffer-mode-map (car binding)))))
+  (should-not (keymap-lookup tuned-panel-buffer-mode-map "C-w"))
+  (should-not (keymap-lookup tuned-panel-buffer-mode-map "C-<f4>"))
+  (should (equal "C-PgDn" (tuned-panel--key-label "C-<next>")))
+  (should (equal "C-F4" (tuned-panel--key-label "C-<f4>"))))
 
 (ert-deftest tuned-panel-toggle-reopens-the-last-tab ()
   "Toggling hides the panel and brings it back with the same tab."

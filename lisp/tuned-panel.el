@@ -19,8 +19,10 @@
 ;; top line is a tab line (Emacs's own `tab-line-mode') with one tab per live
 ;; tool buffer, so a click switches between them, and the x on the selected
 ;; tab closes it (kills its buffer); see `tuned-panel-close-button'.  C-<tab>
-;; and C-S-<tab>, or gt and gT in Evil's normal state, switch tabs from the
-;; keyboard.  The + at the end of the tab line opens a page in the panel,
+;; and C-S-<tab> (or C-<next> and C-<prior>), or gt and gT in Evil's normal
+;; state, switch tabs from the keyboard, and C-t opens a new tab, as in
+;; Chrome on Windows (its C-w would take Evil's window keys, C-w l from the
+;; panel to the source window among them).  The + at the end of the tab line opens a page in the panel,
 ;; as the new tab of the Claude app does: every tool the panel can show,
 ;; with the keys that open it.  RET or a click opens the tool, which takes
 ;; the page's place.  The tools are `tuned-panel-tools'.  SPC .
@@ -171,10 +173,20 @@ BUFFERS, the tabs, hold more than one."
             (window-list frame 'nomini)))
 
 (defvar-keymap tuned-panel-buffer-mode-map
-  :doc "Keys of a tool buffer while it has the panel's tab line."
+  :doc "Keys of a tool buffer while it has the panel's tab line.
+They are Chrome's tab keys on Windows and Linux: C-<tab> and C-S-<tab> or
+C-<next> and C-<prior> switch tabs, and C-t opens a new tab (the + page).
+Chrome's closing keys are left out: C-w starts Evil's window keys, such as
+C-w l from the panel to the source window, and C-<f4> is often a key of
+its own; the x on the tab closes it."
+  ;; C-<next> and C-<prior> first: `where-is-internal' lists the later
+  ;; binding first, and the + page should show C-<tab> before them.
+  "C-<next>" #'tuned-panel-next-tab
+  "C-<prior>" #'tuned-panel-previous-tab
   "C-<tab>" #'tuned-panel-next-tab
   "C-S-<tab>" #'tuned-panel-previous-tab
-  "C-<iso-lefttab>" #'tuned-panel-previous-tab)
+  "C-<iso-lefttab>" #'tuned-panel-previous-tab
+  "C-t" #'tuned-panel-new-tab)
 
 (declare-function dired-hide-details-mode "dired" (&optional arg))
 (declare-function tuned-tagbar-close "tuned-tagbar" ())
@@ -285,11 +297,12 @@ Return the panel window.  With SELECT, select it."
 
 (defun tuned-panel--key-label (key)
   "Return KEY, a `key-description', as a keyboard labels it.
-<f9> reads F9 and <tab> reads Tab; on macOS, where Command is the super
-modifier, s-. reads ⌘."
-  (let ((label (replace-regexp-in-string
-                "<tab>" "Tab"
-                (replace-regexp-in-string "<f\\([0-9]+\\)>" "F\\1" key))))
+<f9> reads F9, <tab> Tab, <next> PgDn and <prior> PgUp; on macOS, where
+Command is the super modifier, s-. reads ⌘."
+  (let ((label key))
+    (dolist (pair '(("<f\\([0-9]+\\)>" . "F\\1") ("<tab>" . "Tab")
+                    ("<next>" . "PgDn") ("<prior>" . "PgUp")))
+      (setq label (replace-regexp-in-string (car pair) (cdr pair) label)))
     (if (eq system-type 'darwin)
         (replace-regexp-in-string "\\(\\`\\|[- ]\\)s-" "\\1⌘" label)
       label)))
@@ -380,38 +393,108 @@ through the tabs, or `hide' for the last line."
                nil 'next)
          (list "Hide the panel" (tuned-panel--keys #'tuned-panel-toggle) nil 'hide))))
 
+(defface tuned-panel-launcher-title
+  '((t :inherit font-lock-keyword-face :weight bold :height 1.2))
+  "Face for the title of the launcher page."
+  :group 'tuned-panel)
+
+(defface tuned-panel-launcher-section
+  '((t :inherit font-lock-comment-face :weight bold))
+  "Face for the section headings of the launcher page."
+  :group 'tuned-panel)
+
+(defface tuned-panel-launcher-label
+  '((t :inherit default :weight semi-bold))
+  "Face for the name of a tool on the launcher page."
+  :group 'tuned-panel)
+
+(defvar tuned-tagbar-nerd-font) ; tuned-tagbar: the Nerd Font family it uses
+
+(defconst tuned-panel--launcher-icons
+  '((dired "\xf07b" "▤" font-lock-type-face)
+    (git-status "\xf1d3" "±" font-lock-string-face)
+    (tagbar "\xf02c" "≡" font-lock-function-name-face)
+    (eshell "\xf120" "❯" font-lock-keyword-face)
+    (next "\xf0ec" "⇄" font-lock-constant-face)
+    (hide "\xf070" "◧" font-lock-comment-face))
+  "Icons of the launcher lines, as (KIND NERD-FONT UNICODE FACE).
+The Nerd Font glyph is used when the font is installed, as the tagbar does;
+the Unicode symbol otherwise.  FACE gives each line its own colour.")
+
+(defun tuned-panel--nerd-font ()
+  "Return the Nerd Font family to draw icons with, or nil when it is missing."
+  (let ((family (if (boundp 'tuned-tagbar-nerd-font)
+                    tuned-tagbar-nerd-font
+                  "Symbols Nerd Font Mono")))
+    (and (display-graphic-p)
+         (find-font (font-spec :family family))
+         family)))
+
+(defun tuned-panel--launcher-icon (kind nerd)
+  "Return the coloured icon for KIND, a role or `next' or `hide'.
+NERD is the Nerd Font family, or nil for the Unicode symbol."
+  (let ((icon (or (assq kind tuned-panel--launcher-icons)
+                  '(nil "\xf111" "•" font-lock-comment-face))))
+    (if nerd
+        (propertize (nth 1 icon) 'face (list (list :family nerd) (nth 3 icon)))
+      (propertize (nth 2 icon) 'face (nth 3 icon)))))
+
+(defun tuned-panel--keycaps (keys)
+  "Return KEYS drawn as keycaps, in the face `C-h k' draws keys with."
+  (mapconcat (lambda (key) (propertize key 'face 'help-key-binding)) keys " "))
+
+(defun tuned-panel--launcher-insert-line (line width margin nerd)
+  "Insert LINE, (LABEL KEYS OPEN ACTION), as one row of the page.
+The icon and the name are on the left, the keycaps on the right edge of
+WIDTH, MARGIN from both sides; NERD is the Nerd Font family, or nil."
+  (pcase-let ((`(,label ,keys ,open ,action) line))
+    (let* ((kind (if (consp action) (car action) action))
+           (icon (tuned-panel--launcher-icon kind nerd))
+           (state (if open (propertize " ●" 'face 'success 'help-echo "Open") ""))
+           (right (tuned-panel--keycaps keys))
+           (gap (max 2 (- width (* 2 margin) (string-width icon) 2
+                          (string-width label) (string-width state)
+                          (string-width right)))))
+      (insert (make-string margin ?\s) icon "  ")
+      (insert-text-button label
+                          'face 'tuned-panel-launcher-label
+                          'mouse-face 'highlight
+                          'follow-link t
+                          'help-echo "Open this tool"
+                          'tuned-panel-action action
+                          'action #'tuned-panel--launcher-button)
+      (insert state (make-string gap ?\s) right "\n\n"))))
+
 (defun tuned-panel--launcher-render ()
   "Draw the launcher page for the width of its window.
-Each line is a tool, its keys on the right, as the new-tab page of the
-Claude app; a tool already open is marked open."
+A title, then the tools and the tab keys in two sections: each line has a
+coloured icon and a name on the left, its keys as keycaps on the right, as
+the new-tab page of the Claude app; a tool already open has a green dot."
   (let* ((inhibit-read-only t)
          (window (get-buffer-window (current-buffer)))
          (width (if window (window-body-width window) 40))
-         (margin 3))
+         (margin 3)
+         (nerd (tuned-panel--nerd-font))
+         (lines (tuned-panel--launcher-lines))
+         (tools (seq-filter (lambda (line) (consp (nth 3 line))) lines))
+         (others (seq-remove (lambda (line) (consp (nth 3 line))) lines)))
     (erase-buffer)
-    (insert "\n\n")
-    (dolist (line (tuned-panel--launcher-lines))
-      (pcase-let ((`(,label ,keys ,open ,action) line))
-        (let* ((state (if open "  open" ""))
-               (right (string-join keys "  "))
-               (gap (max 2 (- width (* 2 margin) (string-width label)
-                              (string-width state) (string-width right)))))
-          (insert (make-string margin ?\s))
-          (insert-text-button label
-                              'face 'default
-                              'mouse-face 'highlight
-                              'follow-link t
-                              'help-echo "Open this tool"
-                              'tuned-panel-action action
-                              'action #'tuned-panel--launcher-button)
-          (insert (propertize state 'face 'success)
-                  (make-string gap ?\s)
-                  (propertize right 'face 'shadow)
-                  "\n\n"))))
-    (goto-char (point-min))
-    (forward-line 2)
-    (back-to-indentation)
-    ;; A window keeps its own point: put the cursor on the first tool there too.
+    (insert "\n" (make-string margin ?\s)
+            (propertize "Tuned Panel" 'face 'tuned-panel-launcher-title) "\n"
+            (make-string margin ?\s)
+            (propertize "Open a tool, or move between the tabs" 'face 'shadow)
+            "\n\n")
+    (insert (make-string margin ?\s)
+            (propertize "TOOLS" 'face 'tuned-panel-launcher-section) "\n\n")
+    (dolist (line tools)
+      (tuned-panel--launcher-insert-line line width margin nerd))
+    (insert (make-string margin ?\s)
+            (propertize "TABS" 'face 'tuned-panel-launcher-section) "\n\n")
+    (dolist (line others)
+      (tuned-panel--launcher-insert-line line width margin nerd))
+    ;; The cursor starts on the first tool's name, in the window too: a
+    ;; window keeps its own point.
+    (goto-char (or (next-button (point-min)) (point-min)))
     (when window
       (set-window-point window (point)))))
 
@@ -442,7 +525,10 @@ The `next' action shows the next tab and keeps the page among the tabs."
   "Open the tool on this line of the launcher page."
   (interactive)
   (let ((button (or (button-at (point))
-                    (save-excursion (back-to-indentation) (button-at (point))))))
+                    ;; The name follows an icon: find the line's button.
+                    (save-excursion
+                      (let ((next (next-button (line-beginning-position))))
+                        (and next (<= next (line-end-position)) next))))))
     (unless button
       (user-error "No tool on this line"))
     (button-activate button)))
@@ -641,7 +727,13 @@ windows follow `tuned-windows' alone."
                     (kbd "q") #'tuned-panel-launcher-close)
   (evil-define-key* 'normal tuned-panel-buffer-mode-map
                     (kbd "g t") #'tuned-panel-next-tab
-                    (kbd "g T") #'tuned-panel-previous-tab))
+                    (kbd "g T") #'tuned-panel-previous-tab
+                    ;; Evil's own C-t (back through the tag stack in normal
+                    ;; state, indent in insert state) would win over the
+                    ;; panel's otherwise.
+                    (kbd "C-t") #'tuned-panel-new-tab)
+  (evil-define-key* 'insert tuned-panel-buffer-mode-map
+                    (kbd "C-t") #'tuned-panel-new-tab))
 
 (with-eval-after-load 'tuned-key-bindings
   (tuned-sk-bind tuned-leader-map "." "panel" #'tuned-panel-toggle))

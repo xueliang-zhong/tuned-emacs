@@ -52,8 +52,9 @@ Each item links to the report that describes the measurement and the change.
   (`tuned-panel-side` can put it on the right),
   as in an IDE, and the source windows keep the rest. A tab line at the top
   of the panel has a tab per tool buffer; click one, or press C-<tab> or
-  `gt`, to switch. The + at its end opens a page in the panel, as the new
-  tab of the Claude app does: every tool with the keys that open it, and
+  `gt`, to switch. As in Chrome on Windows, C-PgDn and C-PgUp switch too
+  and C-t opens a new tab. The + at its end opens a page in the panel, as
+  the new tab of the Claude app does: every tool with the keys that open it, and
   RET or a click opens one. The x on the selected tab closes it. `SPC .`
   (or the Home screen's link) hides and shows the panel.
   Files opened from the panel go to a source window. The mode is off by default. See
