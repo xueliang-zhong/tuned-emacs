@@ -15,8 +15,9 @@
 ;; The panel is a side window `tuned-panel-width' wide.  Splitting the source
 ;; windows never moves it, and `display-buffer' never puts a file in it.  Its
 ;; top line is a tab line (Emacs's own `tab-line-mode') with one tab per live
-;; tool buffer, so a click switches between them; C-<tab> and C-S-<tab>, or gt
-;; and gT in Evil's normal state, do the same from the keyboard.  SPC w p or
+;; tool buffer, so a click switches between them and the x on the selected
+;; tab closes it (kills its buffer); see `tuned-panel-close-button'.  C-<tab> and C-S-<tab>, or gt and gT in Evil's
+;; normal state, switch tabs from the keyboard.  SPC w p or
 ;; `tuned-panel-toggle' hides the panel and brings it back with the tab last
 ;; shown.  A Dired listing in the narrow panel shows the file names only;
 ;; `(' shows the details again.  Which buffers count as tools is `tuned-panel-roles', a list of
@@ -56,6 +57,16 @@ The roles are the symbols `tuned-windows-buffer-role' returns."
                  (integer :tag "Columns"))
   :group 'tuned-panel)
 
+(defcustom tuned-panel-close-button 'selected
+  "Which panel tabs show an x that closes them.
+`selected' shows it on the selected tab only, so four tabs still fit the
+narrow panel; click a tab, then its x.  t shows it on every tab, which
+makes the tab line scroll once the tabs no longer fit.  nil shows none."
+  :type '(choice (const :tag "On the selected tab" selected)
+                 (const :tag "On every tab" t)
+                 (const :tag "None" nil))
+  :group 'tuned-panel)
+
 (defvar tuned-panel--last nil
   "The tool buffer the panel showed last, shown again when it reopens.")
 
@@ -86,14 +97,20 @@ space, are left out."
                   (string< (buffer-name a) (buffer-name b))
                 (< ra rb)))))))
 
-(defun tuned-panel--tab-name (buffer &optional _buffers)
-  "Return the tab label of BUFFER: what kind of tool it is, and on what."
+(defun tuned-panel--tab-name (buffer &optional buffers)
+  "Return the tab label of BUFFER: what kind of tool it is, and on what.
+The panel is narrow, so a label is short: Dired names its directory, which
+changes as you move around; the Git status names its repository only when
+BUFFERS, the tabs, hold more than one."
   (with-current-buffer buffer
-    (let ((place (file-name-nondirectory (directory-file-name default-directory))))
+    (let* ((role (tuned-windows-buffer-role buffer))
+           (place (file-name-nondirectory (directory-file-name default-directory)))
+           (same (seq-count (lambda (other) (eq (tuned-windows-buffer-role other) role))
+                            (or buffers (list buffer)))))
       (format " %s "
-              (pcase (tuned-windows-buffer-role buffer)
+              (pcase role
                 ('dired (concat "Dired " place))
-                ('git-status (concat "Git " place))
+                ('git-status (if (> same 1) (concat "Git " place) "Git"))
                 ('tagbar "Tags")
                 ('eshell "Shell")
                 (_ (buffer-name buffer)))))))
@@ -112,6 +129,19 @@ space, are left out."
   "C-<iso-lefttab>" #'tuned-panel-previous-tab)
 
 (declare-function dired-hide-details-mode "dired" (&optional arg))
+(declare-function tuned-tagbar-close "tuned-tagbar" ())
+
+(defun tuned-panel--close-tab (tab)
+  "Close TAB, the tab whose x was clicked: kill its buffer.
+The panel then shows another tab, or closes after its last one.  The
+tagbar closes through `tuned-tagbar-close', which also stops following
+its source buffer."
+  (let ((buffer (if (bufferp tab) tab (alist-get 'buffer tab))))
+    (when (buffer-live-p buffer)
+      (if (and (eq (tuned-windows-buffer-role buffer) 'tagbar)
+               (fboundp 'tuned-tagbar-close))
+          (tuned-tagbar-close)
+        (kill-buffer buffer)))))
 
 (define-minor-mode tuned-panel-buffer-mode
   "The panel's tab line and tab keys, in one tool buffer."
@@ -120,7 +150,8 @@ space, are left out."
       (progn
         (setq-local tab-line-tabs-function #'tuned-panel--buffers
                     tab-line-tab-name-function #'tuned-panel--tab-name
-                    tab-line-close-button-show nil
+                    tab-line-close-button-show tuned-panel-close-button
+                    tab-line-close-tab-function #'tuned-panel--close-tab
                     tab-line-new-button-show nil)
         (tab-line-mode 1)
         (add-hook 'kill-buffer-hook #'tuned-panel--before-kill nil t)
@@ -137,6 +168,7 @@ space, are left out."
     (kill-local-variable 'tab-line-tabs-function)
     (kill-local-variable 'tab-line-tab-name-function)
     (kill-local-variable 'tab-line-close-button-show)
+    (kill-local-variable 'tab-line-close-tab-function)
     (kill-local-variable 'tab-line-new-button-show)))
 
 (defun tuned-panel--before-kill ()

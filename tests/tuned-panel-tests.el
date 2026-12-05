@@ -88,6 +88,18 @@
       (tuned-panel-show dired)
       (should (buffer-local-value 'dired-hide-details-mode dired)))))
 
+(ert-deftest tuned-panel-tab-labels-stay-short ()
+  "The Git tab names its repository only when there are two Git tabs."
+  (with-temp-buffer
+    (rename-buffer "*git-status: one*")
+    (setq default-directory "/tmp/one/")
+    (let ((one (current-buffer)))
+      (should (equal " Git " (tuned-panel--tab-name one (list one))))
+      (with-temp-buffer
+        (rename-buffer "*git-status: two*")
+        (should (equal " Git one "
+                       (tuned-panel--tab-name one (list one (current-buffer)))))))))
+
 (ert-deftest tuned-panel-next-and-previous-tab-wrap-around ()
   "The tab keys step through the tool buffers and wrap at the ends."
   (tuned-panel-tests--with-panel
@@ -151,6 +163,20 @@
       (kill-buffer git)
       (tuned-panel--fix)
       (should-not (tuned-panel-window)))))
+
+(ert-deftest tuned-panel-tab-close-button-kills-the-tab ()
+  "Each tab has an x; closing a tab kills its buffer and shows another tab."
+  (tuned-panel-tests--with-panel
+    (let* ((git (tuned-panel-tests--buffer "*git-status: repo*"))
+           (shell (tuned-panel-tests--buffer "*eshell*"))
+           (panel (progn (tuned-panel-show git) (tuned-panel-show shell))))
+      (should (eq tuned-panel-close-button
+                  (buffer-local-value 'tab-line-close-button-show shell)))
+      (with-selected-window panel
+        (funcall (buffer-local-value 'tab-line-close-tab-function shell) shell))
+      (should-not (buffer-live-p shell))
+      (should (window-live-p panel))
+      (should (tuned-panel-buffer-p (window-buffer panel))))))
 
 (ert-deftest tuned-panel-toggle-reopens-the-last-tab ()
   "Toggling hides the panel and brings it back with the same tab."
