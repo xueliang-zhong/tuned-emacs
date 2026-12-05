@@ -373,12 +373,30 @@ would be whole sentences, and in buffers larger than
   "Return the sidebar width in columns, a fifth of the frame."
   (max 20 (round (* 0.2 (frame-width)))))
 
+(declare-function tuned-panel-window "tuned-panel" (&optional frame))
+(declare-function tuned-panel-toggle "tuned-panel" ())
+
+(defun xueliang-dired-panel ()
+  "Show Dired in the right-hand panel, or hide the panel when it shows Dired."
+  (let ((panel (tuned-panel-window)))
+    (if (and panel (xueliang-dired-sidebar--dired-p panel))
+        (tuned-panel-toggle)
+      (xueliang-cd-current-dir)
+      (tuned-dired default-directory))))
+
 (defun xueliang-dired-sidebar ()
   "Toggle an async dired sidebar on the far left.
 The sidebar is its own window split off the frame root, so opening it
 never deletes, reuses or replaces another window; closing it deletes only
-the sidebar, never the windows beside it."
+the sidebar, never the windows beside it.  With `tuned-panel-mode' on,
+Dired is a tab of the right-hand panel instead: see `xueliang-dired-panel'."
   (interactive)
+  (if (bound-and-true-p tuned-panel-mode)
+      (xueliang-dired-panel)
+    (xueliang-dired-sidebar--toggle)))
+
+(defun xueliang-dired-sidebar--toggle ()
+  "Open the far-left Dired sidebar, or close it; see `xueliang-dired-sidebar'."
   (if-let* ((sidebar (xueliang-dired-sidebar--window)))
       (if (xueliang-dired-sidebar--dired-p sidebar)
           ;; A sole window cannot be deleted; replacing its buffer closes the view.
@@ -1016,9 +1034,10 @@ ARGS are the arguments of `ivy-read'; other callers' are left as they are."
     "l" #'evil-forward-char))
 
 (defun xueliang-eshell-popup ()
-  "Open eshell below the source area, in the current file's directory.
-`tuned-windows-mode' splits the window: eshell reuses its own window when
-it has one and never replaces Git status, Dired or the tagbar."
+  "Open eshell in the current file's directory.
+With `tuned-panel-mode' on, eshell is a tab of the right-hand panel.
+Otherwise `tuned-windows-mode' splits the window: eshell reuses its own
+window when it has one and never replaces Git status, Dired or the tagbar."
   (interactive)
   (xueliang-cd-current-dir)
   (eshell)
@@ -1118,6 +1137,12 @@ built-in mode such as `text-mode' costs nothing and is kept."
   "<f11>"  #'tuned-tagbar-toggle
   "<f12>"  #'xueliang-open-knowledge-links
   "C-<f4>" #'kill-buffer-and-window)
+
+;; Tools on the right, as in an IDE: Dired (F9), Git status, the tagbar (F7)
+;; and eshell (F5) share one panel with a tab per buffer.  C-<tab> or gt
+;; switches tabs, SPC w p hides and shows the panel.  See lisp/tuned-panel.el.
+(when (fboundp 'tuned-panel-mode)
+  (tuned-panel-mode 1))
 
 ;; ============================================================
 ;; Leader keys on top of the Spacemacs defaults

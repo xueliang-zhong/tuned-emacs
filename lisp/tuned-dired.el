@@ -299,10 +299,12 @@ window and does not leave a trail of buffers behind."
         ;; `tuned-dired' is documented as visiting the directory in this
         ;; window.  Keep that even though the global window policy would
         ;; otherwise place Dired in a reusable window.  A dedicated or
-        ;; side window (the tagbar) must not be replaced at all.
+        ;; side window (the tagbar) must not be replaced at all.  With the
+        ;; panel on (`tuned-panel-mode'), Dired belongs in the panel.
         (let ((buffer (tuned-dired-noselect directory)))
           (if (or (window-dedicated-p)
-                  (window-parameter nil 'window-side))
+                  (window-parameter nil 'window-side)
+                  (tuned-windows-panel-window buffer))
               (tuned-windows-display-buffer buffer t '(dired))
             (let ((switch-to-buffer-obey-display-actions nil))
               (switch-to-buffer buffer))))

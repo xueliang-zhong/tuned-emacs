@@ -126,6 +126,13 @@ available, and the Unicode symbol is the fallback."
 (defvar tuned-tagbar--refresh-timer nil
   "Pending idle refresh of the tagbar.")
 
+(defvar tuned-tagbar--in-panel nil
+  "Non-nil while the tagbar is a tab of the panel (`tuned-panel-mode').
+The panel shows one tab at a time, so the tagbar may be hidden behind
+another tab; it stays alive and follows its source again when shown.")
+
+(defvar tuned-windows-panel-function) ; tuned-windows: the panel, when on
+
 (defvar-local tuned-tagbar--entries nil
   "Rendered tags, as plists with :item, :start and :end.")
 
@@ -687,10 +694,21 @@ modes use their imenu index."
   (when (eq (current-buffer) tuned-tagbar--source-buffer)
     (tuned-tagbar-close)))
 
+(defun tuned-tagbar--hidden-in-panel-p ()
+  "Non-nil when the tagbar is a panel tab that another tab hides now."
+  (and tuned-tagbar--in-panel
+       (tuned-tagbar--buffer)
+       (window-live-p tuned-tagbar--source-window)))
+
 (defun tuned-tagbar--post-command ()
   "Follow buffer switches and point changes in the source window."
+  (when tuned-tagbar--in-panel
+    ;; The panel window can be closed and opened again: find the tagbar in
+    ;; whichever window shows it now, if any.
+    (setq tuned-tagbar--window (get-buffer-window (tuned-tagbar--buffer))))
   (if (not (tuned-tagbar--live-p))
-      (tuned-tagbar-close)
+      (unless (tuned-tagbar--hidden-in-panel-p)
+        (tuned-tagbar-close))
     (let ((buffer (window-buffer tuned-tagbar--source-window)))
       (unless (eq buffer tuned-tagbar--source-buffer)
         (tuned-tagbar--set-source buffer)
@@ -725,11 +743,24 @@ modes use their imenu index."
   (tuned-tagbar--remove-source-hooks)
   (setq tuned-tagbar--source-buffer nil))
 
+(defun tuned-tagbar--source-window-for-open ()
+  "Return the window the tagbar should describe: the selected one.
+From a side window, such as the panel, it is the most recently used window
+that is not a side window."
+  (let ((selected (selected-window)))
+    (if (not (window-parameter selected 'window-side))
+        selected
+      (or (car (sort (seq-remove (lambda (window)
+                                   (window-parameter window 'window-side))
+                                 (window-list nil 'nomini))
+                     (lambda (a b) (> (window-use-time a) (window-use-time b)))))
+          selected))))
+
 ;;;###autoload
 (defun tuned-tagbar-open (&optional buffer)
   "Show the tagbar for BUFFER, or for the selected window's buffer."
   (interactive)
-  (let ((buffer (or buffer (window-buffer (selected-window)))))
+  (let ((buffer (or buffer (window-buffer (tuned-tagbar--source-window-for-open)))))
     (unless (buffer-live-p buffer)
       (user-error "No live buffer to describe"))
     (when (minibufferp buffer)
@@ -745,17 +776,24 @@ modes use their imenu index."
         (setq tuned-tagbar--entries nil
               tuned-tagbar--groups nil
               tuned-tagbar--rendered-tick nil))
-      (setq tuned-tagbar--source-window (selected-window)
-            tuned-tagbar--window
-            (display-buffer-in-side-window
-             tagbar
-             `((side . ,tuned-tagbar-side)
-               (slot . 0)
-               (window-width . ,tuned-tagbar-width)))
-            tuned-tagbar--source-buffer nil)
+      (let ((panel (and (bound-and-true-p tuned-windows-panel-function)
+                        (funcall tuned-windows-panel-function tagbar))))
+        (setq tuned-tagbar--in-panel (and panel t)
+              tuned-tagbar--source-window (tuned-tagbar--source-window-for-open)
+              tuned-tagbar--window
+              (or panel
+                  (display-buffer-in-side-window
+                   tagbar
+                   `((side . ,tuned-tagbar-side)
+                     (slot . 0)
+                     (window-width . ,tuned-tagbar-width))))
+              tuned-tagbar--source-buffer nil))
       (when (window-live-p tuned-tagbar--window)
-        (set-window-dedicated-p tuned-tagbar--window t)
-        (window-preserve-size tuned-tagbar--window t)
+        ;; The panel switches tabs in its window, so only a tagbar window of
+        ;; its own is dedicated to it.
+        (unless tuned-tagbar--in-panel
+          (set-window-dedicated-p tuned-tagbar--window t)
+          (window-preserve-size tuned-tagbar--window t))
         (tuned-tagbar--set-source buffer)
         (add-hook 'post-command-hook #'tuned-tagbar--post-command)
         (tuned-tagbar-refresh)
@@ -776,8 +814,11 @@ modes use their imenu index."
         (buffer (tuned-tagbar--buffer)))
     (setq tuned-tagbar--window nil
           tuned-tagbar--source-window nil)
-    (when (window-live-p window)
+    ;; In the panel only the tab goes: killing the buffer below makes the
+    ;; panel show another tab.  A window of its own is deleted.
+    (when (and (window-live-p window) (not tuned-tagbar--in-panel))
       (ignore-errors (delete-window window)))
+    (setq tuned-tagbar--in-panel nil)
     (when (buffer-live-p buffer)
       (kill-buffer buffer))))
 
@@ -785,10 +826,15 @@ modes use their imenu index."
 (defun tuned-tagbar-toggle ()
   "Toggle the Tagbar-like imenu sidebar."
   (interactive)
-  (if (and (window-live-p tuned-tagbar--window)
-           (eq (window-buffer tuned-tagbar--window) (tuned-tagbar--buffer)))
-      (tuned-tagbar-close)
-    (tuned-tagbar-open)))
+  (cond
+   ((and (window-live-p tuned-tagbar--window)
+         (eq (window-buffer tuned-tagbar--window) (tuned-tagbar--buffer)))
+    (tuned-tagbar-close))
+   ;; A panel tab behind another tab: bring it to the front.
+   ((tuned-tagbar--hidden-in-panel-p)
+    (setq tuned-tagbar--window
+          (funcall tuned-windows-panel-function (tuned-tagbar--buffer))))
+   (t (tuned-tagbar-open))))
 
 ;;; Evil: the normal state would take n, p, g and q first.
 

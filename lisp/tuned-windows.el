@@ -372,8 +372,11 @@ can close it again."
   "Return the window BUFFER should use, without showing it.
 ROLES limits the window roles that may be reused.  Without it, the
 default policy applies.  When no window qualifies, a new one is split
-in the direction `tuned-windows-directions' gives for BUFFER's role."
-  (or (tuned-windows-reusable-window buffer roles)
+in the direction `tuned-windows-directions' gives for BUFFER's role.
+A buffer that belongs in the panel (`tuned-windows-panel-function')
+goes to the panel window, which may be created with BUFFER in it."
+  (or (tuned-windows-panel-window buffer)
+      (tuned-windows-reusable-window buffer roles)
       (tuned-windows-new-window
        (cdr (assq (tuned-windows-buffer-role buffer)
                   tuned-windows-directions)))))
@@ -399,6 +402,23 @@ where it is."
     (when select
       (select-window window))
     window))
+
+;;; ============================================================
+;;; The panel
+;;; ============================================================
+
+(defvar tuned-windows-panel-function nil
+  "Function that puts a buffer in the panel, or nil when there is no panel.
+It is called with a buffer and returns the panel window when the buffer
+belongs in the panel, after creating the window if needed; otherwise it
+returns nil and the policy above chooses the window.  `tuned-panel-mode'
+sets it.  While it is nil, the window policy is the one described above.")
+
+(defun tuned-windows-panel-window (buffer)
+  "Return the panel window for BUFFER, or nil when BUFFER is not a panel's.
+See `tuned-windows-panel-function'."
+  (and tuned-windows-panel-function
+       (funcall tuned-windows-panel-function buffer)))
 
 ;;; ============================================================
 ;;; Cursor after a window switch
@@ -515,7 +535,8 @@ because that would put it in another buffer's window."
                            (not (window-dedicated-p))))
          (window (if same-window
                      (selected-window)
-                   (or (tuned-windows-reusable-window buffer)
+                   (or (tuned-windows-panel-window buffer)
+                       (tuned-windows-reusable-window buffer)
                        (tuned-windows-new-window
                         (or (cdr (assq 'direction alist))
                             (cdr (assq role tuned-windows-directions))))))))

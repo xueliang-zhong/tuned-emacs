@@ -1,0 +1,167 @@
+;;; tuned-panel-tests.el --- tests for the right-hand panel with tabs -*- lexical-binding: t; -*-
+
+;; Run: emacs -Q --batch -L tuned-emacs/lisp -L tuned-emacs/tests \
+;;        -l tuned-emacs/tests/tuned-panel-tests.el -f ert-run-tests-batch-and-exit
+
+;; Tool buffers are made by name, as `tuned-windows-buffer-role' recognises
+;; them (*git-status:..., *eshell..., *tuned-dired:...), so the tests need
+;; none of those modules.  The fixes that run after redisplay are called
+;; directly: a batch Emacs does not redisplay.
+
+(require 'ert)
+(require 'tuned-panel)
+
+(defvar tuned-panel-tests--buffers nil
+  "Buffers a test made, killed when it ends.")
+
+(defun tuned-panel-tests--buffer (name &optional mode)
+  "Return a new buffer NAME, in MODE when given, killed after the test."
+  (let ((buffer (get-buffer-create name)))
+    (when mode
+      (with-current-buffer buffer (funcall mode)))
+    (push buffer tuned-panel-tests--buffers)
+    buffer))
+
+(defmacro tuned-panel-tests--with-panel (&rest body)
+  "Run BODY with `tuned-panel-mode' on, in one source window."
+  (declare (indent 0))
+  `(let ((tuned-panel-tests--buffers nil)
+         (tuned-panel--last nil))
+     (save-window-excursion
+       (delete-other-windows)
+       (when-let* ((side (tuned-panel-window))) (delete-window side))
+       (set-window-buffer (selected-window)
+                          (tuned-panel-tests--buffer "panel-source.el" #'emacs-lisp-mode))
+       (tuned-panel-mode 1)
+       (unwind-protect (progn ,@body)
+         (tuned-panel-mode -1)
+         (when (timerp tuned-panel--fix-timer)
+           (cancel-timer tuned-panel--fix-timer)
+           (setq tuned-panel--fix-timer nil))
+         (when-let* ((side (tuned-panel-window))) (delete-window side))
+         (mapc (lambda (b) (when (buffer-live-p b) (kill-buffer b)))
+               tuned-panel-tests--buffers)))))
+
+(ert-deftest tuned-panel-off-changes-nothing ()
+  "With the mode off, a tool buffer is placed by the window policy alone."
+  (let ((tuned-panel-tests--buffers nil))
+    (save-window-excursion
+      (delete-other-windows)
+      (should-not tuned-windows-panel-function)
+      (let ((window (tuned-windows-display-buffer
+                     (tuned-panel-tests--buffer "*git-status: repo*"))))
+        (should-not (window-parameter window 'tuned-panel))
+        (should-not (window-parameter window 'window-side)))
+      (mapc #'kill-buffer tuned-panel-tests--buffers))))
+
+(ert-deftest tuned-panel-shows-tool-buffers-in-one-right-window ()
+  "Tool buffers share one side window on the right, with the panel's tab line."
+  (tuned-panel-tests--with-panel
+    (let* ((git (tuned-panel-tests--buffer "*git-status: repo*"))
+           (shell (tuned-panel-tests--buffer "*eshell*"))
+           (first (tuned-windows-display-buffer git))
+           (second (tuned-windows-display-buffer shell)))
+      (should (eq first second))
+      (should (eq 'right (window-parameter first 'window-side)))
+      (should (window-parameter first 'tuned-panel))
+      (should (eq shell (window-buffer first)))
+      (should (buffer-local-value 'tab-line-mode shell))
+      (should (eq #'tuned-panel--buffers
+                  (buffer-local-value 'tab-line-tabs-function shell))))))
+
+(ert-deftest tuned-panel-tabs-follow-the-role-order ()
+  "Tabs are Dired, Git status, tagbar, eshell, as `tuned-panel-roles' says."
+  (tuned-panel-tests--with-panel
+    (let ((shell (tuned-panel-tests--buffer "*eshell*"))
+          (git (tuned-panel-tests--buffer "*git-status: repo*"))
+          (dired (tuned-panel-tests--buffer "*tuned-dired: lisp*")))
+      (should (equal (list dired git shell)
+                     (seq-filter (lambda (b) (memq b (list dired git shell)))
+                                 (tuned-panel--buffers)))))))
+
+(ert-deftest tuned-panel-next-and-previous-tab-wrap-around ()
+  "The tab keys step through the tool buffers and wrap at the ends."
+  (tuned-panel-tests--with-panel
+    (let* ((git (tuned-panel-tests--buffer "*git-status: repo*"))
+           (shell (tuned-panel-tests--buffer "*eshell*"))
+           (window (tuned-panel-show git))
+           (tabs (tuned-panel--buffers)))
+      (tuned-panel-next-tab)
+      (should (eq (nth (mod (1+ (seq-position tabs git)) (length tabs)) tabs)
+                  (window-buffer window)))
+      (tuned-panel-show shell)
+      (tuned-panel-previous-tab)
+      (should (eq (nth (mod (1- (seq-position tabs shell)) (length tabs)) tabs)
+                  (window-buffer window))))))
+
+(ert-deftest tuned-panel-never-takes-a-file ()
+  "A source buffer is shown outside the panel, even from the selected panel."
+  (tuned-panel-tests--with-panel
+    (let* ((panel (tuned-panel-show (tuned-panel-tests--buffer "*eshell*") t))
+           (file (tuned-panel-tests--buffer "other-file.el" #'emacs-lisp-mode))
+           (window (tuned-windows-display-buffer file)))
+      (should-not (eq window panel))
+      (should-not (window-parameter window 'window-side)))))
+
+(ert-deftest tuned-panel-moves-a-file-out-of-the-panel ()
+  "A file put in the panel goes to a source window; the panel gets its tab back."
+  (tuned-panel-tests--with-panel
+    (let* ((shell (tuned-panel-tests--buffer "*eshell*"))
+           (panel (tuned-panel-show shell t))
+           (file (tuned-panel-tests--buffer "other-file.el" #'emacs-lisp-mode)))
+      (set-window-buffer panel file)
+      (tuned-panel--fix)
+      (should (eq shell (window-buffer panel)))
+      (let ((window (get-buffer-window file)))
+        (should window)
+        (should-not (window-parameter window 'window-side))
+        (should (eq window (selected-window)))))))
+
+(ert-deftest tuned-panel-moves-a-tool-out-of-a-source-window ()
+  "A tool buffer shown in a source window moves to the panel."
+  (tuned-panel-tests--with-panel
+    (let ((source (selected-window))
+          (before (window-buffer (selected-window)))
+          (git (tuned-panel-tests--buffer "*git-status: repo*")))
+      (set-window-buffer source git)
+      (tuned-panel--fix)
+      (should (eq before (window-buffer source)))
+      (should (eq git (window-buffer (tuned-panel-window)))))))
+
+(ert-deftest tuned-panel-shows-another-tab-when-one-is-killed ()
+  "A killed tab gives way to another tab; the last one closes the panel."
+  (tuned-panel-tests--with-panel
+    (let* ((git (tuned-panel-tests--buffer "*git-status: repo*"))
+           (shell (tuned-panel-tests--buffer "*eshell*"))
+           (panel (progn (tuned-panel-show git) (tuned-panel-show shell))))
+      (dolist (other (tuned-panel--buffers))
+        (unless (memq other (list git shell)) (kill-buffer other)))
+      (kill-buffer shell)
+      (should (window-live-p panel))
+      (should (eq git (window-buffer panel)))
+      (kill-buffer git)
+      (tuned-panel--fix)
+      (should-not (tuned-panel-window)))))
+
+(ert-deftest tuned-panel-toggle-reopens-the-last-tab ()
+  "Toggling hides the panel and brings it back with the same tab."
+  (tuned-panel-tests--with-panel
+    (let ((git (tuned-panel-tests--buffer "*git-status: repo*"))
+          (shell (tuned-panel-tests--buffer "*eshell*")))
+      (tuned-panel-show git)
+      (tuned-panel-show shell)
+      (tuned-panel-toggle)
+      (should-not (tuned-panel-window))
+      (tuned-panel-toggle)
+      (should (eq shell (window-buffer (tuned-panel-window)))))))
+
+(ert-deftest tuned-panel-mode-off-unhooks-the-policy ()
+  "Turning the mode off gives the window policy back to `tuned-windows'."
+  (tuned-panel-tests--with-panel
+    (should (eq #'tuned-panel--window-for tuned-windows-panel-function)))
+  (should-not tuned-windows-panel-function)
+  (should-not (memq #'tuned-panel--buffer-changed
+                    (default-value 'window-buffer-change-functions))))
+
+(provide 'tuned-panel-tests)
+;;; tuned-panel-tests.el ends here

@@ -93,6 +93,7 @@
 (tuned-load-module 'tuned-windows) ; source and special buffers keep their windows
 (when (featurep 'tuned-windows)
   (tuned-protect "tuned-windows-mode" (lambda () (tuned-windows-mode 1))))
+(tuned-load-module 'tuned-panel)   ; tools in a right-hand panel with tabs (off by default)
 (tuned-load-module 'tuned-completion) ; the C-n/C-p word completion menu
 (tuned-load-module 'tuned-home)       ; recentf must record files from the start
 (tuned-load-module 'tuned-git-status)

@@ -1,0 +1,314 @@
+;;; tuned-panel.el --- a right-hand panel with tabs for the tool buffers -*- lexical-binding: t; -*-
+
+;; Author: Xueliang Zhong
+;; Version: 0.1.0
+;; Package-Requires: ((emacs "30.1") (tuned-windows "0.1.0"))
+;; Keywords: windows, convenience
+
+;;; Commentary:
+
+;; Dired, the Git status, the tagbar and eshell are tools, not the files
+;; being edited.  With `tuned-panel-mode' on they share one panel on the
+;; right of the frame, as the side panel of an IDE or of Claude Code does,
+;; and the source windows keep the rest of the frame.
+;;
+;; The panel is a side window `tuned-panel-width' wide.  Splitting the source
+;; windows never moves it, and `display-buffer' never puts a file in it.  Its
+;; top line is a tab line (Emacs's own `tab-line-mode') with one tab per live
+;; tool buffer, so a click switches between them; C-<tab> and C-S-<tab>, or gt
+;; and gT in Evil's normal state, do the same from the keyboard.  SPC w p or
+;; `tuned-panel-toggle' hides the panel and brings it back with the tab last
+;; shown.  Which buffers count as tools is `tuned-panel-roles', a list of
+;; `tuned-windows' roles.
+;;
+;; The panel follows the window policy of `tuned-windows': every command that
+;; shows a tool buffer through `display-buffer' or the policy's functions puts
+;; it in the panel.  A tool buffer that ends up in a source window anyway (a
+;; buffer switch, say) is moved to the panel, and a file that ends up in the
+;; panel is moved to a source window, so the two never mix.  When the buffer a
+;; tab shows is killed, the panel shows another tab, or closes when it was the
+;; last one.
+;;
+;; The mode is off by default; with it off, windows behave as `tuned-windows'
+;; describes.
+
+;;; Code:
+
+(require 'seq)
+(require 'tab-line)
+(require 'tuned-windows)
+
+(defgroup tuned-panel nil
+  "A right-hand panel with tabs for the tool buffers."
+  :group 'tuned-windows
+  :prefix "tuned-panel-")
+
+(defcustom tuned-panel-roles '(dired git-status tagbar eshell)
+  "Window roles whose buffers are shown in the panel, in tab order.
+The roles are the symbols `tuned-windows-buffer-role' returns."
+  :type '(repeat symbol)
+  :group 'tuned-panel)
+
+(defcustom tuned-panel-width 0.4
+  "Width of the panel: a fraction of the frame width, or a number of columns."
+  :type '(choice (float :tag "Fraction of the frame")
+                 (integer :tag "Columns"))
+  :group 'tuned-panel)
+
+(defvar tuned-panel--last nil
+  "The tool buffer the panel showed last, shown again when it reopens.")
+
+(defvar tuned-panel-mode) ; defined at the end, read by the fixes before it
+
+;;; Which buffers are tools
+
+(defun tuned-panel-buffer-p (buffer)
+  "Non-nil when BUFFER is a live tool buffer, one shown in the panel."
+  (and (buffer-live-p buffer)
+       (memq (tuned-windows-buffer-role buffer) tuned-panel-roles)))
+
+(defun tuned-panel--buffers ()
+  "Return the live tool buffers, in the order of `tuned-panel-roles'.
+Buffers of one role are in the order of their names, so the tabs do not
+move when a buffer is selected.  Hidden buffers, whose names start with a
+space, are left out."
+  (let ((buffers (seq-filter
+                  (lambda (buffer)
+                    (and (tuned-panel-buffer-p buffer)
+                         (not (string-prefix-p " " (buffer-name buffer)))))
+                  (buffer-list))))
+    (sort buffers
+          (lambda (a b)
+            (let ((ra (seq-position tuned-panel-roles (tuned-windows-buffer-role a)))
+                  (rb (seq-position tuned-panel-roles (tuned-windows-buffer-role b))))
+              (if (= ra rb)
+                  (string< (buffer-name a) (buffer-name b))
+                (< ra rb)))))))
+
+(defun tuned-panel--tab-name (buffer &optional _buffers)
+  "Return the tab label of BUFFER: what kind of tool it is, and on what."
+  (with-current-buffer buffer
+    (let ((place (file-name-nondirectory (directory-file-name default-directory))))
+      (format " %s "
+              (pcase (tuned-windows-buffer-role buffer)
+                ('dired (concat "Dired " place))
+                ('git-status (concat "Git " place))
+                ('tagbar "Tags")
+                ('eshell "Shell")
+                (_ (buffer-name buffer)))))))
+
+;;; The panel window
+
+(defun tuned-panel-window (&optional frame)
+  "Return the panel window of FRAME, or of the selected frame, or nil."
+  (seq-find (lambda (window) (window-parameter window 'tuned-panel))
+            (window-list frame 'nomini)))
+
+(defvar-keymap tuned-panel-buffer-mode-map
+  :doc "Keys of a tool buffer while it has the panel's tab line."
+  "C-<tab>" #'tuned-panel-next-tab
+  "C-S-<tab>" #'tuned-panel-previous-tab
+  "C-<iso-lefttab>" #'tuned-panel-previous-tab)
+
+(define-minor-mode tuned-panel-buffer-mode
+  "The panel's tab line and tab keys, in one tool buffer."
+  :keymap tuned-panel-buffer-mode-map
+  (if tuned-panel-buffer-mode
+      (progn
+        (setq-local tab-line-tabs-function #'tuned-panel--buffers
+                    tab-line-tab-name-function #'tuned-panel--tab-name
+                    tab-line-close-button-show nil
+                    tab-line-new-button-show nil)
+        (tab-line-mode 1)
+        (add-hook 'kill-buffer-hook #'tuned-panel--before-kill nil t)
+        ;; Evil reads a minor mode's state keys (gt, gT) only when its
+        ;; keymaps are normalized.
+        (when (fboundp 'evil-normalize-keymaps)
+          (evil-normalize-keymaps)))
+    (remove-hook 'kill-buffer-hook #'tuned-panel--before-kill t)
+    (tab-line-mode -1)
+    (kill-local-variable 'tab-line-tabs-function)
+    (kill-local-variable 'tab-line-tab-name-function)
+    (kill-local-variable 'tab-line-close-button-show)
+    (kill-local-variable 'tab-line-new-button-show)))
+
+(defun tuned-panel--before-kill ()
+  "Show another tab before the panel's buffer is killed.
+Emacs deletes a side window whose buffer is killed, which would close the
+whole panel for one tab.  With no other tab, the panel closes."
+  (when-let* ((window (tuned-panel-window))
+              ((eq (window-buffer window) (current-buffer)))
+              (next (seq-find (lambda (buffer) (not (eq buffer (current-buffer))))
+                              (tuned-panel--buffers))))
+    (tuned-panel-show next)))
+
+(defun tuned-panel--setup (buffer)
+  "Give BUFFER the panel's tab line, once."
+  (with-current-buffer buffer
+    (unless tuned-panel-buffer-mode
+      (tuned-panel-buffer-mode 1))))
+
+(defun tuned-panel-show (buffer &optional select)
+  "Show the tool BUFFER in the panel, creating the panel if needed.
+Return the panel window.  With SELECT, select it."
+  (let ((window (or (tuned-panel-window)
+                    (display-buffer-in-side-window
+                     buffer
+                     `((side . right)
+                       (slot . 0)
+                       (window-width . ,tuned-panel-width)
+                       (preserve-size . (t . nil))
+                       (window-parameters . ((tuned-panel . t))))))))
+    (set-window-parameter window 'tuned-panel t)
+    (unless (eq (window-buffer window) buffer)
+      (set-window-buffer window buffer))
+    (tuned-panel--setup buffer)
+    (setq tuned-panel--last buffer)
+    (when select
+      (select-window window))
+    window))
+
+(defun tuned-panel--window-for (buffer)
+  "The `tuned-windows-panel-function' of the mode: the panel for a tool BUFFER."
+  (when (tuned-panel-buffer-p buffer)
+    (tuned-panel-show buffer)))
+
+;;; Commands
+
+(defun tuned-panel--step (n)
+  "Show the tab N tabs after the one the panel shows, wrapping around."
+  (let* ((window (or (tuned-panel-window)
+                     (user-error "The panel is not open: SPC w p opens it")))
+         (tabs (tuned-panel--buffers))
+         (index (or (seq-position tabs (window-buffer window)) 0)))
+    (when tabs
+      (tuned-panel-show (nth (mod (+ index n) (length tabs)) tabs)
+                        (eq (selected-window) window)))))
+
+;;;###autoload
+(defun tuned-panel-next-tab (&optional n)
+  "Show the next tab of the panel, or the Nth next."
+  (interactive "p")
+  (tuned-panel--step (or n 1)))
+
+;;;###autoload
+(defun tuned-panel-previous-tab (&optional n)
+  "Show the previous tab of the panel, or the Nth previous."
+  (interactive "p")
+  (tuned-panel--step (- (or n 1))))
+
+;;;###autoload
+(defun tuned-panel-toggle ()
+  "Hide the panel, or show it again with the tab it showed last."
+  (interactive)
+  (if-let* ((window (tuned-panel-window)))
+      (delete-window window)
+    (let ((buffer (if (tuned-panel-buffer-p tuned-panel--last)
+                      tuned-panel--last
+                    (car (tuned-panel--buffers)))))
+      (unless buffer
+        (user-error "No tool buffer yet: open Dired, Git status, the tagbar or eshell"))
+      (tuned-panel-show buffer t))))
+
+;;; Keeping tools in the panel and files out of it
+
+(defvar tuned-panel--fix-timer nil
+  "Pending check of the windows after a buffer change, or nil.")
+
+(defun tuned-panel--source-window ()
+  "Return the most recently used window that is not a side window."
+  (car (sort (seq-remove (lambda (window) (window-parameter window 'window-side))
+                         (window-list nil 'nomini))
+             (lambda (a b) (> (window-use-time a) (window-use-time b))))))
+
+(defun tuned-panel--fix-panel (window)
+  "Make the panel WINDOW show a tool buffer again, if it shows another buffer.
+A file put in the panel goes to a source window.  When the tool buffer was
+killed and Emacs filled the window with another buffer, the panel shows
+another tab, or closes when there is none."
+  (let ((buffer (window-buffer window))
+        (last tuned-panel--last))
+    (cond
+     ((tuned-panel-buffer-p buffer)
+      (tuned-panel--setup buffer)
+      (setq tuned-panel--last buffer))
+     ((and (tuned-panel-buffer-p last) (not (eq last buffer)))
+      ;; Something showed a file here: give the panel its tab back and show
+      ;; the file where files go.
+      (let ((selected (eq (selected-window) window)))
+        (set-window-buffer window last)
+        (let ((target (or (tuned-panel--source-window)
+                          (tuned-windows-new-window))))
+          (set-window-buffer target buffer)
+          (when selected
+            (select-window target)))))
+     ((tuned-panel--buffers)
+      (tuned-panel-show (car (tuned-panel--buffers))))
+     (t (ignore-errors (delete-window window))))))
+
+(defun tuned-panel--fix-source-windows (panel)
+  "Move tool buffers shown in source windows into the PANEL window.
+The source window goes back to the buffer it showed before."
+  (dolist (window (window-list nil 'nomini))
+    (let ((buffer (window-buffer window)))
+      (when (and (not (eq window panel))
+                 (not (window-parameter window 'window-side))
+                 (tuned-panel-buffer-p buffer))
+        (let ((selected (eq (selected-window) window)))
+          (switch-to-prev-buffer window)
+          (when (eq (window-buffer window) buffer)
+            ;; No other buffer to go back to: keep the window, empty.
+            (set-window-buffer window (get-scratch-buffer-create)))
+          (tuned-panel-show buffer selected))))))
+
+(defun tuned-panel--fix ()
+  "Keep tool buffers in the panel and every other buffer out of it."
+  (setq tuned-panel--fix-timer nil)
+  (when tuned-panel-mode
+    (let ((panel (tuned-panel-window)))
+      (when panel
+        (tuned-panel--fix-panel panel))
+      (tuned-panel--fix-source-windows (tuned-panel-window)))))
+
+(defun tuned-panel--buffer-changed (_frame)
+  "Check the windows after redisplay, once a window showed another buffer.
+`window-buffer-change-functions' runs during redisplay, where windows must
+not change; a zero-delay timer does the work after it."
+  (unless (timerp tuned-panel--fix-timer)
+    (setq tuned-panel--fix-timer (run-at-time 0 nil #'tuned-panel--fix))))
+
+;;; The mode
+
+;;;###autoload
+(define-minor-mode tuned-panel-mode
+  "Show Dired, the Git status, the tagbar and eshell in a panel on the right.
+The panel has a tab per tool buffer; see `tuned-panel'.  With the mode off,
+windows follow `tuned-windows' alone."
+  :global t
+  :group 'tuned-panel
+  (if tuned-panel-mode
+      (progn
+        (setq tuned-windows-panel-function #'tuned-panel--window-for)
+        (add-hook 'window-buffer-change-functions #'tuned-panel--buffer-changed))
+    (setq tuned-windows-panel-function nil)
+    (remove-hook 'window-buffer-change-functions #'tuned-panel--buffer-changed)
+    (when-let* ((window (tuned-panel-window)))
+      (set-window-parameter window 'tuned-panel nil))))
+
+;;; Evil: gt and gT switch tabs, SPC w p shows and hides the panel
+
+(declare-function evil-define-key* "evil-core" (state keymap key def &rest bindings))
+(declare-function evil-normalize-keymaps "evil-core" (&optional state))
+(declare-function tuned-sk-bind "tuned-key-bindings" (map &rest specs))
+(defvar tuned-leader-map)
+
+(with-eval-after-load 'evil
+  (evil-define-key* 'normal tuned-panel-buffer-mode-map
+                    (kbd "g t") #'tuned-panel-next-tab
+                    (kbd "g T") #'tuned-panel-previous-tab))
+
+(with-eval-after-load 'tuned-key-bindings
+  (tuned-sk-bind tuned-leader-map "w p" "panel" #'tuned-panel-toggle))
+
+(provide 'tuned-panel)
+;;; tuned-panel.el ends here

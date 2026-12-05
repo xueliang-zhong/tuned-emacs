@@ -47,6 +47,13 @@ Each item links to the report that describes the measurement and the change.
   item, `:cn` and `:cp` or `]q` and `[q` step through the list from any
   window, and `:copen` and `:cclose` show and hide it. See
   [lisp/tuned-quickfix.el](lisp/tuned-quickfix.el).
+- **Tools in a right-hand panel with tabs (`tuned-panel-mode`).** Dired, Git
+  status, the tagbar and eshell share one panel on the right of the frame,
+  as in an IDE, and the source windows keep the rest. A tab line at the top
+  of the panel has a tab per tool buffer; click one, or press C-<tab> or
+  `gt`, to switch. `SPC w p` hides and shows the panel. Files opened from
+  the panel go to a source window. The mode is off by default. See
+  [lisp/tuned-panel.el](lisp/tuned-panel.el).
 - **Async Git status (`tuned-git-status`).** A git status buffer that
   works like magit-status, so opening it does not block the UI. The
   git commands run in parallel, and only the render runs on the UI

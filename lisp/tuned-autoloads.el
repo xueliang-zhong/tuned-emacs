@@ -378,6 +378,50 @@ Vertico and Consult apply.
 (register-definition-prefixes "tuned-package-install" '("tuned-package-install-"))
 
 
+;;; Generated autoloads from tuned-panel.el
+
+(autoload 'tuned-panel-next-tab "tuned-panel"
+"Show the next tab of the panel, or the Nth next.
+
+(fn &optional N)" t)
+(autoload 'tuned-panel-previous-tab "tuned-panel"
+"Show the previous tab of the panel, or the Nth previous.
+
+(fn &optional N)" t)
+(autoload 'tuned-panel-toggle "tuned-panel"
+"Hide the panel, or show it again with the tab it showed last." t)
+(defvar tuned-panel-mode nil
+"Non-nil if Tuned-Panel mode is enabled.
+See the `tuned-panel-mode' command
+for a description of this minor mode.
+Setting this variable directly does not take effect;
+either customize it (see the info node `Easy Customization')
+or call the function `tuned-panel-mode'.")
+(custom-autoload 'tuned-panel-mode "tuned-panel" nil)
+(autoload 'tuned-panel-mode "tuned-panel"
+"Show Dired, the Git status, the tagbar and eshell in a panel on the right.
+
+The panel has a tab per tool buffer; see `tuned-panel'.  With the mode off,
+windows follow `tuned-windows' alone.
+
+This is a global minor mode.  If called interactively, toggle the
+`Tuned-Panel mode' mode.  If the prefix argument is positive, enable the
+mode, and if it is zero or negative, disable the mode.
+
+If called from Lisp, toggle the mode if ARG is `toggle'.  Enable the
+mode if ARG is nil, omitted, or is a positive number.  Disable the mode
+if ARG is a negative number.
+
+To check whether the minor mode is enabled in the current buffer,
+evaluate `(default-value \\='tuned-panel-mode)'.
+
+The mode's hook is called both when the mode is enabled and when it is
+disabled.
+
+(fn &optional ARG)" t)
+(register-definition-prefixes "tuned-panel" '("tuned-panel-"))
+
+
 ;;; Generated autoloads from tuned-perf-probes.el
 
 (register-definition-prefixes "tuned-perf-probes" '("tuned-perf--"))
