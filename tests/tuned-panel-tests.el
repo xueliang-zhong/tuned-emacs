@@ -107,6 +107,42 @@ Evil's window moves are remapped to it in the panel."
                 (keymap-lookup tuned-panel-buffer-mode-map
                                (format "<remap> <%s>" (car binding)))))))
 
+(ert-deftest tuned-panel-survives-side-windows-being-rebuilt ()
+  "Hiding and restoring the side windows, as Evil's C-w H/J/K/L in a source
+window does, keeps the panel the panel."
+  (tuned-panel-tests--with-panel
+    (let ((shell (tuned-panel-tests--buffer "*eshell*")))
+      (tuned-panel-show shell)
+      (should (member '(tuned-panel . writable) window-persistent-parameters))
+      (window-toggle-side-windows)
+      (window-toggle-side-windows)
+      (let ((panel (tuned-panel-window)))
+        (should panel)
+        (should (eq shell (window-buffer panel)))
+        (should (window-parameter panel 'tuned-panel))))))
+
+(ert-deftest tuned-panel-finds-a-panel-that-lost-its-mark ()
+  "A side window showing a panel buffer without the mark is found and marked."
+  (tuned-panel-tests--with-panel
+    (let* ((shell (tuned-panel-tests--buffer "*eshell*"))
+           (window (tuned-panel-show shell)))
+      (set-window-parameter window 'tuned-panel nil)
+      (should (eq window (tuned-panel-window)))
+      (should (window-parameter window 'tuned-panel)))))
+
+(ert-deftest tuned-panel-lets-golden-ratio-resize-it ()
+  "While golden-ratio runs the panel's size is free; afterwards it is
+preserved again, at the size golden-ratio left."
+  (let ((tuned-panel-side 'right))
+    (tuned-panel-tests--with-panel
+      (let ((panel (tuned-panel-show (tuned-panel-tests--buffer "*eshell*")))
+            during)
+        (should (window-preserved-size panel t))
+        (tuned-panel--golden-ratio
+         (lambda () (setq during (window-preserved-size panel t))))
+        (should-not during)
+        (should (window-preserved-size panel t))))))
+
 (ert-deftest tuned-panel-tabs-follow-the-role-order ()
   "Tabs are Dired, Git status, tagbar, eshell, as `tuned-panel-roles' says."
   (tuned-panel-tests--with-panel

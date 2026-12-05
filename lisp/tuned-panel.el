@@ -178,9 +178,20 @@ BUFFERS, the tabs, hold more than one."
 ;;; The panel window
 
 (defun tuned-panel-window (&optional frame)
-  "Return the panel window of FRAME, or of the selected frame, or nil."
-  (seq-find (lambda (window) (window-parameter window 'tuned-panel))
-            (window-list frame 'nomini)))
+  "Return the panel window of FRAME, or of the selected frame, or nil.
+The panel is the window marked `tuned-panel'.  Should a command rebuild the
+side windows without that mark, a side window that shows a panel buffer is
+the panel: it is marked again and returned."
+  (let ((windows (window-list frame 'nomini)))
+    (or (seq-find (lambda (window) (window-parameter window 'tuned-panel)) windows)
+        (and (bound-and-true-p tuned-panel-mode)
+             (when-let* ((window (seq-find
+                                  (lambda (window)
+                                    (and (window-parameter window 'window-side)
+                                         (tuned-panel-buffer-p (window-buffer window))))
+                                  windows)))
+               (set-window-parameter window 'tuned-panel t)
+               window)))))
 
 (defvar-keymap tuned-panel-buffer-mode-map
   :doc "Keys of a tool buffer while it has the panel's tab line.
@@ -724,6 +735,26 @@ not change; a zero-delay timer does the work after it."
   (unless (timerp tuned-panel--fix-timer)
     (setq tuned-panel--fix-timer (run-at-time 0 nil #'tuned-panel--fix))))
 
+;;; golden-ratio
+
+(defun tuned-panel--golden-ratio (orig &rest args)
+  "Let golden-ratio, ORIG called with ARGS, resize the panel too.
+The panel keeps its size while the source windows are split or balanced
+\(its size is preserved), which also stopped golden-ratio from widening a
+selected panel or narrowing it for a selected source window.  The size is
+free while golden-ratio runs, and preserved again at the size it chose."
+  (let ((panel (tuned-panel-window)))
+    (if (not panel)
+        (apply orig args)
+      (let ((across (not (memq tuned-panel-side '(top bottom)))))
+        (window-preserve-size panel across nil)
+        (unwind-protect (apply orig args)
+          (when (window-live-p panel)
+            (window-preserve-size panel across t)))))))
+
+(with-eval-after-load 'golden-ratio
+  (advice-add 'golden-ratio :around #'tuned-panel--golden-ratio))
+
 ;;; The + when the click comes from another window
 
 (defvar tuned-panel--saved-new-tab-choice nil
@@ -760,6 +791,10 @@ windows follow `tuned-windows' alone."
   (if tuned-panel-mode
       (progn
         (setq tuned-windows-panel-function #'tuned-panel--window-for)
+        ;; Evil's C-w H, J, K and L in a source window hide the side windows
+        ;; and rebuild them from their saved state, as `window-toggle-side-windows'
+        ;; does; only the parameters named here are kept in that state.
+        (add-to-list 'window-persistent-parameters '(tuned-panel . writable))
         (unless (eq (default-value 'tab-line-new-tab-choice)
                     #'tuned-panel--new-tab-choice)
           (setq tuned-panel--saved-new-tab-choice
@@ -767,6 +802,8 @@ windows follow `tuned-windows' alone."
           (setq-default tab-line-new-tab-choice #'tuned-panel--new-tab-choice))
         (add-hook 'window-buffer-change-functions #'tuned-panel--buffer-changed))
     (setq tuned-windows-panel-function nil)
+    (setq window-persistent-parameters
+          (delete '(tuned-panel . writable) window-persistent-parameters))
     (when (eq (default-value 'tab-line-new-tab-choice) #'tuned-panel--new-tab-choice)
       (setq-default tab-line-new-tab-choice
                     (or tuned-panel--saved-new-tab-choice t)))
