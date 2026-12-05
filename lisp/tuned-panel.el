@@ -275,31 +275,47 @@ Return the panel window.  With SELECT, select it."
 
 (defun tuned-panel--key-label (key)
   "Return KEY, a `key-description', as a keyboard labels it.
-<f9> reads F9; on macOS, where Command is the super modifier, s-. reads ⌘."
-  (let ((label (replace-regexp-in-string "<f\\([0-9]+\\)>" "F\\1" key)))
+<f9> reads F9 and <tab> reads Tab; on macOS, where Command is the super
+modifier, s-. reads ⌘."
+  (let ((label (replace-regexp-in-string
+                "<tab>" "Tab"
+                (replace-regexp-in-string "<f\\([0-9]+\\)>" "F\\1" key))))
     (if (eq system-type 'darwin)
         (replace-regexp-in-string "\\(\\`\\|[- ]\\)s-" "\\1⌘" label)
       label)))
 
-(defun tuned-panel--keys (command)
+(declare-function evil-get-auxiliary-keymap "evil-core" (map state &optional create ignore-parent))
+
+(defun tuned-panel--keys (command &optional map)
   "Return the keys bound to COMMAND, as strings: global keys, then SPC keys.
-At most three are given, enough to show how to open a tool."
-  (let ((keys (append
-               (mapcar #'key-description
-                       (where-is-internal command (list (current-global-map))))
-               (and (boundp 'tuned-leader-map)
-                    (mapcar (lambda (key) (concat "SPC " (key-description key)))
-                            (where-is-internal command (list tuned-leader-map)))))))
+With MAP, the keys come from MAP and its keymap for Evil's normal state
+instead, as for the tab keys of the panel buffers.  At most three are
+given, enough to show how to open a tool."
+  (let ((keys
+         (if map
+             (mapcar #'key-description
+                     (where-is-internal
+                      command
+                      (delq nil (list map
+                                      (and (fboundp 'evil-get-auxiliary-keymap)
+                                           (evil-get-auxiliary-keymap map 'normal))))))
+           (append
+            (mapcar #'key-description
+                    (where-is-internal command (list (current-global-map))))
+            (and (boundp 'tuned-leader-map)
+                 (mapcar (lambda (key) (concat "SPC " (key-description key)))
+                         (where-is-internal command (list tuned-leader-map))))))))
     (mapcar #'tuned-panel--key-label
-            (seq-take (seq-remove (lambda (key)
-                                          ;; Menus, remaps and system events
-                                          ;; (frames, focus, touch) are not keys
-                                          ;; anyone presses.
-                                          (string-match-p
-                                           "menu-bar\\|remap\\|mouse\\|wheel\\|touch\\|frame\\|focus\\|-event>"
-                                           key))
-                                  (delete-dups keys))
-                      3))))
+            (seq-take
+             (seq-remove (lambda (key)
+                           ;; Menus, remaps, system events (frames, focus,
+                           ;; touch) and Evil's state keymaps stored in the
+                           ;; map are not keys anyone presses.
+                           (string-match-p
+                            "menu-bar\\|remap\\|mouse\\|wheel\\|touch\\|frame\\|focus\\|-event>\\|-state>"
+                            key))
+                         (delete-dups keys))
+             3))))
 
 (defun tuned-panel--tool-buffer (role)
   "Return an open tool buffer of ROLE, or nil."
@@ -342,13 +358,17 @@ q closes the page."
 
 (defun tuned-panel--launcher-lines ()
   "Return the launcher's lines, as (LABEL KEYS OPEN ACTION).
-ACTION is a tool of `tuned-panel-tools', or `hide' for the last line."
+ACTION is a tool of `tuned-panel-tools', `next' for the line that cycles
+through the tabs, or `hide' for the last line."
   (append
    (mapcar (lambda (tool)
              (list (nth 1 tool) (tuned-panel--keys (nth 2 tool))
                    (and (tuned-panel--tool-buffer (nth 0 tool)) t) tool))
            tuned-panel-tools)
-   (list (list "Hide the panel" (tuned-panel--keys #'tuned-panel-toggle) nil 'hide))))
+   (list (list "Cycle through tabs"
+               (tuned-panel--keys #'tuned-panel-next-tab tuned-panel-buffer-mode-map)
+               nil 'next)
+         (list "Hide the panel" (tuned-panel--keys #'tuned-panel-toggle) nil 'hide))))
 
 (defun tuned-panel--launcher-render ()
   "Draw the launcher page for the width of its window.
@@ -386,7 +406,14 @@ Claude app; a tool already open is marked open."
       (set-window-point window (point)))))
 
 (defun tuned-panel--launcher-run (action)
-  "Do the launcher ACTION: open a tool in the page's place, or hide the panel."
+  "Do the launcher ACTION: open a tool in the page's place, or hide the panel.
+The `next' action shows the next tab and keeps the page among the tabs."
+  (if (eq action 'next)
+      (tuned-panel-next-tab)
+    (tuned-panel--launcher-run-and-close action)))
+
+(defun tuned-panel--launcher-run-and-close (action)
+  "Close the launcher page, then open the tool ACTION, or hide the panel."
   (let ((launcher (get-buffer tuned-panel--launcher-name)))
     ;; The page goes first: the panel then shows another tab, or closes,
     ;; and the tool opens in it as it would from anywhere.

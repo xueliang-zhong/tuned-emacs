@@ -211,6 +211,7 @@
               (with-current-buffer page
                 (should (string-match-p "Shell +C-c z z" (buffer-string)))
                 (should (string-match-p "Git status  open" (buffer-string)))
+                (should (string-match-p "Cycle through tabs +C-Tab" (buffer-string)))
                 (should (string-match-p "Hide the panel" (buffer-string))))))
         (keymap-unset global-map "C-c z z" t)))))
 
