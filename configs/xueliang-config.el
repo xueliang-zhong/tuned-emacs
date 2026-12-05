@@ -1156,9 +1156,13 @@ built-in mode such as `text-mode' costs nothing and is kept."
 
 ;; Tools on the right, as in an IDE: Dired (F9), Git status, the tagbar (F7)
 ;; and eshell (F5) share one panel with a tab per buffer.  C-<tab> or gt
-;; switches tabs, SPC w p hides and shows the panel.  See lisp/tuned-panel.el.
+;; switches tabs, SPC . hides and shows the panel.  See lisp/tuned-panel.el.
 (when (fboundp 'tuned-panel-mode)
   (tuned-panel-mode 1))
+;; Cmd-. shows and hides the panel on macOS (Command is super), as in the
+;; Claude Code app; SPC . does the same everywhere.
+(when xueliang-mac-p
+  (keymap-global-set "s-." #'tuned-panel-toggle))
 ;; The + on the panel's tab line lists these, with the keys bound to them:
 ;; my own commands, so it shows F9, F5 and SPC ' rather than the defaults.
 (setq tuned-panel-tools
