@@ -453,6 +453,15 @@ choosing another opens it."
   (tuned-panel--step (- (or n 1))))
 
 ;;;###autoload
+(defun tuned-panel-close-tab ()
+  "Close the tab the panel shows, as its x does: kill the tab's buffer.
+The panel then shows another tab, or closes after its last one."
+  (interactive)
+  (let ((window (or (tuned-panel-window)
+                    (user-error "The panel is not open"))))
+    (tuned-panel--close-tab (window-buffer window))))
+
+;;;###autoload
 (defun tuned-panel-toggle ()
   "Hide the panel, or show it again with the tab it showed last."
   (interactive)

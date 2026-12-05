@@ -275,6 +275,16 @@ source window, not from the panel."
       (tuned-panel--open-tool '(eshell "Shell" tuned-panel-tests--open-shell))
       (should (eq source-buffer tuned-panel-tests--ran-from)))))
 
+(ert-deftest tuned-panel-close-tab-closes-the-shown-tab ()
+  "The close command kills the tab the panel shows; another tab takes its place."
+  (tuned-panel-tests--with-panel
+    (let* ((git (tuned-panel-tests--buffer "*git-status: repo*"))
+           (shell (tuned-panel-tests--buffer "*eshell*"))
+           (panel (progn (tuned-panel-show git) (tuned-panel-show shell))))
+      (tuned-panel-close-tab)
+      (should-not (buffer-live-p shell))
+      (should (eq git (window-buffer panel))))))
+
 (ert-deftest tuned-panel-toggle-reopens-the-last-tab ()
   "Toggling hides the panel and brings it back with the same tab."
   (tuned-panel-tests--with-panel

@@ -404,6 +404,9 @@ choosing another opens it." t)
 "Show the previous tab of the panel, or the Nth previous.
 
 (fn &optional N)" t)
+(autoload 'tuned-panel-close-tab "tuned-panel"
+"Close the tab the panel shows, as its x does: kill the tab's buffer.
+The panel then shows another tab, or closes after its last one." t)
 (autoload 'tuned-panel-toggle "tuned-panel"
 "Hide the panel, or show it again with the tab it showed last." t)
 (defvar tuned-panel-mode nil
