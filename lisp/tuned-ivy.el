@@ -85,28 +85,50 @@ alist, failed before showing their list.  For the call the nil predicate is
 (when (require 'ivy-rich nil t)
   (ivy-rich-mode 1))
 
+(defface tuned-ivy-posframe-input
+  '((t (:height 1.2)))
+  "Face for the input line of the ivy posframe: the prompt and what is typed."
+  :group 'ivy-posframe)
+
+(defvar ivy-posframe-buffer)
+
+(defun tuned-ivy--enlarge-input-line (&rest _)
+  "Add `tuned-ivy-posframe-input' to the input line of the ivy posframe."
+  (when (buffer-live-p (get-buffer ivy-posframe-buffer))
+    (with-current-buffer ivy-posframe-buffer
+      (save-excursion
+        (goto-char (point-min))
+        (add-face-text-property (point-min) (line-end-position)
+                                'tuned-ivy-posframe-input 'append)))))
+
 ;; On a graphical display the lists float in a child frame at the centre of
 ;; the frame.  Only the display function changes: the matching, the candidates
 ;; and the keys stay ivy's.  A terminal has no child frames, so ivy keeps
 ;; drawing the list in the minibuffer there.
 ;; The child frame has a fixed size and a visible border.  The size is in
-;; characters and lines: 100 columns, and 14 lines for the prompt and the
-;; 12 candidates of `ivy-height'.  The minimum is set to the same size, so the
-;; frame does not shrink to fit a short list, and a list that is shorter
-;; leaves the rest of the frame empty.  The border is 2 pixels, in gray50
-;; set in the user theme so it outlives theme switches.
+;; characters and lines: 100 columns and 16 lines.  `ivy-height' is 15 here,
+;; so the prompt line and the candidates fill the 16 lines: ivy draws one
+;; candidate line fewer than `ivy-height' in the posframe.  The minimum is set
+;; to the same size, so the frame does not shrink to fit a short list.  The
+;; border is 2 pixels, in gray50 set in the user theme so it outlives theme
+;; switches.
 (when (and (display-graphic-p) (require 'ivy-posframe nil t))
   (setq ivy-posframe-display-functions-alist
         '((t . ivy-posframe-display-at-frame-center))
         ivy-posframe-width 100
         ivy-posframe-min-width 100
-        ivy-posframe-height 14
-        ivy-posframe-min-height 14
-        ivy-posframe-border-width 2)
+        ivy-posframe-height 16
+        ivy-posframe-min-height 16
+        ivy-posframe-border-width 2
+        ivy-height 15)
   (custom-theme-set-faces
    'user
    '(ivy-posframe-border ((t (:background "gray50")))))
-  (ivy-posframe-mode 1))
+  (ivy-posframe-mode 1)
+  ;; The input line (the prompt and what is typed) is one size larger than the
+  ;; candidates.  `ivy-posframe--add-prompt' redraws that line on every
+  ;; update, so the face is added again after each redraw.
+  (advice-add 'ivy-posframe--add-prompt :after #'tuned-ivy--enlarge-input-line))
 
 ;; swiper's line in the buffer looks like ivy's current line in the list: the
 ;; region's background under the normal text, and only the matches in colour.
