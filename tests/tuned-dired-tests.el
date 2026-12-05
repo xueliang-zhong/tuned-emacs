@@ -687,67 +687,12 @@ The program is `insert-directory-program', which is `gls' on some Macs."
                (delete-directory tuned-dired-conformance--directory t))
              (setq tuned-dired-conformance--directory nil)))
 
-;;; h and l follow the side Dired is on
+;;; h and l are the same wherever Dired is
 
-(defun tuned-dired-tests--h-and-l ()
-  "Return what h and l run in the selected window, as (H L)."
-  (let (ran)
-    (cl-letf (((symbol-function 'tuned-dired-open) (lambda () (push 'open ran)))
-              ((symbol-function 'tuned-dired-up-directory) (lambda () (push 'up ran)))
-              ((symbol-function 'evil-forward-char) (lambda (&rest _) (interactive) (push 'move ran))))
-      (tuned-dired-left)
-      (tuned-dired-right))
-    (nreverse ran)))
-
-(ert-deftest tuned-dired-h-goes-up-and-l-opens-on-the-left ()
-  "In an ordinary window, h goes up a folder and l opens the entry."
-  (save-window-excursion
-    (delete-other-windows)
-    (should (equal '(up open) (tuned-dired-tests--h-and-l)))))
-
-(ert-deftest tuned-dired-h-opens-and-l-moves-in-the-right-panel ()
-  "In a side window on the right, h opens the entry and l only moves."
-  (let ((buffer (get-buffer-create " *tuned-dired-tests-right*")))
-    (unwind-protect
-        (save-window-excursion
-          (delete-other-windows)
-          (select-window (display-buffer-in-side-window buffer '((side . right))))
-          (should (equal '(open move) (tuned-dired-tests--h-and-l))))
-      (kill-buffer buffer))))
-
-(ert-deftest tuned-dired-h-skips-dot-entries-in-the-right-panel ()
-  "In the right panel, h on `.' or `..' opens nothing."
-  (let ((buffer (get-buffer-create " *tuned-dired-tests-dots*")))
-    (unwind-protect
-        (save-window-excursion
-          (delete-other-windows)
-          (select-window (display-buffer-in-side-window buffer '((side . right))))
-          (dolist (name '("." ".."))
-            (cl-letf (((symbol-function 'dired-get-filename) (lambda (&rest _) name)))
-              (should (equal nil (tuned-dired-tests--h-and-l-h-only))))))
-      (kill-buffer buffer))))
-
-(defun tuned-dired-tests--h-and-l-h-only ()
-  "Return what h alone runs in the selected window."
-  (let (ran)
-    (cl-letf (((symbol-function 'tuned-dired-open) (lambda () (push 'open ran)))
-              ((symbol-function 'tuned-dired-up-directory) (lambda () (push 'up ran))))
-      (tuned-dired-left))
-    ran))
-
-(ert-deftest tuned-dired-help-describes-h-and-l-for-the-side ()
-  "The ? list says what h and l do where Dired is: on the left or in the panel."
-  (save-window-excursion
-    (delete-other-windows)
-    (should (equal "Up to the parent folder" (tuned-dired--h-description)))
-    (should (string-prefix-p "Open the file" (tuned-dired--l-description)))
-    (let ((buffer (get-buffer-create " *tuned-dired-tests-help*")))
-      (unwind-protect
-          (progn
-            (select-window (display-buffer-in-side-window buffer '((side . right))))
-            (should (equal "Open the entry (not . or ..)" (tuned-dired--h-description)))
-            (should (equal "Move right" (tuned-dired--l-description))))
-        (kill-buffer buffer)))))
+(ert-deftest tuned-dired-h-goes-up-and-l-opens-everywhere ()
+  "h goes up a folder and l opens, in a window or in the side panel alike."
+  (should (eq #'tuned-dired-up-directory (keymap-lookup tuned-dired-mode-map "h")))
+  (should (eq #'tuned-dired-open (keymap-lookup tuned-dired-mode-map "l"))))
 
 (provide 'tuned-dired-tests)
 ;;; tuned-dired-tests.el ends here
