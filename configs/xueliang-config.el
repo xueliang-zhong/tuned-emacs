@@ -377,12 +377,18 @@ would be whole sentences, and in buffers larger than
 (declare-function tuned-panel-toggle "tuned-panel" ())
 
 (defun xueliang-dired-panel ()
-  "Show Dired in the right-hand panel, or hide the panel when it shows Dired."
+  "Show Dired in the right-hand panel, or hide the panel when it shows Dired.
+The panel shows the file names only, as the far-left sidebar did, and the
+line at point is highlighted, as it was there."
   (let ((panel (tuned-panel-window)))
     (if (and panel (xueliang-dired-sidebar--dired-p panel))
         (tuned-panel-toggle)
       (xueliang-cd-current-dir)
-      (tuned-dired default-directory))))
+      (tuned-dired default-directory)
+      (when-let* ((window (tuned-panel-window)))
+        (with-current-buffer (window-buffer window)
+          (when (derived-mode-p 'dired-mode)
+            (hl-line-mode 1)))))))
 
 (defun xueliang-dired-sidebar ()
   "Toggle an async dired sidebar on the far left.

@@ -10,6 +10,7 @@
 
 (require 'ert)
 (require 'tuned-panel)
+(require 'dired)
 
 (defvar tuned-panel-tests--buffers nil
   "Buffers a test made, killed when it ends.")
@@ -78,6 +79,14 @@
       (should (equal (list dired git shell)
                      (seq-filter (lambda (b) (memq b (list dired git shell)))
                                  (tuned-panel--buffers)))))))
+
+(ert-deftest tuned-panel-dired-shows-file-names-only ()
+  "A Dired listing in the narrow panel hides its details."
+  (tuned-panel-tests--with-panel
+    (let ((dired (dired-noselect temporary-file-directory)))
+      (push dired tuned-panel-tests--buffers)
+      (tuned-panel-show dired)
+      (should (buffer-local-value 'dired-hide-details-mode dired)))))
 
 (ert-deftest tuned-panel-next-and-previous-tab-wrap-around ()
   "The tab keys step through the tool buffers and wrap at the ends."

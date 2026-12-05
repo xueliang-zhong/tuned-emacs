@@ -18,7 +18,8 @@
 ;; tool buffer, so a click switches between them; C-<tab> and C-S-<tab>, or gt
 ;; and gT in Evil's normal state, do the same from the keyboard.  SPC w p or
 ;; `tuned-panel-toggle' hides the panel and brings it back with the tab last
-;; shown.  Which buffers count as tools is `tuned-panel-roles', a list of
+;; shown.  A Dired listing in the narrow panel shows the file names only;
+;; `(' shows the details again.  Which buffers count as tools is `tuned-panel-roles', a list of
 ;; `tuned-windows' roles.
 ;;
 ;; The panel follows the window policy of `tuned-windows': every command that
@@ -110,6 +111,8 @@ space, are left out."
   "C-S-<tab>" #'tuned-panel-previous-tab
   "C-<iso-lefttab>" #'tuned-panel-previous-tab)
 
+(declare-function dired-hide-details-mode "dired" (&optional arg))
+
 (define-minor-mode tuned-panel-buffer-mode
   "The panel's tab line and tab keys, in one tool buffer."
   :keymap tuned-panel-buffer-mode-map
@@ -121,6 +124,10 @@ space, are left out."
                     tab-line-new-button-show nil)
         (tab-line-mode 1)
         (add-hook 'kill-buffer-hook #'tuned-panel--before-kill nil t)
+        ;; The panel is narrow: a Dired listing shows the file names only.
+        ;; `(' shows the details again.
+        (when (derived-mode-p 'dired-mode)
+          (dired-hide-details-mode 1))
         ;; Evil reads a minor mode's state keys (gt, gT) only when its
         ;; keymaps are normalized.
         (when (fboundp 'evil-normalize-keymaps)
