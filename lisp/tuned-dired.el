@@ -24,8 +24,8 @@
 ;;   TAB         preview the entry at point in a source window
 ;;
 ;; In the right-hand panel (`tuned-panel-mode') the source windows are to the
-;; left, so h opens the entry instead and l just moves the cursor; RET opens
-;; the entry everywhere.
+;; left, so h opens the entry instead (but not `.' or `..') and l just moves
+;; the cursor; RET opens the entry everywhere.
 ;;
 ;; Pointing at a file for `tuned-dired-preview-idle' seconds (0.3 s by default)
 ;; starts the same preview.  File previews run `file' and then `head' in the
@@ -416,16 +416,34 @@ That is the panel of `tuned-panel-mode', whose source windows are to the left."
 
 (declare-function evil-forward-char "evil-commands" (&optional count crosslines noerror))
 
+(defun tuned-dired--dot-entry-p ()
+  "Non-nil when the current line is the `.' or `..' entry."
+  (member (ignore-errors (dired-get-filename 'no-dir t)) '("." "..")))
+
 ;;;###autoload
 (defun tuned-dired-left ()
   "h: go up to the parent folder, or open the entry in the right-hand panel.
 In a window on the left, h moves away from the source windows, as Vim's
 file browsers do.  In the panel on the right the source windows are to the
-left, so h opens the entry at point, as l does elsewhere."
+left, so h opens the entry at point, as l does elsewhere; on `.' and `..'
+it does nothing there, since entering them is not opening anything."
   (interactive)
+  (cond
+   ((not (tuned-dired--on-right-p)) (tuned-dired-up-directory))
+   ((tuned-dired--dot-entry-p) nil)
+   (t (tuned-dired-open))))
+
+(defun tuned-dired--h-description ()
+  "What h does here, for the ? list: it depends on the side Dired is on."
   (if (tuned-dired--on-right-p)
-      (tuned-dired-open)
-    (tuned-dired-up-directory)))
+      "Open the entry (not . or ..)"
+    "Up to the parent folder"))
+
+(defun tuned-dired--l-description ()
+  "What l does here, for the ? list: it depends on the side Dired is on."
+  (if (tuned-dired--on-right-p)
+      "Move right"
+    "Open the file, or enter the folder"))
 
 ;;;###autoload
 (defun tuned-dired-right ()
@@ -880,10 +898,10 @@ reading a directory and refreshing it happen in a subprocess."
    ("<" "Previous directory line" dired-prev-dirline)
    (">" "Next directory line" dired-next-dirline)
    ("^" "Up to the parent folder" dired-up-directory)
-   ("h" "Up a folder; in the panel, open the entry" tuned-dired-left)
+   ("h" tuned-dired--h-description tuned-dired-left)
    ("J" "Jump to a file by name" dired-goto-file))
   ("Open"
-   ("l" "Open the entry (not in the panel)" tuned-dired-right)
+   ("l" tuned-dired--l-description tuned-dired-right)
    ("a" "Open in place of this folder" dired-find-alternate-file)
    ("v" "View the file read-only" dired-view-file)
    ("F" "Open all marked files" dired-do-find-marked-files)
