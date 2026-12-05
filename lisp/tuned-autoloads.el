@@ -99,6 +99,15 @@ eshell, the tagbar and other special windows keep their buffers." t)
 (autoload 'tuned-dired-open "tuned-dired"
 "Open the entry at point.
 A file goes to a source window.  A directory is `cd' in this window." t)
+(autoload 'tuned-dired-left "tuned-dired"
+"h: go up to the parent folder, or open the entry in the right-hand panel.
+In a window on the left, h moves away from the source windows, as Vim's
+file browsers do.  In the panel on the right the source windows are to the
+left, so h opens the entry at point, as l does elsewhere." t)
+(autoload 'tuned-dired-right "tuned-dired"
+"l: open the entry at point; in the right-hand panel, just move right.
+In the panel h opens the entry, so l keeps no Dired meaning there and moves
+the cursor, as l does in any buffer." t)
 (autoload 'tuned-dired-preview-quit "tuned-dired"
 "Close the preview window.
 A window opened for the preview is deleted.  A source window the preview

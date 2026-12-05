@@ -23,6 +23,10 @@
 ;;   l / RET     open the file in a source window, or cd here for a directory
 ;;   TAB         preview the entry at point in a source window
 ;;
+;; In the right-hand panel (`tuned-panel-mode') the source windows are to the
+;; left, so h opens the entry instead and l just moves the cursor; RET opens
+;; the entry everywhere.
+;;
 ;; Pointing at a file for `tuned-dired-preview-idle' seconds (0.3 s by default)
 ;; starts the same preview.  File previews run `file' and then `head' in the
 ;; background, so they are bounded work even for a huge file.  Folders, `.'
@@ -402,6 +406,37 @@ A file goes to a source window.  A directory is `cd' in this window."
     (if (file-directory-p entry)
         (tuned-dired--cd entry)
       (tuned-dired--open-other-window entry))))
+
+;;; h and l: toward the source windows opens
+
+(defun tuned-dired--on-right-p ()
+  "Non-nil when the selected window is a side window on the right.
+That is the panel of `tuned-panel-mode', whose source windows are to the left."
+  (eq (window-parameter nil 'window-side) 'right))
+
+(declare-function evil-forward-char "evil-commands" (&optional count crosslines noerror))
+
+;;;###autoload
+(defun tuned-dired-left ()
+  "h: go up to the parent folder, or open the entry in the right-hand panel.
+In a window on the left, h moves away from the source windows, as Vim's
+file browsers do.  In the panel on the right the source windows are to the
+left, so h opens the entry at point, as l does elsewhere."
+  (interactive)
+  (if (tuned-dired--on-right-p)
+      (tuned-dired-open)
+    (tuned-dired-up-directory)))
+
+;;;###autoload
+(defun tuned-dired-right ()
+  "l: open the entry at point; in the right-hand panel, just move right.
+In the panel h opens the entry, so l keeps no Dired meaning there and moves
+the cursor, as l does in any buffer."
+  (interactive)
+  (cond
+   ((not (tuned-dired--on-right-p)) (tuned-dired-open))
+   ((fboundp 'evil-forward-char) (call-interactively #'evil-forward-char))
+   (t (call-interactively #'forward-char))))
 
 ;;; ============================================================
 ;;; Preview buffer: bounded async head, GBlame loader
@@ -816,8 +851,8 @@ Every command restarts it, so only a still cursor triggers the load."
   :parent dired-mode-map
   "TAB"      #'tuned-dired-preview
   "<tab>"    #'tuned-dired-preview
-  "h"        #'tuned-dired-up-directory
-  "l"        #'tuned-dired-open
+  "h"        #'tuned-dired-left
+  "l"        #'tuned-dired-right
   "RET"      #'tuned-dired-open
   "<return>" #'tuned-dired-open
   "q"        #'quit-window
@@ -845,10 +880,10 @@ reading a directory and refreshing it happen in a subprocess."
    ("<" "Previous directory line" dired-prev-dirline)
    (">" "Next directory line" dired-next-dirline)
    ("^" "Up to the parent folder" dired-up-directory)
-   ("h" "Up to the parent folder" tuned-dired-up-directory)
+   ("h" "Up a folder; in the panel, open the entry" tuned-dired-left)
    ("J" "Jump to a file by name" dired-goto-file))
   ("Open"
-   ("l" "Open the file, or enter the folder" tuned-dired-open)
+   ("l" "Open the entry (not in the panel)" tuned-dired-right)
    ("a" "Open in place of this folder" dired-find-alternate-file)
    ("v" "View the file read-only" dired-view-file)
    ("F" "Open all marked files" dired-do-find-marked-files)
@@ -932,8 +967,8 @@ preview window and `g' loads the file again."
   (evil-set-initial-state 'tuned-dired-mode 'normal)
   (evil-set-initial-state 'tuned-dired-preview-mode 'normal)
   (evil-define-key* 'normal tuned-dired-mode-map
-    "h"             #'tuned-dired-up-directory
-    "l"             #'tuned-dired-open
+    "h"             #'tuned-dired-left
+    "l"             #'tuned-dired-right
     (kbd "RET")     #'tuned-dired-open
     (kbd "<return>") #'tuned-dired-open
     (kbd "TAB")     #'tuned-dired-preview

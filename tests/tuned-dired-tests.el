@@ -687,5 +687,33 @@ The program is `insert-directory-program', which is `gls' on some Macs."
                (delete-directory tuned-dired-conformance--directory t))
              (setq tuned-dired-conformance--directory nil)))
 
+;;; h and l follow the side Dired is on
+
+(defun tuned-dired-tests--h-and-l ()
+  "Return what h and l run in the selected window, as (H L)."
+  (let (ran)
+    (cl-letf (((symbol-function 'tuned-dired-open) (lambda () (push 'open ran)))
+              ((symbol-function 'tuned-dired-up-directory) (lambda () (push 'up ran)))
+              ((symbol-function 'evil-forward-char) (lambda (&rest _) (interactive) (push 'move ran))))
+      (tuned-dired-left)
+      (tuned-dired-right))
+    (nreverse ran)))
+
+(ert-deftest tuned-dired-h-goes-up-and-l-opens-on-the-left ()
+  "In an ordinary window, h goes up a folder and l opens the entry."
+  (save-window-excursion
+    (delete-other-windows)
+    (should (equal '(up open) (tuned-dired-tests--h-and-l)))))
+
+(ert-deftest tuned-dired-h-opens-and-l-moves-in-the-right-panel ()
+  "In a side window on the right, h opens the entry and l only moves."
+  (let ((buffer (get-buffer-create " *tuned-dired-tests-right*")))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (select-window (display-buffer-in-side-window buffer '((side . right))))
+          (should (equal '(open move) (tuned-dired-tests--h-and-l))))
+      (kill-buffer buffer))))
+
 (provide 'tuned-dired-tests)
 ;;; tuned-dired-tests.el ends here
