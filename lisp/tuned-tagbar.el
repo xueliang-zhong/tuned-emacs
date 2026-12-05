@@ -21,6 +21,8 @@
 ;;   RET, mouse-1  jump to the tag
 ;;   l             jump to the tag, toward the source window, as l opens in
 ;;                 Dired; on a folded section heading, unfold it
+;;   h             up a level, as h goes up a folder in Dired: from a tag to
+;;                 its section heading; on an open heading, fold it
 ;;   n, p          next and previous tag
 ;;   TAB           fold or unfold the section heading at point
 ;;   g             refresh
@@ -179,6 +181,7 @@ another tab; it stays alive and follows its source again when shown.")
   "RET" #'tuned-tagbar--jump-at-point
   "TAB" #'tuned-tagbar--toggle-at-point
   "l" #'tuned-tagbar-open-at-point
+  "h" #'tuned-tagbar-up
   "n" #'tuned-tagbar-next
   "p" #'tuned-tagbar-previous
   "g" #'tuned-tagbar-refresh
@@ -208,6 +211,7 @@ buffer.  See `tuned-tagbar-toggle' for the commands."
   ("Tags"
    ("RET" "Jump to the tag" tuned-tagbar--jump-at-point)
    ("l" "Jump to the tag; unfold a section" tuned-tagbar-open-at-point)
+   ("h" "Up to the section; fold a section" tuned-tagbar-up)
    ("TAB" "Fold or unfold the section" tuned-tagbar--toggle-at-point)
    ("n" "Next tag" tuned-tagbar-next)
    ("p" "Previous tag" tuned-tagbar-previous)
@@ -581,6 +585,28 @@ heading that is already unfolded stays as it is."
         (tuned-tagbar--fold group nil))
     (tuned-tagbar--jump-at-point)))
 
+(defun tuned-tagbar--group-of-entry (entry)
+  "Return the rendered section that holds ENTRY."
+  (let ((start (plist-get entry :start)))
+    (seq-find (lambda (group)
+                (and (<= (plist-get group :start) start)
+                     (< start (plist-get group :end))))
+              tuned-tagbar--groups)))
+
+(defun tuned-tagbar-up ()
+  "h: up a level, as h goes up a folder in Dired.
+On a tag the cursor moves to its section heading; on an open section
+heading the section folds.  `l' goes the other way."
+  (interactive)
+  (cond
+   ((tuned-tagbar--group-at-point)
+    (let ((group (tuned-tagbar--group-at-point)))
+      (unless (plist-get group :folded)
+        (tuned-tagbar--fold group t))))
+   ((tuned-tagbar--entry-at-point)
+    (when-let* ((group (tuned-tagbar--group-of-entry (tuned-tagbar--entry-at-point))))
+      (goto-char (plist-get group :heading))))))
+
 (defun tuned-tagbar--button-jump (button)
   "Jump to the tag of BUTTON."
   (tuned-tagbar--jump-item (button-get button 'item)))
@@ -861,6 +887,7 @@ that is not a side window."
     (kbd "TAB") #'tuned-tagbar--toggle-at-point
     (kbd "<backtab>") #'tuned-tagbar--toggle-at-point
     "l" #'tuned-tagbar-open-at-point
+    "h" #'tuned-tagbar-up
     "n" #'tuned-tagbar-next
     "p" #'tuned-tagbar-previous
     "g" #'tuned-tagbar-refresh

@@ -134,5 +134,26 @@
     (should (eq #'tuned-tagbar-open-at-point
                 (keymap-lookup tuned-tagbar-mode-map "l")))))
 
+(ert-deftest tuned-tagbar-h-goes-up-then-folds ()
+  "h moves from a tag to its section heading, then folds the section."
+  (with-temp-buffer
+    (tuned-tagbar-mode)
+    (let ((inhibit-read-only t))
+      (insert "Functions\n  a-function\n")
+      (setq tuned-tagbar--groups
+            (list (list :title "Functions" :heading 1 :start 11 :end 24
+                        :folded nil :overlay nil :arrow-overlay nil))
+            tuned-tagbar--entries
+            (list (list :item (cons "a-function" 1) :start 11 :end 24)))
+      (goto-char 11)
+      (tuned-tagbar-up)
+      (should (= 1 (point)))
+      (should-not (plist-get (car tuned-tagbar--groups) :folded))
+      (tuned-tagbar-up)
+      (should (plist-get (car tuned-tagbar--groups) :folded))
+      (tuned-tagbar-up)
+      (should (plist-get (car tuned-tagbar--groups) :folded))))
+  (should (eq #'tuned-tagbar-up (keymap-lookup tuned-tagbar-mode-map "h"))))
+
 (provide 'tuned-tagbar-tests)
 ;;; tuned-tagbar-tests.el ends here
