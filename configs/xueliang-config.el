@@ -385,6 +385,7 @@ window goes with the buffer, as `kill-buffer-and-window' does."
 
 (declare-function tuned-panel-window "tuned-panel" (&optional frame))
 (declare-function tuned-panel-toggle "tuned-panel" ())
+(defvar tuned-panel-buffer-mode-map)
 
 (defun xueliang-dired-panel ()
   "Show Dired in the right-hand panel, or hide the panel when it shows Dired.
@@ -1162,7 +1163,12 @@ built-in mode such as `text-mode' costs nothing and is kept."
 ;; Cmd-. shows and hides the panel on macOS (Command is super), as in the
 ;; Claude Code app; SPC . does the same everywhere.
 (when xueliang-mac-p
-  (keymap-global-set "s-." #'tuned-panel-toggle))
+  (keymap-global-set "s-." #'tuned-panel-toggle)
+  ;; Inside the panel, Cmd-w closes the tab and Cmd-t opens a new one (the
+  ;; + page), as in the Claude Code app.  Elsewhere they keep their meaning.
+  (with-eval-after-load 'tuned-panel
+    (keymap-set tuned-panel-buffer-mode-map "s-w" #'tuned-panel-close-tab)
+    (keymap-set tuned-panel-buffer-mode-map "s-t" #'tuned-panel-new-tab)))
 ;; The + on the panel's tab line lists these, with the keys bound to them:
 ;; my own commands, so it shows F9, F5 and SPC ' rather than the defaults.
 (setq tuned-panel-tools
