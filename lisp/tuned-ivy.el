@@ -93,13 +93,19 @@ alist, failed before showing their list.  For the call the nil predicate is
 (defvar ivy-posframe-buffer)
 
 (defun tuned-ivy--enlarge-input-line (&rest _)
-  "Add `tuned-ivy-posframe-input' to the input line of the ivy posframe."
+  "Add `tuned-ivy-posframe-input' to the whole input line of the ivy posframe.
+The line is the minibuffer's text, copied with its properties: the prompt
+keeps the `field' property it has in the minibuffer, and `line-end-position'
+stops at a field boundary, so it ended the line after the prompt and the
+typed text stayed small.  `pos-eol' ignores fields.  The face goes in front
+of the faces already there, so its height wins and the prompt keeps its
+colour."
   (when (buffer-live-p (get-buffer ivy-posframe-buffer))
     (with-current-buffer ivy-posframe-buffer
       (save-excursion
         (goto-char (point-min))
-        (add-face-text-property (point-min) (line-end-position)
-                                'tuned-ivy-posframe-input 'append)))))
+        (add-face-text-property (point-min) (pos-eol)
+                                'tuned-ivy-posframe-input)))))
 
 ;; On a graphical display the lists float in a child frame at the centre of
 ;; the frame.  Only the display function changes: the matching, the candidates
