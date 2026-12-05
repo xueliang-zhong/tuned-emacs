@@ -87,6 +87,7 @@
 ;; ============================================================
 ;; The minibuffer first: the key bindings below name its commands.
 (tuned-load-module 'tuned-ivy)          ; ivy lists, counsel commands, swiper search
+(tuned-load-module 'tuned-quickfix)     ; one quickfix list and window, as in Vim
 (tuned-load-module 'tuned-key-bindings)
 (tuned-load-module 'tuned-languages)  ; tree-sitter modes, no language server
 (tuned-load-module 'tuned-windows) ; source and special buffers keep their windows

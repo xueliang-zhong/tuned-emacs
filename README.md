@@ -40,6 +40,13 @@ Each item links to the report that describes the measurement and the change.
   every key binding. Ordinary
   file buffers keep Vim's `?` (search backward). A test checks that every
   tuned-emacs mode binds `?`. See [lisp/tuned-help.el](lisp/tuned-help.el).
+- **One quickfix list, as in Vim (`tuned-quickfix`).** C-c C-o in any ivy
+  list (swiper, ripgrep, M-x and the rest) puts its candidates in the one
+  quickfix window at the bottom of the frame. The new list replaces the last
+  one, instead of opening another *ivy-occur* buffer each time. RET opens an
+  item, `:cn` and `:cp` or `]q` and `[q` step through the list from any
+  window, and `:copen` and `:cclose` show and hide it. See
+  [lisp/tuned-quickfix.el](lisp/tuned-quickfix.el).
 - **Async Git status (`tuned-git-status`).** A git status buffer that
   works like magit-status, so opening it does not block the UI. The
   git commands run in parallel, and only the render runs on the UI

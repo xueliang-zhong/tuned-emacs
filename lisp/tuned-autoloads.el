@@ -41,10 +41,11 @@ either customize it (see the info node `Easy Customization')
 or call the function `tuned-completion-mode'.")
 (custom-autoload 'tuned-completion-mode "tuned-completion" nil)
 (autoload 'tuned-completion-mode "tuned-completion"
-"Buffer completion with `completion-at-point', listed by ivy.
+"Vim-like in-buffer completion with a small menu.
 
-Evil's C-n and C-p in insert state complete the word before point through
-`tuned-completion-next' and `tuned-completion-previous'.
+The manual commands are `tuned-completion-next' and
+`tuned-completion-previous'; in Evil they are already on C-n and C-p.
+The mode controls the automatic preview and the Evil keys.
 
 This is a global minor mode.  If called interactively, toggle the
 `Tuned-Completion mode' mode.  If the prefix argument is positive,
@@ -61,7 +62,7 @@ The mode's hook is called both when the mode is enabled and when it is
 disabled.
 
 (fn &optional ARG)" t)
-(register-definition-prefixes "tuned-completion" '("tuned-completion-"))
+(register-definition-prefixes "tuned-completion" '("tuned-completion"))
 
 
 ;;; Generated autoloads from tuned-core.el
@@ -198,7 +199,7 @@ command of the entry picked.  C-g leaves the list." t)
 
 ;;; Generated autoloads from tuned-ivy.el
 
-(register-definition-prefixes "tuned-ivy" '("tuned-ivy--reset-state-predicate"))
+(register-definition-prefixes "tuned-ivy" '("tuned-ivy--"))
 
 
 ;;; Generated autoloads from tuned-ivy-spinner.el
@@ -421,6 +422,30 @@ The folder is always shown.  In a graphical Emacs the Perfetto UI is opened
 too, so the newest trace can be dragged into it.  The trace never leaves
 the machine." t)
 (register-definition-prefixes "tuned-perf-trace" '("tuned-perf-"))
+
+
+;;; Generated autoloads from tuned-quickfix.el
+
+(autoload 'tuned-quickfix-open "tuned-quickfix"
+"Show the quickfix window and select it, as Vim's :copen." t)
+(autoload 'tuned-quickfix-close "tuned-quickfix"
+"Close the quickfix window, as Vim's :cclose.  The list is kept." t)
+(autoload 'tuned-quickfix-toggle "tuned-quickfix"
+"Close the quickfix window when it is shown, otherwise open it." t)
+(autoload 'tuned-quickfix-next "tuned-quickfix"
+"Go to the Nth next item of the quickfix list, as Vim's ]q.
+
+(fn &optional N)" t)
+(autoload 'tuned-quickfix-previous "tuned-quickfix"
+"Go to the Nth previous item of the quickfix list, as Vim's [q.
+
+(fn &optional N)" t)
+(autoload 'tuned-quickfix-from-ivy "tuned-quickfix"
+"Put the candidates of the ivy list into the quickfix list and open it.
+This is `ivy-occur' with one buffer: the list replaces the last one instead
+of opening a new *ivy-occur* buffer.  The caller's own occur function fills
+it, so a swiper or ripgrep list is a grep list, as with `ivy-occur'." t)
+(register-definition-prefixes "tuned-quickfix" '("tuned-quickfix-"))
 
 
 ;;; Generated autoloads from tuned-spell.el
