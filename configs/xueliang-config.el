@@ -467,14 +467,19 @@ Dired is a tab of the side panel instead: see `xueliang-dired-panel'."
   (message "Sum: %s" (apply #'+ (mapcar #'string-to-number
                                         (split-string (buffer-substring start end))))))
 
+(declare-function tuned-panel-scratch "tuned-panel" ())
+
 (defun xueliang-open-scratch-buffer-window ()
-  "Show the persistent scratch buffer on the right, or jump to it."
+  "Show the persistent scratch buffer on the right, or jump to it.
+With `tuned-panel-mode' on, scratch is a tab of the side panel instead."
   (interactive)
-  (let ((buffer (get-scratch-buffer-create)))
-    (if-let* ((window (get-buffer-window buffer t)))
-        (select-window window)
-      (xueliang-split-right)
-      (switch-to-buffer buffer))))
+  (if (bound-and-true-p tuned-panel-mode)
+      (tuned-panel-scratch)
+    (let ((buffer (get-scratch-buffer-create)))
+      (if-let* ((window (get-buffer-window buffer t)))
+          (select-window window)
+        (xueliang-split-right)
+        (switch-to-buffer buffer)))))
 
 (defun xueliang-git-status-window ()
   "Open my Git status, preferring a right split." (interactive)
@@ -1187,7 +1192,9 @@ built-in mode such as `text-mode' costs nothing and is kept."
       '((dired "Dired" xueliang-dired-sidebar)
         (git-status "Git status" xueliang-git-status-window)
         (tagbar "Tags" tuned-tagbar-toggle)
-        (eshell "Shell" xueliang-eshell-popup)))
+        (eshell "Shell" xueliang-eshell-popup)
+        (quickfix "Quickfix" tuned-quickfix-open)
+        (scratch "Scratch" xueliang-open-scratch-buffer-window)))
 
 ;; ============================================================
 ;; Leader keys on top of the Spacemacs defaults

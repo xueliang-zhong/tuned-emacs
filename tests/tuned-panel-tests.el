@@ -397,5 +397,17 @@ closing keys: C-w starts Evil's window keys, and C-<f4> is the user's."
   (should-not (memq #'tuned-panel--buffer-changed
                     (default-value 'window-buffer-change-functions))))
 
+(ert-deftest tuned-panel-holds-quickfix-and-scratch ()
+  "The quickfix list and *scratch* are tabs of the panel, not source buffers."
+  (tuned-panel-tests--with-panel
+    (let* ((quickfix (tuned-panel-tests--buffer "*quickfix \"test\"*"))
+           (scratch (get-scratch-buffer-create))
+           (window (tuned-windows-display-buffer quickfix)))
+      (should (window-parameter window 'tuned-panel))
+      (should (eq window (tuned-panel-show scratch)))
+      (should (equal '(quickfix scratch)
+                     (mapcar #'tuned-panel--role (tuned-panel--buffers))))
+      (should (eq scratch (window-buffer window))))))
+
 (provide 'tuned-panel-tests)
 ;;; tuned-panel-tests.el ends here

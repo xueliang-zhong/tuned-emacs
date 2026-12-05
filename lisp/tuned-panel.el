@@ -7,8 +7,9 @@
 
 ;;; Commentary:
 
-;; Dired, the Git status, the tagbar and eshell are tools, not the files
-;; being edited.  With `tuned-panel-mode' on they share one panel on the
+;; Dired, the Git status, the tagbar, eshell, the quickfix list and the
+;; *scratch* buffer are tools, not the files being edited.  With
+;; `tuned-panel-mode' on they share one panel on the
 ;; right of the frame, as the side panel of Claude Code does, and the source
 ;; windows keep the rest of the frame; `tuned-panel-side' can put it on the
 ;; left, at the top or at the bottom instead, and in the panel Evil's C-w H,
@@ -56,9 +57,11 @@
   :group 'tuned-windows
   :prefix "tuned-panel-")
 
-(defcustom tuned-panel-roles '(dired git-status tagbar eshell)
+(defcustom tuned-panel-roles '(dired git-status tagbar eshell quickfix scratch)
   "Window roles whose buffers are shown in the panel, in tab order.
-The roles are the symbols `tuned-windows-buffer-role' returns."
+The roles are the symbols `tuned-windows-buffer-role' returns, and
+`quickfix' and `scratch', which `tuned-panel--role' gives the quickfix
+list and the *scratch* buffer."
   :type '(repeat symbol)
   :group 'tuned-panel)
 
@@ -88,7 +91,9 @@ A fraction of the frame width, or a number of columns."
   '((dired "Dired" tuned-panel-dired)
     (git-status "Git status" tuned-git-status)
     (tagbar "Tags" tuned-tagbar-toggle)
-    (eshell "Shell" eshell))
+    (eshell "Shell" eshell)
+    (quickfix "Quickfix" tuned-quickfix-open)
+    (scratch "Scratch" tuned-panel-scratch))
   "The tools the + on the panel's tab line offers, as (ROLE LABEL COMMAND).
 ROLE is the `tuned-windows' role of the tool's buffers: when one is open,
 choosing the tool shows its tab; otherwise COMMAND runs, from the source
@@ -125,16 +130,27 @@ makes the tab line scroll once the tabs no longer fit.  nil shows none."
   (and (buffer-live-p buffer)
        (eq (buffer-local-value 'major-mode buffer) 'tuned-panel-launcher-mode)))
 
+(defun tuned-panel--role (buffer)
+  "Return the panel role of BUFFER: `quickfix' for the quickfix list,
+`scratch' for *scratch*, and otherwise its `tuned-windows-buffer-role'.
+The quickfix list is named *quickfix*, or *quickfix \"SEARCH\"* for an ivy
+list; *scratch* is an editing buffer to `tuned-windows', so the panel
+names it itself."
+  (let ((name (buffer-name buffer)))
+    (cond ((string-prefix-p "*quickfix" name) 'quickfix)
+          ((string= name "*scratch*") 'scratch)
+          (t (tuned-windows-buffer-role buffer)))))
+
 (defun tuned-panel-buffer-p (buffer)
   "Non-nil when BUFFER is a live buffer shown in the panel: a tool, or the
 launcher page the + opens."
   (and (buffer-live-p buffer)
-       (or (memq (tuned-windows-buffer-role buffer) tuned-panel-roles)
+       (or (memq (tuned-panel--role buffer) tuned-panel-roles)
            (tuned-panel--launcher-p buffer))))
 
 (defun tuned-panel--rank (buffer)
   "Return BUFFER's place in the tab order: its role's, or last for the page."
-  (or (seq-position tuned-panel-roles (tuned-windows-buffer-role buffer))
+  (or (seq-position tuned-panel-roles (tuned-panel--role buffer))
       (length tuned-panel-roles)))
 
 (defun tuned-panel--buffers ()
@@ -161,9 +177,9 @@ The panel is narrow, so a label is short: Dired names its directory, which
 changes as you move around; the Git status names its repository only when
 BUFFERS, the tabs, hold more than one."
   (with-current-buffer buffer
-    (let* ((role (tuned-windows-buffer-role buffer))
+    (let* ((role (tuned-panel--role buffer))
            (place (file-name-nondirectory (directory-file-name default-directory)))
-           (same (seq-count (lambda (other) (eq (tuned-windows-buffer-role other) role))
+           (same (seq-count (lambda (other) (eq (tuned-panel--role other) role))
                             (or buffers (list buffer)))))
       (format " %s "
               (pcase role
@@ -171,6 +187,8 @@ BUFFERS, the tabs, hold more than one."
                 ('git-status (if (> same 1) (concat "Git " place) "Git"))
                 ('tagbar "Tags")
                 ('eshell "Shell")
+                ('quickfix "Quickfix")
+                ('scratch "Scratch")
                 (_ (if (tuned-panel--launcher-p buffer)
                        "New tab"
                      (buffer-name buffer))))))))
@@ -225,7 +243,7 @@ tagbar closes through `tuned-tagbar-close', which also stops following
 its source buffer."
   (let ((buffer (if (bufferp tab) tab (alist-get 'buffer tab))))
     (when (buffer-live-p buffer)
-      (if (and (eq (tuned-windows-buffer-role buffer) 'tagbar)
+      (if (and (eq (tuned-panel--role buffer) 'tagbar)
                (fboundp 'tuned-tagbar-close))
           (tuned-tagbar-close)
         (kill-buffer buffer)))))
@@ -330,6 +348,17 @@ Return the panel window.  With SELECT, select it."
   (interactive)
   (tuned-dired default-directory))
 
+(declare-function tuned-quickfix-open "tuned-quickfix" ())
+
+;;;###autoload
+(defun tuned-panel-scratch ()
+  "Show *scratch*: in the panel with the mode on, else in the selected window."
+  (interactive)
+  (let ((buffer (get-scratch-buffer-create)))
+    (if tuned-panel-mode
+        (tuned-panel-show buffer t)
+      (switch-to-buffer buffer))))
+
 (defun tuned-panel--key-label (key)
   "Return KEY, a `key-description', as a keyboard labels it.
 <f9> reads F9, <tab> Tab, <next> PgDn and <prior> PgUp; on macOS, where
@@ -377,7 +406,7 @@ given, enough to show how to open a tool."
 
 (defun tuned-panel--tool-buffer (role)
   "Return an open tool buffer of ROLE, or nil."
-  (seq-find (lambda (buffer) (eq (tuned-windows-buffer-role buffer) role))
+  (seq-find (lambda (buffer) (eq (tuned-panel--role buffer) role))
             (tuned-panel--buffers)))
 
 (defun tuned-panel--open-tool (tool)
@@ -450,6 +479,8 @@ through the tabs, or `hide' for the last line."
     (git-status "\xf1d3" "±" font-lock-string-face)
     (tagbar "\xf02c" "≡" font-lock-function-name-face)
     (eshell "\xf120" "❯" font-lock-keyword-face)
+    (quickfix "\xf0ca" "☰" font-lock-warning-face)
+    (scratch "\xf040" "✎" font-lock-doc-face)
     (next "\xf0ec" "⇄" font-lock-constant-face)
     (hide "\xf070" "◧" font-lock-comment-face))
   "Icons of the launcher lines, as (KIND NERD-FONT UNICODE FACE).
