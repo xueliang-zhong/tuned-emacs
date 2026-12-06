@@ -581,31 +581,46 @@ event cannot recursively record another."
      (when (equal ph "i") (list :s "t"))
      (when args (list :args args)))))
 
+(defun tuned-perf--metadata ()
+  "Return the recording's metadata as a plist, for the trace file."
+  (list :emacs-version emacs-version
+        :system-type (symbol-name system-type)
+        :started tuned-perf--started
+        :dropped-events (tuned-perf--dropped)
+        :redisplay-frames tuned-perf--frame-count
+        :redisplay-recorded-frames tuned-perf--recorded-frame-count
+        :redisplay-coalesced-frames tuned-perf--coalesced-count
+        :redisplay-jank-frames tuned-perf--jank-count
+        :redisplay-echo-frames tuned-perf--echo-count
+        :redisplay-max-frame-ms (tuned-perf--ms tuned-perf--frame-max)
+        :main-busy-ms (tuned-perf--ms tuned-perf--main-busy)
+        :main-idle-ms (tuned-perf--ms tuned-perf--main-idle)
+        :main-blocks tuned-perf--main-blocks
+        :main-longest-block-ms (tuned-perf--ms tuned-perf--main-longest)
+        :main-longest-block tuned-perf--main-longest-name))
+
 (defun tuned-perf--json ()
-  "Return the whole recording as a Chrome JSON trace string."
-  (let ((events (append tuned-perf--meta-events (tuned-perf--events))))
-    (json-serialize
-     (list :displayTimeUnit "ms"
-           :traceEvents (vconcat (mapcar #'tuned-perf--event-json events))
-           :metadata (list :emacs-version emacs-version
-                           :system-type (symbol-name system-type)
-                           :started tuned-perf--started
-                           :dropped-events (tuned-perf--dropped)
-                           :redisplay-frames tuned-perf--frame-count
-                           :redisplay-recorded-frames
-                           tuned-perf--recorded-frame-count
-                           :redisplay-coalesced-frames
-                           tuned-perf--coalesced-count
-                           :redisplay-jank-frames tuned-perf--jank-count
-                           :redisplay-echo-frames tuned-perf--echo-count
-                           :redisplay-max-frame-ms
-                           (tuned-perf--ms tuned-perf--frame-max)
-                           :main-busy-ms (tuned-perf--ms tuned-perf--main-busy)
-                           :main-idle-ms (tuned-perf--ms tuned-perf--main-idle)
-                           :main-blocks tuned-perf--main-blocks
-                           :main-longest-block-ms
-                           (tuned-perf--ms tuned-perf--main-longest)
-                           :main-longest-block tuned-perf--main-longest-name)))))
+  "Return the whole recording as a Chrome JSON trace string.
+Laid out for a person to read and diff: one event to a line, one metadata
+key to a line, indented.  Each value is still serialized by
+`json-serialize', so the text is valid JSON and Perfetto reads it as before."
+  (let ((events (append tuned-perf--meta-events (tuned-perf--events)))
+        (metadata (tuned-perf--metadata)))
+    (concat
+     "{\n  \"displayTimeUnit\": \"ms\",\n  \"traceEvents\": [\n"
+     (mapconcat (lambda (event)
+                  (concat "    "
+                          (json-serialize (tuned-perf--event-json event))))
+                events
+                ",\n")
+     "\n  ],\n  \"metadata\": {\n"
+     (mapconcat (lambda (pair)
+                  (format "    %s: %s"
+                          (json-serialize (substring (symbol-name (car pair)) 1))
+                          (json-serialize (cadr pair))))
+                (seq-partition metadata 2)
+                ",\n")
+     "\n  }\n}\n")))
 
 (defun tuned-perf--trace-directory ()
   "Return the trace directory, as a directory name."

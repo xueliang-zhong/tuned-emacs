@@ -1362,5 +1362,17 @@ its prefix, when the marker goes; it signals nothing on a bad marker."
       (should-not (plist-get (aref event 6) :session)))
     (tuned-perf-trace-stop)))
 
+(ert-deftest tuned-perf-trace-json-is-laid-out-by-line ()
+  "The trace text is indented, with the metadata one key to a line, and still
+parses as JSON."
+  (let ((tuned-perf--ring (make-vector 4 nil))
+        (tuned-perf--count 0)
+        (tuned-perf--write-index 0)
+        (tuned-perf--meta-events nil))
+    (let ((text (tuned-perf--json)))
+      (should (string-match-p "\n  \"traceEvents\": \\[\n" text))
+      (should (string-match-p "\n  \"metadata\": {\n    \"emacs-version\": " text))
+      (should (json-parse-string text :object-type 'hash-table)))))
+
 (provide 'tuned-perf-trace-tests)
 ;;; tuned-perf-trace-tests.el ends here
