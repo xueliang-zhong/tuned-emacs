@@ -1230,9 +1230,11 @@ A panel with no tab opens on the launcher page."
 
 (defun tuned-panel-focus-source ()
   "Select the main source window, the editing window the panels sit beside.
-When no source window is left, as when a panel fills the frame, the panel
-is selected instead."
+While a panel fills the frame, the side panels come back first, as SPC .
+does, and the source window is the one the frame goes back to."
   (interactive)
+  (when (tuned-panel--maximized-p)
+    (tuned-panel--restore))
   (let ((window (or (tuned-windows--most-recent-window #'tuned-windows-source-window-p)
                     (tuned-panel--source-window))))
     (if window

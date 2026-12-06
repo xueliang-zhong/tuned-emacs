@@ -127,6 +127,21 @@ right, with the tab line."
         (select-window panel)
         (tuned-panel-focus-source)
         (should-not (window-parameter (selected-window) 'window-side))))))
+(ert-deftest tuned-panel-focus-source-gives-the-frame-back-when-a-panel-fills-it ()
+  "SPC o o with a panel filling the frame puts the side panels back and
+selects the source window, showing its own buffer again."
+  (let ((tuned-panel-tests--layout (list (list 'right 'eshell))))
+    (tuned-panel-tests--with-panel
+      (let ((source (selected-window)))
+        (tuned-panel-show (tuned-panel-tests--shell))
+        (select-window (tuned-panel-window 'right))
+        (tuned-panel-maximize)
+        (should (tuned-panel--maximized-p))
+        (tuned-panel-focus-source)
+        (should-not (tuned-panel--maximized-p))
+        (should-not (window-parameter (selected-window) 'window-side))
+        (should (window-live-p source))
+        (should (tuned-panel-window 'right))))))
 (ert-deftest tuned-panel-grows-a-small-panel-back ()
   "A panel below its minimum fraction of the frame is grown back, on both sides."
   (dolist (side '(left right))
