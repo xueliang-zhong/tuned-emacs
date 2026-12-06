@@ -324,4 +324,21 @@ a click on it toggles the panel; with the panel off there is no such line."
           (mapc (lambda (name) (when-let* ((b (get-buffer name))) (kill-buffer b)))
                 '("*Byte Compile Selection*" "*Native Compile Selection*")))))))
 
+(ert-deftest tuned-home-skips-no-byte-compile-files ()
+  "A file that says no-byte-compile is listed as nothing to do, not compiled."
+  (let ((marked (make-temp-file "tuned-home-marked" nil ".el"))
+        (plain (make-temp-file "tuned-home-plain" nil ".el"))
+        (cookie (make-temp-file "tuned-home-cookie" nil ".el")))
+    (unwind-protect
+        (progn
+          (with-temp-file marked
+            (insert "(provide 'marked)\n\n;; Local Variables:\n;; no-byte-compile: t\n;; End:\n"))
+          (with-temp-file plain (insert "(provide 'plain)\n"))
+          (with-temp-file cookie
+            (insert ";;; cookie.el --- x -*- lexical-binding: t; no-byte-compile: t; -*-\n"))
+          (should (tuned-home--no-byte-compile-p marked))
+          (should (tuned-home--no-byte-compile-p cookie))
+          (should-not (tuned-home--no-byte-compile-p plain)))
+      (mapc #'delete-file (list marked plain cookie)))))
+
 ;;; tuned-home-tests.el ends here

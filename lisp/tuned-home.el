@@ -215,6 +215,20 @@ The .eln is looked up where Emacs would load it from."
     (and (file-exists-p elc)
          (not (file-newer-than-file-p source elc)))))
 
+(defun tuned-home--no-byte-compile-p (source)
+  "Non-nil when SOURCE asks not to be byte-compiled.
+That is `no-byte-compile: t' in its first line (the -*- cookie) or in its
+Local Variables block at the end.  A file that cannot be read says no."
+  (and (file-readable-p source)
+       (with-temp-buffer
+         (insert-file-contents source)
+         (goto-char (point-min))
+         (or (let ((first (buffer-substring (point-min) (line-end-position))))
+               (and (string-match-p "-\\*-.*no-byte-compile:[ \t]*t" first) t))
+             (and (re-search-forward "^;; Local Variables:" nil t)
+                  (re-search-forward "no-byte-compile:[ \t]*t\\_>" nil t)
+                  t)))))
+
 (defun tuned-home--byte-compilable-p (source)
   "Non-nil when SOURCE is an .el whose .elc folder is writable.
 Emacs's own libraries are .el.gz in a read-only install folder: they are
@@ -262,6 +276,8 @@ not installed is listed as a comment."
         (cond
          ((null source)
           (format "\n;; %s: not installed (%s)\n" label library))
+         ((tuned-home--no-byte-compile-p source)
+          (format "\n;; %s: no-byte-compile, nothing to do\n" label))
          ((and native (tuned-home--native-compiled-p source))
           (format "\n;; %s: already native-compiled, nothing to do\n" label))
          ((and (not native) (not (tuned-home--byte-compilable-p source)))
