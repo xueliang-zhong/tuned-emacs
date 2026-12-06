@@ -109,6 +109,13 @@ command here."
                        (function :tag "Command")))
   :group 'tuned-panel)
 
+(defcustom tuned-panel-multiple-roles '(eshell)
+  "Roles that the + page opens afresh each time, instead of showing the open one.
+A shell is one of several: choosing Shell on the + page makes another, as
+`tuned-eshell' does, while the other tools show the tab they already have."
+  :type '(repeat symbol)
+  :group 'tuned-panel)
+
 (defcustom tuned-panel-close-button 'selected
   "Which panel tabs show an x that closes them.
 `selected' shows it on the selected tab only, so four tabs still fit the
@@ -196,6 +203,25 @@ space, are left out."
                   (string< (buffer-name a) (buffer-name b))
                 (< ra rb)))))))
 
+(defun tuned-panel--shell-label (buffer place buffers)
+  "The tab label of the shell BUFFER: \"Shell\" and the folder it is in.
+Its folder is its own `default-directory', which `cd' can change, so the
+label follows it.  When other shells in BUFFERS, the tabs, are in the same
+folder, this one is numbered from its *eshell<N>* name, so the tabs stay apart."
+  (let* ((folder (buffer-local-value 'default-directory buffer))
+         (siblings (seq-count
+                    (lambda (other)
+                      (and (eq (tuned-panel--role other) 'eshell)
+                           (equal (buffer-local-value 'default-directory other)
+                                  folder)))
+                    (or buffers (list buffer))))
+         (number (if (string-match "<\\([0-9]+\\)>\\'" (buffer-name buffer))
+                     (match-string 1 (buffer-name buffer))
+                   "1")))
+    (if (> siblings 1)
+        (format "Shell %s %s" place number)
+      (concat "Shell " place))))
+
 (defun tuned-panel--tab-name (buffer &optional buffers)
   "Return the tab label of BUFFER: what kind of tool it is, and on what.
 The panel is narrow, so a label is short: Dired names its directory, which
@@ -209,12 +235,13 @@ BUFFERS, the tabs, hold more than one."
            (pin (tuned-panel--pin buffer)))
       (format " %s "
               (cond
-               (pin (nth 2 pin))
+               ((and pin (nth 2 pin)) (nth 2 pin))
                (t
                 (pcase role
                   ('dired (concat "Dired " place))
                   ('git-status (if (> same 1) (concat "Git " place) "Git"))
                   ('tagbar "Tags")
+                  ('eshell (tuned-panel--shell-label buffer place buffers))
                   (_ (if (tuned-panel--launcher-p buffer)
                          "New tab"
                        (buffer-name buffer))))))))))
@@ -476,7 +503,8 @@ given, enough to show how to open a tool."
 The command runs from the source window, so a command that starts from the
 current file, such as an eshell in the file's directory, starts from it."
   (pcase-let ((`(,role ,_label ,command) tool))
-    (if-let* ((buffer (tuned-panel--tool-buffer role)))
+    (if-let* ((buffer (and (not (memq role tuned-panel-multiple-roles))
+                           (tuned-panel--tool-buffer role))))
         (tuned-panel-show buffer t)
       (when-let* ((source (tuned-panel--source-window)))
         (select-window source))

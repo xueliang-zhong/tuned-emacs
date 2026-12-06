@@ -373,24 +373,41 @@ source.  Each entry is kept at its newest place only.  Return (LIST
 
 (declare-function tuned-panel-pin "tuned-panel" (buffer role label))
 (declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
-(declare-function tuned-panel--tool-buffer "tuned-panel" (role))
+(declare-function tuned-panel--role "tuned-panel" (buffer))
+(declare-function tuned-panel--buffers "tuned-panel" ())
 (defvar tuned-panel-mode)
 
 ;;;###autoload
 (defun tuned-eshell ()
-  "Show the shell as a tab of the side panel, or as `eshell' does without it.
-With `tuned-panel-mode' on, the shell the panel already has is shown, or a
-new one is made in the current directory; the stock `eshell' is unchanged."
+  "Show a shell in the current buffer's folder as a tab of the side panel.
+With `tuned-panel-mode' on, a panel shell already in that folder is shown
+again; otherwise a new shell is made there, as its own tab, named after the
+folder.  Without the panel, this is `eshell', and the stock `eshell' is
+unchanged."
   (interactive)
   (if (not (bound-and-true-p tuned-panel-mode))
       (eshell)
-    (let ((buffer (or (tuned-panel--tool-buffer 'eshell)
-                      ;; `eshell' shows its buffer; keep the windows as they are.
-                      (save-window-excursion
-                        (eshell)
-                        (current-buffer)))))
-      (tuned-panel-pin buffer 'eshell "Shell")
-      (tuned-panel-show buffer t))))
+    (let* ((folder (tuned-eshell--folder default-directory))
+           (existing (seq-find
+                      (lambda (buffer)
+                        (and (eq (tuned-panel--role buffer) 'eshell)
+                             (equal (tuned-eshell--folder
+                                     (buffer-local-value 'default-directory buffer))
+                                    folder)))
+                      (tuned-panel--buffers))))
+      (if existing
+          (tuned-panel-show existing t)
+        ;; `(eshell t)' makes a new buffer; keep the windows as they are.
+        (let ((buffer (save-window-excursion
+                        (eshell t)
+                        (current-buffer))))
+          ;; No label: the tab names the shell after its folder, as the Dired tab does.
+          (tuned-panel-pin buffer 'eshell nil)
+          (tuned-panel-show buffer t))))))
+
+(defun tuned-eshell--folder (directory)
+  "Return DIRECTORY as an absolute folder name, with its trailing slash."
+  (file-name-as-directory (expand-file-name directory)))
 
 (provide 'tuned-eshell)
 ;;; tuned-eshell.el ends here

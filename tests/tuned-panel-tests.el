@@ -482,5 +482,35 @@ closing keys: C-w starts Evil's window keys, and C-<f4> is the user's."
       (should (equal " ⊟ " (substring-no-properties
                             (car (last (tuned-panel--tab-line)))))))))
 
+(ert-deftest tuned-panel-eshell-reuses-the-shell-of-a-folder ()
+  "`tuned-eshell' shows the panel shell already in the folder; another folder
+gets a shell of its own, named after it."
+  (require 'tuned-eshell)
+  (let (first second)
+    (unwind-protect
+        (tuned-panel-tests--with-panel
+          (let ((source (tuned-panel--source-window)))
+            (tuned-eshell)
+            (setq first (window-buffer (tuned-panel-window)))
+            ;; The same folder again: the same shell, no new tab.
+            (select-window (tuned-panel--source-window))
+            (tuned-eshell)
+            (should (eq first (window-buffer (tuned-panel-window))))
+            (should (= 1 (seq-count (lambda (b) (eq (tuned-panel--role b) 'eshell))
+                                    (tuned-panel--buffers))))
+            ;; Another folder: a shell of its own.
+            (with-current-buffer (window-buffer source)
+              (setq default-directory "/tmp/"))
+            (select-window (tuned-panel--source-window))
+            (tuned-eshell)
+            (setq second (window-buffer (tuned-panel-window)))
+            (should-not (eq first second))
+            (should (memq first (tuned-panel--buffers)))
+            (should (memq second (tuned-panel--buffers)))
+            (should (equal " Shell tmp "
+                           (tuned-panel--tab-name second (tuned-panel--buffers))))))
+      (mapc (lambda (b) (when (and b (buffer-live-p b)) (kill-buffer b)))
+            (list first second)))))
+
 (provide 'tuned-panel-tests)
 ;;; tuned-panel-tests.el ends here
