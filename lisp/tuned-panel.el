@@ -291,6 +291,7 @@ its source buffer."
                     (cons #'tuned-panel--buffers
                           (default-value 'tab-line-new-button-functions)))
         (tab-line-mode 1)
+        (setq-local tab-line-format '(:eval (tuned-panel--tab-line)))
         (add-hook 'kill-buffer-hook #'tuned-panel--before-kill nil t)
         ;; The panel is narrow: a Dired listing shows the file names only.
         ;; `(' shows the details again.
@@ -302,6 +303,7 @@ its source buffer."
           (evil-normalize-keymaps)))
     (remove-hook 'kill-buffer-hook #'tuned-panel--before-kill t)
     (tab-line-mode -1)
+    (kill-local-variable 'tab-line-format)
     (kill-local-variable 'tab-line-tabs-function)
     (kill-local-variable 'tab-line-tab-name-function)
     (kill-local-variable 'tab-line-close-button-show)
@@ -309,6 +311,44 @@ its source buffer."
     (kill-local-variable 'tab-line-new-button-show)
     (kill-local-variable 'tab-line-new-tab-choice)
     (kill-local-variable 'tab-line-new-button-functions)))
+
+;;; The expand button, after the + on the tab line
+
+(declare-function golden-ratio "golden-ratio" (&optional arg))
+
+(defun tuned-panel--natural-width ()
+  "The width the panel has at its own size, in columns."
+  (if (integerp tuned-panel-width)
+      tuned-panel-width
+    (round (* tuned-panel-width (frame-width)))))
+
+(defun tuned-panel--expanded-p (panel)
+  "Non-nil when PANEL is wider than its own size, however it got that way.
+So the button is right after `tuned-panel-expand', golden-ratio or a drag."
+  (and panel
+       (> (window-width panel) (+ (tuned-panel--natural-width) 3))))
+
+(defvar-keymap tuned-panel--expand-map
+  :doc "Keys of the expand button on the tab line.
+Tab-line buttons act on `down-mouse-1', as the tabs and the + do."
+  "<tab-line> <down-mouse-1>" #'tuned-panel-expand)
+
+(defun tuned-panel--expand-button ()
+  "The expand button after the + on the panel's tab line.
+It is a plain square, 口, to expand while the panel is at its own width;
+a square with a bar through it, 日, to shrink back once `tuned-panel-expand'
+has enlarged it."
+  (propertize (if (tuned-panel--expanded-p (tuned-panel-window)) " ⊟ " " □ ")
+              'face '(:inherit font-lock-keyword-face :weight bold)
+              'keymap tuned-panel--expand-map
+              'mouse-face 'tab-line-highlight
+              'help-echo (if (tuned-panel--expanded-p (tuned-panel-window))
+                             "Shrink the panel back to its width"
+                           "Expand the panel to the golden ratio")))
+
+(defun tuned-panel--tab-line ()
+  "The panel's tab line: the tabs and the +, then the expand button."
+  (append (tab-line-format) (list (tuned-panel--expand-button))))
 
 (defun tuned-panel--before-kill ()
   "Show another tab before the panel's buffer is killed.
@@ -707,6 +747,28 @@ The panel then shows another tab, or closes after its last one."
     (tuned-panel--close-tab (window-buffer window))))
 
 ;;;###autoload
+(defun tuned-panel-expand ()
+  "Enlarge the panel to the golden ratio of the frame, as `golden-ratio' does.
+Called again on the expanded panel, it shrinks back to its own width.  The
+source windows keep their selection: the panel is selected only while
+golden-ratio resizes it."
+  (interactive)
+  (let ((panel (or (tuned-panel-window) (user-error "The panel is not open"))))
+    (cond
+     ((tuned-panel--expanded-p panel)
+      (window-preserve-size panel t nil)
+      (window-resize panel (- (tuned-panel--natural-width) (window-width panel)) t)
+      (window-preserve-size panel t t))
+     ((require 'golden-ratio nil t)
+      (let ((origin (selected-window)))
+        (select-window panel)
+        (unwind-protect (golden-ratio 1)
+          (when (window-live-p origin)
+            (select-window origin)))))
+     (t (user-error "golden-ratio is not installed")))
+    (force-mode-line-update t)))
+
+;;;###autoload
 (defun tuned-panel-toggle ()
   "Hide the panel, or show it again with the tab it showed last."
   (interactive)
@@ -802,7 +864,9 @@ free while golden-ratio runs, and preserved again at the size it chose."
         (window-preserve-size panel across nil)
         (unwind-protect (apply orig args)
           (when (window-live-p panel)
-            (window-preserve-size panel across t)))))))
+            (window-preserve-size panel across t)
+            ;; The expand button shows the panel's width: redraw it.
+            (force-mode-line-update t)))))))
 
 (with-eval-after-load 'golden-ratio
   (advice-add 'golden-ratio :around #'tuned-panel--golden-ratio))

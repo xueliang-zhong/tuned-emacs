@@ -443,5 +443,44 @@ closing keys: C-w starts Evil's window keys, and C-<f4> is the user's."
         (should (equal " Doctor " (tuned-panel--tab-name buffer))))
       (kill-buffer "*tuned-doctor*"))))
 
+(ert-deftest tuned-panel-tab-line-ends-with-the-expand-button ()
+  "The panel's tab line ends with the expand button, after the tabs and the +."
+  (tuned-panel-tests--with-panel
+    (tuned-panel-show (tuned-panel-tests--shell))
+    (should (equal " □ " (substring-no-properties (car (last (tuned-panel--tab-line))))))
+    (should (eq 'tuned-panel-expand
+                (keymap-lookup tuned-panel--expand-map "<tab-line> <down-mouse-1>")))))
+
+(ert-deftest tuned-panel-expand-enlarges-then-restores ()
+  "The expand button enlarges the panel with golden-ratio; again restores it."
+  (skip-unless (locate-library "golden-ratio"))
+  (require 'golden-ratio)
+  (tuned-panel-tests--with-panel
+    (tuned-panel-show (tuned-panel-tests--shell))
+    (split-window (selected-window) nil 'right)
+    (let ((before (window-width (tuned-panel-window))))
+      (tuned-panel-expand)
+      (should (> (window-width (tuned-panel-window)) before))
+      (should (equal " ⊟ " (substring-no-properties
+                            (car (last (tuned-panel--tab-line))))))
+      (tuned-panel-expand)
+      (should (= before (window-width (tuned-panel-window))))
+      (should (equal " □ " (substring-no-properties
+                            (car (last (tuned-panel--tab-line)))))))))
+
+(ert-deftest tuned-panel-expanded-by-golden-ratio-shows-the-minus ()
+  "A panel enlarged by golden-ratio itself, as SPC w g does, shows the minus."
+  (skip-unless (locate-library "golden-ratio"))
+  (require 'golden-ratio)
+  (tuned-panel-tests--with-panel
+    (tuned-panel-show (tuned-panel-tests--shell))
+    (split-window (selected-window) nil 'right)
+    (let ((window (tuned-panel-window)))
+      (select-window window)
+      (golden-ratio 1)
+      (select-window (get-buffer-window (tuned-panel-tests--shell)))
+      (should (equal " ⊟ " (substring-no-properties
+                            (car (last (tuned-panel--tab-line)))))))))
+
 (provide 'tuned-panel-tests)
 ;;; tuned-panel-tests.el ends here
