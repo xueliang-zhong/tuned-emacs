@@ -341,4 +341,43 @@ a click on it toggles the panel; with the panel off there is no such line."
           (should-not (tuned-home--no-byte-compile-p plain)))
       (mapc #'delete-file (list marked plain cookie)))))
 
+(ert-deftest tuned-home-scan-result-is-the-text-between-the-markers ()
+  "The selection text is what the child prints between its two markers, so a
+message printed around it does not end up in the buffer."
+  (should (equal "\n;; line\n"
+                 (tuned-home--scan-result
+                  (concat "Loading something...\n" tuned-home--text-begin
+                          "\n;; line\n" tuned-home--text-end "done\n"))))
+  (should-not (tuned-home--scan-result "no markers here\n")))
+
+(ert-deftest tuned-home-scan-command-uses-this-emacs-load-path ()
+  "The child that scans for a selection gets this Emacs's load path and kind."
+  (let* ((command (tuned-home--scan-command 'byte))
+         (form (car (last command))))
+    (should (equal (expand-file-name invocation-name invocation-directory)
+                   (car command)))
+    (should (member "-L" command))
+    (should (string-match-p "'byte" form))
+    (should (string-match-p "tuned-home--compile-text" form))))
+
+(ert-deftest tuned-home-scan-loader-is-drawn-in-the-blank-body ()
+  "While the scan runs, its frame is drawn in the middle of the blank body, as
+the GBlame loader is; the frame goes when the scan ends."
+  (let ((buffer (get-buffer-create "*tuned-home-scan-test*")))
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer buffer)
+          (with-current-buffer buffer
+            (emacs-lisp-mode)
+            (let ((inhibit-read-only t)) (erase-buffer) (insert "\n"))
+            (setq tuned-home--scanning t)
+            (tuned-home--draw-scan-center "⠋")
+            (should (overlayp tuned-home--scan-center))
+            (should (string-match-p "⠋  scanning packages"
+                                    (overlay-get tuned-home--scan-center 'before-string)))
+            (setq tuned-home--scanning nil)
+            (tuned-home--draw-scan-center nil)
+            (should-not tuned-home--scan-center)))
+      (kill-buffer buffer))))
+
 ;;; tuned-home-tests.el ends here

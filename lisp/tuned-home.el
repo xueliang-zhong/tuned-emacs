@@ -12,6 +12,8 @@
 (require 'seq)
 (require 'recentf)
 (require 'tuned-core) ; tuned-lisp-dir, for the native-compile list
+(require 'tuned-async) ; the selection is scanned in a child Emacs
+(require 'tuned-spinner) ; the loader shown while it scans
 (require 'evil nil t) ; optional: digit keys in normal and motion state
 
 (autoload 'tuned-jobs "tuned-jobs")
@@ -309,17 +311,110 @@ background, as `tuned-native-compile-selection' does.  Works on every Emacs."
 (declare-function tuned-panel-pin "tuned-panel" (buffer role label))
 (declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
 
+(defconst tuned-home--text-begin "<<<TUNED-HOME-SELECTION"
+  "Marks the start of the selection text in a child's output.")
+
+(defconst tuned-home--text-end "TUNED-HOME-SELECTION>>>"
+  "Marks the end of the selection text in a child's output.")
+
+(defun tuned-home--scan-command (kind)
+  "The command line of a child Emacs that builds the selection text of KIND.
+The child gets this Emacs's load path and profile folder, so it lists the
+packages this Emacs sees.  Its text is printed between two markers, so any
+message the child prints around it is ignored."
+  (append (list (expand-file-name invocation-name invocation-directory) "-Q" "--batch")
+          (apply #'append
+                 (mapcar (lambda (dir) (list "-L" dir))
+                         (seq-filter #'stringp load-path)))
+          (list "--eval"
+                (format (concat "(progn (setq user-emacs-directory %S)"
+                                " (require 'tuned-home)"
+                                " (princ (concat %S (tuned-home--compile-text '%s) %S)))")
+                        (expand-file-name user-emacs-directory)
+                        tuned-home--text-begin kind tuned-home--text-end))))
+
+(defun tuned-home--scan-result (output)
+  "Return the selection text between the markers in OUTPUT, or nil."
+  (when (string-match (concat (regexp-quote tuned-home--text-begin)
+                              "\\(\\(?:.\\|\n\\)*?\\)"
+                              (regexp-quote tuned-home--text-end))
+                      output)
+    (match-string 1 output)))
+
+(defvar-local tuned-home--scanning nil
+  "Non-nil while the selection buffer waits for its scan.")
+
+(defvar-local tuned-home--scan-center nil
+  "Overlay drawing the scan loader in the middle of the selection buffer.")
+
+(defun tuned-home--draw-scan-center (frame)
+  "Draw FRAME in the middle of the selection window while the scan runs.
+As the GBlame loader does: an empty body keeps the lines still, and the
+loader is a `before-string' on the middle line.  nil removes it."
+  (if (not (and frame tuned-home--scanning))
+      (when (overlayp tuned-home--scan-center)
+        (delete-overlay tuned-home--scan-center)
+        (setq tuned-home--scan-center nil))
+    (when-let* ((window (get-buffer-window (current-buffer) t)))
+      (let* ((text (concat frame "  scanning packages…"))
+             (pad (max 0 (/ (- (window-body-width window) (string-width text)) 2)))
+             (pos (save-excursion
+                    (goto-char (window-start window))
+                    (forward-line (/ (window-body-height window) 2))
+                    (line-beginning-position))))
+        (unless (overlayp tuned-home--scan-center)
+          (setq tuned-home--scan-center (make-overlay pos pos)))
+        (move-overlay tuned-home--scan-center pos pos)
+        (overlay-put tuned-home--scan-center 'before-string
+                     (concat (make-string pad ?\s) text))))))
+
+(defun tuned-home--fill-selection (buffer output code)
+  "Put the scanned selection text from OUTPUT (exit CODE) into BUFFER.
+The mode-line loader that ran during the scan ends here: with an error it
+shows the error, as the git buffers do."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (setq tuned-home--scanning nil)
+      (tuned-home--draw-scan-center nil)
+      (let* ((inhibit-read-only t)
+             (text (tuned-home--scan-result output)))
+        (erase-buffer)
+        (if text
+            (insert text)
+          (insert (format ";; The scan of the packages failed (exit %s).\n" code))))
+      (goto-char (point-min))
+      (if (tuned-home--scan-result output)
+          (tuned-spinner-mode-line-stop)
+        (tuned-spinner-mode-line-stop
+         (propertize (format "package scan failed (exit %s)" code) 'face 'error))))))
+
 (defun tuned-home--open-selection (name kind role label)
   "Show the selection buffer NAME with the lines for compilations of KIND.
-With `tuned-panel-mode' on, the buffer is a panel tab of ROLE, labelled LABEL,
-and is selected there; otherwise it is popped up as before."
+The packages are scanned in a child Emacs, so the screen does not wait for
+them: the buffer says so at first, and its lines arrive when the scan ends.
+A new scan replaces an old one still running.  With `tuned-panel-mode' on,
+the buffer is a panel tab of ROLE, labelled LABEL, and is selected there;
+otherwise it is popped up as before."
   (let ((buffer (get-buffer-create name)))
     (with-current-buffer buffer
       (let ((inhibit-read-only t))
         (erase-buffer)
-        (insert (tuned-home--compile-text kind)))
+        (insert "\n"))
       (emacs-lisp-mode)
-      (goto-char (point-min)))
+      (goto-char (point-min))
+      ;; The same loader as the git buffers: in the mode line, and in the
+      ;; middle of the blank body, on the same clock.
+      (setq tuned-home--scanning t)
+      (tuned-spinner-mode-line-install)
+      (tuned-spinner-mode-line-start "Scanning packages"
+                                     :also #'tuned-home--draw-scan-center))
+    (tuned-async-run
+     :name (format "tuned-home-scan-%s" kind)
+     :command (tuned-home--scan-command kind)
+     :owner buffer
+     :slot (intern (format "scan-%s" kind))
+     :on-done (lambda (output code)
+                (tuned-home--fill-selection buffer output code)))
     (if (bound-and-true-p tuned-panel-mode)
         (tuned-panel-show (tuned-panel-pin buffer role label) t)
       (pop-to-buffer buffer))))
