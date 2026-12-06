@@ -88,6 +88,25 @@
       (should (= 1 shown)))
     (kill-buffer (tuned-native-compile--buffer))))
 
+(ert-deftest tuned-native-compile-monitor-is-a-panel-tab ()
+  "With the panel on, the compile monitor *tuned-async-compile* is a panel tab."
+  (require 'tuned-panel)
+  (let ((tuned-panel--pins nil)
+        (tuned-panel--last nil))
+    (save-window-excursion
+      (delete-other-windows)
+      (let ((tuned-panel-mode t))
+        (unwind-protect
+            (progn
+              (tuned-native-compile--show)
+              (let ((buffer (get-buffer "*tuned-async-compile*")))
+                (should (eq buffer (window-buffer (tuned-panel-window))))
+                (should (equal " Compile " (tuned-panel--tab-name buffer)))))
+          (when-let* ((window (tuned-panel-window)))
+            (delete-window window))
+          (when-let* ((buffer (get-buffer "*tuned-async-compile*")))
+            (kill-buffer buffer)))))))
+
 (provide 'tuned-native-compile-tests)
 ;;; tuned-native-compile-tests.el ends here
 

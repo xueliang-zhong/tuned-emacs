@@ -214,7 +214,7 @@ buffers are named by their major mode."
         'jobs)
        ((or (derived-mode-p 'tuned-native-compile-mode
                             'tuned-package-install-mode)
-            (string-prefix-p "*tuned-native-compile*" name)
+            (string-prefix-p "*tuned-async-compile*" name)
             (string-prefix-p "*tuned-package-install*" name))
         'monitor)
        ((or (derived-mode-p 'tuned-home-mode)

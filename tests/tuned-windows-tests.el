@@ -47,7 +47,7 @@ killed as before."
         (messages (tuned-windows-test--buffer "*Messages*"))
         (jobs (tuned-windows-test--buffer "*Tuned Jobs*"))
         (log (tuned-windows-test--buffer " *tuned-jobs: test*"))
-        (native (tuned-windows-test--buffer "*tuned-native-compile*"))
+        (native (tuned-windows-test--buffer "*tuned-async-compile*"))
         (package (tuned-windows-test--buffer "*tuned-package-install*"))
         (help (tuned-windows-test--buffer "*tuned-windows-test-help*"
                                          #'special-mode)))
@@ -495,7 +495,7 @@ override that request."
                   ("*Tuned Jobs*" . jobs)
                   ("*tuned-jobs: push*" . jobs)
                   (" *tuned-jobs: push*" . jobs)
-                  ("*tuned-native-compile*" . monitor)
+                  ("*tuned-async-compile*" . monitor)
                   ("*tuned-package-install*" . monitor)
                   ("*Tuned Emacs*" . home)))
     ;; Do not kill these: several are the real *Messages*/*Help* buffers,

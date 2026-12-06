@@ -6,7 +6,7 @@
 ;; callback come here.  Both kinds of request go into one queue, so only one
 ;; child Emacs runs at a time, however fast the requests come.  A file that is
 ;; already queued or running is not queued again.  The monitor buffer
-;; `*tuned-native-compile*' shows each job in turn, and its mode line has a
+;; `*tuned-async-compile*' shows each job in turn, and its mode line has a
 ;; spinner for the job that is running.  Each job is also a task in
 ;; `*Tuned Jobs*'.
 ;;
@@ -31,7 +31,7 @@
 
 (declare-function tuned-async-evaluate-result "tuned-async-evaluate" (proc &optional id))
 
-(defvar tuned-native-compile-buffer-name "*tuned-native-compile*"
+(defvar tuned-native-compile-buffer-name "*tuned-async-compile*"
   "Name of the buffer that shows the progress of native and byte compilations.")
 
 (defvar tuned-native-compile--queue-key 'tuned-native-compile
@@ -73,16 +73,23 @@ starts only writes to it.  See `tuned-native-compile--show'."
         (tuned-native-compile-mode)))
     buffer))
 
+(declare-function tuned-panel-pin "tuned-panel" (buffer role label))
+(declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
+(defvar tuned-panel-mode)
+
 (defun tuned-native-compile--show ()
   "Show the monitor buffer in a free window, unless it is already visible.
+With `tuned-panel-mode' on, the monitor is a tab of the panel instead.
 Called when a batch of compilations starts, and when one fails.  Within a
 batch the monitor is not opened again for each file, so a window the user
 closed stays closed until the next batch."
   (let ((buffer (tuned-native-compile--buffer)))
     (unless (get-buffer-window buffer t)
-      ;; The monitor is not a respected role: it reuses a free window, but
-      ;; never the Git status, Dired, tagbar or eshell window.
-      (tuned-windows-display-buffer buffer))))
+      (if (bound-and-true-p tuned-panel-mode)
+          (tuned-panel-show (tuned-panel-pin buffer 'async-compile "Compile"))
+        ;; The monitor is not a respected role: it reuses a free window, but
+        ;; never the Git status, Dired, tagbar or eshell window.
+        (tuned-windows-display-buffer buffer)))))
 
 (defun tuned-native-compile--append (buffer text)
   "Append the child's output TEXT to BUFFER.
@@ -335,7 +342,7 @@ files that require other parts of the configuration or use package
 macros.  CALLBACK, when given, is called once with
 the process, as `tuned-async-evaluate' does; `tuned-async-evaluate-result'
 then holds (:ok ELN-PATH) or (:error MESSAGE).  Without CALLBACK, the
-compilation is queued and shown in the monitor buffer `*tuned-native-compile*':
+compilation is queued and shown in the monitor buffer `*tuned-async-compile*':
 one child at a time, a file queued once, and a spinner for the running one.
 Then the return value is a status line, such as
 `busy compiling X; Y waits behind 1 other request(s)'.
