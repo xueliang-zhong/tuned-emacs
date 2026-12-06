@@ -104,15 +104,13 @@ are the tool's initial, not an order.  The compile links are in
   "The compile links, shown below the quick links, as (KEY LABEL COMMAND HELP).
 The native compilation selection has no link here; M-x runs it.")
 
-(defconst tuned-home--panel-action
-  '("S" "Side Panels" tuned-panel-toggle
-    "Show or hide the side panels of tools: Dired, Git, Tags, Shell")
-  "The side-panel link under \"To start\", shown while `tuned-panel-mode' is on.
-As (KEY LABEL COMMAND HELP).")
-
-(defconst tuned-home--panel-key-label "SPC ."
-  "The key the side-panel link shows: the leader key that toggles the panel.
-The home screen binds no key of its own for the link.")
+(defconst tuned-home--panel-help
+  '("SPC o h    show or hide the left panel"
+    "SPC o j    show or hide the bottom panel"
+    "SPC o l    show or hide the right panel"
+    "SPC o o    go to the source window")
+  "The side-panel keys shown under \"Side Panels:\", while `tuned-panel-mode' is on.
+They are text only: the home screen binds none of them.")
 
 (defvar tuned-panel-mode)
 
@@ -128,8 +126,8 @@ The home screen binds no key of its own for the link.")
     ("P" "Personal Configs" tuned-home--open-personal-config)
     ("?" "Universal Key Bindings Help" tuned-describe-all-key-bindings))
   "Links under \"To start\", one per line, as (KEY LABEL COMMAND).
-The side panel's link is not among them: it sits below them, under a
-separator, while the panel is on (see `tuned-home--insert-tail').")
+The side-panel keys are not among them: they are listed below them, under
+a separator, while the panel is on (see `tuned-home--insert-tail').")
 
 (defconst tuned-home--native-compile-major-modes
   '(("Emacs Lisp" . "elisp-mode.el")
@@ -438,8 +436,10 @@ otherwise it is popped up as before."
   (when (bound-and-true-p tuned-panel-mode)
     (fancy-splash-insert :face 'variable-pitch
                          (format "\n%s" tuned-home--separator))
-    (tuned-home--insert-start-link tuned-home--panel-action
-                                   tuned-home--panel-key-label))
+    (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
+                         "\nSide Panels:")
+    (dolist (line tuned-home--panel-help)
+      (fancy-splash-insert :face 'variable-pitch (format "\n%s" line))))
   (insert "\n")
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "\nQuick Links:")
@@ -516,9 +516,8 @@ link and \\[revert-buffer] redraws."
 
 (defun tuned-home--bind-start-actions ()
   "Bind the keys of the \"To start\" links, in Emacs and in Evil.
-They are bound in Evil's normal and motion states too.  The side-panel link
-has no key here: its line shows SPC ., which the leader key runs, and a
-click runs it too."
+They are bound in Evil's normal and motion states too.  The side-panel keys
+are text only, not bound here."
   (dolist (action tuned-home--start-actions)
     (let ((key (kbd (nth 0 action)))
           (command (nth 2 action)))

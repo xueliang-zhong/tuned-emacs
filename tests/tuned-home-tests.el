@@ -274,29 +274,27 @@
 
 (defvar tuned-panel-mode)
 
-(ert-deftest tuned-home-links-the-side-panel-while-it-is-on ()
-  "With the panel on, [SPC .] Side Panels sits under [?], past a separator, and
-a click on it toggles the panel; with the panel off there is no such line."
+(ert-deftest tuned-home-lists-the-side-panel-keys-while-it-is-on ()
+  "With the panel on, the panel keys are listed under \"Side Panels:\" after
+a separator, and nothing is bound for them here; with the panel off, none
+of it shows."
   (tuned-home-test--with-recent nil
     (let ((tuned-panel-mode nil))
       (with-current-buffer (tuned-home)
         (should-not (string-match-p "Side Panels" (buffer-string)))))
     (kill-buffer tuned-home-buffer-name)
-    (let ((tuned-panel-mode t)
-          toggled)
+    (let ((tuned-panel-mode t))
       (with-current-buffer (tuned-home)
         (should (string-match-p
                  (concat "To start:\n\\[O\\] Open a File\n\\[P\\] Personal Configs"
                          "\n\\[\\?\\] Universal Key Bindings Help\n-+\n"
-                         "\\[SPC \\.\\] Side Panels\n\nQuick Links:")
+                         "Side Panels:\nSPC o h    show or hide the left panel\n"
+                         "SPC o j    show or hide the bottom panel\n"
+                         "SPC o l    show or hide the right panel\n"
+                         "SPC o o    go to the source window\n\nQuick Links:")
                  (buffer-string)))
-        (should-not (keymap-lookup (current-local-map) "S"))
-        (goto-char (point-min))
-        (search-forward "Side Panels")
-        (cl-letf (((symbol-function 'tuned-panel-toggle)
-                   (lambda () (interactive) (setq toggled t))))
-          (push-button (match-beginning 0)))
-        (should toggled)))))
+        (should-not (string-match-p "SPC \\." (buffer-string)))
+        (should-not (keymap-lookup (current-local-map) "S"))))))
 
 ;;; The compile selections in the side panel
 
