@@ -82,9 +82,8 @@ tool goes to is `tuned-panel-layout'."
 
 (defcustom tuned-panel-layout
   '((left dired tagbar)
-    (bottom quickfix eshell)
-    (right git-status scratch jobs doctor byte-compile native-compile
-           async-compile))
+    (bottom quickfix eshell async-compile)
+    (right git-status scratch jobs doctor byte-compile native-compile))
   "Which tools each panel holds, as (SIDE ROLE...), in tab order.
 SIDE is `left', `right', `top' or `bottom'; each ROLE is a role of
 `tuned-panel-roles' or the role a tool command pins its buffer with.  A
@@ -1403,8 +1402,9 @@ and any other tab line keeps the choice it had."
 ;;;###autoload
 (define-minor-mode tuned-panel-mode
   "Show the tool buffers in panels at the edges of the frame, with tabs.
-Dired and the tagbar are on the left, the quickfix list and the shell of
-`tuned-eshell' at the bottom, and the other tools on the right; see
+Dired and the tagbar are on the left, the quickfix list, the shell of
+`tuned-eshell' and the async compile at the bottom, and the other tools on
+the right; see
 `tuned-panel-layout' and the commentary of `tuned-panel'.  The left and
 right panels take the full height of the frame.  With the mode off,
 windows follow `tuned-windows' alone."
