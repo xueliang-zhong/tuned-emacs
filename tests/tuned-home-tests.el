@@ -298,4 +298,30 @@ a click on it toggles the panel; with the panel off there is no such line."
           (push-button (match-beginning 0)))
         (should toggled)))))
 
+;;; The compile selections in the side panel
+
+(ert-deftest tuned-home-compile-selections-are-panel-tabs ()
+  "With the panel on, each compile selection is a tab of the panel, shown there."
+  (require 'tuned-panel)
+  (let ((tuned-panel--pins nil)
+        (tuned-panel--last nil))
+    (save-window-excursion
+      (delete-other-windows)
+      (let ((tuned-panel-mode t))
+        (unwind-protect
+            (progn
+              (tuned-byte-compile-selection)
+              (let ((buffer (get-buffer "*Byte Compile Selection*")))
+                (should (eq buffer (window-buffer (tuned-panel-window))))
+                (should (memq buffer (tuned-panel--buffers)))
+                (should (equal " Byte Compile " (tuned-panel--tab-name buffer))))
+              (tuned-native-compile-selection)
+              (let ((buffer (get-buffer "*Native Compile Selection*")))
+                (should (eq buffer (window-buffer (tuned-panel-window))))
+                (should (equal " Native Compile " (tuned-panel--tab-name buffer)))))
+          (when-let* ((window (tuned-panel-window)))
+            (delete-window window))
+          (mapc (lambda (name) (when-let* ((b (get-buffer name))) (kill-buffer b)))
+                '("*Byte Compile Selection*" "*Native Compile Selection*")))))))
+
 ;;; tuned-home-tests.el ends here

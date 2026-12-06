@@ -1196,7 +1196,11 @@ built-in mode such as `text-mode' costs nothing and is kept."
         (git-status "Git status" xueliang-git-status-window)
         (tagbar "Tags" tuned-tagbar-toggle)
         (eshell "Shell" xueliang-eshell-popup)
-        (scratch "Scratch" xueliang-open-scratch-buffer-window)))
+        (scratch "Scratch" xueliang-open-scratch-buffer-window)
+        (jobs "Jobs" tuned-jobs)
+        (doctor "Doctor" tuned-doctor)
+        (byte-compile "Byte Compile" tuned-byte-compile-selection)
+        (native-compile "Native Compile" tuned-native-compile-selection)))
 
 ;; ============================================================
 ;; Leader keys on top of the Spacemacs defaults

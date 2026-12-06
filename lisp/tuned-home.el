@@ -279,17 +279,24 @@ not installed is listed as a comment."
   "Open a Lisp buffer with one native-compile line per important package.
 Evaluate the lines you want; nothing is compiled until you do."
   (interactive)
-  (tuned-home--open-selection "*Native Compile Selection*" 'native))
+  (tuned-home--open-selection "*Native Compile Selection*" 'native
+                              'native-compile "Native Compile"))
 
 (defun tuned-byte-compile-selection ()
   "Open a Lisp buffer with one byte-compile line per important package.
 Evaluate the lines you want; each one byte-compiles that package in the
 background, as `tuned-native-compile-selection' does.  Works on every Emacs."
   (interactive)
-  (tuned-home--open-selection "*Byte Compile Selection*" 'byte))
+  (tuned-home--open-selection "*Byte Compile Selection*" 'byte
+                              'byte-compile "Byte Compile"))
 
-(defun tuned-home--open-selection (name kind)
-  "Show the selection buffer NAME with the lines for compilations of KIND."
+(declare-function tuned-panel-pin "tuned-panel" (buffer role label))
+(declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
+
+(defun tuned-home--open-selection (name kind role label)
+  "Show the selection buffer NAME with the lines for compilations of KIND.
+With `tuned-panel-mode' on, the buffer is a panel tab of ROLE, labelled LABEL,
+and is selected there; otherwise it is popped up as before."
   (let ((buffer (get-buffer-create name)))
     (with-current-buffer buffer
       (let ((inhibit-read-only t))
@@ -297,7 +304,9 @@ background, as `tuned-native-compile-selection' does.  Works on every Emacs."
         (insert (tuned-home--compile-text kind)))
       (emacs-lisp-mode)
       (goto-char (point-min)))
-    (pop-to-buffer buffer)))
+    (if (bound-and-true-p tuned-panel-mode)
+        (tuned-panel-show (tuned-panel-pin buffer role label) t)
+      (pop-to-buffer buffer))))
 
 (defun tuned-home--insert-start-link (action key)
   "Insert the \"To start\" link ACTION, shown as [KEY] on its own line."

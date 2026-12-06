@@ -431,5 +431,17 @@ closing keys: C-w starts Evil's window keys, and C-<f4> is the user's."
       (with-current-buffer tuned (should (derived-mode-p 'text-mode)))
       (kill-buffer tuned))))
 
+(ert-deftest tuned-panel-doctor-report-is-a-tab ()
+  "With the panel on, the Doctor report is a panel tab, shown and selected there."
+  (require 'tuned-doctor)
+  (let ((tuned-panel--pins nil))
+    (tuned-panel-tests--with-panel
+      (cl-letf (((symbol-function 'tuned-doctor-report) (lambda () "Doctor test\n")))
+        (tuned-doctor))
+      (let ((buffer (get-buffer "*tuned-doctor*")))
+        (should (eq buffer (window-buffer (tuned-panel-window))))
+        (should (equal " Doctor " (tuned-panel--tab-name buffer))))
+      (kill-buffer "*tuned-doctor*"))))
+
 (provide 'tuned-panel-tests)
 ;;; tuned-panel-tests.el ends here

@@ -797,7 +797,9 @@ A failure stays counted as unseen until this buffer has shown it."
       (unless (derived-mode-p 'tuned-jobs-mode)
         (tuned-jobs-mode))
       (tuned-jobs--render))
-    (tuned-windows-display-buffer buffer t)
+    (if (bound-and-true-p tuned-panel-mode)
+        (tuned-panel-show (tuned-panel-pin buffer 'jobs "Jobs") t)
+      (tuned-windows-display-buffer buffer t))
     (tuned-jobs-acknowledge)
     buffer))
 
@@ -868,6 +870,10 @@ THUNK must call `tuned-jobs-child-release' when its process ends."
   (push thunk tuned-jobs--child-queue)
   (setq tuned-jobs--child-queue (nreverse tuned-jobs--child-queue))
   (tuned-jobs--child-pump))
+
+(declare-function tuned-panel-pin "tuned-panel" (buffer role label))
+(declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
+(defvar tuned-panel-mode)
 
 (provide 'tuned-jobs)
 ;;; tuned-jobs.el ends here

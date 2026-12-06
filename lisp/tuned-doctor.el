@@ -386,7 +386,9 @@ still run."
       (tuned-doctor-mode)
       (goto-char (point-min))
       (font-lock-ensure))
-    (pop-to-buffer buffer)))
+    (if (bound-and-true-p tuned-panel-mode)
+        (tuned-panel-show (tuned-panel-pin buffer 'doctor "Doctor") t)
+      (pop-to-buffer buffer))))
 
 (defun tuned-doctor-batch ()
   "Print the doctor report; exit non-zero when a check fails."
@@ -397,6 +399,10 @@ still run."
                          "\n")))
     (princ report)
     (kill-emacs (if (seq-some #'tuned-doctor--failure-p results) 1 0))))
+
+(declare-function tuned-panel-pin "tuned-panel" (buffer role label))
+(declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
+(defvar tuned-panel-mode)
 
 (provide 'tuned-doctor)
 ;;; tuned-doctor.el ends here

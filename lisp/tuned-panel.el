@@ -93,7 +93,11 @@ A fraction of the frame width, or a number of columns."
     (git-status "Git status" tuned-git-status)
     (tagbar "Tags" tuned-tagbar-toggle)
     (eshell "Shell" tuned-eshell)
-    (scratch "Scratch" tuned-scratch-buffer))
+    (scratch "Scratch" tuned-scratch-buffer)
+    (jobs "Jobs" tuned-jobs)
+    (doctor "Doctor" tuned-doctor)
+    (byte-compile "Byte Compile" tuned-byte-compile-selection)
+    (native-compile "Native Compile" tuned-native-compile-selection))
   "The tools the + on the panel's tab line offers, as (ROLE LABEL COMMAND).
 ROLE is the `tuned-windows' role of the tool's buffers: when one is open,
 choosing the tool shows its tab; otherwise COMMAND runs, from the source
