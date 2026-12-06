@@ -27,6 +27,7 @@
 ;;   messages    the `*Messages*' buffer
 ;;   jobs        the `tuned-jobs' task list and a task log
 ;;   monitor     a native-compile or package-install monitor
+;;   quickfix    the `tuned-quickfix' list, *quickfix...*
 ;;   home        the `*Tuned Emacs*' home screen
 ;;   other       a special buffer without a role of its own, named by its
 ;;               major mode
@@ -174,8 +175,8 @@ monitors are not source buffers."
   "Return the window role of BUFFER, or of the current buffer.
 The named roles are `source', `git-status', `git-show', `dired',
 `preview', `tagbar', `eshell', `lookup', `help', `messages', `jobs',
-`monitor' and `home'.  Any other special buffer gets `special'; other
-buffers are named by their major mode."
+`monitor', `quickfix' and `home'.  Any other special buffer gets
+`special'; other buffers are named by their major mode."
   (with-current-buffer (or buffer (current-buffer))
     (let ((name (buffer-name)))
       (cond
@@ -217,6 +218,8 @@ buffers are named by their major mode."
             (string-prefix-p "*tuned-async-compile*" name)
             (string-prefix-p "*tuned-package-install*" name))
         'monitor)
+       ((string-prefix-p "*quickfix" name)
+        'quickfix)
        ((or (derived-mode-p 'tuned-home-mode)
             (string= name "*Tuned Emacs*"))
         'home)

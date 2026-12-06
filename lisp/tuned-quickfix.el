@@ -89,17 +89,25 @@ mode, so it is cleared before FILL inserts the new list."
       (funcall fill))
     buffer))
 
+(defvar tuned-panel-mode)
+(declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
+(declare-function tuned-panel-hide-buffer "tuned-panel" (buffer))
+
 (defun tuned-quickfix--show ()
   "Show the quickfix buffer at the bottom of the frame and return its window.
 The window is a side window, so splitting the other windows never moves it,
-and its height is kept when the frame is resized."
-  (display-buffer-in-side-window
-   (tuned-quickfix--list)
-   `((side . bottom)
-     (slot . 0)
-     (window-height . ,tuned-quickfix-height)
-     (preserve-size . (nil . t))
-     (dedicated . t))))
+and its height is kept when the frame is resized.  With `tuned-panel-mode'
+on, the list is a tab of its panel, the bottom one unless
+`tuned-panel-layout' says otherwise."
+  (if (bound-and-true-p tuned-panel-mode)
+      (tuned-panel-show (tuned-quickfix--list))
+    (display-buffer-in-side-window
+     (tuned-quickfix--list)
+     `((side . bottom)
+       (slot . 0)
+       (window-height . ,tuned-quickfix-height)
+       (preserve-size . (nil . t))
+       (dedicated . t)))))
 
 ;;;###autoload
 (defun tuned-quickfix-open ()
@@ -109,10 +117,15 @@ and its height is kept when the frame is resized."
 
 ;;;###autoload
 (defun tuned-quickfix-close ()
-  "Close the quickfix window, as Vim's :cclose.  The list is kept."
+  "Close the quickfix window, as Vim's :cclose.  The list is kept.
+In a panel (`tuned-panel-mode'), the panel shows another of its tabs, or
+closes when the list was its only one."
   (interactive)
   (when-let* ((window (tuned-quickfix--window)))
-    (delete-window window)))
+    (if (and (bound-and-true-p tuned-panel-mode)
+             (window-parameter window 'tuned-panel))
+        (tuned-panel-hide-buffer (window-buffer window))
+      (delete-window window))))
 
 ;;;###autoload
 (defun tuned-quickfix-toggle ()

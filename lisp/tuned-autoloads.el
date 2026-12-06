@@ -99,15 +99,6 @@ eshell, the tagbar and other special windows keep their buffers." t)
 (autoload 'tuned-dired-open "tuned-dired"
 "Open the entry at point.
 A file goes to a source window.  A directory is `cd' in this window." t)
-(autoload 'tuned-dired-left "tuned-dired"
-"h: go up to the parent folder, or open the entry in the right-hand panel.
-In a window on the left, h moves away from the source windows, as Vim's
-file browsers do.  In the panel on the right the source windows are to the
-left, so h opens the entry at point, as l does elsewhere." t)
-(autoload 'tuned-dired-right "tuned-dired"
-"l: open the entry at point; in the right-hand panel, just move right.
-In the panel h opens the entry, so l keeps no Dired meaning there and moves
-the cursor, as l does in any buffer." t)
 (autoload 'tuned-dired-preview-quit "tuned-dired"
 "Close the preview window.
 A window opened for the preview is deleted.  A source window the preview
@@ -144,6 +135,12 @@ penultimate step during initialization.
 
 ;;; Generated autoloads from tuned-eshell.el
 
+(autoload 'tuned-eshell "tuned-eshell"
+"Show a shell in the current buffer's folder as a tab of the side panel.
+With `tuned-panel-mode' on, a panel shell already in that folder is shown
+again; otherwise a new shell is made there, as its own tab, named after the
+folder.  Without the panel, this is `eshell', and the stock `eshell' is
+unchanged." t)
 (register-definition-prefixes "tuned-eshell" '("tuned-eshell-"))
 
 
@@ -338,7 +335,7 @@ files that require other parts of the configuration or use package
 macros.  CALLBACK, when given, is called once with
 the process, as `tuned-async-evaluate' does; `tuned-async-evaluate-result'
 then holds (:ok ELN-PATH) or (:error MESSAGE).  Without CALLBACK, the
-compilation is queued and shown in the monitor buffer `*tuned-native-compile*':
+compilation is queued and shown in the monitor buffer `*tuned-async-compile*':
 one child at a time, a file queued once, and a spinner for the running one.
 Then the return value is a status line, such as
 `busy compiling X; Y waits behind 1 other request(s)'.
@@ -392,10 +389,13 @@ Vertico and Consult apply.
 (autoload 'tuned-panel-dired "tuned-panel"
 "Open Dired on the current buffer's directory; with the mode on, in the panel." t)
 (autoload 'tuned-panel-new-tab "tuned-panel"
-"Open the launcher page in the panel: the + on the panel's tab line.
-The page lists every tool in `tuned-panel-tools', the keys that open it
-and whether it is open already.  Choosing an open tool shows its tab;
-choosing another opens it." t)
+"Open the launcher page in a panel: the + on a panel's tab line.
+The page opens in the panel clicked or selected, or on SIDE, or on
+`tuned-panel-default-side'.  It lists every tool in `tuned-panel-tools',
+by panel, the keys that open it and whether it is open already.  Choosing
+an open tool shows its tab; choosing another opens it.
+
+(fn &optional SIDE)" t)
 (autoload 'tuned-panel-next-tab "tuned-panel"
 "Show the next tab of the panel, or the Nth next.
 
@@ -404,11 +404,30 @@ choosing another opens it." t)
 "Show the previous tab of the panel, or the Nth previous.
 
 (fn &optional N)" t)
+(autoload 'tuned-panel-move "tuned-panel"
+"Move the tab the panel shows to the panel on SIDE of the frame.
+SIDE is `left', `right', `top' or `bottom'.  Every buffer of the tab's
+kind moves with it, for the rest of the session; `tuned-panel-layout'
+keeps a move.  The tab keeps the selection.
+
+(fn SIDE)" t)
 (autoload 'tuned-panel-close-tab "tuned-panel"
 "Close the tab the panel shows, as its x does: kill the tab's buffer.
 The panel then shows another tab, or closes after its last one." t)
+(autoload 'tuned-panel-expand "tuned-panel"
+"Enlarge the panel to the golden ratio of the frame, as `golden-ratio' does.
+Called again on the expanded panel, it shrinks back to its own size.  The
+source windows keep their selection: the panel is selected only while
+golden-ratio resizes it." t)
 (autoload 'tuned-panel-toggle "tuned-panel"
-"Hide the panel, or show it again with the tab it showed last." t)
+"Hide every panel, or show them again, each with the tab it showed last.
+A panel that fills the frame goes back to its side.  With no panel to show
+again, the panel of the last tab opens, or the launcher page." t)
+(autoload 'tuned-panel-toggle-side "tuned-panel"
+"Hide the panel on SIDE, or show it with the tab it showed last.
+A panel with no tab opens on the launcher page.
+
+(fn SIDE)" t)
 (defvar tuned-panel-mode nil
 "Non-nil if Tuned-Panel mode is enabled.
 See the `tuned-panel-mode' command
@@ -418,9 +437,12 @@ either customize it (see the info node `Easy Customization')
 or call the function `tuned-panel-mode'.")
 (custom-autoload 'tuned-panel-mode "tuned-panel" nil)
 (autoload 'tuned-panel-mode "tuned-panel"
-"Show Dired, the Git status, the tagbar and eshell in a panel on the right.
+"Show the tool buffers in panels at the edges of the frame, with tabs.
 
-The panel has a tab per tool buffer; see `tuned-panel'.  With the mode off,
+Dired and the tagbar are on the left, the quickfix list and the shell of
+`tuned-eshell' at the bottom, and the other tools on the right; see
+`tuned-panel-layout' and the commentary of `tuned-panel'.  The left and
+right panels take the full height of the frame.  With the mode off,
 windows follow `tuned-windows' alone.
 
 This is a global minor mode.  If called interactively, toggle the
@@ -492,7 +514,9 @@ the machine." t)
 (autoload 'tuned-quickfix-open "tuned-quickfix"
 "Show the quickfix window and select it, as Vim's :copen." t)
 (autoload 'tuned-quickfix-close "tuned-quickfix"
-"Close the quickfix window, as Vim's :cclose.  The list is kept." t)
+"Close the quickfix window, as Vim's :cclose.  The list is kept.
+In a panel (`tuned-panel-mode'), the panel shows another of its tabs, or
+closes when the list was its only one." t)
 (autoload 'tuned-quickfix-toggle "tuned-quickfix"
 "Close the quickfix window when it is shown, otherwise open it." t)
 (autoload 'tuned-quickfix-next "tuned-quickfix"
@@ -509,6 +533,16 @@ This is `ivy-occur' with one buffer: the list replaces the last one instead
 of opening a new *ivy-occur* buffer.  The caller's own occur function fills
 it, so a swiper or ripgrep list is a grep list, as with `ivy-occur'." t)
 (register-definition-prefixes "tuned-quickfix" '("tuned-quickfix-"))
+
+
+;;; Generated autoloads from tuned-scratch-buffer.el
+
+(autoload 'tuned-scratch-buffer "tuned-scratch-buffer"
+"Show *tuned-scratch* as a tab of the side panel, or in the selected window.
+With `tuned-panel-mode' on, *tuned-scratch* is pinned as a panel tab and
+selected.  Otherwise it is shown as `switch-to-buffer' shows a buffer.
+The traditional *scratch* is not touched." t)
+(register-definition-prefixes "tuned-scratch-buffer" '("tuned-scratch-buffer-"))
 
 
 ;;; Generated autoloads from tuned-spell.el

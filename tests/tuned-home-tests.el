@@ -275,12 +275,12 @@
 (defvar tuned-panel-mode)
 
 (ert-deftest tuned-home-links-the-side-panel-while-it-is-on ()
-  "With the panel on, [SPC .] Side Panel sits under [?], past a separator, and
+  "With the panel on, [SPC .] Side Panels sits under [?], past a separator, and
 a click on it toggles the panel; with the panel off there is no such line."
   (tuned-home-test--with-recent nil
     (let ((tuned-panel-mode nil))
       (with-current-buffer (tuned-home)
-        (should-not (string-match-p "Side Panel" (buffer-string)))))
+        (should-not (string-match-p "Side Panels" (buffer-string)))))
     (kill-buffer tuned-home-buffer-name)
     (let ((tuned-panel-mode t)
           toggled)
@@ -288,11 +288,11 @@ a click on it toggles the panel; with the panel off there is no such line."
         (should (string-match-p
                  (concat "To start:\n\\[O\\] Open a File\n\\[P\\] Personal Configs"
                          "\n\\[\\?\\] Universal Key Bindings Help\n-+\n"
-                         "\\[SPC \\.\\] Side Panel\n\nQuick Links:")
+                         "\\[SPC \\.\\] Side Panels\n\nQuick Links:")
                  (buffer-string)))
         (should-not (keymap-lookup (current-local-map) "S"))
         (goto-char (point-min))
-        (search-forward "Side Panel")
+        (search-forward "Side Panels")
         (cl-letf (((symbol-function 'tuned-panel-toggle)
                    (lambda () (interactive) (setq toggled t))))
           (push-button (match-beginning 0)))

@@ -47,17 +47,20 @@ Each item links to the report that describes the measurement and the change.
   item, `:cn` and `:cp` or `]q` and `[q` step through the list from any
   window, and `:copen` and `:cclose` show and hide it. See
   [lisp/tuned-quickfix.el](lisp/tuned-quickfix.el).
-- **Tools in a side panel with tabs (`tuned-panel-mode`).** Dired, Git
-  status, the tagbar and eshell share one panel on the right of the frame
-  (`tuned-panel-side` can put it on the left, top or bottom),
-  as in an IDE, and the source windows keep the rest. A tab line at the top
-  of the panel has a tab per tool buffer; click one, or press C-<tab> or
+- **Tools in side panels with tabs (`tuned-panel-mode`).** As in an IDE,
+  Dired and the tagbar sit in a panel on the left, the quickfix list and
+  eshell in one at the bottom, and the Git status, scratch, jobs and the
+  other tools in one on the right; the source windows keep the rest.
+  `tuned-panel-layout` says which tools go to which panel, and in a panel
+  C-w H/J/K/L moves a tab to another panel. A tab line at the top
+  of each panel has a tab per tool buffer; click one, or press C-<tab> or
   `gt`, to switch. As in Chrome on Windows, C-PgDn and C-PgUp switch too
   and C-t opens a new tab. The + at its end opens a page in the panel, as
-  the new tab of the Claude app does: every tool with the keys that open it, and
-  RET or a click opens one. The x on the selected tab closes it. `SPC .`
-  (or the Home screen's link) hides and shows the panel.
-  Files opened from the panel go to a source window. The mode is off by default. See
+  the new tab of the Claude app does: every tool, by panel, with the keys that
+  open it, and RET or a click opens one. The x on the selected tab closes it.
+  `SPC .` (or the Home screen's link) hides and shows every panel; `SPC o h`,
+  `j` and `l` one of them.
+  Files opened from a panel go to a source window. The mode is off by default. See
   [lisp/tuned-panel.el](lisp/tuned-panel.el).
 - **Async Git status (`tuned-git-status`).** A git status buffer that
   works like magit-status, so opening it does not block the UI. The

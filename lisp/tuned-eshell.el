@@ -374,7 +374,7 @@ source.  Each entry is kept at its newest place only.  Return (LIST
 (declare-function tuned-panel-pin "tuned-panel" (buffer role label))
 (declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
 (declare-function tuned-panel--role "tuned-panel" (buffer))
-(declare-function tuned-panel--buffers "tuned-panel" ())
+(declare-function tuned-panel--buffers "tuned-panel" (&optional side))
 (defvar tuned-panel-mode)
 
 ;;;###autoload

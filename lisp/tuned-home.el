@@ -105,8 +105,8 @@ are the tool's initial, not an order.  The compile links are in
 The native compilation selection has no link here; M-x runs it.")
 
 (defconst tuned-home--panel-action
-  '("S" "Side Panel" tuned-panel-toggle
-    "Show or hide the side panel of tools: Dired, Git, Tags, Shell")
+  '("S" "Side Panels" tuned-panel-toggle
+    "Show or hide the side panels of tools: Dired, Git, Tags, Shell")
   "The side-panel link under \"To start\", shown while `tuned-panel-mode' is on.
 As (KEY LABEL COMMAND HELP).")
 

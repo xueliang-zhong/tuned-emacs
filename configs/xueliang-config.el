@@ -383,11 +383,11 @@ window goes with the buffer, as `kill-buffer-and-window' does."
   "Return the sidebar width in columns, a fifth of the frame."
   (max 20 (round (* 0.2 (frame-width)))))
 
-(declare-function tuned-panel-window "tuned-panel" (&optional frame))
+(declare-function tuned-panel-window "tuned-panel" (&optional side frame))
 (declare-function tuned-panel-toggle "tuned-panel" ())
 (defvar tuned-panel-buffer-mode-map)
 
-(declare-function tuned-panel--buffers "tuned-panel" ())
+(declare-function tuned-panel--buffers "tuned-panel" (&optional side))
 (declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
 
 (defun xueliang-dired-panel ()
@@ -1175,9 +1175,10 @@ built-in mode such as `text-mode' costs nothing and is kept."
   "<f12>"  #'xueliang-open-knowledge-links
   "C-<f4>" #'kill-buffer-and-window)
 
-;; Tools on the left, as in an IDE: Dired (F9), Git status, the tagbar (F7)
-;; and eshell (F5) share one panel with a tab per buffer.  C-<tab> or gt
-;; switches tabs, SPC . hides and shows the panel.  See lisp/tuned-panel.el.
+;; Tools in panels, as in an IDE: Dired (F9) and the tagbar (F7) on the left,
+;; quickfix and eshell (F5) at the bottom, the Git status and the rest on the
+;; right, each panel with a tab per buffer.  C-<tab> or gt switches tabs, SPC .
+;; hides and shows the panels, SPC o h/j/l one of them.  See lisp/tuned-panel.el.
 (when (fboundp 'tuned-panel-mode)
   (tuned-panel-mode 1))
 ;; Cmd-. shows and hides the panel on macOS (Command is super), as in the

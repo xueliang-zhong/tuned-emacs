@@ -13,6 +13,8 @@
 (require 'tuned-panel)
 (require 'dired)
 
+(defvar tuned-quickfix--current) ; tuned-quickfix, loaded by its test
+
 (defvar tuned-panel-tests--buffers nil
   "Buffers a test made, killed when it ends.")
 
@@ -28,26 +30,53 @@
   "Return the shell buffer, pinned as `tuned-eshell' pins it: a panel tab."
   (tuned-panel-pin (tuned-panel-tests--buffer "*eshell*") 'eshell "Shell"))
 
+(defvar tuned-panel-tests--layout nil
+  "The `tuned-panel-layout' of `tuned-panel-tests--with-panel'.
+Nil, its default, puts every tool in the one panel on the right, as before
+there were three; `tuned-panel-tests--with-panels' uses the standard layout.")
+
+(defun tuned-panel-tests--delete-side-windows ()
+  "Delete every side window of the frame."
+  (dolist (window (window-list nil 'nomini))
+    (when (and (window-live-p window) (window-parameter window 'window-side))
+      (ignore-errors (delete-window window)))))
+
 (defmacro tuned-panel-tests--with-panel (&rest body)
-  "Run BODY with `tuned-panel-mode' on, in one source window."
+  "Run BODY with `tuned-panel-mode' on, in one source window.
+The layout is `tuned-panel-tests--layout': one panel on the right."
   (declare (indent 0))
   `(let ((tuned-panel-tests--buffers nil)
+         (tuned-panel-layout tuned-panel-tests--layout)
+         (tuned-panel-default-side 'right)
          (tuned-panel--last nil)
+         (tuned-panel--last-side nil)
+         (tuned-panel--moved nil)
+         (tuned-panel--hidden nil)
+         (tuned-panel--reopen nil)
          (tuned-panel--pins nil))
      (save-window-excursion
        (delete-other-windows)
-       (when-let* ((side (tuned-panel-window))) (delete-window side))
+       (tuned-panel-tests--delete-side-windows)
        (set-window-buffer (selected-window)
                           (tuned-panel-tests--buffer "panel-source.el" #'emacs-lisp-mode))
        (tuned-panel-mode 1)
        (unwind-protect (progn ,@body)
+         (tuned-panel-tests--delete-side-windows)
          (tuned-panel-mode -1)
          (when (timerp tuned-panel--fix-timer)
            (cancel-timer tuned-panel--fix-timer)
            (setq tuned-panel--fix-timer nil))
-         (when-let* ((side (tuned-panel-window))) (delete-window side))
          (mapc (lambda (b) (when (buffer-live-p b) (kill-buffer b)))
                tuned-panel-tests--buffers)))))
+
+(defmacro tuned-panel-tests--with-panels (&rest body)
+  "Run BODY as `tuned-panel-tests--with-panel' does, in the standard layout:
+Dired and the tagbar on the left, quickfix and the shell at the bottom, the
+rest on the right."
+  (declare (indent 0))
+  `(let ((tuned-panel-tests--layout
+          (eval (car (get 'tuned-panel-layout 'standard-value)) t)))
+     (tuned-panel-tests--with-panel ,@body)))
 
 (ert-deftest tuned-panel-off-changes-nothing ()
   "With the mode off, a tool buffer is placed by the window policy alone."
@@ -62,48 +91,53 @@
       (mapc #'kill-buffer tuned-panel-tests--buffers))))
 
 (ert-deftest tuned-panel-shows-tool-buffers-in-one-right-window ()
-  "Tool buffers share one side window, on `tuned-panel-side', with the tab line."
+  "With one panel in the layout, tool buffers share one side window on the
+right, with the tab line."
   (tuned-panel-tests--with-panel
     (let* ((git (tuned-panel-tests--buffer "*git-status: repo*"))
            (shell (tuned-panel-tests--shell))
            (first (tuned-windows-display-buffer git))
            (second (tuned-panel-show shell)))
       (should (eq first second))
-      (should (eq tuned-panel-side (window-parameter first 'window-side)))
-      (should (window-parameter first 'tuned-panel))
+      (should (eq 'right (window-parameter first 'window-side)))
+      (should (eq 'right (window-parameter first 'tuned-panel)))
       (should (eq shell (window-buffer first)))
       (should (buffer-local-value 'tab-line-mode shell))
-      (should (eq #'tuned-panel--buffers
+      (should (eq #'tuned-panel--tabs
                   (buffer-local-value 'tab-line-tabs-function shell))))))
-
 (ert-deftest tuned-panel-opens-on-every-side ()
-  "The panel opens on each side `tuned-panel-side' names, sized by width or height."
+  "A panel opens on each side the layout names, sized by width or height."
   (dolist (side '(left right top bottom))
-    (let ((tuned-panel-side side))
-      (should (equal (if (memq side '(top bottom))
-                         (cons 'window-height tuned-panel-height)
-                       (cons 'window-width tuned-panel-width))
-                     (seq-find (lambda (entry) (memq (car-safe entry)
-                                                     '(window-height window-width)))
-                               (tuned-panel--display-alist))))
+    (should (equal (if (memq side '(top bottom))
+                       (cons 'window-height tuned-panel-height)
+                     (cons 'window-width tuned-panel-width))
+                   (seq-find (lambda (entry) (memq (car-safe entry)
+                                                   '(window-height window-width)))
+                             (tuned-panel--display-alist side))))
+    (let ((tuned-panel-tests--layout (list (list side 'eshell))))
       (tuned-panel-tests--with-panel
         (let ((window (tuned-panel-show (tuned-panel-tests--shell))))
-          (should (eq side (window-parameter window 'window-side))))))))
-
+          (should (eq side (window-parameter window 'window-side)))
+          (should (eq window (tuned-panel-window side))))))))
 (ert-deftest tuned-panel-moves-to-another-side-keeping-its-tab ()
-  "Moving the panel puts it on the new side, with the same tab and selection;
-Evil's window moves are remapped to it in the panel."
-  (let ((tuned-panel-side 'right))
-    (tuned-panel-tests--with-panel
-      (let* ((shell (tuned-panel-tests--shell))
-             (window (tuned-panel-show shell t)))
-        (should (eq 'right (window-parameter window 'window-side)))
-        (tuned-panel-move 'bottom)
-        (let ((moved (tuned-panel-window)))
-          (should (eq 'bottom (window-parameter moved 'window-side)))
-          (should (eq shell (window-buffer moved)))
-          (should (eq moved (selected-window))))
-        (should (eq 'bottom tuned-panel-side)))))
+  "Moving a tab puts it in the panel on the new side, selected; the panel it
+left closes when it has no other tab.  Evil's window moves are remapped to
+it in a panel."
+  (tuned-panel-tests--with-panels
+    (let* ((shell (tuned-panel-tests--shell))
+           (window (tuned-panel-show shell t)))
+      (should (eq 'bottom (window-parameter window 'window-side)))
+      (tuned-panel-move 'right)
+      (let ((moved (tuned-panel-window 'right)))
+        (should (eq 'right (window-parameter moved 'window-side)))
+        (should (eq shell (window-buffer moved)))
+        (should (eq moved (selected-window))))
+      (should-not (tuned-panel-window 'bottom))
+      (should (eq 'right (tuned-panel--side-of shell)))
+      ;; Another shell follows it to the right.
+      (let ((other (tuned-panel-pin (tuned-panel-tests--buffer "*eshell*<2>")
+                                    'eshell nil)))
+        (should (eq 'right (tuned-panel--side-of other))))))
   (dolist (binding '(("evil-window-move-far-left" . tuned-panel-move-left)
                      ("evil-window-move-far-right" . tuned-panel-move-right)
                      ("evil-window-move-very-top" . tuned-panel-move-top)
@@ -111,7 +145,6 @@ Evil's window moves are remapped to it in the panel."
     (should (eq (cdr binding)
                 (keymap-lookup tuned-panel-buffer-mode-map
                                (format "<remap> <%s>" (car binding)))))))
-
 (ert-deftest tuned-panel-survives-side-windows-being-rebuilt ()
   "Hiding and restoring the side windows, as Evil's C-w H/J/K/L in a source
 window does, keeps the panel the panel."
@@ -138,26 +171,38 @@ window does, keeps the panel the panel."
 (ert-deftest tuned-panel-lets-golden-ratio-resize-it ()
   "While golden-ratio runs the panel's size is free; afterwards it is
 preserved again, at the size golden-ratio left."
-  (let ((tuned-panel-side 'right))
-    (tuned-panel-tests--with-panel
-      (let ((panel (tuned-panel-show (tuned-panel-tests--shell)))
-            during)
-        (should (window-preserved-size panel t))
-        (tuned-panel--golden-ratio
-         (lambda () (setq during (window-preserved-size panel t))))
-        (should-not during)
-        (should (window-preserved-size panel t))))))
+  (tuned-panel-tests--with-panels
+    (let ((panel (tuned-panel-show (tuned-panel-tests--buffer "*git-status: repo*")))
+          (bottom (tuned-panel-show (tuned-panel-tests--shell)))
+          during)
+      (should (window-preserved-size panel t))
+      (should (window-preserved-size bottom nil))
+      (tuned-panel--golden-ratio
+       (lambda () (setq during (list (window-preserved-size panel t)
+                                     (window-preserved-size bottom nil)))))
+      (should (equal '(nil nil) during))
+      (should (window-preserved-size panel t))
+      (should (window-preserved-size bottom nil)))))
 
 (ert-deftest tuned-panel-tabs-follow-the-role-order ()
-  "Tabs are Dired, Git status, tagbar, eshell, as `tuned-panel-roles' says."
-  (tuned-panel-tests--with-panel
-    (let ((shell (tuned-panel-tests--shell))
-          (git (tuned-panel-tests--buffer "*git-status: repo*"))
-          (dired (tuned-panel-tests--buffer "*tuned-dired: lisp*")))
-      (should (equal (list dired git shell)
-                     (seq-filter (lambda (b) (memq b (list dired git shell)))
-                                 (tuned-panel--buffers)))))))
-
+  "Tabs are in the order of `tuned-panel-layout': panel by panel, and in a
+panel, role by role."
+  (tuned-panel-tests--with-panels
+    (let* ((shell (tuned-panel-tests--shell))
+           (git (tuned-panel-tests--buffer "*git-status: repo*"))
+           (scratch (tuned-panel-pin (tuned-panel-tests--buffer "*panel-scratch*")
+                                     'scratch "Scratch"))
+           (tags (tuned-panel-tests--buffer "*Tagbar*"))
+           (dired (tuned-panel-tests--buffer "*tuned-dired: lisp*"))
+           (mine (list dired tags shell git scratch)))
+      (should (equal mine (seq-filter (lambda (b) (memq b mine))
+                                      (tuned-panel--buffers))))
+      (should (equal (list dired tags)
+                     (seq-filter (lambda (b) (memq b mine))
+                                 (tuned-panel--buffers 'left))))
+      (should (equal (list git scratch)
+                     (seq-filter (lambda (b) (memq b mine))
+                                 (tuned-panel--buffers 'right)))))))
 (ert-deftest tuned-panel-dired-shows-file-names-only ()
   "A Dired listing in the narrow panel hides its details."
   (tuned-panel-tests--with-panel
@@ -266,7 +311,7 @@ preserved again, at the size golden-ratio left."
 
 (ert-deftest tuned-panel-plus-button-lists-the-tools ()
   "The + is on the tab line; its page lists each tool, its keys and state."
-  (tuned-panel-tests--with-panel
+  (tuned-panel-tests--with-panels
     (let ((git (tuned-panel-tests--buffer "*git-status: repo*"))
           (tuned-panel-tools '((git-status "Git status" ignore)
                                (eshell "Shell" tuned-panel-tests--open-shell))))
@@ -274,7 +319,7 @@ preserved again, at the size golden-ratio left."
       (should (buffer-local-value 'tab-line-new-button-show git))
       (should (eq #'tuned-panel-new-tab
                   (buffer-local-value 'tab-line-new-tab-choice git)))
-      (should (memq #'tuned-panel--buffers
+      (should (memq #'tuned-panel--tabs
                     (buffer-local-value 'tab-line-new-button-functions git)))
       (keymap-set global-map "C-c z z" #'tuned-panel-tests--open-shell)
       (unwind-protect
@@ -283,12 +328,17 @@ preserved again, at the size golden-ratio left."
             (let ((page (window-buffer (tuned-panel-window))))
               (push page tuned-panel-tests--buffers)
               (should (tuned-panel--launcher-p page))
-              (should (eq (selected-window) (tuned-panel-window)))
+              (should (eq (selected-window) (tuned-panel-window 'right)))
               (should (equal " New tab " (tuned-panel--tab-name page)))
               (with-current-buffer page
                 (should (string-match-p "Shell +C-c z z" (buffer-string)))
                 (should (string-match-p "Git status ●" (buffer-string)))
-                (should (string-match-p "TOOLS" (buffer-string)))
+                (should (string-match-p "RIGHT PANEL" (buffer-string)))
+                (should (string-match-p "BOTTOM PANEL" (buffer-string)))
+                (should (< (string-match "BOTTOM PANEL" (buffer-string))
+                           (string-match "Shell" (buffer-string))
+                           (string-match "RIGHT PANEL" (buffer-string))
+                           (string-match "Git status" (buffer-string))))
                 (should (eq 'help-key-binding
                             (get-text-property (string-match "C-c z z" (buffer-string))
                                                'face (buffer-string))))
@@ -610,6 +660,168 @@ and the panel goes back to its side: by `find-file' in the panel (eshell's
                 (kill-buffer (get-file-buffer file))))))
       (unless tuned-windows-mode-was (tuned-windows-mode -1))
       (delete-file file))))
+
+;;; Three panels: left, bottom and right
+
+(ert-deftest tuned-panel-puts-each-tool-in-its-own-panel ()
+  "Dired goes to the left panel, the shell to the bottom one and the Git
+status to the right one; the side panels take the full height."
+  (tuned-panel-tests--with-panels
+    (let* ((dired (tuned-panel-tests--buffer "*tuned-dired: lisp*"))
+           (shell (tuned-panel-tests--shell))
+           (git (tuned-panel-tests--buffer "*git-status: repo*"))
+           (left (tuned-windows-display-buffer dired))
+           (bottom (tuned-panel-show shell))
+           (right (tuned-windows-display-buffer git)))
+      (should window-sides-vertical)
+      (should (equal '(left bottom right)
+                     (mapcar (lambda (w) (window-parameter w 'window-side))
+                             (list left bottom right))))
+      (should (= 3 (length (delete-dups (list left bottom right)))))
+      (should (equal (list left (selected-window))
+                     (list (tuned-panel-window 'left) (tuned-panel--source-window))))
+      (should (eq dired (window-buffer left)))
+      (should (eq shell (window-buffer bottom)))
+      (should (eq git (window-buffer right))))))
+
+(ert-deftest tuned-panel-tab-line-lists-its-own-panel ()
+  "A panel's tab line holds its own tabs only, and its tab keys cycle them."
+  (tuned-panel-tests--with-panels
+    (let* ((shell (tuned-panel-tests--shell))
+           (git (tuned-panel-tests--buffer "*git-status: repo*"))
+           (scratch (tuned-panel-pin (tuned-panel-tests--buffer "*panel-scratch*")
+                                     'scratch "Scratch"))
+           (bottom (tuned-panel-show shell))
+           (right (tuned-panel-show git t)))
+      (with-current-buffer git
+        (should (memq scratch (tuned-panel--tabs)))
+        (should-not (memq shell (tuned-panel--tabs))))
+      (tuned-panel-next-tab)
+      (should (eq scratch (window-buffer right)))
+      (tuned-panel-next-tab)
+      (should (eq git (window-buffer right)))
+      (should (eq shell (window-buffer bottom))))))
+
+(ert-deftest tuned-panel-last-tab-closes-only-its-panel ()
+  "Killing the last tab of a panel closes that panel; the others stay."
+  (tuned-panel-tests--with-panels
+    (let* ((shell (tuned-panel-tests--shell))
+           (git (tuned-panel-tests--buffer "*git-status: repo*"))
+           (right (progn (tuned-panel-show shell) (tuned-panel-show git))))
+      (kill-buffer shell)
+      (tuned-panel--fix)
+      (should-not (tuned-panel-window 'bottom))
+      (should (window-live-p right))
+      (should (eq git (window-buffer (tuned-panel-window 'right)))))))
+
+(ert-deftest tuned-panel-toggle-hides-and-restores-every-panel ()
+  "SPC . hides every panel and brings each back with its tab; the panel of
+the last tab is selected.  SPC o hides and shows one panel."
+  (tuned-panel-tests--with-panels
+    (let ((dired (tuned-panel-tests--buffer "*tuned-dired: lisp*"))
+          (shell (tuned-panel-tests--shell))
+          (git (tuned-panel-tests--buffer "*git-status: repo*")))
+      (tuned-panel-show dired)
+      (tuned-panel-show git)
+      (tuned-panel-show shell)
+      (tuned-panel-toggle)
+      (should-not (tuned-panel--windows))
+      (tuned-panel-toggle)
+      (should (eq dired (window-buffer (tuned-panel-window 'left))))
+      (should (eq git (window-buffer (tuned-panel-window 'right))))
+      (should (eq shell (window-buffer (selected-window))))
+      (tuned-panel-toggle-left)
+      (should-not (tuned-panel-window 'left))
+      (should (tuned-panel-window 'right))
+      (tuned-panel-toggle-left)
+      (should (eq dired (window-buffer (tuned-panel-window 'left))))
+      (should (eq (tuned-panel-window 'left) (selected-window))))))
+
+(ert-deftest tuned-panel-toggle-side-without-tabs-opens-the-launcher ()
+  "Showing a panel that has no tab opens the launcher page in it."
+  (tuned-panel-tests--with-panels
+    (tuned-panel-show (tuned-panel-tests--shell))
+    (tuned-panel-toggle-side 'left)
+    (let ((page (window-buffer (tuned-panel-window 'left))))
+      (push page tuned-panel-tests--buffers)
+      (should (tuned-panel--launcher-p page))
+      (should (eq 'left (tuned-panel--side-of page))))))
+
+(ert-deftest tuned-panel-tab-of-another-panel-moves-there ()
+  "A tab switched into the wrong panel goes to its own; the panel it came
+into shows its own tab again."
+  (tuned-panel-tests--with-panels
+    (let* ((shell (tuned-panel-tests--shell))
+           (git (tuned-panel-tests--buffer "*git-status: repo*"))
+           (bottom (tuned-panel-show shell)))
+      (set-window-buffer bottom git)
+      (tuned-panel--fix)
+      (should (eq shell (window-buffer (tuned-panel-window 'bottom))))
+      (should (eq git (window-buffer (tuned-panel-window 'right)))))))
+
+(ert-deftest tuned-panel-plus-opens-the-page-in-the-panel-clicked ()
+  "The + of the left panel opens the page there; a tool chosen on it opens
+in its own panel."
+  (tuned-panel-tests--with-panels
+    (let* ((dired (tuned-panel-tests--buffer "*tuned-dired: lisp*"))
+           (left (tuned-panel-show dired t))
+           (git (tuned-panel-tests--buffer "*git-status: repo*")))
+      (tuned-panel-new-tab)
+      (should (eq left (tuned-panel-window 'left)))
+      (should (tuned-panel--launcher-p (window-buffer left)))
+      (tuned-panel--open-tool '(git-status "Git status" ignore))
+      (should (eq git (window-buffer (tuned-panel-window 'right))))
+      (kill-buffer tuned-panel--launcher-name)
+      (should (eq dired (window-buffer (tuned-panel-window 'left)))))))
+
+(ert-deftest tuned-panel-maximized-panel-brings-the-others-back ()
+  "A panel filling the frame hides the other panels; back at its side, they
+come back with their tabs."
+  (tuned-panel-tests--with-panels
+    (let ((dired (tuned-panel-tests--buffer "*tuned-dired: lisp*"))
+          (shell (tuned-panel-tests--shell)))
+      (tuned-panel-show dired)
+      (select-window (tuned-panel-show shell))
+      (delete-other-windows)
+      (should (tuned-panel--maximized-p))
+      (should (= 1 (length (window-list nil 'nomini))))
+      (should (eq shell (window-buffer (tuned-panel-window 'bottom))))
+      (tuned-panel-toggle)
+      (should-not (tuned-panel--maximized-p))
+      (should (eq 'bottom (window-parameter (tuned-panel-window 'bottom) 'window-side)))
+      (should (eq dired (window-buffer (tuned-panel-window 'left)))))))
+
+(ert-deftest tuned-panel-survives-three-panels-being-rebuilt ()
+  "Hiding and restoring the side windows keeps each panel on its side."
+  (tuned-panel-tests--with-panels
+    (let ((dired (tuned-panel-tests--buffer "*tuned-dired: lisp*"))
+          (shell (tuned-panel-tests--shell)))
+      (tuned-panel-show dired)
+      (tuned-panel-show shell)
+      (window-toggle-side-windows)
+      (window-toggle-side-windows)
+      (should (eq dired (window-buffer (tuned-panel-window 'left))))
+      (should (eq shell (window-buffer (tuned-panel-window 'bottom)))))))
+
+(ert-deftest tuned-panel-quickfix-is-a-tab-of-the-bottom-panel ()
+  "The quickfix list opens in the bottom panel, beside the shell; :cclose
+shows the shell again and keeps the list."
+  (require 'tuned-quickfix)
+  (let ((tuned-quickfix--current nil))
+    (tuned-panel-tests--with-panels
+      (let* ((shell (tuned-panel-tests--shell))
+             (list (tuned-quickfix--fill (lambda () (insert "a.el:1: one\n")) "one")))
+        (push list tuned-panel-tests--buffers)
+        (should (eq 'quickfix (tuned-panel--role list)))
+        (tuned-panel-show shell)
+        (tuned-quickfix-open)
+        (let ((bottom (tuned-panel-window 'bottom)))
+          (should (eq list (window-buffer bottom)))
+          (should (eq bottom (selected-window)))
+          (should (equal " Quickfix " (tuned-panel--tab-name list)))
+          (tuned-quickfix-close)
+          (should (eq shell (window-buffer bottom)))
+          (should (buffer-live-p list)))))))
 
 (provide 'tuned-panel-tests)
 ;;; tuned-panel-tests.el ends here
