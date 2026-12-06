@@ -512,5 +512,27 @@ gets a shell of its own, named after it."
       (mapc (lambda (b) (when (and b (buffer-live-p b)) (kill-buffer b)))
             (list first second)))))
 
+(ert-deftest tuned-scratch-buffer-keeps-its-text-in-a-file ()
+  "The text of *tuned-scratch* is saved to its file and read back when the
+buffer is made again, as after a restart."
+  (require 'tuned-scratch-buffer)
+  (let* ((file (make-temp-file "tuned-scratch-test"))
+         (tuned-scratch-buffer-file file))
+    (unwind-protect
+        (progn
+          (when (get-buffer tuned-scratch-buffer-name)
+            (kill-buffer tuned-scratch-buffer-name))
+          (with-current-buffer (tuned-scratch-buffer--buffer)
+            (erase-buffer)
+            (insert "keep this note"))
+          (tuned-scratch-buffer-save)
+          (kill-buffer tuned-scratch-buffer-name)
+          (with-current-buffer (tuned-scratch-buffer--buffer)
+            (should (equal "keep this note" (buffer-string)))
+            (should (derived-mode-p 'text-mode))))
+      (when (get-buffer tuned-scratch-buffer-name)
+        (kill-buffer tuned-scratch-buffer-name))
+      (delete-file file))))
+
 (provide 'tuned-panel-tests)
 ;;; tuned-panel-tests.el ends here
