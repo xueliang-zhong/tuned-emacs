@@ -7,9 +7,10 @@
 
 ;;; Commentary:
 
-;; Dired, the Git status, the tagbar, eshell, the quickfix list and the
-;; *scratch* buffer are tools, not the files being edited.  With
-;; `tuned-panel-mode' on they share one panel on the
+;; Dired, the Git status and the tagbar are tools, not the files being
+;; edited; so are the shell and *tuned-scratch* when `tuned-eshell' and
+;; `tuned-scratch-buffer' open them.  The stock `eshell' and `scratch-buffer'
+;; are left alone.  With `tuned-panel-mode' on the tools share one panel on the
 ;; right of the frame, as the side panel of Claude Code does, and the source
 ;; windows keep the rest of the frame; `tuned-panel-side' can put it on the
 ;; left, at the top or at the bottom instead, and in the panel Evil's C-w H,
@@ -57,11 +58,11 @@
   :group 'tuned-windows
   :prefix "tuned-panel-")
 
-(defcustom tuned-panel-roles '(dired git-status tagbar eshell quickfix scratch)
+(defcustom tuned-panel-roles '(dired git-status tagbar)
   "Window roles whose buffers are shown in the panel, in tab order.
-The roles are the symbols `tuned-windows-buffer-role' returns, and
-`quickfix' and `scratch', which `tuned-panel--role' gives the quickfix
-list and the *scratch* buffer."
+The roles are the symbols `tuned-windows-buffer-role' returns.  A buffer
+that its own command pins with `tuned-panel-pin' is a tab too, whatever
+its role; the shell and *scratch* are pinned that way."
   :type '(repeat symbol)
   :group 'tuned-panel)
 
@@ -91,9 +92,8 @@ A fraction of the frame width, or a number of columns."
   '((dired "Dired" tuned-panel-dired)
     (git-status "Git status" tuned-git-status)
     (tagbar "Tags" tuned-tagbar-toggle)
-    (eshell "Shell" eshell)
-    (quickfix "Quickfix" tuned-quickfix-open)
-    (scratch "Scratch" tuned-panel-scratch))
+    (eshell "Shell" tuned-eshell)
+    (scratch "Scratch" tuned-scratch-buffer))
   "The tools the + on the panel's tab line offers, as (ROLE LABEL COMMAND).
 ROLE is the `tuned-windows' role of the tool's buffers: when one is open,
 choosing the tool shows its tab; otherwise COMMAND runs, from the source
@@ -130,23 +130,44 @@ makes the tab line scroll once the tabs no longer fit.  nil shows none."
   (and (buffer-live-p buffer)
        (eq (buffer-local-value 'major-mode buffer) 'tuned-panel-launcher-mode)))
 
+(defvar tuned-panel--pins nil
+  "Buffers that their own commands pinned as tabs, as (BUFFER ROLE LABEL).
+A pinned buffer is a tab while it lives, whatever its mode.  The window
+policy does not move it, so the stock `eshell' and `scratch-buffer' keep
+their windows.")
+
+(defun tuned-panel-pin (buffer role label)
+  "Make BUFFER a tab of the panel, of ROLE, labelled LABEL.  Return BUFFER.
+A tool command calls this before it shows BUFFER in the panel."
+  (setq tuned-panel--pins
+        (cons (list buffer role label)
+              (seq-remove (lambda (pin)
+                            (or (eq (car pin) buffer)
+                                (not (buffer-live-p (car pin)))))
+                          tuned-panel--pins)))
+  buffer)
+
+(defun tuned-panel--pin (buffer)
+  "Return BUFFER's pin, (BUFFER ROLE LABEL), or nil."
+  (assq buffer tuned-panel--pins))
+
 (defun tuned-panel--role (buffer)
-  "Return the panel role of BUFFER: `quickfix' for the quickfix list,
-`scratch' for *scratch*, and otherwise its `tuned-windows-buffer-role'.
-The quickfix list is named *quickfix*, or *quickfix \"SEARCH\"* for an ivy
-list; *scratch* is an editing buffer to `tuned-windows', so the panel
-names it itself."
-  (let ((name (buffer-name buffer)))
-    (cond ((string-prefix-p "*quickfix" name) 'quickfix)
-          ((string= name "*scratch*") 'scratch)
-          (t (tuned-windows-buffer-role buffer)))))
+  "Return the panel role of BUFFER: its pin's role, else its window role."
+  (or (nth 1 (tuned-panel--pin buffer))
+      (tuned-windows-buffer-role buffer)))
 
 (defun tuned-panel-buffer-p (buffer)
-  "Non-nil when BUFFER is a live buffer shown in the panel: a tool, or the
-launcher page the + opens."
+  "Non-nil when BUFFER is a live buffer the window policy puts in the panel:
+a tool of `tuned-panel-roles', or the launcher page the + opens."
   (and (buffer-live-p buffer)
        (or (memq (tuned-panel--role buffer) tuned-panel-roles)
            (tuned-panel--launcher-p buffer))))
+
+(defun tuned-panel--tab-p (buffer)
+  "Non-nil when BUFFER is a tab of the panel: a tool, or a pinned buffer."
+  (and (buffer-live-p buffer)
+       (or (tuned-panel-buffer-p buffer)
+           (and (tuned-panel--pin buffer) t))))
 
 (defun tuned-panel--rank (buffer)
   "Return BUFFER's place in the tab order: its role's, or last for the page."
@@ -160,7 +181,7 @@ move when a buffer is selected.  Hidden buffers, whose names start with a
 space, are left out."
   (let ((buffers (seq-filter
                   (lambda (buffer)
-                    (and (tuned-panel-buffer-p buffer)
+                    (and (tuned-panel--tab-p buffer)
                          (not (string-prefix-p " " (buffer-name buffer)))))
                   (buffer-list))))
     (sort buffers
@@ -180,18 +201,19 @@ BUFFERS, the tabs, hold more than one."
     (let* ((role (tuned-panel--role buffer))
            (place (file-name-nondirectory (directory-file-name default-directory)))
            (same (seq-count (lambda (other) (eq (tuned-panel--role other) role))
-                            (or buffers (list buffer)))))
+                            (or buffers (list buffer))))
+           (pin (tuned-panel--pin buffer)))
       (format " %s "
-              (pcase role
-                ('dired (concat "Dired " place))
-                ('git-status (if (> same 1) (concat "Git " place) "Git"))
-                ('tagbar "Tags")
-                ('eshell "Shell")
-                ('quickfix "Quickfix")
-                ('scratch "Scratch")
-                (_ (if (tuned-panel--launcher-p buffer)
-                       "New tab"
-                     (buffer-name buffer))))))))
+              (cond
+               (pin (nth 2 pin))
+               (t
+                (pcase role
+                  ('dired (concat "Dired " place))
+                  ('git-status (if (> same 1) (concat "Git " place) "Git"))
+                  ('tagbar "Tags")
+                  (_ (if (tuned-panel--launcher-p buffer)
+                         "New tab"
+                       (buffer-name buffer))))))))))
 
 ;;; The panel window
 
@@ -206,7 +228,7 @@ the panel: it is marked again and returned."
              (when-let* ((window (seq-find
                                   (lambda (window)
                                     (and (window-parameter window 'window-side)
-                                         (tuned-panel-buffer-p (window-buffer window))))
+                                         (tuned-panel--tab-p (window-buffer window))))
                                   windows)))
                (set-window-parameter window 'tuned-panel t)
                window)))))
@@ -348,16 +370,12 @@ Return the panel window.  With SELECT, select it."
   (interactive)
   (tuned-dired default-directory))
 
-(declare-function tuned-quickfix-open "tuned-quickfix" ())
-
-;;;###autoload
-(defun tuned-panel-scratch ()
-  "Show *scratch*: in the panel with the mode on, else in the selected window."
-  (interactive)
-  (let ((buffer (get-scratch-buffer-create)))
-    (if tuned-panel-mode
-        (tuned-panel-show buffer t)
-      (switch-to-buffer buffer))))
+;; The shell and *scratch* tools: their commands live in their own files, which
+;; load when first called.
+(autoload 'tuned-eshell "tuned-eshell"
+  "Open the shell as a tab of the panel, or as `eshell' does without the panel." t)
+(autoload 'tuned-scratch-buffer "tuned-scratch-buffer"
+  "Show *scratch* as a tab of the panel, or in the selected window without it." t)
 
 (defun tuned-panel--key-label (key)
   "Return KEY, a `key-description', as a keyboard labels it.
@@ -479,7 +497,6 @@ through the tabs, or `hide' for the last line."
     (git-status "\xf1d3" "±" font-lock-string-face)
     (tagbar "\xf02c" "≡" font-lock-function-name-face)
     (eshell "\xf120" "❯" font-lock-keyword-face)
-    (quickfix "\xf0ca" "☰" font-lock-warning-face)
     (scratch "\xf040" "✎" font-lock-doc-face)
     (next "\xf0ec" "⇄" font-lock-constant-face)
     (hide "\xf070" "◧" font-lock-comment-face))
@@ -691,7 +708,7 @@ The panel then shows another tab, or closes after its last one."
   (interactive)
   (if-let* ((window (tuned-panel-window)))
       (delete-window window)
-    (let ((buffer (if (tuned-panel-buffer-p tuned-panel--last)
+    (let ((buffer (if (tuned-panel--tab-p tuned-panel--last)
                       tuned-panel--last
                     (car (tuned-panel--buffers)))))
       (if buffer
@@ -718,10 +735,10 @@ another tab, or closes when there is none."
   (let ((buffer (window-buffer window))
         (last tuned-panel--last))
     (cond
-     ((tuned-panel-buffer-p buffer)
+     ((tuned-panel--tab-p buffer)
       (tuned-panel--setup buffer)
       (setq tuned-panel--last buffer))
-     ((and (tuned-panel-buffer-p last) (not (eq last buffer)))
+     ((and (tuned-panel--tab-p last) (not (eq last buffer)))
       ;; Something showed a file here: give the panel its tab back and show
       ;; the file where files go.
       (let ((selected (eq (selected-window) window)))
@@ -814,7 +831,8 @@ and any other tab line keeps the choice it had."
 
 ;;;###autoload
 (define-minor-mode tuned-panel-mode
-  "Show Dired, the Git status, the tagbar and eshell in a side panel.
+  "Show Dired, the Git status and the tagbar in a side panel, with the shell
+and *scratch* of `tuned-eshell' and `tuned-scratch-buffer' as tabs.
 The panel has a tab per tool buffer; see `tuned-panel'.  With the mode off,
 windows follow `tuned-windows' alone."
   :global t

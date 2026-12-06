@@ -467,14 +467,15 @@ Dired is a tab of the side panel instead: see `xueliang-dired-panel'."
   (message "Sum: %s" (apply #'+ (mapcar #'string-to-number
                                         (split-string (buffer-substring start end))))))
 
-(declare-function tuned-panel-scratch "tuned-panel" ())
+(declare-function tuned-scratch-buffer "tuned-scratch-buffer" ())
 
 (defun xueliang-open-scratch-buffer-window ()
   "Show the persistent scratch buffer on the right, or jump to it.
-With `tuned-panel-mode' on, scratch is a tab of the side panel instead."
+With `tuned-panel-mode' on, `tuned-scratch-buffer' shows its own
+*tuned-scratch* as a tab of the side panel instead; *scratch* is unchanged."
   (interactive)
   (if (bound-and-true-p tuned-panel-mode)
-      (tuned-panel-scratch)
+      (tuned-scratch-buffer)
     (let ((buffer (get-scratch-buffer-create)))
       (if-let* ((window (get-buffer-window buffer t)))
           (select-window window)
@@ -1074,7 +1075,9 @@ Otherwise `tuned-windows-mode' splits the window: eshell reuses its own
 window when it has one and never replaces Git status, Dired or the tagbar."
   (interactive)
   (xueliang-cd-current-dir)
-  (eshell)
+  (if (bound-and-true-p tuned-panel-mode)
+      (tuned-eshell)
+    (eshell))
   (evil-append-line 1))
 
 ;; ============================================================
@@ -1193,7 +1196,6 @@ built-in mode such as `text-mode' costs nothing and is kept."
         (git-status "Git status" xueliang-git-status-window)
         (tagbar "Tags" tuned-tagbar-toggle)
         (eshell "Shell" xueliang-eshell-popup)
-        (quickfix "Quickfix" tuned-quickfix-open)
         (scratch "Scratch" xueliang-open-scratch-buffer-window)))
 
 ;; ============================================================

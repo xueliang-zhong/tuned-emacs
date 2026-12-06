@@ -42,9 +42,6 @@
   :group 'convenience
   :prefix "tuned-quickfix-")
 
-(declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
-(defvar tuned-panel-mode)
-
 (defcustom tuned-quickfix-height 10
   "Height of the quickfix window, in lines, as Vim's :copen."
   :type 'integer
@@ -95,14 +92,7 @@ mode, so it is cleared before FILL inserts the new list."
 (defun tuned-quickfix--show ()
   "Show the quickfix buffer at the bottom of the frame and return its window.
 The window is a side window, so splitting the other windows never moves it,
-and its height is kept when the frame is resized.  With `tuned-panel-mode'
-on, the list is a tab of the panel instead."
-  (if (bound-and-true-p tuned-panel-mode)
-      (tuned-panel-show (tuned-quickfix--list))
-    (tuned-quickfix--show-side)))
-
-(defun tuned-quickfix--show-side ()
-  "Show the quickfix buffer in a side window at the bottom; return the window."
+and its height is kept when the frame is resized."
   (display-buffer-in-side-window
    (tuned-quickfix--list)
    `((side . bottom)

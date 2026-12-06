@@ -369,5 +369,28 @@ source.  Each entry is kept at its newest place only.  Return (LIST
 
 (add-hook 'eshell-mode-hook #'tuned-eshell--setup)
 
+;;; The shell as a tool of the side panel
+
+(declare-function tuned-panel-pin "tuned-panel" (buffer role label))
+(declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
+(declare-function tuned-panel--tool-buffer "tuned-panel" (role))
+(defvar tuned-panel-mode)
+
+;;;###autoload
+(defun tuned-eshell ()
+  "Show the shell as a tab of the side panel, or as `eshell' does without it.
+With `tuned-panel-mode' on, the shell the panel already has is shown, or a
+new one is made in the current directory; the stock `eshell' is unchanged."
+  (interactive)
+  (if (not (bound-and-true-p tuned-panel-mode))
+      (eshell)
+    (let ((buffer (or (tuned-panel--tool-buffer 'eshell)
+                      ;; `eshell' shows its buffer; keep the windows as they are.
+                      (save-window-excursion
+                        (eshell)
+                        (current-buffer)))))
+      (tuned-panel-pin buffer 'eshell "Shell")
+      (tuned-panel-show buffer t))))
+
 (provide 'tuned-eshell)
 ;;; tuned-eshell.el ends here

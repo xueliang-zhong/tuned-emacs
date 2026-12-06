@@ -24,11 +24,16 @@
     (push buffer tuned-panel-tests--buffers)
     buffer))
 
+(defun tuned-panel-tests--shell ()
+  "Return the shell buffer, pinned as `tuned-eshell' pins it: a panel tab."
+  (tuned-panel-pin (tuned-panel-tests--buffer "*eshell*") 'eshell "Shell"))
+
 (defmacro tuned-panel-tests--with-panel (&rest body)
   "Run BODY with `tuned-panel-mode' on, in one source window."
   (declare (indent 0))
   `(let ((tuned-panel-tests--buffers nil)
-         (tuned-panel--last nil))
+         (tuned-panel--last nil)
+         (tuned-panel--pins nil))
      (save-window-excursion
        (delete-other-windows)
        (when-let* ((side (tuned-panel-window))) (delete-window side))
@@ -60,9 +65,9 @@
   "Tool buffers share one side window, on `tuned-panel-side', with the tab line."
   (tuned-panel-tests--with-panel
     (let* ((git (tuned-panel-tests--buffer "*git-status: repo*"))
-           (shell (tuned-panel-tests--buffer "*eshell*"))
+           (shell (tuned-panel-tests--shell))
            (first (tuned-windows-display-buffer git))
-           (second (tuned-windows-display-buffer shell)))
+           (second (tuned-panel-show shell)))
       (should (eq first second))
       (should (eq tuned-panel-side (window-parameter first 'window-side)))
       (should (window-parameter first 'tuned-panel))
@@ -82,7 +87,7 @@
                                                      '(window-height window-width)))
                                (tuned-panel--display-alist))))
       (tuned-panel-tests--with-panel
-        (let ((window (tuned-panel-show (tuned-panel-tests--buffer "*eshell*"))))
+        (let ((window (tuned-panel-show (tuned-panel-tests--shell))))
           (should (eq side (window-parameter window 'window-side))))))))
 
 (ert-deftest tuned-panel-moves-to-another-side-keeping-its-tab ()
@@ -90,7 +95,7 @@
 Evil's window moves are remapped to it in the panel."
   (let ((tuned-panel-side 'right))
     (tuned-panel-tests--with-panel
-      (let* ((shell (tuned-panel-tests--buffer "*eshell*"))
+      (let* ((shell (tuned-panel-tests--shell))
              (window (tuned-panel-show shell t)))
         (should (eq 'right (window-parameter window 'window-side)))
         (tuned-panel-move 'bottom)
@@ -111,7 +116,7 @@ Evil's window moves are remapped to it in the panel."
   "Hiding and restoring the side windows, as Evil's C-w H/J/K/L in a source
 window does, keeps the panel the panel."
   (tuned-panel-tests--with-panel
-    (let ((shell (tuned-panel-tests--buffer "*eshell*")))
+    (let ((shell (tuned-panel-tests--shell)))
       (tuned-panel-show shell)
       (should (member '(tuned-panel . writable) window-persistent-parameters))
       (window-toggle-side-windows)
@@ -124,7 +129,7 @@ window does, keeps the panel the panel."
 (ert-deftest tuned-panel-finds-a-panel-that-lost-its-mark ()
   "A side window showing a panel buffer without the mark is found and marked."
   (tuned-panel-tests--with-panel
-    (let* ((shell (tuned-panel-tests--buffer "*eshell*"))
+    (let* ((shell (tuned-panel-tests--shell))
            (window (tuned-panel-show shell)))
       (set-window-parameter window 'tuned-panel nil)
       (should (eq window (tuned-panel-window)))
@@ -135,7 +140,7 @@ window does, keeps the panel the panel."
 preserved again, at the size golden-ratio left."
   (let ((tuned-panel-side 'right))
     (tuned-panel-tests--with-panel
-      (let ((panel (tuned-panel-show (tuned-panel-tests--buffer "*eshell*")))
+      (let ((panel (tuned-panel-show (tuned-panel-tests--shell)))
             during)
         (should (window-preserved-size panel t))
         (tuned-panel--golden-ratio
@@ -146,7 +151,7 @@ preserved again, at the size golden-ratio left."
 (ert-deftest tuned-panel-tabs-follow-the-role-order ()
   "Tabs are Dired, Git status, tagbar, eshell, as `tuned-panel-roles' says."
   (tuned-panel-tests--with-panel
-    (let ((shell (tuned-panel-tests--buffer "*eshell*"))
+    (let ((shell (tuned-panel-tests--shell))
           (git (tuned-panel-tests--buffer "*git-status: repo*"))
           (dired (tuned-panel-tests--buffer "*tuned-dired: lisp*")))
       (should (equal (list dired git shell)
@@ -177,7 +182,7 @@ preserved again, at the size golden-ratio left."
   "The tab keys step through the tool buffers and wrap at the ends."
   (tuned-panel-tests--with-panel
     (let* ((git (tuned-panel-tests--buffer "*git-status: repo*"))
-           (shell (tuned-panel-tests--buffer "*eshell*"))
+           (shell (tuned-panel-tests--shell))
            (window (tuned-panel-show git))
            (tabs (tuned-panel--buffers)))
       (tuned-panel-next-tab)
@@ -191,7 +196,7 @@ preserved again, at the size golden-ratio left."
 (ert-deftest tuned-panel-never-takes-a-file ()
   "A source buffer is shown outside the panel, even from the selected panel."
   (tuned-panel-tests--with-panel
-    (let* ((panel (tuned-panel-show (tuned-panel-tests--buffer "*eshell*") t))
+    (let* ((panel (tuned-panel-show (tuned-panel-tests--shell) t))
            (file (tuned-panel-tests--buffer "other-file.el" #'emacs-lisp-mode))
            (window (tuned-windows-display-buffer file)))
       (should-not (eq window panel))
@@ -200,7 +205,7 @@ preserved again, at the size golden-ratio left."
 (ert-deftest tuned-panel-moves-a-file-out-of-the-panel ()
   "A file put in the panel goes to a source window; the panel gets its tab back."
   (tuned-panel-tests--with-panel
-    (let* ((shell (tuned-panel-tests--buffer "*eshell*"))
+    (let* ((shell (tuned-panel-tests--shell))
            (panel (tuned-panel-show shell t))
            (file (tuned-panel-tests--buffer "other-file.el" #'emacs-lisp-mode)))
       (set-window-buffer panel file)
@@ -226,7 +231,7 @@ preserved again, at the size golden-ratio left."
   "A killed tab gives way to another tab; the last one closes the panel."
   (tuned-panel-tests--with-panel
     (let* ((git (tuned-panel-tests--buffer "*git-status: repo*"))
-           (shell (tuned-panel-tests--buffer "*eshell*"))
+           (shell (tuned-panel-tests--shell))
            (panel (progn (tuned-panel-show git) (tuned-panel-show shell))))
       (dolist (other (tuned-panel--buffers))
         (unless (memq other (list git shell)) (kill-buffer other)))
@@ -241,7 +246,7 @@ preserved again, at the size golden-ratio left."
   "Each tab has an x; closing a tab kills its buffer and shows another tab."
   (tuned-panel-tests--with-panel
     (let* ((git (tuned-panel-tests--buffer "*git-status: repo*"))
-           (shell (tuned-panel-tests--buffer "*eshell*"))
+           (shell (tuned-panel-tests--shell))
            (panel (progn (tuned-panel-show git) (tuned-panel-show shell))))
       (should (eq tuned-panel-close-button
                   (buffer-local-value 'tab-line-close-button-show shell)))
@@ -327,7 +332,7 @@ list, not Emacs's buffer menu: the click does not select the panel."
   (let ((before (default-value 'tab-line-new-tab-choice)))
     (tuned-panel-tests--with-panel
       (let* ((source (selected-window))
-             (panel (tuned-panel-show (tuned-panel-tests--buffer "*eshell*")))
+             (panel (tuned-panel-show (tuned-panel-tests--shell)))
              (listed nil))
         (should (eq source (selected-window)))
         (cl-letf (((symbol-function 'tuned-panel-new-tab) (lambda () (setq listed t))))
@@ -342,7 +347,7 @@ source window, not from the panel."
   (tuned-panel-tests--with-panel
     (let* ((source-buffer (window-buffer (selected-window)))
            (git (tuned-panel-tests--buffer "*git-status: repo*"))
-           (shell (tuned-panel-tests--buffer "*eshell*"))
+           (shell (tuned-panel-tests--shell))
            (panel (progn (tuned-panel-show git) (tuned-panel-show shell t))))
       (setq tuned-panel-tests--ran-from nil)
       (tuned-panel--open-tool '(git-status "Git status" ignore))
@@ -356,7 +361,7 @@ source window, not from the panel."
   "The close command kills the tab the panel shows; another tab takes its place."
   (tuned-panel-tests--with-panel
     (let* ((git (tuned-panel-tests--buffer "*git-status: repo*"))
-           (shell (tuned-panel-tests--buffer "*eshell*"))
+           (shell (tuned-panel-tests--shell))
            (panel (progn (tuned-panel-show git) (tuned-panel-show shell))))
       (tuned-panel-close-tab)
       (should-not (buffer-live-p shell))
@@ -381,7 +386,7 @@ closing keys: C-w starts Evil's window keys, and C-<f4> is the user's."
   "Toggling hides the panel and brings it back with the same tab."
   (tuned-panel-tests--with-panel
     (let ((git (tuned-panel-tests--buffer "*git-status: repo*"))
-          (shell (tuned-panel-tests--buffer "*eshell*")))
+          (shell (tuned-panel-tests--shell)))
       (tuned-panel-show git)
       (tuned-panel-show shell)
       (tuned-panel-toggle)
@@ -397,17 +402,34 @@ closing keys: C-w starts Evil's window keys, and C-<f4> is the user's."
   (should-not (memq #'tuned-panel--buffer-changed
                     (default-value 'window-buffer-change-functions))))
 
-(ert-deftest tuned-panel-holds-quickfix-and-scratch ()
-  "The quickfix list and *scratch* are tabs of the panel, not source buffers."
+(ert-deftest tuned-panel-leaves-the-stock-shell-and-scratch-alone ()
+  "The stock `eshell' and *scratch* keep their windows: only pinned buffers are tabs."
   (tuned-panel-tests--with-panel
-    (let* ((quickfix (tuned-panel-tests--buffer "*quickfix \"test\"*"))
+    (let* ((shell (tuned-panel-tests--buffer "*eshell*"))
            (scratch (get-scratch-buffer-create))
-           (window (tuned-windows-display-buffer quickfix)))
-      (should (window-parameter window 'tuned-panel))
-      (should (eq window (tuned-panel-show scratch)))
-      (should (equal '(quickfix scratch)
-                     (mapcar #'tuned-panel--role (tuned-panel--buffers))))
-      (should (eq scratch (window-buffer window))))))
+           (shell-window (tuned-windows-display-buffer shell))
+           (scratch-window (tuned-windows-display-buffer scratch)))
+      (should-not (window-parameter shell-window 'tuned-panel))
+      (should-not (window-parameter scratch-window 'tuned-panel))
+      (should-not (memq shell (tuned-panel--buffers)))
+      (should-not (memq scratch (tuned-panel--buffers))))))
+
+(ert-deftest tuned-panel-tabs-tuned-scratch-not-scratch ()
+  "`tuned-scratch-buffer' makes *tuned-scratch* a panel tab; *scratch* stays out."
+  (require 'tuned-scratch-buffer)
+  (tuned-panel-tests--with-panel
+    (let* ((scratch (get-scratch-buffer-create))
+           (tuned (progn (tuned-scratch-buffer) (get-buffer "*tuned-scratch*")))
+           (window (tuned-panel-window)))
+      (should (equal "*tuned-scratch*" (buffer-name tuned)))
+      (should (eq tuned (window-buffer window)))
+      (should (memq tuned (tuned-panel--buffers)))
+      (should-not (memq scratch (tuned-panel--buffers)))
+      (should (equal " Scratch " (tuned-panel--tab-name tuned)))
+      (should (eq 'scratch (tuned-panel--role tuned)))
+      (should-not (eq 'scratch (tuned-panel--role scratch)))
+      (with-current-buffer tuned (should (derived-mode-p 'text-mode)))
+      (kill-buffer tuned))))
 
 (provide 'tuned-panel-tests)
 ;;; tuned-panel-tests.el ends here
