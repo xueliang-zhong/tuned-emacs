@@ -144,28 +144,15 @@
           (button-activate button))
         (should called)))))
 
-(ert-deftest tuned-home-quick-links-are-the-tools-then-both-compile-links ()
-  "The quick links are the tools, then the byte and native compile links, both always."
-  (should (equal (mapcar #'car (tuned-home--quick-actions)) '("A" "D" "T" "B" "N"))))
+(ert-deftest tuned-home-quick-links-are-the-tools-then-byte-compile ()
+  "The quick links are the tools, then the byte compile link; no native link."
+  (should (equal (mapcar #'car (tuned-home--quick-actions)) '("A" "D" "T" "B"))))
 
-(ert-deftest tuned-home-n-opens-native-selection-even-without-native ()
-  "[N] is always the native selection; it says so itself when native is missing."
-  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil)))
-    (let ((action (car (last (tuned-home--quick-actions)))))
-      (should (equal "N" (nth 0 action)))
-      (should (eq 'tuned-native-compile-selection (nth 2 action))))))
-
-(ert-deftest tuned-home-n-says-so-when-native-is-unsupported ()
-  "Without native compilation, the [N] line is plain text, not a link."
-  (cl-letf (((symbol-function 'native-comp-available-p) (lambda () nil)))
-    (tuned-home-test--with-recent nil
-      (with-current-buffer (tuned-home)
-        (should (string-match-p
-                 "\\[N\\] Native Compilation Selection$"
-                 (buffer-string)))
-        (goto-char (point-min))
-        (search-forward "[N] Native")
-        (should-not (button-at (match-beginning 0)))))))
+(ert-deftest tuned-home-shows-no-native-compile-key ()
+  "The home screen does not show a native compilation key."
+  (tuned-home-test--with-recent nil
+    (with-current-buffer (tuned-home)
+      (should-not (string-match-p "\\[N\\]" (buffer-string))))))
 
 (ert-deftest tuned-home-b-opens-byte-selection ()
   "[B] is always the byte compile selection."
@@ -288,8 +275,8 @@
 (defvar tuned-panel-mode)
 
 (ert-deftest tuned-home-links-the-side-panel-while-it-is-on ()
-  "With the panel on, To start lists [SPC .] Side Panel before [?], and S toggles
-the panel; with the panel off there is no such line."
+  "With the panel on, [SPC .] Side Panel sits under [?], past a separator, and
+a click on it toggles the panel; with the panel off there is no such line."
   (tuned-home-test--with-recent nil
     (let ((tuned-panel-mode nil))
       (with-current-buffer (tuned-home)
@@ -300,9 +287,10 @@ the panel; with the panel off there is no such line."
       (with-current-buffer (tuned-home)
         (should (string-match-p
                  (concat "To start:\n\\[O\\] Open a File\n\\[P\\] Personal Configs"
-                         "\n\\[SPC \\.\\] Side Panel\n\\[\\?\\] Universal Key Bindings Help\n")
+                         "\n\\[\\?\\] Universal Key Bindings Help\n-+\n"
+                         "\\[SPC \\.\\] Side Panel\n\nQuick Links:")
                  (buffer-string)))
-        (should (eq 'tuned-panel-toggle (keymap-lookup (current-local-map) "S")))
+        (should-not (keymap-lookup (current-local-map) "S"))
         (goto-char (point-min))
         (search-forward "Side Panel")
         (cl-letf (((symbol-function 'tuned-panel-toggle)

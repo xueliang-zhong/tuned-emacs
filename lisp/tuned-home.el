@@ -98,12 +98,9 @@ are the tool's initial, not an order.  The compile links are in
 
 (defconst tuned-home--compile-actions
   '(("B" "Byte Compilation Selection" tuned-byte-compile-selection
-     "Choose which packages to byte-compile, one line each")
-    ("N" "Native Compilation Selection" tuned-native-compile-selection
-     "Choose which packages to native-compile, one line each; needs native compilation"))
+     "Choose which packages to byte-compile, one line each"))
   "The compile links, shown below the quick links, as (KEY LABEL COMMAND HELP).
-Both are always shown: the native selection says so when this Emacs cannot
-native-compile.")
+The native compilation selection has no link here; M-x runs it.")
 
 (defconst tuned-home--panel-action
   '("S" "Side Panel" tuned-panel-toggle
@@ -113,16 +110,12 @@ As (KEY LABEL COMMAND HELP).")
 
 (defconst tuned-home--panel-key-label "SPC ."
   "The key the side-panel link shows: the leader key that toggles the panel.
-The link itself answers S on the home screen, as it always has.")
+The home screen binds no key of its own for the link.")
 
 (defvar tuned-panel-mode)
 
 (defconst tuned-home--separator "--------------------------------"
   "The line that separates the compile links from the other quick links.")
-
-(defun tuned-home--native-supported-p ()
-  "Non-nil when this Emacs can native-compile."
-  (and (fboundp 'native-comp-available-p) (native-comp-available-p)))
 
 (defun tuned-home--quick-actions ()
   "The quick links in order: `tuned-home--actions', then the compile links."
@@ -133,14 +126,8 @@ The link itself answers S on the home screen, as it always has.")
     ("P" "Personal Configs" tuned-home--open-personal-config)
     ("?" "Universal Key Bindings Help" tuned-describe-all-key-bindings))
   "Links under \"To start\", one per line, as (KEY LABEL COMMAND).
-The side panel's link joins them, before the last, while the panel is on.")
-
-(defun tuned-home--start-links ()
-  "The \"To start\" links in order: O, P, the side panel when it is on, ?."
-  (append (butlast tuned-home--start-actions)
-          (and (bound-and-true-p tuned-panel-mode)
-               (list tuned-home--panel-action))
-          (last tuned-home--start-actions)))
+The side panel's link is not among them: it sits below them, under a
+separator, while the panel is on (see `tuned-home--insert-tail').")
 
 (defconst tuned-home--native-compile-major-modes
   '(("Emacs Lisp" . "elisp-mode.el")
@@ -312,21 +299,27 @@ background, as `tuned-native-compile-selection' does.  Works on every Emacs."
       (goto-char (point-min)))
     (pop-to-buffer buffer)))
 
+(defun tuned-home--insert-start-link (action key)
+  "Insert the \"To start\" link ACTION, shown as [KEY] on its own line."
+  (let ((command (nth 2 action)))
+    (fancy-splash-insert
+     :face 'variable-pitch
+     (format "\n[%s] " key)
+     :link (append (list (nth 1 action)
+                         (lambda (_button) (call-interactively command)))
+                   (and (nth 3 action) (list (nth 3 action)))))))
+
 (defun tuned-home--insert-tail ()
   "Insert the quick links, the distro links and the startup time."
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "To start:")
-  (dolist (action (tuned-home--start-links))
-    (let ((command (nth 2 action))
-          (key (if (eq action tuned-home--panel-action)
-                   tuned-home--panel-key-label
-                 (nth 0 action))))
-      (fancy-splash-insert
-       :face 'variable-pitch
-       (format "\n[%s] " key)
-       :link (append (list (nth 1 action)
-                           (lambda (_button) (call-interactively command)))
-                     (and (nth 3 action) (list (nth 3 action)))))))
+  (dolist (action tuned-home--start-actions)
+    (tuned-home--insert-start-link action (nth 0 action)))
+  (when (bound-and-true-p tuned-panel-mode)
+    (fancy-splash-insert :face 'variable-pitch
+                         (format "\n%s" tuned-home--separator))
+    (tuned-home--insert-start-link tuned-home--panel-action
+                                   tuned-home--panel-key-label))
   (insert "\n")
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "\nQuick Links:")
@@ -337,10 +330,6 @@ background, as `tuned-native-compile-selection' does.  Works on every Emacs."
      ((null action)
       (fancy-splash-insert :face 'variable-pitch
                            (format "\n%s" tuned-home--separator)))
-     ((and (eq (nth 2 action) 'tuned-native-compile-selection)
-           (not (tuned-home--native-supported-p)))
-      ;; No link: this Emacs cannot native-compile, so the line is plain text.
-      (insert (format "\n[%s] %s" (nth 0 action) (nth 1 action))))
      (t
       (let ((command (nth 2 action)))
         (fancy-splash-insert
@@ -407,15 +396,10 @@ link and \\[revert-buffer] redraws."
 
 (defun tuned-home--bind-start-actions ()
   "Bind the keys of the \"To start\" links, in Emacs and in Evil.
-They are bound in Evil's normal and motion states too.  The side panel's S
-is unbound again when the panel is off."
-  (unless (bound-and-true-p tuned-panel-mode)
-    (let ((key (kbd (nth 0 tuned-home--panel-action))))
-      (local-unset-key key)
-      (when (fboundp 'evil-local-set-key)
-        (dolist (state '(normal motion))
-          (evil-local-set-key state key nil)))))
-  (dolist (action (tuned-home--start-links))
+They are bound in Evil's normal and motion states too.  The side-panel link
+has no key here: its line shows SPC ., which the leader key runs, and a
+click runs it too."
+  (dolist (action tuned-home--start-actions)
     (let ((key (kbd (nth 0 action)))
           (command (nth 2 action)))
       (local-set-key key command)
