@@ -110,7 +110,7 @@ right, with the tab line."
   (dolist (side '(left right top bottom))
     (should (equal (if (memq side '(top bottom))
                        (cons 'window-height tuned-panel-height)
-                     (cons 'window-width tuned-panel-width))
+                     (cons 'window-width (tuned-panel--own-size side)))
                    (seq-find (lambda (entry) (memq (car-safe entry)
                                                    '(window-height window-width)))
                              (tuned-panel--display-alist side))))
@@ -119,6 +119,23 @@ right, with the tab line."
         (let ((window (tuned-panel-show (tuned-panel-tests--shell))))
           (should (eq side (window-parameter window 'window-side)))
           (should (eq window (tuned-panel-window side))))))))
+(ert-deftest tuned-panel-focus-source-selects-the-source-window ()
+  "SPC o o selects the editing window, not the panel it was in."
+  (let ((tuned-panel-tests--layout (list (list 'right 'eshell))))
+    (tuned-panel-tests--with-panel
+      (let ((panel (tuned-panel-show (tuned-panel-tests--shell))))
+        (select-window panel)
+        (tuned-panel-focus-source)
+        (should-not (window-parameter (selected-window) 'window-side))))))
+(ert-deftest tuned-panel-grows-a-small-panel-back ()
+  "A panel below its minimum fraction of the frame is grown back, on both sides."
+  (dolist (side '(left right))
+    (let ((tuned-panel-tests--layout (list (list side 'eshell))))
+      (tuned-panel-tests--with-panel
+        (let ((window (tuned-panel-show (tuned-panel-tests--shell))))
+          (window-resize window (- 10 (window-width window)) t)
+          (tuned-panel--grow-small window)
+          (should (>= (window-width window) (tuned-panel--min-size side))))))))
 (ert-deftest tuned-panel-moves-to-another-side-keeping-its-tab ()
   "Moving a tab puts it in the panel on the new side, selected; the panel it
 left closes when it has no other tab.  Evil's window moves are remapped to

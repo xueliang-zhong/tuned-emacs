@@ -27,9 +27,10 @@
 ;; session.  Their keys are the same in a panel as anywhere: Dired's l opens
 ;; and h goes up a folder.
 ;;
-;; A panel is a side window `tuned-panel-width' wide (`tuned-panel-height'
-;; high at the top or bottom).  Splitting the source windows never moves it,
-;; and `display-buffer' never puts a file in it.  Each panel's top line is a
+;; A panel is a side window `tuned-panel-width' wide (`tuned-panel-left-width'
+;; on the left, `tuned-panel-height' high at the top or bottom).  Splitting
+;; the source windows never moves it, and `display-buffer' never puts a file
+;; in it.  Each panel's top line is a
 ;; tab line (Emacs's own `tab-line-mode') with one tab per live tool buffer
 ;; of that panel, so a click switches between them, and the x on the
 ;; selected tab closes it (kills its buffer); see `tuned-panel-close-button'.
@@ -99,16 +100,36 @@ panel, C-w H, J, K and L move a tool to another panel for the session."
   :type '(choice (const right) (const left) (const top) (const bottom))
   :group 'tuned-panel)
 
-(defcustom tuned-panel-height 0.3
+(defconst tuned-panel--min-fraction 0.382
+  "The least a panel is, as a fraction of the frame along its free axis.
+It is 100% less 61.8%, so a panel never gets too small to read.  A panel
+below it is grown back to its own size, see `tuned-panel--grow-small'.")
+
+(defcustom tuned-panel-height 0.4
   "Height of a panel at the top or bottom of the frame.
-A fraction of the frame height, or a number of lines."
+A fraction of the frame height, or a number of lines.  A fraction should
+be at least `tuned-panel--min-fraction', or the panel is grown back."
   :type '(choice (float :tag "Fraction of the frame")
                  (integer :tag "Lines"))
   :group 'tuned-panel)
 
+(defconst tuned-panel--min-fraction-left 0.3
+  "The least the left panel is, as a fraction of the frame width.
+It is smaller than the others, so the left panel can give more room to
+the source windows.")
+
 (defcustom tuned-panel-width 0.4
-  "Width of a panel on the left or right of the frame.
-A fraction of the frame width, or a number of columns."
+  "Width of a panel on the right of the frame.
+A fraction of the frame width, or a number of columns.  A fraction should
+be at least `tuned-panel--min-fraction', or the panel is grown back."
+  :type '(choice (float :tag "Fraction of the frame")
+                 (integer :tag "Columns"))
+  :group 'tuned-panel)
+
+(defcustom tuned-panel-left-width 0.3
+  "Width of the left panel, a fraction of the frame width or a number of columns.
+A fraction should be at least `tuned-panel--min-fraction-left', or the
+panel is grown back."
   :type '(choice (float :tag "Fraction of the frame")
                  (integer :tag "Columns"))
   :group 'tuned-panel)
@@ -487,9 +508,15 @@ its source buffer."
 
 (declare-function golden-ratio "golden-ratio" (&optional arg))
 
+(defun tuned-panel--own-size (side)
+  "The size a panel on SIDE is given: its height, or its width on the left or right."
+  (cond ((tuned-panel--across-p side) tuned-panel-height)
+        ((eq side 'left) tuned-panel-left-width)
+        (t tuned-panel-width)))
+
 (defun tuned-panel--natural-size (side)
   "The size a panel on SIDE has at its own size: columns, or lines across."
-  (let ((size (if (tuned-panel--across-p side) tuned-panel-height tuned-panel-width)))
+  (let ((size (tuned-panel--own-size side)))
     (if (integerp size)
         size
       (round (* size (if (tuned-panel--across-p side) (frame-height) (frame-width)))))))
@@ -499,6 +526,21 @@ its source buffer."
   (if (tuned-panel--across-p (tuned-panel--window-side panel))
       (window-height panel)
     (window-width panel)))
+
+(defun tuned-panel--min-size (side)
+  "The least size a panel on SIDE may have, in columns or lines."
+  (round (* (if (eq side 'left) tuned-panel--min-fraction-left tuned-panel--min-fraction)
+            (if (tuned-panel--across-p side) (frame-height) (frame-width)))))
+
+(defun tuned-panel--grow-small (panel)
+  "Grow PANEL back to its own size when it is smaller than its minimum.
+A panel that is larger, expanded or dragged, is left alone."
+  (let ((side (tuned-panel--window-side panel)))
+    (when (< (tuned-panel--size panel) (tuned-panel--min-size side))
+      (ignore-errors
+        (window-resize panel
+                       (- (tuned-panel--natural-size side) (tuned-panel--size panel))
+                       (not (tuned-panel--across-p side)))))))
 
 (defun tuned-panel--expanded-p (panel)
   "Non-nil when PANEL is larger than its own size, however it got that way.
@@ -601,7 +643,7 @@ height."
       (slot . 0)
       ,(if across
            (cons 'window-height tuned-panel-height)
-         (cons 'window-width tuned-panel-width))
+         (cons 'window-width (tuned-panel--own-size side)))
       (preserve-size . ,(if across '(nil . t) '(t . nil)))
       (window-parameters . ((tuned-panel . ,side))))))
 
@@ -1187,6 +1229,17 @@ A panel with no tab opens on the launcher page."
       (tuned-panel-show (tuned-panel--side-buffer side) t))
      (t (tuned-panel-new-tab side)))))
 
+(defun tuned-panel-focus-source ()
+  "Select the main source window, the editing window the panels sit beside.
+When no source window is left, as when a panel fills the frame, the panel
+is selected instead."
+  (interactive)
+  (let ((window (or (tuned-windows--most-recent-window #'tuned-windows-source-window-p)
+                    (tuned-panel--source-window))))
+    (if window
+        (select-window window)
+      (user-error "No source window"))))
+
 (defun tuned-panel-toggle-left ()
   "Hide or show the left panel."
   (interactive)
@@ -1285,6 +1338,7 @@ The source window goes back to the buffer it showed before."
   (when tuned-panel-mode
     (dolist (panel (tuned-panel--windows))
       (when (window-live-p panel)
+        (tuned-panel--grow-small panel)
         (tuned-panel--fix-panel panel)))
     (tuned-panel--fix-source-windows)))
 
@@ -1371,7 +1425,8 @@ windows follow `tuned-windows' alone."
           (setq tuned-panel--saved-new-tab-choice
                 (default-value 'tab-line-new-tab-choice))
           (setq-default tab-line-new-tab-choice #'tuned-panel--new-tab-choice))
-        (add-hook 'window-buffer-change-functions #'tuned-panel--buffer-changed))
+        (add-hook 'window-buffer-change-functions #'tuned-panel--buffer-changed)
+        (add-hook 'window-size-change-functions #'tuned-panel--buffer-changed))
     (setq tuned-windows-panel-function nil)
     (setq window-persistent-parameters
           (delete '(tuned-panel . writable) window-persistent-parameters))
@@ -1382,6 +1437,7 @@ windows follow `tuned-windows' alone."
       (setq-default tab-line-new-tab-choice
                     (or tuned-panel--saved-new-tab-choice t)))
     (remove-hook 'window-buffer-change-functions #'tuned-panel--buffer-changed)
+    (remove-hook 'window-size-change-functions #'tuned-panel--buffer-changed)
     (dolist (window (tuned-panel--windows))
       (set-window-parameter window 'tuned-panel nil))))
 
@@ -1407,7 +1463,7 @@ windows follow `tuned-windows' alone."
 (with-eval-after-load 'tuned-key-bindings
   (tuned-sk-bind tuned-leader-map
     "." "panels" #'tuned-panel-toggle
-    "o o" "home" #'tuned-home
+    "o o" "source window" #'tuned-panel-focus-source
     "o h" "left panel" #'tuned-panel-toggle-left
     "o j" "bottom panel" #'tuned-panel-toggle-bottom
     "o l" "right panel" #'tuned-panel-toggle-right))
