@@ -111,6 +111,10 @@ native-compile.")
   "The side-panel link under \"To start\", shown while `tuned-panel-mode' is on.
 As (KEY LABEL COMMAND HELP).")
 
+(defconst tuned-home--panel-key-label "SPC ."
+  "The key the side-panel link shows: the leader key that toggles the panel.
+The link itself answers S on the home screen, as it always has.")
+
 (defvar tuned-panel-mode)
 
 (defconst tuned-home--separator "--------------------------------"
@@ -313,10 +317,13 @@ background, as `tuned-native-compile-selection' does.  Works on every Emacs."
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "To start:")
   (dolist (action (tuned-home--start-links))
-    (let ((command (nth 2 action)))
+    (let ((command (nth 2 action))
+          (key (if (eq action tuned-home--panel-action)
+                   tuned-home--panel-key-label
+                 (nth 0 action))))
       (fancy-splash-insert
        :face 'variable-pitch
-       (format "\n[%s] " (nth 0 action))
+       (format "\n[%s] " key)
        :link (append (list (nth 1 action)
                            (lambda (_button) (call-interactively command)))
                      (and (nth 3 action) (list (nth 3 action)))))))

@@ -288,7 +288,7 @@
 (defvar tuned-panel-mode)
 
 (ert-deftest tuned-home-links-the-side-panel-while-it-is-on ()
-  "With the panel on, To start lists [S] Side Panel before [?], and S toggles
+  "With the panel on, To start lists [SPC .] Side Panel before [?], and S toggles
 the panel; with the panel off there is no such line."
   (tuned-home-test--with-recent nil
     (let ((tuned-panel-mode nil))
@@ -300,9 +300,8 @@ the panel; with the panel off there is no such line."
       (with-current-buffer (tuned-home)
         (should (string-match-p
                  (concat "To start:\n\\[O\\] Open a File\n\\[P\\] Personal Configs"
-                         "\n\\[S\\] Side Panel\n\\[\\?\\] Universal Key Bindings Help\n")
+                         "\n\\[SPC \\.\\] Side Panel\n\\[\\?\\] Universal Key Bindings Help\n")
                  (buffer-string)))
-        (should-not (string-match-p "SPC \\." (buffer-string)))
         (should (eq 'tuned-panel-toggle (keymap-lookup (current-local-map) "S")))
         (goto-char (point-min))
         (search-forward "Side Panel")
