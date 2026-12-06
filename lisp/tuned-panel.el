@@ -1407,10 +1407,9 @@ windows follow `tuned-windows' alone."
 (with-eval-after-load 'tuned-key-bindings
   (tuned-sk-bind tuned-leader-map
     "." "panels" #'tuned-panel-toggle
-    "o" "panels" nil
+    "o o" "home" #'tuned-home
     "o h" "left panel" #'tuned-panel-toggle-left
     "o j" "bottom panel" #'tuned-panel-toggle-bottom
-    "o k" "top panel" #'tuned-panel-toggle-top
     "o l" "right panel" #'tuned-panel-toggle-right))
 
 (provide 'tuned-panel)
