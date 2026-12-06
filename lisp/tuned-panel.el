@@ -248,13 +248,27 @@ BUFFERS, the tabs, hold more than one."
 
 ;;; The panel window
 
+(defvar tuned-panel--maximized nil
+  "The window the panel fills, after `tuned-panel-maximize', or nil.
+It is the frame's only window then, and it shows the panel's tabs.")
+
+(defvar tuned-panel--maximized-previous nil
+  "The buffer the source window showed before the panel filled the frame.")
+
+(defvar tuned-panel--switching nil
+  "Non-nil while the panel switches between its own tabs.
+A maximized panel stays maximized then; another tool opened from outside
+brings the side panel back.")
+
 (defun tuned-panel-window (&optional frame)
   "Return the panel window of FRAME, or of the selected frame, or nil.
 The panel is the window marked `tuned-panel'.  Should a command rebuild the
 side windows without that mark, a side window that shows a panel buffer is
-the panel: it is marked again and returned."
+the panel: it is marked again and returned.  When the panel fills the frame,
+that window is the panel."
   (let ((windows (window-list frame 'nomini)))
-    (or (seq-find (lambda (window) (window-parameter window 'tuned-panel)) windows)
+    (or (and (memq tuned-panel--maximized windows) tuned-panel--maximized)
+        (seq-find (lambda (window) (window-parameter window 'tuned-panel)) windows)
         (and (bound-and-true-p tuned-panel-mode)
              (when-let* ((window (seq-find
                                   (lambda (window)
@@ -408,7 +422,10 @@ height."
 
 (defun tuned-panel-show (buffer &optional select)
   "Show the tool BUFFER in the panel, creating the panel if needed.
-Return the panel window.  With SELECT, select it."
+Return the panel window.  With SELECT, select it.  A panel that fills the
+frame goes back to its side first, unless the panel is switching its own tabs."
+  (when (and (not tuned-panel--switching) (tuned-panel--maximized-p))
+    (tuned-panel--unmaximize))
   (let ((window (or (tuned-panel-window)
                     (display-buffer-in-side-window
                      buffer (tuned-panel--display-alist)))))
@@ -426,9 +443,18 @@ Return the panel window.  With SELECT, select it."
     window))
 
 (defun tuned-panel--window-for (buffer)
-  "The `tuned-windows-panel-function' of the mode: the panel for a tool BUFFER."
-  (when (tuned-panel-buffer-p buffer)
-    (tuned-panel-show buffer)))
+  "The `tuned-windows-panel-function' of the mode: the panel for a tool BUFFER.
+Any other buffer shown while the panel fills the frame, such as a file opened
+from the Git status, first puts the panel back at its side, so the buffer
+gets the source window rather than a split of the panel; the panel stays
+selected when it was.  It then returns nil and the window policy chooses."
+  (cond
+   ((tuned-panel-buffer-p buffer)
+    (tuned-panel-show buffer))
+   ((and (tuned-panel--maximized-p) (not (tuned-panel--tab-p buffer)))
+    (let ((selected (eq (selected-window) tuned-panel--maximized)))
+      (tuned-panel-show (tuned-panel--unmaximize) selected))
+    nil)))
 
 ;;; The + button: every tool, with the keys that open it
 
@@ -715,8 +741,9 @@ choosing another opens it."
          (tabs (tuned-panel--buffers))
          (index (or (seq-position tabs (window-buffer window)) 0)))
     (when tabs
-      (tuned-panel-show (nth (mod (+ index n) (length tabs)) tabs)
-                        (eq (selected-window) window)))))
+      (let ((tuned-panel--switching t))
+        (tuned-panel-show (nth (mod (+ index n) (length tabs)) tabs)
+                          (eq (selected-window) window))))))
 
 ;;;###autoload
 (defun tuned-panel-next-tab (&optional n)
@@ -739,6 +766,8 @@ session; set `tuned-panel-side' to keep it."
                                               '("left" "right" "top" "bottom")
                                               nil t))))
   (setq tuned-panel-side side)
+  (when (tuned-panel--maximized-p)
+    (tuned-panel--restore))
   (when-let* ((window (tuned-panel-window)))
     (let ((buffer (window-buffer window))
           (selected (eq (selected-window) window)))
@@ -783,6 +812,7 @@ golden-ratio resizes it."
   (interactive)
   (let ((panel (or (tuned-panel-window) (user-error "The panel is not open"))))
     (cond
+     ((tuned-panel--maximized-p) (tuned-panel--restore))
      ((tuned-panel--expanded-p panel)
       (window-preserve-size panel t nil)
       (window-resize panel (- (tuned-panel--natural-width) (window-width panel)) t)
@@ -796,19 +826,82 @@ golden-ratio resizes it."
      (t (user-error "golden-ratio is not installed")))
     (force-mode-line-update t)))
 
+;;; The panel filling the frame
+
+(defun tuned-panel--maximized-p ()
+  "Non-nil while the panel fills the frame, as `tuned-panel-maximize' made it."
+  (and (window-live-p tuned-panel--maximized)
+       (not (window-parameter tuned-panel--maximized 'window-side))))
+
+(defun tuned-panel-maximize ()
+  "Make the panel fill the frame, its tabs kept.
+Emacs cannot make a side window the frame's only window, so the panel's
+buffer moves into the one source window, and the side window goes.
+`tuned-panel-toggle' puts the side panel back."
+  (interactive)
+  (let ((panel (or (tuned-panel-window) (user-error "The panel is not open"))))
+    (unless (tuned-panel--maximized-p)
+      (let* ((buffer (window-buffer panel))
+             (source (or (tuned-panel--source-window) (tuned-windows-new-window)))
+             (previous (window-buffer source)))
+        (delete-window panel)
+        (dolist (window (window-list nil 'nomini))
+          (unless (or (eq window source) (window-parameter window 'window-side))
+            (ignore-errors (delete-window window))))
+        (set-window-buffer source buffer)
+        (set-window-parameter source 'tuned-panel t)
+        (setq tuned-panel--maximized source
+              tuned-panel--maximized-previous previous)
+        (select-window source)))))
+
+(defun tuned-panel--unmaximize ()
+  "Give the frame back to the source window, and return the tab it showed.
+The window goes back to the source buffer it showed before the panel filled
+the frame.  The caller shows the panel at its side again."
+  (let* ((window tuned-panel--maximized)
+         (buffer (window-buffer window))
+         (previous tuned-panel--maximized-previous))
+    (setq tuned-panel--maximized nil
+          tuned-panel--maximized-previous nil)
+    (set-window-parameter window 'tuned-panel nil)
+    (set-window-buffer window
+                       (if (and previous (buffer-live-p previous)
+                                (not (tuned-panel--tab-p previous)))
+                           previous
+                         (get-scratch-buffer-create)))
+    buffer))
+
+(defun tuned-panel--restore ()
+  "Put the side panel back, showing the tab the panel had."
+  (tuned-panel-show (tuned-panel--unmaximize) t))
+
+(defun tuned-panel--delete-other-windows-around (orig &rest args)
+  "With the panel selected, `delete-other-windows' makes the panel fill the frame."
+  (if (and (bound-and-true-p tuned-panel-mode)
+           (window-live-p (selected-window))
+           (window-parameter (selected-window) 'window-side)
+           (window-parameter (selected-window) 'tuned-panel))
+      (tuned-panel-maximize)
+    (apply orig args)))
+
+(advice-add 'delete-other-windows :around #'tuned-panel--delete-other-windows-around)
+
 ;;;###autoload
 (defun tuned-panel-toggle ()
-  "Hide the panel, or show it again with the tab it showed last."
+  "Hide the panel, or show it again with the tab it showed last.
+A panel that fills the frame goes back to its side."
   (interactive)
-  (if-let* ((window (tuned-panel-window)))
-      (delete-window window)
+  (cond
+   ((tuned-panel--maximized-p) (tuned-panel--restore))
+   ((tuned-panel-window) (delete-window (tuned-panel-window)))
+   (t
     (let ((buffer (if (tuned-panel--tab-p tuned-panel--last)
                       tuned-panel--last
                     (car (tuned-panel--buffers)))))
       (if buffer
           (tuned-panel-show buffer t)
         ;; No tool open yet: the launcher page shows how to open one.
-        (tuned-panel-new-tab)))))
+        (tuned-panel-new-tab))))))
 
 ;;; Keeping tools in the panel and files out of it
 
@@ -829,6 +922,17 @@ another tab, or closes when there is none."
   (let ((buffer (window-buffer window))
         (last tuned-panel--last))
     (cond
+     ((and (eq window tuned-panel--maximized)
+           (tuned-panel--maximized-p)
+           (not (tuned-panel--tab-p buffer)))
+      ;; A file came into the panel that fills the frame, as eshell's `vi'
+      ;; does: the window is a source window again and keeps the file, and the
+      ;; panel goes back to its side with the tab it had.
+      (setq tuned-panel--maximized nil
+            tuned-panel--maximized-previous nil)
+      (set-window-parameter window 'tuned-panel nil)
+      (when (tuned-panel--tab-p last)
+        (tuned-panel-show last)))
      ((tuned-panel--tab-p buffer)
       (tuned-panel--setup buffer)
       (setq tuned-panel--last buffer))

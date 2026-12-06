@@ -534,5 +534,82 @@ buffer is made again, as after a restart."
         (kill-buffer tuned-scratch-buffer-name))
       (delete-file file))))
 
+(ert-deftest tuned-panel-fills-the-frame-with-its-tabs ()
+  "With the panel selected, delete-other-windows makes the panel the frame's
+only window, its tabs kept; toggling puts the side panel back."
+  (tuned-panel-tests--with-panel
+    (tuned-panel-show (tuned-panel-tests--shell))
+    (let ((tabs (tuned-panel--buffers)))
+      (select-window (tuned-panel-window))
+      (delete-other-windows)
+      (should (tuned-panel--maximized-p))
+      (should-not (window-parameter (tuned-panel-window) 'window-side))
+      (should (= 1 (length (window-list nil 'nomini))))
+      (should (equal tabs (tuned-panel--buffers)))
+      (tuned-panel-toggle)
+      (should-not (tuned-panel--maximized-p))
+      (should (window-parameter (tuned-panel-window) 'window-side))
+      (should (equal tabs (tuned-panel--buffers))))))
+
+(ert-deftest tuned-panel-opened-tool-brings-the-side-panel-back ()
+  "A tool opened while the panel fills the frame puts the panel back at its
+side, with the tool's tab; switching tabs keeps it filling the frame."
+  (tuned-panel-tests--with-panel
+    (tuned-panel-show (tuned-panel-tests--shell))
+    (let ((shell (tuned-panel-tests--shell))
+          (other (tuned-panel-tests--buffer "*tuned-panel-test-other*")))
+      (select-window (tuned-panel-window))
+      (delete-other-windows)
+      (should (tuned-panel--maximized-p))
+      ;; A tab switch keeps the frame.
+      (tuned-panel-next-tab)
+      (should (tuned-panel--maximized-p))
+      ;; A tool opened from outside brings the side panel back, with its tab.
+      (tuned-panel-show (tuned-panel-pin other 'scratch "Other") t)
+      (should-not (tuned-panel--maximized-p))
+      (should (window-parameter (tuned-panel-window) 'window-side))
+      (should (eq other (window-buffer (tuned-panel-window))))
+      (should (memq shell (tuned-panel--buffers))))))
+
+(defun tuned-panel-tests--layout ()
+  "The windows as (BUFFER-NAME SIDE), the panel's side or nil."
+  (mapcar (lambda (window)
+            (list (buffer-name (window-buffer window))
+                  (window-parameter window 'window-side)))
+          (window-list nil 'nomini)))
+
+(ert-deftest tuned-panel-file-from-a-maximized-panel-takes-the-source-window ()
+  "A file opened while the panel fills the frame goes to the source window,
+and the panel goes back to its side: by `find-file' in the panel (eshell's
+`vi') and by a request that must not use the panel (RET in the Git status)."
+  (let ((tuned-windows-mode-was tuned-windows-mode)
+        (file (make-temp-file "tuned-panel-file" nil ".el")))
+    (unwind-protect
+        (progn
+          (tuned-windows-mode 1)
+          (dolist (request '(same-window other-window))
+            (tuned-panel-tests--with-panel
+              (let ((tool (tuned-panel-tests--buffer "*git-status: repo*")))
+                (tuned-panel-show tool t)
+                (delete-other-windows)
+                (should (tuned-panel--maximized-p))
+                (if (eq request 'same-window)
+                    (find-file file)
+                  (let ((switch-to-buffer-obey-display-actions t)
+                        (display-buffer-overriding-action
+                         '(tuned-windows-display-buffer-action
+                           (inhibit-same-window . t))))
+                    (find-file file)))
+                (tuned-panel--fix)
+                (should-not (tuned-panel--maximized-p))
+                (should (eq tool (window-buffer (tuned-panel-window))))
+                (should (window-parameter (tuned-panel-window) 'window-side))
+                (should (= 2 (length (window-list nil 'nomini))))
+                (should (member (list (file-name-nondirectory file) nil)
+                                (tuned-panel-tests--layout)))
+                (kill-buffer (get-file-buffer file))))))
+      (unless tuned-windows-mode-was (tuned-windows-mode -1))
+      (delete-file file))))
+
 (provide 'tuned-panel-tests)
 ;;; tuned-panel-tests.el ends here
