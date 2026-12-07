@@ -84,5 +84,44 @@
       (tuned-key-bindings--after-load "b.el")
       (should (eq 'timer-stub tuned-key-bindings--candidates-timer)))))
 
+(ert-deftest tuned-sk-cycle-theme-enables-a-known-theme-without-loading-it ()
+  "A theme loaded earlier in the session is enabled, not read from its file again."
+  (let ((tuned-sk-themes '(alpha-theme beta-theme))
+        (custom-enabled-themes '(alpha-theme))
+        (custom-known-themes '(alpha-theme beta-theme))
+        (disabled nil) (enabled nil) (loaded nil))
+    (cl-letf (((symbol-function 'disable-theme) (lambda (theme) (push theme disabled)))
+              ((symbol-function 'enable-theme) (lambda (theme) (push theme enabled)))
+              ((symbol-function 'load-theme) (lambda (theme &rest _) (push theme loaded)))
+              ((symbol-function 'message) (lambda (&rest _) nil)))
+      (tuned-sk-cycle-theme))
+    (should (equal '(beta-theme) enabled))
+    (should (equal '(alpha-theme) disabled))
+    (should-not loaded)))
+
+(ert-deftest tuned-sk-cycle-theme-loads-a-theme-not-loaded-yet ()
+  "A theme this session has not loaded is loaded from its file."
+  (let ((tuned-sk-themes '(alpha-theme beta-theme))
+        (custom-enabled-themes '(alpha-theme))
+        (custom-known-themes '(alpha-theme))
+        (loaded nil) (enabled nil))
+    (cl-letf (((symbol-function 'disable-theme) (lambda (_) nil))
+              ((symbol-function 'enable-theme) (lambda (theme) (push theme enabled)))
+              ((symbol-function 'load-theme) (lambda (theme &rest _) (push theme loaded)))
+              ((symbol-function 'message) (lambda (&rest _) nil)))
+      (tuned-sk-cycle-theme))
+    (should (equal '(beta-theme) loaded))
+    (should-not enabled)))
+
+(ert-deftest tuned-sk-warm-themes-loads-only-the-unknown-ones-without-enabling ()
+  "Idle warm-up registers each theme not yet known, with NO-ENABLE, and skips the rest."
+  (let ((tuned-sk-themes '(alpha-theme beta-theme gamma-theme))
+        (custom-known-themes '(alpha-theme))
+        (calls nil))
+    (cl-letf (((symbol-function 'load-theme)
+               (lambda (theme &rest args) (push (cons theme args) calls))))
+      (tuned-sk-warm-themes))
+    (should (equal '((gamma-theme t t) (beta-theme t t)) calls))))
+
 (provide 'tuned-key-bindings-tests)
 ;;; tuned-key-bindings-tests.el ends here

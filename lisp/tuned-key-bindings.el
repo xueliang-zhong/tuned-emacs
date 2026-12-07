@@ -61,10 +61,31 @@
               (if (eq display-line-numbers 'relative) nil 'relative)))
 (defvar tuned-sk-themes '(spacemacs-dark doom-tokyo-night doom-spacegrey)
   "Themes cycled by SPC T n, like `dotspacemacs-themes'.")
-(defun tuned-sk-cycle-theme () "Switch to the next theme in `tuned-sk-themes'." (interactive)
+(defun tuned-sk-warm-themes ()
+  "Load the themes of `tuned-sk-themes' without enabling them, when idle.
+A theme loaded this way is known to the session, so cycling to it is quick.
+A theme whose package is missing is skipped."
+  (dolist (theme tuned-sk-themes)
+    (unless (memq theme custom-known-themes)
+      (condition-case nil
+          (load-theme theme t t)
+        (error nil)))))
+
+(defun tuned-sk-cycle-theme ()
+  "Switch to the next theme in `tuned-sk-themes'.
+A theme already loaded in this session is enabled again, which takes about
+1 ms; `load-theme' takes about 15 ms, because it reads the theme file again.
+So a theme edited during the session is not reread here: use `load-theme'
+for that."
+  (interactive)
   (let* ((now (car custom-enabled-themes))
          (next (or (cadr (memq now tuned-sk-themes)) (car tuned-sk-themes))))
-    (load-theme next t) (message "Theme: %s" next)))
+    (if (memq next custom-known-themes)
+        (progn
+          (mapc #'disable-theme custom-enabled-themes)
+          (enable-theme next))
+      (load-theme next t))
+    (message "Theme: %s" next)))
 
 ;;; SPC tree
 (defvar-keymap tuned-leader-map :doc "Keys under SPC (and M-m outside normal state).")
