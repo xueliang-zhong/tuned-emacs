@@ -8,6 +8,9 @@
 ;;     -l tests/tuned-command-latency-tests.el \
 ;;     -f ert-run-tests-batch-and-exit
 ;;
+;; This suite runs on Linux and macOS only.  Windows is not held to the
+;; budget: its numbers are not checked, and the test is skipped there.
+;;
 ;; The reachable set is every interactive `tuned-*' command that M-x offers
 ;; in this Emacs, found at run time.  Each one is called once, in a sandbox:
 ;; a fresh Git repository is the `default-directory' and its file is the
@@ -114,6 +117,7 @@ answered with is not this test's business."
 (ert-deftest tuned-command-latency-every-reachable-command-within-budget ()
   "Each interactive tuned-* command answers within the budget."
   :tags '(:latency)
+  (skip-unless (not (eq system-type 'windows-nt)))
   (let* ((root (tuned-git-test-repo))
          (commands (seq-remove (lambda (command)
                                  (assq command tuned-command-latency-skipped))
