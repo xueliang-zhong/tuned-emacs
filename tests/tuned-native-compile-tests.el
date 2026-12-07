@@ -63,6 +63,47 @@
             (should (file-exists-p (concat source "c")))))
       (delete-directory dir t))))
 
+(ert-deftest tuned-native-compile-reload-replaces-a-loaded-source-with-its-elc ()
+  "A byte compile of a source loaded here is loaded again, so the session runs the new code."
+  (require 'bytecomp)
+  (let* ((dir (make-temp-file "tuned-reload-test-" t))
+         (source (expand-file-name "reload-probe.el" dir))
+         (elc (concat source "c")))
+    (unwind-protect
+        (progn
+          (with-temp-file source
+            (insert ";;; reload-probe.el --- probe -*- lexical-binding: t; -*-\n"
+                    "(defun tuned-nc-reload-probe () 1)\n"
+                    "(provide 'reload-probe)\n"))
+          (load source nil 'nomessage)
+          (should (tuned-native-compile--loaded-p source))
+          (should (= 1 (tuned-nc-reload-probe)))
+          (with-temp-file source
+            (insert ";;; reload-probe.el --- probe -*- lexical-binding: t; -*-\n"
+                    "(defun tuned-nc-reload-probe () 2)\n"
+                    "(provide 'reload-probe)\n"))
+          (byte-compile-file source)
+          (should (tuned-native-compile--reload elc))
+          (should (= 2 (tuned-nc-reload-probe))))
+      (delete-directory dir t))))
+
+(ert-deftest tuned-native-compile-reload-leaves-an-unloaded-source-alone ()
+  "A source this session never loaded is not loaded by a byte compile."
+  (let* ((dir (make-temp-file "tuned-reload-test-" t))
+         (source (expand-file-name "never-loaded-probe.el" dir))
+         (elc (concat source "c")))
+    (unwind-protect
+        (progn
+          (with-temp-file source
+            (insert ";;; never-loaded-probe.el --- probe -*- lexical-binding: t; -*-\n"
+                    "(defun tuned-nc-never-loaded-probe () 3)\n"))
+          (require 'bytecomp)
+          (byte-compile-file source)
+          (should-not (tuned-native-compile--loaded-p source))
+          (should-not (tuned-native-compile--reload elc))
+          (should-not (fboundp 'tuned-nc-never-loaded-probe)))
+      (delete-directory dir t))))
+
 (ert-deftest tuned-native-compile-buffer-is-not-shown-by-a-job ()
   "Getting the monitor buffer for a job does not display it: a closed monitor stays closed."
   (let ((shown 0))

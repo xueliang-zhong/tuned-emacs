@@ -113,6 +113,27 @@ A child that dies before it reports a result leaves its error here."
       (when lines
         (string-join (last lines 6) "\n")))))
 
+(defun tuned-native-compile--loaded-p (source)
+  "Non-nil when the .el file SOURCE was loaded in this Emacs."
+  (let ((base (file-name-sans-extension source)))
+    (cl-some (lambda (entry)
+               (and (stringp (car entry))
+                    (string= (file-name-sans-extension (car entry)) base)))
+             load-history)))
+
+(defun tuned-native-compile--reload (elc)
+  "Load the new ELC here when its source was already loaded in this Emacs.
+The running session then uses the compiled code at once, not after a restart.
+A source this session never loaded is left alone: its .elc is used the next
+time something requires it.  Return non-nil when ELC was loaded."
+  (let ((source (string-remove-suffix "c" elc)))
+    (when (tuned-native-compile--loaded-p source)
+      (condition-case err
+          (progn (load elc nil 'nomessage) t)
+        (error
+         (message "Could not load %s: %s" elc (error-message-string err))
+         nil)))))
+
 (defun tuned-native-compile--finish (buffer name process &optional start kind)
   "Stop the spinner in BUFFER and report the result of compiling NAME.
 START is the position in BUFFER where this compilation's output begins.
@@ -127,9 +148,12 @@ KIND is `native' or `byte'."
         (let ((inhibit-read-only t))
           (goto-char (point-max))
           (if (eq (car-safe result) :ok)
-              (progn
+              (let ((reloaded (and (eq kind 'byte)
+                                   (tuned-native-compile--reload (cadr result)))))
                 (tuned-spinner-mode-line-stop (format "compiled %s" name))
-                (insert (format "\nCompiled %s\n-> %s\n" name (cadr result))))
+                (insert (format "\nCompiled %s\n-> %s\n" name (cadr result)))
+                (when reloaded
+                  (insert "Loaded it in this Emacs\n")))
             (tuned-spinner-mode-line-stop
              (format "%s of %s failed" (downcase word) name))
             (insert (format "\nFailed: %s\n"
