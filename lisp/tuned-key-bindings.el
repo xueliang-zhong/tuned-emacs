@@ -393,11 +393,25 @@ Prefix keys are not listed themselves; their entries are."
      map)
     entries))
 
+(defvar tuned-leader--doc-cache (make-hash-table :test 'eq)
+  "The first documentation line of each command, as (FUNCTION . LINE).
+`documentation' is slow, and every listing asks for every command, so each
+answer is kept while the command's function is still the same object.  A
+command that is redefined gets a new function, and its line is read again.")
+
 (defun tuned-leader--doc-line (command)
   "The first line of COMMAND's documentation, or an empty string."
-  (let ((doc (and (symbolp command) (fboundp command)
-                  (ignore-errors (documentation command t)))))
-    (if doc (car (split-string doc "\n")) "")))
+  (let ((function (and (symbolp command) (fboundp command)
+                       (symbol-function command))))
+    (if (null function)
+        ""
+      (let ((cached (gethash command tuned-leader--doc-cache)))
+        (if (and cached (eq (car cached) function))
+            (cdr cached)
+          (let* ((doc (ignore-errors (documentation command t)))
+                 (line (if doc (car (split-string doc "\n")) "")))
+            (puthash command (cons function line) tuned-leader--doc-cache)
+            line))))))
 
 (defun tuned-leader-describe-bindings ()
   "Find a key under SPC by typing part of its key, label, command or what it does.
@@ -463,6 +477,15 @@ one.  Entries are sorted by key."
             (push entry entries)))))
     (sort entries (lambda (a b) (string< (car a) (car b))))))
 
+(defun tuned-key-bindings--command-list ()
+  "Every command bound now that is defined, once each, sorted by name."
+  (sort (seq-uniq
+         (seq-filter (lambda (command) (and (symbolp command) (fboundp command)))
+                     (mapcar (lambda (row) (nth 2 row))
+                             (tuned-key-bindings--entries
+                              (tuned-key-bindings--all-sources)))))
+        (lambda (a b) (string< (symbol-name a) (symbol-name b)))))
+
 (defun tuned-key-bindings--all-sources ()
   "The keymaps that make up the keys available now, most specific first."
   (delq nil
@@ -473,22 +496,50 @@ one.  Entries are sorted by key."
                    (cons evil-motion-state-map ""))
               (cons global-map ""))))
 
+(defvar tuned-key-bindings--candidates nil
+  "The candidates of every key bound now, as (LABEL . COMMAND), or nil.
+Built on first use.  A file load is how keys are added, so a load clears
+this, and the next use, or an idle moment, builds it again.")
+
+(defvar tuned-key-bindings--candidates-timer nil
+  "The idle timer that rebuilds `tuned-key-bindings--candidates', if pending.")
+
+(defun tuned-key-bindings--candidate-alist ()
+  "Return the candidates of every key bound now, building them if needed."
+  (or tuned-key-bindings--candidates
+      (setq tuned-key-bindings--candidates
+            (mapcar (lambda (row)
+                      (let* ((command (nth 2 row))
+                             (name (symbol-name command)))
+                        (cons (format "%-18s %-40s %s"
+                                      (nth 0 row) name
+                                      (tuned-leader--doc-line command))
+                              command)))
+                    (tuned-key-bindings--entries
+                     (tuned-key-bindings--all-sources))))))
+
+(defun tuned-key-bindings--prebuild ()
+  "Build the candidates now, in an idle moment, so the next use is at once."
+  (setq tuned-key-bindings--candidates-timer nil)
+  (tuned-key-bindings--candidate-alist))
+
+(defun tuned-key-bindings--after-load (&rest _)
+  "Forget the candidates after a file loads, and rebuild them when idle."
+  (setq tuned-key-bindings--candidates nil)
+  (when (and (not tuned-key-bindings--candidates-timer)
+             (not noninteractive))
+    (setq tuned-key-bindings--candidates-timer
+          (run-with-idle-timer 1 nil #'tuned-key-bindings--prebuild))))
+
+(add-hook 'after-load-functions #'tuned-key-bindings--after-load)
+
 (defun tuned-describe-all-key-bindings ()
   "Find any key bound now: the SPC tree, Evil's states and the global keys.
 Type part of a key, a command name or what it does; the candidates are
 listed in the minibuffer.  Choosing one runs its command.  SPC ? opens it
 outside tuned-emacs buffers, and so does ? on the Home screen."
   (interactive)
-  (let* ((rows (tuned-key-bindings--entries (tuned-key-bindings--all-sources)))
-         (alist
-          (mapcar (lambda (row)
-                    (let* ((command (nth 2 row))
-                           (name (symbol-name command)))
-                      (cons (format "%-18s %-40s %s"
-                                    (nth 0 row) name
-                                    (tuned-leader--doc-line command))
-                            command)))
-                  rows))
+  (let* ((alist (tuned-key-bindings--candidate-alist))
          (choice (completing-read
                   "Key: "
                   (lambda (string predicate action)

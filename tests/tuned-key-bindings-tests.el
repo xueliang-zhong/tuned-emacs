@@ -1,0 +1,88 @@
+;;; tuned-key-bindings-tests.el --- tests for the key listing caches -*- lexical-binding: t; -*-
+
+;; Run with the profile loaded, since the module needs Evil, which -Q lacks:
+;;   emacs --batch --init-directory ~/.emacs-profiles/tuned-emacs \
+;;     -l ~/.emacs-profiles/tuned-emacs/early-init.el \
+;;     -l ~/.emacs-profiles/tuned-emacs/init.el \
+;;     -L tests -l tests/tuned-key-bindings-tests.el -f ert-run-tests-batch-and-exit
+;;
+;; The all-keys listing keeps two caches: the first documentation line of
+;; each command, and the candidates themselves, which a file load clears.
+;; The keymap walk and `documentation' are stubbed with counters, so these
+;; tests do not depend on what the profile binds.
+
+;;; Code:
+
+(require 'ert)
+(require 'cl-lib)
+(require 'tuned-key-bindings)
+
+(ert-deftest tuned-key-bindings-doc-line-is-read-once-per-function ()
+  "A command's first documentation line is read once, then kept."
+  (defun tuned-kb-test-doc-command () "First line here.\n\nMore text." nil)
+  (let ((reads 0)
+        (tuned-leader--doc-cache (make-hash-table :test 'eq)))
+    (cl-letf (((symbol-function 'documentation)
+               (let ((real (symbol-function 'documentation)))
+                 (lambda (&rest args) (cl-incf reads) (apply real args)))))
+      (should (equal "First line here." (tuned-leader--doc-line 'tuned-kb-test-doc-command)))
+      (should (equal "First line here." (tuned-leader--doc-line 'tuned-kb-test-doc-command)))
+      (should (= 1 reads)))))
+
+(ert-deftest tuned-key-bindings-doc-line-follows-a-redefinition ()
+  "A command redefined with a new docstring gets its new first line."
+  (defun tuned-kb-test-redefined () "Old line." nil)
+  (let ((tuned-leader--doc-cache (make-hash-table :test 'eq)))
+    (should (equal "Old line." (tuned-leader--doc-line 'tuned-kb-test-redefined)))
+    (defun tuned-kb-test-redefined () "New line." nil)
+    (should (equal "New line." (tuned-leader--doc-line 'tuned-kb-test-redefined)))))
+
+(ert-deftest tuned-key-bindings-doc-line-of-a-missing-command-is-empty ()
+  "A symbol with no function has an empty documentation line."
+  (let ((tuned-leader--doc-cache (make-hash-table :test 'eq)))
+    (should (equal "" (tuned-leader--doc-line 'tuned-kb-test-no-such-command)))
+    (should (equal "" (tuned-leader--doc-line nil)))))
+
+(ert-deftest tuned-key-bindings-candidates-are-walked-once ()
+  "The keymap walk runs once; later calls use the candidates kept."
+  (let ((walks 0)
+        (tuned-key-bindings--candidates nil))
+    (cl-letf (((symbol-function 'tuned-key-bindings--all-sources) (lambda () nil))
+              ((symbol-function 'tuned-key-bindings--entries)
+               (lambda (_sources)
+                 (cl-incf walks)
+                 (list (list "a" "" 'ignore)))))
+      (should (= 1 (length (tuned-key-bindings--candidate-alist))))
+      (should (= 1 (length (tuned-key-bindings--candidate-alist))))
+      (should (= 1 walks)))))
+
+(ert-deftest tuned-key-bindings-a-file-load-clears-the-candidates ()
+  "After a file loads, the next use walks the keymaps again."
+  (let ((walks 0)
+        (tuned-key-bindings--candidates nil)
+        (tuned-key-bindings--candidates-timer nil))
+    (cl-letf (((symbol-function 'tuned-key-bindings--all-sources) (lambda () nil))
+              ((symbol-function 'tuned-key-bindings--entries)
+               (lambda (_sources)
+                 (cl-incf walks)
+                 (list (list "a" "" 'ignore)))))
+      (tuned-key-bindings--candidate-alist)
+      (tuned-key-bindings--after-load "some-file.el")
+      (should-not tuned-key-bindings--candidates)
+      (tuned-key-bindings--candidate-alist)
+      (should (= 2 walks)))))
+
+(ert-deftest tuned-key-bindings-a-file-load-schedules-a-rebuild-when-idle ()
+  "In an interactive Emacs, a load schedules one idle rebuild, not one per load."
+  (let ((tuned-key-bindings--candidates nil)
+        (tuned-key-bindings--candidates-timer nil)
+        (noninteractive nil))
+    (cl-letf (((symbol-function 'run-with-idle-timer)
+               (lambda (&rest _) 'timer-stub)))
+      (tuned-key-bindings--after-load "a.el")
+      (should (eq 'timer-stub tuned-key-bindings--candidates-timer))
+      (tuned-key-bindings--after-load "b.el")
+      (should (eq 'timer-stub tuned-key-bindings--candidates-timer)))))
+
+(provide 'tuned-key-bindings-tests)
+;;; tuned-key-bindings-tests.el ends here
