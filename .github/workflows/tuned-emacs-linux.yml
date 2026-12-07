@@ -75,11 +75,9 @@ jobs:
           done
 
       # Latency suites: each child Emacs needs the profile, so the parent is
-      # started from it.  The budget is the CI one (CI=true, set by Actions).
-      # Data first: the step does not fail the job, and the medians are in the
-      # log (LATENCY lines) and in the report artifact.
+      # started from it.  The bar is 20 ms, the same as locally; the medians
+      # are in the log (LATENCY lines) and in the report artifact.
       - name: Run latency suites (profile loaded, medians)
-        continue-on-error: true
         env:
           TUNED_LATENCY_REPORT: ${{ runner.temp }}/latency-report.tsv
         run: |

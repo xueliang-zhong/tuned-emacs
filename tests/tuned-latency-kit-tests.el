@@ -2,8 +2,8 @@
 
 ;; Run: emacs -Q --batch -L tests -l tests/tuned-latency-kit-tests.el -f ert-run-tests-batch-and-exit
 ;;
-;; The budget is 20 ms locally and 30 ms on CI; TUNED_LATENCY_BUDGET_MS
-;; overrides both.  The medians and the over-budget list are plain functions,
+;; The budget is 20 ms everywhere, CI included; TUNED_LATENCY_BUDGET_MS
+;; overrides it for debugging.  The medians and the over-budget list are plain functions,
 ;; tested on sample data.  No child process starts here.
 
 ;;; Code:
@@ -21,29 +21,21 @@
                   (and pair (cdr pair))))))
      ,@body))
 
-(ert-deftest tuned-latency-kit-budget-is-20-ms-locally ()
-  "Without CI or an override, the budget is the local 20 ms."
+(ert-deftest tuned-latency-kit-budget-is-20-ms-everywhere ()
+  "The budget is 20 ms, with or without CI set."
   (tuned-latency-kit-tests--env nil
-    (should (= 20 (tuned-latency-kit-budget-ms)))))
-
-(ert-deftest tuned-latency-kit-budget-is-30-ms-on-ci ()
-  "With CI set to true or 1, the budget is the CI 30 ms."
+    (should (= 20 (tuned-latency-kit-budget))))
   (tuned-latency-kit-tests--env '(("CI" . "true"))
-    (should (= 30 (tuned-latency-kit-budget-ms))))
+    (should (= 20 (tuned-latency-kit-budget))))
   (tuned-latency-kit-tests--env '(("CI" . "1"))
-    (should (= 30 (tuned-latency-kit-budget-ms)))))
-
-(ert-deftest tuned-latency-kit-budget-ignores-other-ci-values ()
-  "CI set to anything but true or 1 does not change the budget."
-  (tuned-latency-kit-tests--env '(("CI" . "false"))
-    (should (= 20 (tuned-latency-kit-budget-ms)))))
+    (should (= 20 (tuned-latency-kit-budget)))))
 
 (ert-deftest tuned-latency-kit-budget-override-wins ()
-  "TUNED_LATENCY_BUDGET_MS wins over CI, and a non-number is ignored."
-  (tuned-latency-kit-tests--env '(("CI" . "true") ("TUNED_LATENCY_BUDGET_MS" . "25"))
-    (should (= 25 (tuned-latency-kit-budget-ms))))
+  "TUNED_LATENCY_BUDGET_MS wins, and a non-number is ignored."
+  (tuned-latency-kit-tests--env '(("TUNED_LATENCY_BUDGET_MS" . "25"))
+    (should (= 25 (tuned-latency-kit-budget))))
   (tuned-latency-kit-tests--env '(("TUNED_LATENCY_BUDGET_MS" . "soon"))
-    (should (= 20 (tuned-latency-kit-budget-ms)))))
+    (should (= 20 (tuned-latency-kit-budget)))))
 
 (ert-deftest tuned-latency-kit-medians-are-per-item-over-the-runs ()
   "The median of each item over the runs that measured it, odd and even counts."
@@ -55,12 +47,13 @@
     (should (= 20.0 (cdr (assoc "b" medians))))))
 
 (ert-deftest tuned-latency-kit-over-budget-uses-the-budget-in-force ()
-  "Only medians above the budget in force are reported, slowest first."
+  "Only medians above the budget in force are reported, slowest first.
+With the override at 30, the 25 ms item is no longer over."
   (let ((medians '(("fast" . 5.0) ("slow" . 40.0) ("middle" . 25.0))))
     (tuned-latency-kit-tests--env nil
       (should (equal '(("slow" . 40.0) ("middle" . 25.0))
                      (tuned-latency-kit-over-budget medians))))
-    (tuned-latency-kit-tests--env '(("CI" . "true"))
+    (tuned-latency-kit-tests--env '(("TUNED_LATENCY_BUDGET_MS" . "30"))
       (should (equal '(("slow" . 40.0))
                      (tuned-latency-kit-over-budget medians))))))
 

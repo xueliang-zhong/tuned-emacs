@@ -144,7 +144,7 @@ loaded, since the children start from it."
     (when over
       (ert-fail
        (format "%d command(s) over the %d ms budget (median of %d runs):\n%s"
-               (length over) (tuned-latency-kit-budget-ms)
+               (length over) (tuned-latency-kit-budget)
                (tuned-latency-kit-runs)
                (tuned-latency-kit-report over))))))
 

@@ -20,29 +20,23 @@
 (require 'cl-lib)
 (require 'seq)
 
-(defconst tuned-latency-kit-local-budget-ms 20
-  "The longest median, in milliseconds, an item may take on a developer's machine.")
+(defconst tuned-latency-kit-budget-ms 20
+  "The longest median, in milliseconds, an item may take to answer.
+The same bar on every machine, CI included: the Linux CI medians are well
+under it (the slowest is about 10 ms).")
 
-(defconst tuned-latency-kit-ci-budget-ms 30
-  "The longest median, in milliseconds, an item may take on CI.
-CI runners are shared machines, so the bar is looser there.")
-
-(defun tuned-latency-kit-budget-ms ()
-  "The budget in milliseconds for this run.
-TUNED_LATENCY_BUDGET_MS, when it is a positive number, wins.  Otherwise CI
-(the variable CI set to true or 1, as GitHub Actions sets it) gets the CI
-budget and every other run gets the local one."
+(defun tuned-latency-kit-budget ()
+  "The budget in milliseconds: `tuned-latency-kit-budget-ms', unless
+TUNED_LATENCY_BUDGET_MS is a positive number, which is for debugging only."
   (let ((forced (string-to-number (or (getenv "TUNED_LATENCY_BUDGET_MS") ""))))
-    (cond ((> forced 0) forced)
-          ((member (getenv "CI") '("true" "1")) tuned-latency-kit-ci-budget-ms)
-          (t tuned-latency-kit-local-budget-ms))))
-
-(defconst tuned-latency-kit-default-runs 5
-  "How many child Emacs processes make up one sample.")
+    (if (> forced 0) forced tuned-latency-kit-budget-ms)))
 
 (defvar tuned-latency-kit-dir
   (file-name-directory (or load-file-name buffer-file-name default-directory))
   "The folder of this kit and of the sample scripts it runs.")
+
+(defconst tuned-latency-kit-default-runs 5
+  "How many child Emacs processes make up one sample.")
 
 (defun tuned-latency-kit-runs ()
   "The number of child processes per sample: TUNED_LATENCY_RUNS, or the default."
@@ -107,7 +101,7 @@ An item counts only in the children that measured it."
 
 (defun tuned-latency-kit-over-budget (medians)
   "The (NAME . MEDIAN-MS) pairs of MEDIANS above the budget, slowest first."
-  (sort (seq-filter (lambda (pair) (> (cdr pair) (tuned-latency-kit-budget-ms)))
+  (sort (seq-filter (lambda (pair) (> (cdr pair) (tuned-latency-kit-budget)))
                     medians)
         (lambda (a b) (> (cdr a) (cdr b)))))
 
