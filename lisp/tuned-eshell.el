@@ -275,22 +275,50 @@ when the entries changed."
 (defvar-local tuned-eshell--merged-generation nil
   "The `tuned-eshell--zsh-generation' merged into this buffer's ring.")
 
+(defvar tuned-eshell--zsh-unique nil
+  "The last ZSH list given to `tuned-eshell--unique-zsh', as (ZSH . UNIQUE).
+Every new eshell buffer merges the same zsh list, which is the costly part.")
+
+(defun tuned-eshell--unique-zsh (zsh)
+  "Return ZSH with each entry once, at its newest place, cached per list."
+  (if (and tuned-eshell--zsh-unique
+           (eq (car tuned-eshell--zsh-unique) zsh))
+      (cdr tuned-eshell--zsh-unique)
+    (let ((seen (make-hash-table :test #'equal))
+          unique)
+      (dolist (entry zsh)
+        (unless (gethash entry seen)
+          (puthash entry t seen)
+          (push entry unique)))
+      (setq unique (nreverse unique))
+      (setq tuned-eshell--zsh-unique (cons zsh unique))
+      unique)))
+
 (defun tuned-eshell-merge-history (session own zsh size)
   "Merge histories into a list of at most SIZE entries, oldest first.
 SESSION, OWN and ZSH are lists, newest first, from newest to oldest
 source.  Each entry is kept at its newest place only.  Return (LIST
 . KEPT), KEPT being how many entries of SESSION are in LIST."
-  (let ((seen (make-hash-table :test #'equal :size (* 2 size)))
+  (let ((seen (make-hash-table :test #'equal))
         (count 0) (kept 0) result)
     (catch 'full
-      (dolist (source (list session own zsh))
+      ;; SESSION and OWN are small: their duplicates are checked one by one.
+      (dolist (source (list session own))
         (dolist (entry source)
           (when (>= count size) (throw 'full nil))
           (unless (gethash entry seen)
             (puthash entry t seen)
             (push entry result)
             (setq count (1+ count))
-            (when (eq source session) (setq kept (1+ kept)))))))
+            (when (eq source session) (setq kept (1+ kept))))))
+      ;; ZSH is large and the same from one buffer to the next: it is
+      ;; de-duplicated once (`tuned-eshell--unique-zsh'), so only its entries
+      ;; that the session or eshell's file already gave are skipped here.
+      (dolist (entry (tuned-eshell--unique-zsh zsh))
+        (when (>= count size) (throw 'full nil))
+        (unless (gethash entry seen)
+          (push entry result)
+          (setq count (1+ count)))))
     (cons result kept)))
 
 (defun tuned-eshell--session-entries ()
@@ -300,11 +328,29 @@ source.  Each entry is kept at its newest place only.  Return (LIST
       (push (ring-ref eshell-history-ring i) entries))
     (nreverse entries)))
 
+(defvar tuned-eshell--merge-cache nil
+  "The last merge, as (ZSH SESSION OWN SIZE . RESULT).
+A new eshell buffer merges the same zsh and eshell histories, with no session
+entries yet, so its merge is the last one, reused.")
+
+(defun tuned-eshell--merge-cached (session own zsh size)
+  "`tuned-eshell-merge-history', reusing the last result for the same inputs."
+  (let ((last tuned-eshell--merge-cache))
+    (if (and last
+             (eq (nth 0 last) zsh)
+             (equal (nth 1 last) session)
+             (equal (nth 2 last) own)
+             (eql (nth 3 last) size))
+        (nth 4 last)
+      (let ((result (tuned-eshell-merge-history session own zsh size)))
+        (setq tuned-eshell--merge-cache (list zsh session own size result))
+        result))))
+
 (defun tuned-eshell--rebuild-ring ()
   "Rebuild the buffer's history ring from zsh, eshell and this session."
   (pcase-let* ((size (max eshell-history-size 1))
                (`(,entries . ,kept)
-                (tuned-eshell-merge-history (tuned-eshell--session-entries)
+                (tuned-eshell--merge-cached (tuned-eshell--session-entries)
                                             tuned-eshell--own-history
                                             tuned-eshell--zsh-entries
                                             size))
@@ -378,6 +424,19 @@ source.  Each entry is kept at its newest place only.  Return (LIST
 (defvar tuned-panel-mode)
 
 ;;;###autoload
+(defun tuned-eshell-warm-up ()
+  "Do the one-time work of the first eshell now, so a user's call is quick.
+Loads eshell's modules, the same work `eshell-mode' does at its first use,
+and reads the zsh history, which costs about 35 ms on a large file.  Both
+are reads and loads only: no buffer, no process.  Run by the idle preloader."
+  (require 'eshell)
+  (eshell-load-modules eshell-modules-list)
+  (when tuned-eshell-zsh-history
+    (ignore-errors (tuned-eshell-zsh-history-refresh))
+    ;; The de-duplicated zsh list is the same for every buffer: build it now.
+    (tuned-eshell--unique-zsh tuned-eshell--zsh-entries))
+  t)
+
 (defun tuned-eshell ()
   "Show a shell in the current buffer's folder as a tab of the side panel.
 With `tuned-panel-mode' on, a panel shell already in that folder is shown

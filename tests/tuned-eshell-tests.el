@@ -160,6 +160,53 @@
   "A command run twice this session is one new entry, not two."
   (should (= 2 (cdr (tuned-eshell-merge-history '("ls" "pwd" "ls") nil nil 10)))))
 
+(defun tuned-eshell-tests--merge-reference (session own zsh size)
+  "The merge as it was before the zsh list was cached, for comparison."
+  (let ((seen (make-hash-table :test #'equal :size (* 2 size)))
+        (count 0) (kept 0) result)
+    (catch 'full
+      (dolist (source (list session own zsh))
+        (dolist (entry source)
+          (when (>= count size) (throw 'full nil))
+          (unless (gethash entry seen)
+            (puthash entry t seen)
+            (push entry result)
+            (setq count (1+ count))
+            (when (eq source session) (setq kept (1+ kept)))))))
+    (cons result kept)))
+
+(ert-deftest tuned-eshell-merge-matches-the-reference-with-the-cache ()
+  "The cached zsh path gives the same list as the plain merge, duplicates and size included."
+  (let ((zsh '("ls" "git status" "cd /tmp" "ls" "make" "cd /tmp" "a" "b" "c")))
+    (dolist (size '(1 3 5 9 20))
+      (dolist (session '(nil ("make" "ls") ("x" "x" "y")))
+        (dolist (own '(nil ("cd /tmp" "make") ("ls")))
+          (should (equal (tuned-eshell-tests--merge-reference session own zsh size)
+                         (tuned-eshell-merge-history session own zsh size))))))))
+
+(ert-deftest tuned-eshell-zsh-unique-is-reused-for-the-same-list ()
+  "The de-duplicated zsh list is computed once per list object, not once per merge."
+  (let ((tuned-eshell--zsh-unique nil)
+        (zsh (list "a" "b" "a")))
+    (let ((first (tuned-eshell--unique-zsh zsh)))
+      (should (eq first (tuned-eshell--unique-zsh zsh)))
+      (should (equal '("a" "b") first))
+      (let ((other (list "a" "b" "a")))
+        (should-not (eq first (tuned-eshell--unique-zsh other)))))))
+
+(ert-deftest tuned-eshell-merge-cache-matches-a-fresh-merge ()
+  "A cached merge is the merge of the same inputs, and a changed input is merged again."
+  (let* ((tuned-eshell--merge-cache nil)
+         (zsh (list "ls" "make" "ls" "cd /tmp"))
+         (own (list "make"))
+         (first (tuned-eshell--merge-cached nil own zsh 10)))
+    (should (equal first (tuned-eshell-merge-history nil own zsh 10)))
+    (should (eq first (tuned-eshell--merge-cached nil own zsh 10)))
+    (should (equal (tuned-eshell-merge-history '("new") own zsh 10)
+                   (tuned-eshell--merge-cached '("new") own zsh 10)))
+    (should (equal (tuned-eshell-merge-history '("new") own zsh 2)
+                   (tuned-eshell--merge-cached '("new") own zsh 2)))))
+
 ;;; In an eshell buffer
 
 (defmacro tuned-eshell-tests-with-eshell (history-file &rest body)

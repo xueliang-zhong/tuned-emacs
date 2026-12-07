@@ -16,6 +16,7 @@
   "Each idle tick loads the next feature and schedules the one after it."
   (let ((loaded nil) (timers nil)
         (tuned-idle-preload-features '(alpha beta gamma))
+        (tuned-idle-preload-functions nil)
         (tuned-idle-preload--pending nil))
     (cl-letf (((symbol-function 'require)
                (lambda (feature &rest _) (push feature loaded) feature))
@@ -38,6 +39,7 @@
   "A feature whose load signals is reported, and the rest still load."
   (let ((loaded nil)
         (tuned-idle-preload-features '(alpha broken gamma))
+        (tuned-idle-preload-functions nil)
         (tuned-idle-preload--pending nil))
     (cl-letf (((symbol-function 'require)
                (lambda (feature &rest _)
@@ -56,12 +58,35 @@
   "The synchronous form loads every listed feature and leaves nothing pending."
   (let ((loaded nil)
         (tuned-idle-preload-features '(alpha beta))
+        (tuned-idle-preload-functions nil)
         (tuned-idle-preload--pending '(stale)))
     (cl-letf (((symbol-function 'require)
                (lambda (feature &rest _) (push feature loaded) feature)))
       (tuned-idle-preload-now)
       (should (equal '(beta alpha) loaded))
       (should-not tuned-idle-preload--pending))))
+
+(ert-deftest tuned-idle-preload-runs-the-functions-after-the-features ()
+  "The functions run after every feature, one per tick, and an undefined one is skipped."
+  (let ((order nil) (timers 0)
+        (tuned-idle-preload-features '(alpha))
+        (tuned-idle-preload-functions '(tuned-idle-preload-test-first no-such-function-xyz
+                                        tuned-idle-preload-test-second))
+        (tuned-idle-preload--pending nil)
+        (tuned-idle-preload--pending-functions nil))
+    (fset 'tuned-idle-preload-test-first (lambda () (push 'first order)))
+    (fset 'tuned-idle-preload-test-second (lambda () (push 'second order)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'require)
+                   (lambda (feature &rest _) (push feature order) feature))
+                  ((symbol-function 'run-with-idle-timer)
+                   (lambda (&rest _) (cl-incf timers) 'timer)))
+          (tuned-idle-preload-start)
+          (dotimes (_ 4) (tuned-idle-preload--next))
+          (should (equal '(second first alpha) order))
+          (should-not tuned-idle-preload--pending-functions))
+      (fmakunbound 'tuned-idle-preload-test-first)
+      (fmakunbound 'tuned-idle-preload-test-second))))
 
 (provide 'tuned-idle-preload-tests)
 ;;; tuned-idle-preload-tests.el ends here
