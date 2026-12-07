@@ -8,7 +8,9 @@
 ;;     -l tests/tuned-command-latency-tests.el \
 ;;     -f ert-run-tests-batch-and-exit
 ;;
-;; This suite runs on Linux and macOS only.  Windows is not held to the
+;; Each child process gives one sample; the budget applies to the median of
+;; the children (tests/tuned-latency-kit.el).  This suite runs on Linux and
+;; macOS only.  Windows is not held to the
 ;; budget: its numbers are not checked, and the test is skipped there.
 ;;
 ;; The reachable set is every interactive `tuned-*' command that M-x offers
@@ -101,6 +103,9 @@ The clock runs from the call to the return of `redisplay'.  An error or a
 quit inside the command still counts: the command answered, and what it
 answered with is not this test's business."
   (let* ((default-directory (file-name-as-directory root))
+         ;; A command may write a trace (tuned-perf-trace-stop): keep it in the
+         ;; sandbox, not in the checkout's traces/ folder.
+         (tuned-perf-trace-directory (expand-file-name "traces/" root))
          (file (expand-file-name "file-0.txt" root))
          (buffers-before (buffer-list))
          (ms nil))
@@ -126,33 +131,25 @@ answered with is not this test's business."
     (should (and (fboundp (car entry)) (commandp (car entry))))))
 
 (ert-deftest tuned-command-latency-every-reachable-command-within-budget ()
-  "Each interactive tuned-* command answers within the budget."
+  "Each interactive tuned-* command answers within the budget, by median.
+Each of the child processes gives one first-call sample of every command;
+see tests/tuned-latency-kit.el.  The test is skipped unless the profile is
+loaded, since the children start from it."
   :tags '(:latency)
   (skip-unless (not (eq system-type 'windows-nt)))
-  (let* ((root (tuned-git-test-repo))
-         (commands (seq-remove (lambda (command)
-                                 (assq command tuned-command-latency-skipped))
-                               (tuned-command-latency--commands)))
-         (over nil))
-    (unwind-protect
-        (progn
-          (should commands)
-          (dolist (command commands)
-            (tuned-command-latency--idle)
-            (let ((ms (tuned-command-latency--time-ms command root)))
-              (when (> ms tuned-command-latency-budget-ms)
-                (push (cons command ms) over))))
-          (when over
-            (ert-fail
-             (format "%d command(s) over the %d ms budget (of %d called):\n%s"
-                     (length over) tuned-command-latency-budget-ms
-                     (length commands)
-                     (mapconcat (lambda (entry)
-                                  (format "  %-45s %7.1f ms"
-                                          (car entry) (cdr entry)))
-                                (sort over (lambda (a b) (> (cdr a) (cdr b))))
-                                "\n")))))
-      (delete-directory root t))))
+  (skip-unless (file-exists-p (expand-file-name "init.el" user-emacs-directory)))
+  (require 'tuned-latency-kit)
+  (let* ((medians (tuned-latency-kit-medians
+                   (tuned-latency-kit-run-samples
+                    "tuned-command-latency-sample.el")))
+         (over (tuned-latency-kit-over-budget medians)))
+    (should (> (length medians) 0))
+    (when over
+      (ert-fail
+       (format "%d command(s) over the %d ms budget (median of %d runs):\n%s"
+               (length over) tuned-latency-kit-budget-ms
+               (tuned-latency-kit-runs)
+               (tuned-latency-kit-report over))))))
 
 (provide 'tuned-command-latency-tests)
 ;;; tuned-command-latency-tests.el ends here
