@@ -129,7 +129,9 @@ time something requires it.  Return non-nil when ELC was loaded."
   (let ((source (string-remove-suffix "c" elc)))
     (when (tuned-native-compile--loaded-p source)
       (condition-case err
-          (progn (load elc nil 'nomessage) t)
+          ;; Loading runs the file's top-level forms, which may switch buffers:
+          ;; keep the caller's, so its report is not written somewhere else.
+          (save-current-buffer (load elc nil 'nomessage) t)
         (error
          (message "Could not load %s: %s" elc (error-message-string err))
          nil)))))
@@ -138,18 +140,21 @@ time something requires it.  Return non-nil when ELC was loaded."
   "Stop the spinner in BUFFER and report the result of compiling NAME.
 START is the position in BUFFER where this compilation's output begins.
 KIND is `native' or `byte'."
-  (let ((result (tuned-async-evaluate-result process))
-        (word (tuned-native-compile--kind-prop kind :word))
-        (log (and start (buffer-live-p buffer)
-                  (with-current-buffer buffer
-                    (buffer-substring-no-properties start (point-max))))))
+  (let* ((result (tuned-async-evaluate-result process))
+         (word (tuned-native-compile--kind-prop kind :word))
+         (log (and start (buffer-live-p buffer)
+                   (with-current-buffer buffer
+                     (buffer-substring-no-properties start (point-max)))))
+         ;; The load happens before the monitor is entered, so its effects on
+         ;; the current buffer cannot reach the report.
+         (reloaded (and (eq (car-safe result) :ok) (eq kind 'byte)
+                        (tuned-native-compile--reload (cadr result)))))
     (when (buffer-live-p buffer)
       (with-current-buffer buffer
         (let ((inhibit-read-only t))
           (goto-char (point-max))
           (if (eq (car-safe result) :ok)
-              (let ((reloaded (and (eq kind 'byte)
-                                   (tuned-native-compile--reload (cadr result)))))
+              (progn
                 (tuned-spinner-mode-line-stop (format "compiled %s" name))
                 (insert (format "\nCompiled %s\n-> %s\n" name (cadr result)))
                 (when reloaded

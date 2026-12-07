@@ -104,6 +104,67 @@
           (should-not (fboundp 'tuned-nc-never-loaded-probe)))
       (delete-directory dir t))))
 
+(defun tuned-native-compile-tests--switching-source (folder value)
+  "Write a source file in FOLDER that switches buffers when it loads.
+It defines a function returning VALUE.  Return its path."
+  (let ((file (expand-file-name "switching-probe.el" folder)))
+    (with-temp-file file
+      (insert ";;; switching-probe.el --- probe -*- lexical-binding: t; -*-\n"
+              (format "(defun tuned-nc-switching-probe () %d)\n" value)
+              "(set-buffer (get-buffer-create \" tuned-nc-probe-elsewhere\"))\n"
+              "(provide 'switching-probe)\n"))
+    file))
+
+(ert-deftest tuned-native-compile-reload-keeps-the-current-buffer ()
+  "Loading the new .elc may switch buffers; the caller's buffer is kept."
+  (require 'bytecomp)
+  (let* ((dir (make-temp-file "tuned-reload-buffer-" t))
+         (source (tuned-native-compile-tests--switching-source dir 1))
+         (elc (concat source "c"))
+         (here (generate-new-buffer " tuned-nc-probe-here")))
+    (unwind-protect
+        (with-current-buffer here
+          (load source nil 'nomessage)
+          (tuned-native-compile-tests--switching-source dir 2)
+          (byte-compile-file source)
+          (with-current-buffer here
+            (tuned-native-compile--reload elc)
+            (should (eq here (current-buffer)))))
+      (kill-buffer here)
+      (when-let* ((other (get-buffer " tuned-nc-probe-elsewhere")))
+        (kill-buffer other))
+      (delete-directory dir t))))
+
+(ert-deftest tuned-native-compile-finish-writes-the-monitor-not-the-current-buffer ()
+  "The report of a finished byte compile goes to the monitor, even if the load switched buffers."
+  (require 'bytecomp)
+  (let* ((dir (make-temp-file "tuned-finish-buffer-" t))
+         (source (tuned-native-compile-tests--switching-source dir 1))
+         (elc (concat source "c"))
+         (monitor (get-buffer-create " tuned-nc-monitor-probe"))
+         (home (generate-new-buffer " tuned-nc-home-probe")))
+    (unwind-protect
+        (progn
+          (load source nil 'nomessage)
+          (tuned-native-compile-tests--switching-source dir 2)
+          (byte-compile-file source)
+          (with-current-buffer monitor (erase-buffer))
+          (with-current-buffer home
+            (cl-letf (((symbol-function 'tuned-async-evaluate-result)
+                       (lambda (_proc) (list :ok elc)))
+                      ((symbol-function 'tuned-spinner-mode-line-stop) (lambda (&rest _) nil))
+                      ((symbol-function 'tuned-native-compile--show) (lambda () nil)))
+              (tuned-native-compile--finish monitor "probe" nil 1 'byte))
+            (should (string-match-p "Loaded it in this Emacs"
+                                    (with-current-buffer monitor (buffer-string))))
+            (should-not (string-match-p "Compiled probe"
+                                        (buffer-string)))))
+      (kill-buffer home)
+      (kill-buffer monitor)
+      (when-let* ((other (get-buffer " tuned-nc-probe-elsewhere")))
+        (kill-buffer other))
+      (delete-directory dir t))))
+
 (ert-deftest tuned-native-compile-buffer-is-not-shown-by-a-job ()
   "Getting the monitor buffer for a job does not display it: a closed monitor stays closed."
   (let ((shown 0))
