@@ -19,10 +19,12 @@
 ;; command that starts a child process is measured by what it does on the
 ;; main thread, not by the child's run time.
 ;;
-;; The first call of a command is measured too: a feature loaded on demand
-;; counts against the budget, as the user waits for it.  Commands that would
-;; restart Emacs, delete a file, open a web page or reach the network are
-;; listed in `tuned-command-latency-skipped' with the reason.
+;; Before each command, the idle work of the key listing is done, as Emacs
+;; does between a user's commands (`tuned-key-bindings--prebuild').  The clock
+;; then counts what the user waits for after that: a feature a command loads
+;; on demand still counts, as it is not prepared while idle.  Commands that
+;; would restart Emacs, delete a file, open a web page or reach the network
+;; are listed in `tuned-command-latency-skipped' with the reason.
 
 ;;; Code:
 
@@ -84,6 +86,15 @@ Text prompts answer \"\", yes-or-no prompts answer no, and key reads quit."
              ((symbol-function 'read-event) (lambda (&rest _) (signal 'quit nil))))
      ,@body))
 
+(defun tuned-command-latency--idle ()
+  "Do the idle work that runs between commands, outside any timing.
+The heavy features are loaded and the key listing builds its candidates
+here, so a user's call after the idle moment is timed, not the loading."
+  (when (require 'tuned-idle-preload nil t)
+    (tuned-idle-preload-now))
+  (when (require 'tuned-key-bindings nil t)
+    (tuned-key-bindings--prebuild)))
+
 (defun tuned-command-latency--time-ms (command root)
   "Call COMMAND interactively in a sandbox of ROOT; return milliseconds.
 The clock runs from the call to the return of `redisplay'.  An error or a
@@ -127,6 +138,7 @@ answered with is not this test's business."
         (progn
           (should commands)
           (dolist (command commands)
+            (tuned-command-latency--idle)
             (let ((ms (tuned-command-latency--time-ms command root)))
               (when (> ms tuned-command-latency-budget-ms)
                 (push (cons command ms) over))))

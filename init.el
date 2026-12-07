@@ -61,9 +61,12 @@
 ;; `tuned-install-missing-packages' still signals when packages stay missing
 ;; (offline, a broken ELPA keyring); the wrapper records that and lets the
 ;; rest of the profile start with whatever is installed.
-(tuned-load-module 'tuned-bootstrap)
-(when (fboundp 'tuned-bootstrap)
-  (tuned-protect "package bootstrap" #'tuned-bootstrap))
+;; A worker child (TUNED_WORKER=1, see tuned-worker.el) never installs: two
+;; Emacs installing at once would corrupt the package directory.
+(unless (equal (getenv "TUNED_WORKER") "1")
+  (tuned-load-module 'tuned-bootstrap)
+  (when (fboundp 'tuned-bootstrap)
+    (tuned-protect "package bootstrap" #'tuned-bootstrap)))
 
 ;; Generated from the `;;;###autoload' cookies by `bin/tuned sync'.
 (tuned-load-file (expand-file-name "tuned-autoloads" tuned-lisp-dir)
@@ -104,6 +107,14 @@
   (tuned-load-module 'tuned-eshell))  ; the zsh history in eshell
 (tuned-load-module 'tuned-ivy-spinner)
 (tuned-load-module 'tuned-lookup)     ; K, without WoMan's synchronous formatting
+;; Heavy features (eshell, dired) load while Emacs is idle, not on first use.
+(tuned-load-module 'tuned-idle-preload)
+(when (featurep 'tuned-idle-preload)
+  (tuned-protect "idle preload" #'tuned-idle-preload-start))
+;; A child Emacs writes slow listing data for this one while it is idle.
+(tuned-load-module 'tuned-worker)
+(when (featurep 'tuned-worker)
+  (tuned-protect "worker cache" #'tuned-worker-schedule))
 
 ;; ============================================================
 ;; The user's configuration

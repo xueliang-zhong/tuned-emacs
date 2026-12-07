@@ -1,0 +1,59 @@
+;;; tuned-idle-preload.el --- load heavy features while Emacs is idle -*- lexical-binding: t; -*-
+
+;; Package-Requires: ((emacs "30.1"))
+
+;;; Commentary:
+
+;; Some commands load a large feature the first time they run: `eshell' is
+;; about 150 ms, `dired' about 30 ms.  This module loads the features in
+;; `tuned-idle-preload-features' while Emacs is idle instead, one per idle
+;; tick, so a key pressed in the middle waits for at most one of them.  A
+;; feature that is already loaded costs nothing, and one that fails to load
+;; is skipped, not retried.
+
+;;; Code:
+
+(defcustom tuned-idle-preload-features '(dired eshell tuned-dired tuned-eshell)
+  "Features to load while Emacs is idle, in this order.
+`eshell' loads `tuned-eshell' by itself, through `with-eval-after-load';
+listing it again only makes sure it is loaded."
+  :type '(repeat symbol)
+  :group 'tuned-idle-preload)
+
+(defcustom tuned-idle-preload-delay 2
+  "Seconds of idle time before the first feature is loaded."
+  :type 'number
+  :group 'tuned-idle-preload)
+
+(defvar tuned-idle-preload--pending nil
+  "The features still waiting to be loaded by the idle preloader.")
+
+(defun tuned-idle-preload--next ()
+  "Load the next waiting feature, then wait for the next idle tick."
+  (when-let* ((feature (pop tuned-idle-preload--pending)))
+    (condition-case err
+        (require feature nil t)
+      (error
+       (message "tuned-idle-preload: %s failed: %s"
+                feature (error-message-string err))))
+    (when tuned-idle-preload--pending
+      (run-with-idle-timer 0.5 nil #'tuned-idle-preload--next))))
+
+(defun tuned-idle-preload-start ()
+  "Start loading `tuned-idle-preload-features' once Emacs has been idle a while."
+  (setq tuned-idle-preload--pending (copy-sequence tuned-idle-preload-features))
+  (run-with-idle-timer tuned-idle-preload-delay nil #'tuned-idle-preload--next))
+
+(defun tuned-idle-preload-now ()
+  "Load every feature in `tuned-idle-preload-features' at once.
+This is the same work as the idle preloader, without waiting for idle."
+  (dolist (feature tuned-idle-preload-features)
+    (condition-case err
+        (require feature nil t)
+      (error
+       (message "tuned-idle-preload: %s failed: %s"
+                feature (error-message-string err)))))
+  (setq tuned-idle-preload--pending nil))
+
+(provide 'tuned-idle-preload)
+;;; tuned-idle-preload.el ends here
