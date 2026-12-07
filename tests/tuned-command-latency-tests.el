@@ -1,0 +1,142 @@
+;;; tuned-command-latency-tests.el --- every tuned-* command answers within 20 ms -*- lexical-binding: t; -*-
+
+;; Run with the profile loaded, so every tuned-* command is defined (the
+;; autoloads alone name only some of them):
+;;   emacs --batch --init-directory ~/.emacs-profiles/tuned-emacs \
+;;     -l ~/.emacs-profiles/tuned-emacs/early-init.el \
+;;     -l ~/.emacs-profiles/tuned-emacs/init.el \
+;;     -l tests/tuned-command-latency-tests.el \
+;;     -f ert-run-tests-batch-and-exit
+;;
+;; The reachable set is every interactive `tuned-*' command that M-x offers
+;; in this Emacs, found at run time.  Each one is called once, in a sandbox:
+;; a fresh Git repository is the `default-directory' and its file is the
+;; current buffer, and every prompt returns an empty answer or "no".  The
+;; budget is the time from the call to the return of `redisplay', so a
+;; command that starts a child process is measured by what it does on the
+;; main thread, not by the child's run time.
+;;
+;; The first call of a command is measured too: a feature loaded on demand
+;; counts against the budget, as the user waits for it.  Commands that would
+;; restart Emacs, delete a file, open a web page or reach the network are
+;; listed in `tuned-command-latency-skipped' with the reason.
+
+;;; Code:
+
+(require 'ert)
+(require 'cl-lib)
+(require 'seq)
+(require 'tuned-git-test-kit)
+
+(defconst tuned-command-latency-budget-ms 20
+  "The longest time, in milliseconds, a command may take to answer.
+The time runs from the call to the return of `redisplay'.")
+
+(defconst tuned-command-latency-skipped
+  '((tuned-sk-restart-emacs . "restarts Emacs")
+    (tuned-sk-delete-this-file . "deletes the visited file")
+    (tuned-perf-trace-browse . "opens a web page in the browser")
+    (tuned-perf-trace-show-folder . "creates and opens a folder of the user's traces")
+    (tuned-perf-trace-start . "starts a recorder that writes trace files")
+    (tuned-package-install . "installs a package from the network")
+    (tuned-languages-install-grammars . "installs grammars from the network")
+    (tuned-git-status-push . "pushes to a remote")
+    (tuned-git-status-push-elsewhere . "pushes to a remote")
+    (tuned-git-status-push-to-pushremote . "pushes to a remote")
+    (tuned-git-status-push-to-upstream . "pushes to a remote")
+    (tuned-git-status-pull . "pulls from a remote")
+    (tuned-git-status-fetch . "fetches from a remote"))
+  "Commands not called by this test, each with the reason, as an alist.
+Every entry must still name a defined command, so a rename shows up here.")
+
+(defun tuned-command-latency--commands ()
+  "Return every interactive `tuned-*' command, sorted by name."
+  (let (commands)
+    (mapatoms (lambda (symbol)
+                (when (and (string-prefix-p "tuned-" (symbol-name symbol))
+                           (fboundp symbol)
+                           (commandp symbol))
+                  (push symbol commands))))
+    (sort commands (lambda (a b) (string< (symbol-name a) (symbol-name b))))))
+
+(defmacro tuned-command-latency--without-input (&rest body)
+  "Run BODY with every prompt answered at once, so no command waits.
+Text prompts answer \"\", yes-or-no prompts answer no, and key reads quit."
+  (declare (indent 0) (debug t))
+  `(cl-letf (((symbol-function 'read-from-minibuffer) (lambda (&rest _) ""))
+             ((symbol-function 'read-string) (lambda (&rest _) ""))
+             ((symbol-function 'completing-read) (lambda (&rest _) ""))
+             ((symbol-function 'read-file-name)
+              (lambda (&rest _) default-directory))
+             ((symbol-function 'read-directory-name)
+              (lambda (&rest _) default-directory))
+             ((symbol-function 'read-number) (lambda (&rest _) 0))
+             ((symbol-function 'read-multiple-choice)
+              (lambda (_prompt choices &rest _) (car choices)))
+             ((symbol-function 'y-or-n-p) (lambda (&rest _) nil))
+             ((symbol-function 'yes-or-no-p) (lambda (&rest _) nil))
+             ((symbol-function 'read-char-choice) (lambda (&rest _) (signal 'quit nil)))
+             ((symbol-function 'read-key) (lambda (&rest _) (signal 'quit nil)))
+             ((symbol-function 'read-char) (lambda (&rest _) (signal 'quit nil)))
+             ((symbol-function 'read-event) (lambda (&rest _) (signal 'quit nil))))
+     ,@body))
+
+(defun tuned-command-latency--time-ms (command root)
+  "Call COMMAND interactively in a sandbox of ROOT; return milliseconds.
+The clock runs from the call to the return of `redisplay'.  An error or a
+quit inside the command still counts: the command answered, and what it
+answered with is not this test's business."
+  (let* ((default-directory (file-name-as-directory root))
+         (file (expand-file-name "file-0.txt" root))
+         (buffers-before (buffer-list))
+         (ms nil))
+    (unwind-protect
+        (save-window-excursion
+          (find-file file)
+          (tuned-command-latency--without-input
+            (let ((start (float-time)))
+              (condition-case nil
+                  (call-interactively command)
+                ((error quit) nil))
+              (redisplay t)
+              (setq ms (* 1000.0 (- (float-time) start))))))
+      ;; Kill what the command opened, so the next one starts alike.
+      (dolist (buffer (buffer-list))
+        (unless (memq buffer buffers-before)
+          (ignore-errors (kill-buffer buffer)))))
+    ms))
+
+(ert-deftest tuned-command-latency-skipped-names-are-commands ()
+  "Every skipped command is still a defined command; a rename must update the list."
+  (dolist (entry tuned-command-latency-skipped)
+    (should (and (fboundp (car entry)) (commandp (car entry))))))
+
+(ert-deftest tuned-command-latency-every-reachable-command-within-budget ()
+  "Each interactive tuned-* command answers within the budget."
+  :tags '(:latency)
+  (let* ((root (tuned-git-test-repo))
+         (commands (seq-remove (lambda (command)
+                                 (assq command tuned-command-latency-skipped))
+                               (tuned-command-latency--commands)))
+         (over nil))
+    (unwind-protect
+        (progn
+          (should commands)
+          (dolist (command commands)
+            (let ((ms (tuned-command-latency--time-ms command root)))
+              (when (> ms tuned-command-latency-budget-ms)
+                (push (cons command ms) over))))
+          (when over
+            (ert-fail
+             (format "%d command(s) over the %d ms budget (of %d called):\n%s"
+                     (length over) tuned-command-latency-budget-ms
+                     (length commands)
+                     (mapconcat (lambda (entry)
+                                  (format "  %-45s %7.1f ms"
+                                          (car entry) (cdr entry)))
+                                (sort over (lambda (a b) (> (cdr a) (cdr b))))
+                                "\n")))))
+      (delete-directory root t))))
+
+(provide 'tuned-command-latency-tests)
+;;; tuned-command-latency-tests.el ends here
