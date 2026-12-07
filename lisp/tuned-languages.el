@@ -92,6 +92,12 @@ defined and every language is installed.")
 (defvar tuned-languages--install-process nil
   "The child Emacs installing grammars, while it runs.")
 
+(defvar tuned-languages--available (make-hash-table :test 'eq)
+  "Cache of `treesit-language-available-p', language to t or nil.
+Checking a grammar reads the disk, so each language is checked once.  The
+cache is cleared when a grammar installation ends, which is the only way
+this session installs a grammar.")
+
 (defcustom tuned-languages-enabled-modes t
   "Which tree-sitter major modes to use by default.
 `t' uses every catalog mode whose grammar is installed, nil uses none,
@@ -111,6 +117,14 @@ grammar is missing; installing it later enables the mode."
   (and (fboundp 'treesit-available-p)
        (treesit-available-p)))
 
+(defun tuned-languages--language-available-p (language)
+  "Return non-nil when LANGUAGE's grammar is installed, cached per session."
+  (let ((known (gethash language tuned-languages--available 'unknown)))
+    (if (eq known 'unknown)
+        (puthash language (and (treesit-language-available-p language) t)
+                 tuned-languages--available)
+      known)))
+
 (defun tuned-languages--entry-enabled-p (entry)
   "Return non-nil when catalog ENTRY should be used.
 That needs a defined fallback mode, a selected ts-mode and every
@@ -120,7 +134,7 @@ grammar in the entry."
          (fboundp ts-mode)
          (or (eq tuned-languages-enabled-modes t)
              (memq ts-mode tuned-languages-enabled-modes))
-         (seq-every-p #'treesit-language-available-p languages))))
+         (seq-every-p #'tuned-languages--language-available-p languages))))
 
 (defun tuned-languages--wanted-remaps ()
   "Return the (FALLBACK . TS-MODE) pairs whose grammars are installed."
@@ -240,6 +254,8 @@ recipe becomes one recorded failure instead of a prompt."
 (defun tuned-languages--install-finished (languages output code)
   "Record the child result for LANGUAGES, OUTPUT and CODE."
   (setq tuned-languages--install-process nil)
+  ;; The child may have installed grammars: check them again from the disk.
+  (clrhash tuned-languages--available)
   (when tuned-languages--enabled
     (tuned-languages--apply-remaps))
   (if (zerop code)
