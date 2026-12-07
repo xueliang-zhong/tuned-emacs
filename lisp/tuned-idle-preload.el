@@ -15,11 +15,11 @@
 
 ;;; Code:
 
-(defcustom tuned-idle-preload-features '(dired eshell tuned-dired tuned-eshell diff-mode)
+(defcustom tuned-idle-preload-features '(dired tuned-dired diff-mode)
   "Features to load while Emacs is idle, in this order.
-`eshell' loads `tuned-eshell' by itself, through `with-eval-after-load';
-listing it again only makes sure it is loaded.  `diff-mode' is the library
-`tuned-git-show-mode' requires when it is first activated (about 11 ms)."
+`diff-mode' is the library `tuned-git-show-mode' requires when it is first
+activated (about 11 ms).  eshell is not preloaded: its idle load was noticed
+as a stutter, so its first call pays the cost instead."
   :type '(repeat symbol)
   :group 'tuned-idle-preload)
 
@@ -28,7 +28,7 @@ listing it again only makes sure it is loaded.  `diff-mode' is the library
   :type 'number
   :group 'tuned-idle-preload)
 
-(defcustom tuned-idle-preload-functions '(tuned-eshell-warm-up tuned-sk-warm-themes)
+(defcustom tuned-idle-preload-functions '(tuned-sk-warm-themes)
   "Functions to run while Emacs is idle, after the features, in this order.
 A function that is not defined yet is skipped."
   :type '(repeat function)
