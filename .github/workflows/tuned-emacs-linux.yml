@@ -74,6 +74,36 @@ jobs:
             emacs -Q --batch -L lisp -L tests -l "$suite" -f ert-run-tests-batch-and-exit
           done
 
+      # Latency suites: each child Emacs needs the profile, so the parent is
+      # started from it.  The budget is the CI one (CI=true, set by Actions).
+      # Data first: the step does not fail the job, and the medians are in the
+      # log (LATENCY lines) and in the report artifact.
+      - name: Run latency suites (profile loaded, medians)
+        continue-on-error: true
+        env:
+          TUNED_LATENCY_REPORT: ${{ runner.temp }}/latency-report.tsv
+        run: |
+          profile="$HOME/.emacs-profiles/tuned-emacs"
+          for suite in \
+            tests/tuned-command-latency-tests.el \
+            tests/tuned-keystroke-latency-tests.el; do
+            echo "== $suite"
+            emacs --batch --init-directory "$profile" \
+              -l "$profile/early-init.el" \
+              --eval '(run-hooks (quote before-init-hook))' \
+              -l "$profile/init.el" \
+              --eval '(progn (setq kill-emacs-hook nil) (cancel-function-timers (quote savehist-autosave)))' \
+              -L tests -l "$suite" -f ert-run-tests-batch-and-exit
+          done
+
+      - name: Upload the latency report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: latency-report-linux
+          path: ${{ runner.temp }}/latency-report.tsv
+          if-no-files-found: warn
+
       # Startup bench, measure-only: it records the numbers and never fails on a
       # slow start (budgets.json is empty while variance is learned).
       - name: Measure startup (measure-only)

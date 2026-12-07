@@ -139,6 +139,7 @@ loaded, since the children start from it."
                    (tuned-latency-kit-run-samples
                     "tuned-command-latency-sample.el")))
          (over (tuned-latency-kit-over-budget medians)))
+    (tuned-latency-kit-record "commands" medians)
     (should (> (length medians) 0))
     (when over
       (ert-fail

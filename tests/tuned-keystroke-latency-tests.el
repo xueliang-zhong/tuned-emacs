@@ -28,6 +28,7 @@
                    (tuned-latency-kit-run-samples
                     "tuned-keystroke-latency-sample.el")))
          (over (tuned-latency-kit-over-budget medians)))
+    (tuned-latency-kit-record "keys" medians)
     (should (> (length medians) 0))
     (when over
       (ert-fail

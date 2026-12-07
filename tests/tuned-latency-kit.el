@@ -116,5 +116,19 @@ An item counts only in the children that measured it."
   (mapconcat (lambda (pair) (format "  %-45s %7.1f ms" (car pair) (cdr pair)))
              over "\n"))
 
+(defun tuned-latency-kit-record (suite medians)
+  "Say the MEDIANS of SUITE in the log, and append them to a report file.
+The report file is TUNED_LATENCY_REPORT, when that is set (CI sets it), as
+lines of SUITE, item, median and the number of samples, tab-separated."
+  (let ((runs (tuned-latency-kit-runs))
+        (report (getenv "TUNED_LATENCY_REPORT")))
+    (dolist (pair medians)
+      (message "LATENCY %s %s %.1f ms (%d runs)" suite (car pair) (cdr pair) runs))
+    (when (and report (> (length report) 0))
+      (with-temp-buffer
+        (dolist (pair medians)
+          (insert (format "%s\t%s\t%.1f\t%d\n" suite (car pair) (cdr pair) runs)))
+        (write-region (point-min) (point-max) report t 'silent)))))
+
 (provide 'tuned-latency-kit)
 ;;; tuned-latency-kit.el ends here
