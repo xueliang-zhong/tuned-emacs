@@ -642,8 +642,10 @@ disappearing with the shell command's temporary buffer."
   (keymap-set isearch-mode-map "M-3" #'xueliang-isearch-insert-hash))
 
 ;; Priority Suggestions: 1 = high, 2 = medium, 3 = low
-;; (xueliang-idle-require 'org    0.5)
-;; (xueliang-idle-require 'eshell 1.0)
+(xueliang-idle-require 'org        0.5)   ; org-mode and its library, before the first .org file
+(xueliang-idle-require 'org-superstar 0.5) ; xueliang-org-setup turns these on for every .org file
+(xueliang-idle-require 'evil-org 0.5)
+;; (xueliang-idle-require 'eshell 1.0)    ; eshell is preloaded by tuned-idle-preload
 
 ;; Garbage collection: keep the allocation budget high while working and
 ;; collect when idle.  tuned-early.el sets 128 MiB after startup; raise it
@@ -933,6 +935,14 @@ ARGS are the arguments of `ivy-read'; other callers' are left as they are."
 ;; Without it pyim still works; the require below is then just nil.
 (when (require 'pyim-tsinghua-dict nil t)
   (pyim-tsinghua-dict-enable))
+;; The first activation reads the basic dictionary (about 220 ms).  Do that
+;; once while idle, so the first F2 is quick; the input method is switched
+;; straight back off, and only when nothing is in use.
+(run-with-idle-timer 3 nil
+                     (lambda ()
+                       (when (and (require 'pyim nil t) (not current-input-method))
+                         (activate-input-method "pyim")
+                         (deactivate-input-method))))
 (setq default-input-method "pyim"
       pyim-default-scheme 'quanpin
       pyim-page-length 9
