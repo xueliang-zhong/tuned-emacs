@@ -32,7 +32,7 @@
     (when over
       (ert-fail
        (format "%d key(s) over the %d ms budget (median of %d runs):\n%s"
-               (length over) tuned-latency-kit-budget-ms
+               (length over) (tuned-latency-kit-budget-ms)
                (tuned-latency-kit-runs)
                (tuned-latency-kit-report over))))))
 

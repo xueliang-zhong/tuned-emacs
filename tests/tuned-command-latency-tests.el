@@ -35,10 +35,6 @@
 (require 'seq)
 (require 'tuned-git-test-kit)
 
-(defconst tuned-command-latency-budget-ms 20
-  "The longest time, in milliseconds, a command may take to answer.
-The time runs from the call to the return of `redisplay'.")
-
 (defconst tuned-command-latency-skipped
   '((tuned-sk-restart-emacs . "restarts Emacs")
     (tuned-sk-delete-this-file . "deletes the visited file")
@@ -147,7 +143,7 @@ loaded, since the children start from it."
     (when over
       (ert-fail
        (format "%d command(s) over the %d ms budget (median of %d runs):\n%s"
-               (length over) tuned-latency-kit-budget-ms
+               (length over) (tuned-latency-kit-budget-ms)
                (tuned-latency-kit-runs)
                (tuned-latency-kit-report over))))))
 
