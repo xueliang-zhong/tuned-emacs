@@ -104,13 +104,14 @@ Records its status, exit code and output size."
 ;;; ============================================================
 
 ;; `tuned-completion' is this layer's own Vim-like menu.  Its candidate scan
-;; is bounded, but completion still touches input latency: C-n/TAB rewrite the
-;; word, typing narrows the open menu, posframe draws it, and the menu
-;; re-filters as characters arrive.  These spans make each part visible on the
-;; same completion track as the ivy lists.  No text is recorded, only counts
-;; and lengths.
+;; is bounded, but completion still touches input latency: the idle timer
+;; opens the preview, `post-self-insert-hook' maintains it, posframe draws it,
+;; and C-n/TAB rewrite the word.  These spans make each part visible on the
+;; same completion track as the ivy lists.  No text is recorded, only
+;; counts and lengths.
 
 (defvar tuned-completion--session)
+(defvar tuned-completion--timer)
 (defvar tuned-completion-renderer)
 
 (declare-function tuned-completion--posframe-p "tuned-completion" ())
@@ -119,6 +120,7 @@ Records its status, exit code and output size."
   "Describe the open completion session for a trace event."
   (let ((session tuned-completion--session))
     (list :session (and session t)
+          :preview (and session (plist-get session :preview) t)
           :index (and session (plist-get session :index))
           :candidates (and session
                            (length (plist-get session :candidates))))))
@@ -170,7 +172,10 @@ Records its status, exit code and output size."
         (tuned-perf--record
          "X" "completion input" "completion" start
          (- (tuned-perf--elapsed) start) 9
-         (tuned-perf--completion-session-args))))))
+         (append (tuned-perf--completion-session-args)
+                 (list :timer (and (boundp 'tuned-completion--timer)
+                                   tuned-completion--timer
+                                   t))))))))
 
 (defun tuned-perf--completion-refilter-around (original)
   "Record the in-memory filtering in `tuned-completion--refilter'."
@@ -204,6 +209,18 @@ Records its status, exit code and output size."
          (append (tuned-perf--completion-session-args)
                  (list :chars (and candidate (length candidate)))))))))
 
+(defun tuned-perf--completion-auto-around (original)
+  "Record the idle callback in `tuned-completion--auto-show'."
+  (if (or (not tuned-perf--recording) tuned-perf--inside)
+      (funcall original)
+    (let ((start (tuned-perf--elapsed)))
+      (unwind-protect
+          (funcall original)
+        (tuned-perf--record
+         "X" "completion auto" "completion" start
+         (- (tuned-perf--elapsed) start) 9
+         (tuned-perf--completion-session-args))))))
+
 (defun tuned-perf--completion-install ()
   "Advise `tuned-completion' when it is loaded."
   (let ((pairs '((tuned-completion--scan
@@ -215,7 +232,9 @@ Records its status, exit code and output size."
                  (tuned-completion--refilter
                   . tuned-perf--completion-refilter-around)
                  (tuned-completion--insert-current
-                  . tuned-perf--completion-insert-around))))
+                  . tuned-perf--completion-insert-around)
+                 (tuned-completion--auto-show
+                  . tuned-perf--completion-auto-around))))
     (dolist (pair pairs)
       (when (fboundp (car pair))
         (advice-add (car pair) :around (cdr pair))))

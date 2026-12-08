@@ -931,10 +931,11 @@ ARGS are the arguments of `ivy-read'; other callers' are left as they are."
 (add-hook 'completion-at-point-functions #'cape-file t)
 
 ;; Vim-like word completion: C-n/C-p insert and cycle through buffer words,
-;; and a small menu shows the candidates.  Nothing opens by itself; the scan
-;; is bounded and runs only on an explicit keypress.  This does not use a
-;; CAPF popup.
+;; and a small menu shows the candidates.  The tab style below starts the menu
+;; with TAB too; `vim' and `prefix' select the other two gestures.  This does
+;; not use a CAPF popup.
 ;; See lisp/tuned-completion.el.
+(setopt tuned-completion-style 'tab)
 (tuned-completion-mode 1)
 
 (add-hook 'emacs-lisp-mode-hook #'xueliang-elisp-completion-setup)

@@ -53,12 +53,66 @@ The first candidate is selected, as after a C-n start."
     (should (equal "foo" (tuned-completion-tests-text)))))
 
 (ert-deftest tuned-completion-tab-without-a-menu-runs-the-fallback ()
-  "With nothing open, TAB keeps the command the editing style gave it."
-  (let ((tuned-completion-tab-fallback
+  "With nothing open, the vim style leaves TAB to the editing style."
+  (let ((tuned-completion-style 'vim)
+        (tuned-completion-tab-fallback
          (lambda () (interactive) (insert "fallback"))))
     (with-temp-buffer
       (tuned-completion-tab)
       (should (equal "fallback" (tuned-completion-tests-text))))))
+
+(ert-deftest tuned-completion-tab-style-starts-the-menu ()
+  "In the tab style, TAB starts completion when no menu is open."
+  (let ((tuned-completion-style 'tab))
+    (with-temp-buffer
+      (insert "alpha alpine alphabet\n")
+      (goto-char (point-max))
+      (insert "alp")
+      (unwind-protect
+          (cl-letf (((symbol-function 'tuned-completion--show) #'ignore))
+            (tuned-completion-tab)
+            (should (equal "alpha alpine alphabet\nalphabet"
+                           (tuned-completion-tests-text)))
+            (should (= 0 (plist-get tuned-completion--session :index))))
+        (tuned-completion--quit)))))
+
+(ert-deftest tuned-completion-prefix-style-waits-for-two-characters ()
+  "The prefix style schedules nothing after a single letter."
+  (let ((tuned-completion-style 'prefix)
+        (tuned-completion-mode t))
+    (with-temp-buffer
+      (insert "alpha alpine\n")
+      (goto-char (point-max))
+      (insert "a")
+      (unwind-protect
+          (progn
+            (tuned-completion--post-self-insert)
+            (should-not tuned-completion--timer))
+        (tuned-completion--quit)
+        (setq tuned-completion-mode nil)
+        (tuned-completion--apply-style)))))
+
+(ert-deftest tuned-completion-prefix-style-previews-without-inserting ()
+  "After two letters and a pause the menu highlights a candidate only."
+  (let ((tuned-completion-style 'prefix)
+        (tuned-completion-mode t))
+    (with-temp-buffer
+      (insert "alpha alpine\n")
+      (goto-char (point-max))
+      (insert "al")
+      (unwind-protect
+          (cl-letf (((symbol-function 'tuned-completion--show) #'ignore))
+            (tuned-completion--post-self-insert)
+            (should tuned-completion--timer)
+            (tuned-completion--auto-show)
+            (should (equal "alpha alpine\nal"
+                           (tuned-completion-tests-text)))
+            (should (plist-get tuned-completion--session :preview))
+            (should (= 2 (length (plist-get tuned-completion--session
+                                            :candidates)))))
+        (tuned-completion--quit)
+        (setq tuned-completion-mode nil)
+        (tuned-completion--apply-style)))))
 
 (ert-deftest tuned-completion-tab-before-wins-even-with-a-menu ()
   "The Org template check gets the first chance, and closes the menu."
