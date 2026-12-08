@@ -9,8 +9,9 @@
 ;; `tuned-dired' keeps the look and keys of Dired.  A small folder is probed
 ;; first and listed at once inside Emacs, with no process, loader or job: the
 ;; predicted cost is lower than starting anything.  A bigger, remote or
-;; unreadable folder shows an empty window with the same animated loader as
-;; GBlame in the middle of the window and in the mode-line slot; a refresh
+;; unreadable folder, and every folder on Windows, shows an empty window with
+;; the same animated loader as GBlame in the middle of the window and in the
+;; mode-line slot; a refresh
 ;; keeps the old listing on screen until the new one arrives, with only the
 ;; mode-line loader.  Nothing about listing a big directory blocks Emacs.
 ;;
@@ -71,8 +72,8 @@ Human-readable sizes and hidden files are on by default."
 `tuned-dired--probe' reads at most one name past this limit; a folder
 within it is listed at once with Emacs's own Lisp implementation of
 `ls', so no process, loader or job is started.  Bigger, remote and
-unreadable folders keep the asynchronous listing.  Set this to nil or 0
-to always list asynchronously."
+unreadable folders keep the asynchronous listing, as do all folders on
+Windows.  Set this to nil or 0 to always list asynchronously."
   :type '(choice (const :tag "Always asynchronous" nil) natnum)
   :group 'tuned-dired)
 
@@ -280,9 +281,11 @@ whether the text came from a process or from Emacs itself."
 The count is what `directory-files' sees, so it includes \".\" and \"..\".
 `directory-files' is given a COUNT one past the limit: even a huge folder
 costs only that many names here.  A remote, missing or unreadable folder,
-or a disabled fast path, also returns nil, so the async listing takes over."
+Windows, or a disabled fast path also returns nil, so the async listing
+takes over."
   (condition-case nil
-      (when (and (natnump tuned-dired-in-process-max-entries)
+      (when (and (not (tuned-async-windows-p))
+                 (natnump tuned-dired-in-process-max-entries)
                  (> tuned-dired-in-process-max-entries 0)
                  (not (file-remote-p directory))
                  (file-directory-p directory))

@@ -67,6 +67,12 @@
     (let ((tuned-dired-in-process-max-entries nil))
       (should-not (tuned-dired--probe dir)))))
 
+(ert-deftest tuned-dired-windows-always-uses-the-async-listing ()
+  "On Windows the probe never takes the in-process path."
+  (tuned-dired-test--with-folder dir
+    (cl-letf (((symbol-function 'tuned-async-windows-p) (lambda () t)))
+      (should-not (tuned-dired--probe dir)))))
+
 (ert-deftest tuned-dired-small-folder-lists-in-process-at-once ()
   "A small folder is rendered before `tuned-dired-noselect' returns."
   (tuned-dired-test--with-folder dir
