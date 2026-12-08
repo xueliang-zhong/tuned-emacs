@@ -6,12 +6,13 @@
 ;; Keywords: files, convenience
 
 ;;; Commentary:
-;; `tuned-dired' keeps the look and keys of Dired, but every listing comes from
-;; an asynchronous `ls' process.  Opening a directory shows an empty window
-;; with the same animated loader as GBlame in the middle of the window and in
-;; the mode-line slot; a refresh keeps the old listing on screen until the new
-;; one arrives, with only the mode-line loader.  Nothing about listing a
-;; directory blocks Emacs.
+;; `tuned-dired' keeps the look and keys of Dired.  A small folder is probed
+;; first and listed at once inside Emacs, with no process, loader or job: the
+;; predicted cost is lower than starting anything.  A bigger, remote or
+;; unreadable folder shows an empty window with the same animated loader as
+;; GBlame in the middle of the window and in the mode-line slot; a refresh
+;; keeps the old listing on screen until the new one arrives, with only the
+;; mode-line loader.  Nothing about listing a big directory blocks Emacs.
 ;;
 ;; The buffer is a derived `dired-mode', so all of Dired's file operations,
 ;; marks, sorting and font-lock still work.  Only the reading of a directory
@@ -51,6 +52,8 @@
 
 ;; `tuned-jobs' loads on the first task, not at startup.
 (autoload 'tuned-jobs-register "tuned-jobs" nil nil)
+;; `ls-lisp' is loaded only when a small folder is listed in process.
+(defvar ls-lisp-use-insert-directory-program)
 
 (defgroup tuned-dired nil
   "Asynchronous Dired-style file browser."
@@ -61,6 +64,16 @@
   "Switches passed to `ls' when `tuned-dired' lists a directory.
 Human-readable sizes and hidden files are on by default."
   :type 'string
+  :group 'tuned-dired)
+
+(defcustom tuned-dired-in-process-max-entries 200
+  "Largest folder `tuned-dired' lists inside Emacs, without an async job.
+`tuned-dired--probe' reads at most one name past this limit; a folder
+within it is listed at once with Emacs's own Lisp implementation of
+`ls', so no process, loader or job is started.  Bigger, remote and
+unreadable folders keep the asynchronous listing.  Set this to nil or 0
+to always list asynchronously."
+  :type '(choice (const :tag "Always asynchronous" nil) natnum)
   :group 'tuned-dired)
 
 (defcustom tuned-dired-icons 'auto
@@ -196,11 +209,31 @@ directory alist; only the call to `insert-directory', which would run
     (dired-build-subdir-alist)
     (set-buffer-modified-p nil)))
 
-(defun tuned-dired--render (output)
-  "Replace this Dired buffer with the directory listing in OUTPUT."
+(defun tuned-dired--insert-listing-in-process ()
+  "Insert this buffer's listing with Emacs's own Lisp implementation of `ls'.
+No subprocess is started: `ls-lisp' reads the directory and formats the
+same `ls -l' text Dired parses.  `tuned-dired--probe' keeps this path to
+folders small enough that the work stays cheap."
+  (require 'ls-lisp)
+  (let ((inhibit-read-only t)
+        (buffer-undo-list t)
+        (dired-use-ls-dired nil)
+        (ls-lisp-use-insert-directory-program nil)
+        (directory (tuned-dired--directory)))
+    (erase-buffer)
+    (dired-insert-directory directory dired-actual-switches nil nil t)
+    (setq dired-subdir-alist nil)
+    (dired-build-subdir-alist)
+    (set-buffer-modified-p nil)))
+
+(defun tuned-dired--render-with (insert)
+  "Replace this Dired buffer with a listing inserted by INSERT.
+INSERT is called with this buffer current.  Marks, point, icons, the
+directory's modification time and the loaders are restored afterwards,
+whether the text came from a process or from Emacs itself."
   (let ((positions (ignore-errors (dired-save-positions)))
         (marks (ignore-errors (dired-remember-marks (point-min) (point-max)))))
-    (tuned-dired--insert-listing output)
+    (funcall insert)
     (tuned-dired--draw-icons)
     (when marks (ignore-errors (dired-mark-remembered marks)))
     (when positions (ignore-errors (dired-restore-positions positions)))
@@ -212,6 +245,15 @@ directory alist; only the call to `insert-directory', which would run
     (run-hooks 'dired-after-readin-hook)
     (tuned-dired--stop-spinner)
     (force-mode-line-update)))
+
+(defun tuned-dired--render (output)
+  "Replace this Dired buffer with the directory listing in OUTPUT."
+  (tuned-dired--render-with
+   (lambda () (tuned-dired--insert-listing output))))
+
+(defun tuned-dired--render-in-process ()
+  "Replace this Dired buffer with a listing made inside Emacs."
+  (tuned-dired--render-with #'tuned-dired--insert-listing-in-process))
 
 (defun tuned-dired--fail (output)
   "Report a failed `ls' in this Dired buffer, showing OUTPUT."
@@ -233,7 +275,42 @@ directory alist; only the call to `insert-directory', which would run
   "Non-nil when there is no `ls' to list with (Windows without Git tools)."
   (not (executable-find (or insert-directory-program "ls"))))
 
+(defun tuned-dired--probe (directory)
+  "Return a bounded entry count for DIRECTORY, or nil when it is not small.
+The count is what `directory-files' sees, so it includes \".\" and \"..\".
+`directory-files' is given a COUNT one past the limit: even a huge folder
+costs only that many names here.  A remote, missing or unreadable folder,
+or a disabled fast path, also returns nil, so the async listing takes over."
+  (condition-case nil
+      (when (and (natnump tuned-dired-in-process-max-entries)
+                 (> tuned-dired-in-process-max-entries 0)
+                 (not (file-remote-p directory))
+                 (file-directory-p directory))
+        (let* ((max tuned-dired-in-process-max-entries)
+               (count (length (directory-files directory nil nil nil
+                                               (+ 3 max)))))
+          (when (<= count (+ 2 max))
+            count)))
+    (error nil)))
+
 (defun tuned-dired--load ()
+  "List this buffer's directory, in process when `tuned-dired--probe' allows.
+A small folder is rendered at once, with no process, loader or job.  A
+bigger, remote or unavailable one keeps the old listing on screen and
+starts an asynchronous `ls'; a first load is empty and shows the loader
+in both the mode line and its middle."
+  (if (tuned-dired--probe (tuned-dired--directory))
+      (progn
+        ;; An earlier async listing must not render stale text over this one.
+        (tuned-async-cancel 'listing)
+        (condition-case nil
+            (tuned-dired--render-in-process)
+          (error
+           ;; An unusual switch Emacs cannot emulate still gets listed.
+           (tuned-dired--load-async))))
+    (tuned-dired--load-async)))
+
+(defun tuned-dired--load-async ()
   "Start an asynchronous listing of this buffer's directory.
 The buffer keeps its old contents, if any, until `ls' answers; a first
 load is empty and shows the loader in both the mode line and its middle."
@@ -261,7 +338,8 @@ load is empty and shows the loader in both the mode line and its middle."
     process))
 
 (defun tuned-dired--revert (&optional _arg _noconfirm)
-  "Refresh this Dired buffer without blocking; it is `revert-buffer-function'."
+  "Refresh this Dired buffer; it is `revert-buffer-function'.
+A small folder is re-read at once; a big one is refreshed asynchronously."
   (tuned-dired--load))
 
 (defun tuned-dired--teardown ()
@@ -420,8 +498,9 @@ deleted from the list kept of them: searching the buffer for them with
 ;;;###autoload
 (defun tuned-dired-noselect (directory)
   "Return an `tuned-dired-mode' buffer for DIRECTORY without selecting it.
-The listing starts asynchronously.  An existing `tuned-dired' buffer for
-the same directory is reused."
+A small folder is listed before this returns; a big one starts an
+asynchronous listing.  An existing `tuned-dired' buffer for the same
+directory is reused."
   (let* ((directory (file-name-as-directory (expand-file-name directory)))
          (buffer (or (seq-find
                       (lambda (candidate)
@@ -478,7 +557,7 @@ window and does not leave a trail of buffers behind."
 
 ;;;###autoload
 (defun tuned-dired (directory)
-  "Visit DIRECTORY in this window with asynchronous Dired listings."
+  "Visit DIRECTORY in this window with a fast Dired listing."
   (interactive (list (read-directory-name "XL Dired: " nil nil t)))
   (tuned-dired--cd (or directory default-directory)))
 
@@ -977,9 +1056,9 @@ Every command restarts it, so only a still cursor triggers the load."
 
 ;;;###autoload
 (define-derived-mode tuned-dired-mode dired-mode "Tuned-Dired"
-  "Dired with asynchronous listings and asynchronous previews.
-The buffer uses Dired's own insertion, faces and file operations; only
-reading a directory and refreshing it happen in a subprocess."
+  "Dired with fast in-process listings and asynchronous previews.
+The buffer uses Dired's own insertion, faces and file operations.  A
+small folder is listed inside Emacs; a big one is read in a subprocess."
   (setq-local revert-buffer-function #'tuned-dired--revert)
   (setq-local dired-actual-switches tuned-dired-listing-switches)
   (setq-local tuned-dired--preview-file nil)

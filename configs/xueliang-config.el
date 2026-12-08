@@ -364,7 +364,7 @@ window goes with the buffer, as `kill-buffer-and-window' does."
     ;; Drop font-lock's face properties; redisplay adds them back where needed.
     (insert (substring-no-properties line))))
 
-;; F9: file tree, a narrow async dired window on the far left
+;; F9: file tree, in the side panel or as a narrow far-left window
 (defconst xueliang-dired-sidebar--parameter 'xueliang-dired-sidebar
   "Window parameter that marks the window F9 opened.")
 
@@ -391,34 +391,40 @@ window goes with the buffer, as `kill-buffer-and-window' does."
 (declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
 
 (defun xueliang-dired-panel ()
-  "Show the current file's directory in the side panel's Dired tab.
-An open Dired tab is reused: it moves to the directory, so the panel keeps
-one Dired.  The panel shows the file names only, as the far-left sidebar
-did, and the line at point is highlighted, as it was there."
-  (xueliang-cd-current-dir)
-  (let ((directory default-directory)
-        (dired (seq-find (lambda (buffer)
-                           (with-current-buffer buffer
-                             (derived-mode-p 'tuned-dired-mode)))
-                         (tuned-panel--buffers))))
-    (if dired
-        (progn
-          ;; Select the open Dired, so `tuned-dired' moves it to the
-          ;; directory instead of opening another one.
-          (tuned-panel-show dired t)
+  "Toggle the panel's Dired, or show the current directory in it.
+When the panel is showing Dired, F9 hides the panel; otherwise it shows
+the current file's directory in the panel's Dired tab.  An open Dired tab
+is reused: it moves to the directory, so the panel keeps one Dired.  The
+panel shows the file names only, as the far-left sidebar did, and the
+line at point is highlighted, as it was there."
+  (let ((panel (tuned-panel-window)))
+    (if (and panel (xueliang-dired-sidebar--dired-p panel))
+        (tuned-panel-toggle)
+      (xueliang-cd-current-dir)
+      (let ((directory default-directory)
+            (dired (seq-find (lambda (buffer)
+                               (with-current-buffer buffer
+                                 (derived-mode-p 'tuned-dired-mode)))
+                             (tuned-panel--buffers))))
+        (if dired
+            (progn
+              ;; Select the open Dired, so `tuned-dired' moves it to the
+              ;; directory instead of opening another one.
+              (tuned-panel-show dired t)
+              (tuned-dired directory))
           (tuned-dired directory))
-      (tuned-dired directory))
-    (when-let* ((window (tuned-panel-window)))
-      (with-current-buffer (window-buffer window)
-        (when (derived-mode-p 'dired-mode)
-          (hl-line-mode 1))))))
+        (when-let* ((window (tuned-panel-window)))
+          (with-current-buffer (window-buffer window)
+            (when (derived-mode-p 'dired-mode)
+              (hl-line-mode 1))))))))
 
 (defun xueliang-dired-sidebar ()
-  "Toggle an async dired sidebar on the far left.
-The sidebar is its own window split off the frame root, so opening it
-never deletes, reuses or replaces another window; closing it deletes only
-the sidebar, never the windows beside it.  With `tuned-panel-mode' on,
-Dired is a tab of the side panel instead: see `xueliang-dired-panel'."
+  "Toggle Dired on the far left, or in the side panel.
+Without the panel, the sidebar is its own window split off the frame root,
+so opening it never deletes, reuses or replaces another window; closing it
+deletes only the sidebar.  With `tuned-panel-mode' on, Dired is a tab of
+the side panel: F9 hides the panel when it shows Dired, and otherwise
+shows the current directory there; see `xueliang-dired-panel'."
   (interactive)
   (if (bound-and-true-p tuned-panel-mode)
       (xueliang-dired-panel)
@@ -445,6 +451,22 @@ Dired is a tab of the side panel instead: see `xueliang-dired-panel'."
       (select-window window)
       (dired-hide-details-mode 1)
       (hl-line-mode 1))))
+
+(declare-function tuned-tagbar-toggle "tuned-tagbar" ())
+(defun xueliang-tagbar ()
+  "Toggle the tagbar, in the side panel or as its own sidebar.
+With `tuned-panel-mode' on, F7 hides the panel when it shows the tagbar;
+otherwise it shows the tagbar there, bringing a hidden tab to the front.
+Without the panel, `tuned-tagbar-toggle' keeps its own toggle."
+  (interactive)
+  (if (bound-and-true-p tuned-panel-mode)
+      (let ((panel (tuned-panel-window)))
+        (if (and panel
+                 (with-current-buffer (window-buffer panel)
+                   (derived-mode-p 'tuned-tagbar-mode)))
+            (tuned-panel-toggle)
+          (tuned-tagbar-toggle)))
+    (tuned-tagbar-toggle)))
 
 (defun xueliang-imenu-or-org-today ()
   "In Org jump to today's timestamp, elsewhere imenu." (interactive)
@@ -1177,7 +1199,7 @@ built-in mode such as `text-mode' costs nothing and is kept."
   "<f4>"   #'evil-window-delete
   "<f5>"   #'xueliang-eshell-popup
   "<f6>"   #'counsel-yank-pop
-  "<f7>"   #'tuned-tagbar-toggle      ; Tagbar-like imenu sidebar
+  "<f7>"   #'xueliang-tagbar          ; Tagbar-like imenu sidebar
   "<f8>"   #'xueliang-imenu-or-org-today
   "<f9>"   #'xueliang-dired-sidebar
   "<f10>"  #'tuned-home
@@ -1205,7 +1227,7 @@ built-in mode such as `text-mode' costs nothing and is kept."
 (setq tuned-panel-tools
       '((dired "Dired" xueliang-dired-sidebar)
         (git-status "Git status" xueliang-git-status-window)
-        (tagbar "Tags" tuned-tagbar-toggle)
+        (tagbar "Tags" xueliang-tagbar)
         (eshell "Shell" xueliang-eshell-popup)
         (scratch "Scratch" xueliang-open-scratch-buffer-window)
         (jobs "Jobs" tuned-jobs)

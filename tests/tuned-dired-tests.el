@@ -43,15 +43,70 @@
 (ert-deftest tuned-dired-listing-is-asynchronous-and-shows-the-folder ()
   "The buffer is empty until `ls' answers, then shows the listing."
   (tuned-dired-test--with-folder dir
+    (let ((tuned-dired-in-process-max-entries 0))
+      (let ((buf (tuned-dired-noselect dir)))
+        (unwind-protect
+            (progn
+              (should (with-current-buffer buf (zerop (buffer-size))))
+              (should (tuned-dired-test--wait
+                       (lambda () (with-current-buffer buf (> (buffer-size) 0)))))
+              (with-current-buffer buf
+                (should (string-match-p "a\\.txt" (buffer-string)))
+                (should (string-match-p "sub" (buffer-string)))))
+          (kill-buffer buf))))))
+
+(ert-deftest tuned-dired-probe-counts-small-folders-and-refuses-big-ones ()
+  "The probe reads a bounded number of names and decides the fast path."
+  (tuned-dired-test--with-folder dir
+    ;; a.txt, bin.dat and sub are three entries; `directory-files' also
+    ;; sees "." and "..", so a folder of five names counts as three.
+    (let ((tuned-dired-in-process-max-entries 2))
+      (should-not (tuned-dired--probe dir)))
+    (let ((tuned-dired-in-process-max-entries 3))
+      (should (= 5 (tuned-dired--probe dir))))
+    (let ((tuned-dired-in-process-max-entries nil))
+      (should-not (tuned-dired--probe dir)))))
+
+(ert-deftest tuned-dired-small-folder-lists-in-process-at-once ()
+  "A small folder is rendered before `tuned-dired-noselect' returns."
+  (tuned-dired-test--with-folder dir
     (let ((buf (tuned-dired-noselect dir)))
       (unwind-protect
+          (with-current-buffer buf
+            (should (> (buffer-size) 0))
+            (should (string-match-p "a\\.txt" (buffer-string)))
+            (should-not (tuned-spinner-mode-line-busy-p))
+            (should-not (tuned-async-busy-p 'listing))
+            (tuned-dired-test--goto "a.txt")
+            (should (file-equal-p (dired-get-filename)
+                                  (expand-file-name "a.txt" dir))))
+        (kill-buffer buf)))))
+
+(ert-deftest tuned-dired-small-folder-needs-no-ls ()
+  "The in-process path uses Emacs's own listing, so `ls' is not needed."
+  (tuned-dired-test--with-folder dir
+    (let ((insert-directory-program "tuned-dired-no-such-ls"))
+      (let ((buf (tuned-dired-noselect dir)))
+        (unwind-protect
+            (with-current-buffer buf
+              (should (> (buffer-size) 0))
+              (should (string-match-p "a\\.txt" (buffer-string))))
+          (kill-buffer buf))))))
+
+(ert-deftest tuned-dired-refresh-of-a-small-folder-stays-in-process ()
+  "Refreshing a small folder starts no async job and no loader."
+  (tuned-dired-test--with-folder dir
+    (let ((buf (tuned-dired-noselect dir))
+          (called nil))
+      (unwind-protect
           (progn
-            (should (with-current-buffer buf (zerop (buffer-size))))
-            (should (tuned-dired-test--wait
-                     (lambda () (with-current-buffer buf (> (buffer-size) 0)))))
+            (cl-letf (((symbol-function 'tuned-dired--load-async)
+                       (lambda () (setq called t))))
+              (with-current-buffer buf (revert-buffer)))
+            (should-not called)
             (with-current-buffer buf
               (should (string-match-p "a\\.txt" (buffer-string)))
-              (should (string-match-p "sub" (buffer-string)))))
+              (should-not (tuned-spinner-mode-line-busy-p))))
         (kill-buffer buf)))))
 
 (ert-deftest tuned-dired-text-file-preview-shows-its-lines ()
@@ -572,7 +627,8 @@
   "Without the listing program the listing is refused with a message.
 The program is `insert-directory-program', which is `gls' on some Macs."
   (tuned-dired-test--with-folder dir
-    (let ((insert-directory-program "tuned-dired-no-such-ls"))
+    (let ((insert-directory-program "tuned-dired-no-such-ls")
+          (tuned-dired-in-process-max-entries 0))
       (should-error (tuned-dired-noselect dir) :type 'user-error))
     (when-let* ((buf (get-buffer (tuned-dired--buffer-name dir))))
       (kill-buffer buf))))
