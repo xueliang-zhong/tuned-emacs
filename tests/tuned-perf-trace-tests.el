@@ -973,8 +973,6 @@ used to make one anonymous command cover whole seconds of idle time."
                    . "tuned-completion--refilter")
                   (tuned-perf--completion-insert-around
                    . "tuned-completion--insert-current")
-                  (tuned-perf--completion-auto-around
-                   . "tuned-completion--auto-show")
                   (tuned-perf--swiper-around . "swiper")
                   (tuned-perf--swiper-isearch-around . "swiper-isearch")
                   (tuned-perf--swiper-candidates-around . "swiper--candidates")
@@ -1341,7 +1339,7 @@ its prefix, when the marker goes; it signals nothing on a bad marker."
       (insert "al")
       (unwind-protect
           (progn
-            (tuned-completion--start 'next t)
+            (tuned-completion--start 'next)
             (let ((event (xlpt--ring-event "completion menu")))
               (should event)
               (should (equal "completion" (aref event 2)))

@@ -7,9 +7,13 @@
 
 ;; Commentary:
 ;; C-n / C-p in Evil insert state complete the word at point like Vim: the
-;; first press picks a candidate and later presses cycle through the rest.
-;; A small menu shows the candidates around the selection.  Candidates come
-;; from a bounded region of the current buffer and, when
+;; first press inserts a candidate and later presses cycle through the rest.
+;; Nothing opens by itself while typing: the menu starts with C-n or C-p (or
+;; M-x tuned-completion), exactly as in Vim.  While it is open, typing narrows
+;; the candidates in place, and TAB cycles them.  A small menu shows the
+;; candidates around the selection.
+;;
+;; Candidates come from a bounded region of the current buffer and, when
 ;; `tuned-completion-other-windows' is on, from the visible regions of the
 ;; other visible windows, so a word you can see in another split
 ;; is available without reading that whole file.
@@ -18,18 +22,12 @@
 ;; over the text and the lines below the cursor do not move.  A terminal uses
 ;; an inline overlay instead; see `tuned-completion-renderer'.
 ;;
-;; While typing, an idle timer opens the menu in preview mode after
-;; `tuned-completion-auto-delay' seconds without a keypress.  Preview mode
-;; never changes the buffer; C-n or C-p inserts the highlighted candidate.
-;; Any other key closes the menu.  In manual mode the inserted candidate
-;; stays when the menu closes, as in Vim.
-;;
 ;; This deliberately does not use a CAPF popup or
 ;; completion-at-point: a candidate scan is bounded to
-;; `tuned-completion-auto-window' characters and
-;; `tuned-completion-auto-limit' candidates, so a pause costs about a
-;; millisecond instead of scanning the whole buffer on every character.
-;; Fast typing runs no completion at all, because the timer keeps moving.
+;; `tuned-completion-manual-window' characters and
+;; `tuned-completion-manual-limit' candidates, so an explicit keypress costs
+;; about a millisecond instead of scanning the whole buffer on every
+;; character.  Typing with the menu closed runs no completion at all.
 ;;
 ;; `tuned-perf-probes' records the scan, menu draw, typing hook, refilter and
 ;; insertion on the completion track during a perfetto recording.  The module
@@ -51,39 +49,14 @@
   :group 'convenience
   :prefix "tuned-completion-")
 
-(defcustom tuned-completion-auto t
-  "Open the completion menu automatically after a typing pause.
-Preview only: the buffer is not changed until `C-n' or `C-p'."
-  :type 'boolean)
-
-(defcustom tuned-completion-auto-delay 0.10
-  "Seconds of idle time before the automatic menu opens."
-  :type 'number)
-
-(defcustom tuned-completion-auto-prefix 1
-  "Minimum prefix length for the automatic menu.
-One character means the menu can open after the first letter of a word;
-set it to 2 for a quieter menu."
-  :type 'integer)
-
-(defcustom tuned-completion-auto-window 200000
-  "Characters before point the automatic scan may search.
-The scan stops at this distance from point; completion still works in
-buffers of any size, it just sees nearby words rather than the whole file."
-  :type 'integer)
-
-(defcustom tuned-completion-auto-limit 50
-  "Maximum candidates the automatic scan collects from this buffer."
-  :type 'integer)
-
 (defcustom tuned-completion-manual-window nil
-  "Characters before point a manual C-n/C-p scan may search.
+  "Characters before point a C-n/C-p scan may search.
 nil searches the whole accessible buffer, which is fine for an explicit
 keypress; set it to a number to bound manual completion too."
   :type '(choice (const :tag "Whole buffer" nil) integer))
 
 (defcustom tuned-completion-manual-limit 200
-  "Maximum candidates a manual C-n/C-p scan collects from this buffer."
+  "Maximum candidates a C-n/C-p scan collects from this buffer."
   :type 'integer)
 
 (defcustom tuned-completion-other-windows t
@@ -95,8 +68,7 @@ reading that file."
 
 (defcustom tuned-completion-other-windows-limit 20
   "Maximum candidates added from other windows.
-They come on top of `tuned-completion-auto-limit' or
-`tuned-completion-manual-limit'."
+They come on top of `tuned-completion-manual-limit'."
   :type 'integer)
 
 (defcustom tuned-completion-time-limit 0.02
@@ -134,7 +106,7 @@ TAB itself, for example by expanding an Org structure template."
 (defcustom tuned-completion-excluded-modes
   '(eshell-mode comint-mode inferior-emacs-lisp-mode shell-mode
     term-mode dired-mode)
-  "Modes where the automatic menu never opens."
+  "Modes where completion never starts."
   :type '(repeat symbol))
 
 (defface tuned-completion-menu
@@ -150,13 +122,7 @@ TAB itself, for example by expanding an Org structure template."
 (defvar tuned-completion--session nil
   "Active completion session, a plist, or nil.
 Keys: :buffer, :window, :start (marker), :prefix, :all, :candidates,
-:index, :preview and :overlay.")
-
-(defvar tuned-completion--timer nil
-  "Pending idle timer that opens the automatic menu.")
-
-(defvar tuned-completion--pending nil
-  "Buffer and point captured when the idle timer was scheduled.")
+:index and :overlay.")
 
 (defconst tuned-completion--posframe-buffer " *tuned-completion*"
   "Buffer shown in the posframe, hidden from the buffer list.")
@@ -308,11 +274,7 @@ the current buffer.  DEADLINE bounds the whole scan."
               (<= (marker-position start) (point))))))
 
 (defun tuned-completion--quit ()
-  "Close the menu, cancel the timer and forget the session."
-  (when tuned-completion--timer
-    (cancel-timer tuned-completion--timer)
-    (setq tuned-completion--timer nil))
-  (setq tuned-completion--pending nil)
+  "Close the menu and forget the session."
   (let ((session tuned-completion--session))
     (when session
       (let ((overlay (plist-get session :overlay)))
@@ -328,7 +290,8 @@ the current buffer.  DEADLINE bounds the whole scan."
   (setq tuned-completion--session nil)
   (when (fboundp 'posframe-hide)
     (posframe-hide tuned-completion--posframe-buffer))
-  (remove-hook 'post-command-hook #'tuned-completion--post-command))
+  (remove-hook 'post-command-hook #'tuned-completion--post-command)
+  (remove-hook 'post-self-insert-hook #'tuned-completion--post-self-insert))
 
 (defun tuned-completion--insert-current ()
   "Replace the text being completed with the selected candidate."
@@ -491,25 +454,13 @@ move: an inline overlay would push them down and leave a gap."
 ;; ============================================================
 ;; Starting and stepping
 ;; ============================================================
-(defun tuned-completion--auto-p ()
-  "Non-nil when point is after a prefix long enough to complete."
-  (let ((bounds (tuned-completion--prefix-bounds)))
-    (when bounds
-      (let* ((beg (car bounds))
-             (prefix (buffer-substring-no-properties beg (point))))
-        (and (>= (length prefix) tuned-completion-auto-prefix)
-             (string-match-p "[[:alnum:]]" prefix)
-             (not (string-match-p "\\cc" prefix)))))))
-
 (defun tuned-completion--excluded-mode-p ()
-  "Non-nil in a mode where the automatic menu must stay closed."
+  "Non-nil in a mode where completion must stay closed."
   (or (minibufferp)
       (seq-some #'derived-mode-p tuned-completion-excluded-modes)))
 
-(defun tuned-completion--start (direction preview)
-  "Start a completion session.
-DIRECTION is `next' or `previous'.  PREVIEW non-nil only highlights the
-first candidate; nil inserts it at once."
+(defun tuned-completion--start (direction)
+  "Start completion in DIRECTION, `next' or `previous'."
   (tuned-completion--quit)
   (let* ((bounds (tuned-completion--prefix-bounds))
          (beg (car bounds))
@@ -518,16 +469,13 @@ first candidate; nil inserts it at once."
                prefix
                (not buffer-read-only)
                (not (tuned-completion--excluded-mode-p))
-               (>= (length prefix) (if preview tuned-completion-auto-prefix 1))
                (string-match-p "[[:alnum:]]" prefix)
                (not (string-match-p "\\cc" prefix)))
       (let* ((candidates
               (tuned-completion--scan
                prefix
-               (if preview tuned-completion-auto-limit
-                 tuned-completion-manual-limit)
-               (if preview tuned-completion-auto-window
-                 tuned-completion-manual-window)))
+               tuned-completion-manual-limit
+               tuned-completion-manual-window))
              (count (length candidates)))
         (when (> count 0)
           (setq tuned-completion--session
@@ -538,48 +486,21 @@ first candidate; nil inserts it at once."
                       :all candidates
                       :candidates candidates
                       :index (if (eq direction 'previous) (1- count) 0)
-                      :preview preview
                       :overlay nil))
-          (unless preview
-            (tuned-completion--insert-current))
+          (tuned-completion--insert-current)
           (tuned-completion--show)
           (tuned-completion-active-mode 1)
           (add-hook 'post-command-hook #'tuned-completion--post-command)
+          (add-hook 'post-self-insert-hook #'tuned-completion--post-self-insert)
           t)))))
-
-(defun tuned-completion--typed-first-p (session)
-  "Non-nil when the text typed so far is the first candidate of SESSION.
-Then the first candidate is already the one the user has, and TAB should
-go on to the next one rather than insert the same word again."
-  (let* ((start (plist-get session :start))
-         (candidates (plist-get session :candidates)))
-    (and (markerp start) (marker-position start)
-         (> (length candidates) 1)
-         (equal (buffer-substring-no-properties (marker-position start) (point))
-                (car candidates)))))
 
 (defun tuned-completion--step (direction)
   "Complete in DIRECTION, `next' or `previous'."
   (let ((session tuned-completion--session))
-    (cond
-     ((and session (tuned-completion--live-p session))
-      (if (plist-get session :preview)
-          (cond
-           ;; The typed word is the first candidate: it is selected already.
-           ((and (eq direction 'next) (tuned-completion--typed-first-p session))
-            (tuned-completion--set :preview nil)
-            (tuned-completion--move 1))
-           (t
-            (tuned-completion--set :preview nil)
-            (when (eq direction 'previous)
-              (tuned-completion--set
-               :index (1- (length (plist-get session :candidates)))))
-            (tuned-completion--insert-current)
-            (tuned-completion--show)))
-        (tuned-completion--move (if (eq direction 'next) 1 -1))))
-     (t
+    (if (and session (tuned-completion--live-p session))
+        (tuned-completion--move (if (eq direction 'next) 1 -1))
       (tuned-completion--quit)
-      (tuned-completion--start direction nil)))))
+      (tuned-completion--start direction))))
 
 (defun tuned-completion-next (&optional _arg)
   "Complete to the next candidate, like Vim's C-n."
@@ -607,16 +528,13 @@ template can expand even while the menu is open."
 
 (defun tuned-completion-return ()
   "Accept the completion menu without inserting a newline.
-With the menu open, insert the selected candidate if it is only a preview,
-then close the menu.  RET outside the menu keeps its normal meaning; this
-command is only bound while the menu is open."
+With the menu open, close it and keep the inserted candidate.  RET outside
+the menu keeps its normal meaning; this command is only bound while the
+menu is open."
   (interactive)
   (if (and tuned-completion--session
            (tuned-completion--live-p tuned-completion--session))
-      (progn
-        (when (plist-get tuned-completion--session :preview)
-          (tuned-completion--insert-current))
-        (tuned-completion--quit))
+      (tuned-completion--quit)
     (call-interactively #'newline)))
 
 (defvar-keymap tuned-completion-active-map
@@ -635,15 +553,15 @@ candidate, like C-p and C-n).  Any other key keeps its normal binding."
   :keymap tuned-completion-active-map)
 
 (defun tuned-completion ()
-  "Start manual completion in the current buffer."
+  "Start completion in the current buffer."
   (interactive)
-  (tuned-completion--start 'next nil))
+  (tuned-completion--start 'next))
 
 ;; ============================================================
-;; Automatic preview
+;; Narrowing while the menu is open
 ;; ============================================================
 (defun tuned-completion--refilter ()
-  "Narrow the open preview to the text typed since it opened."
+  "Narrow the open menu to the text typed since it opened."
   (let* ((session tuned-completion--session)
          (start (plist-get session :start))
          (prefix (and (marker-position start)
@@ -658,72 +576,25 @@ candidate, like C-p and C-n).  Any other key keeps its normal binding."
           (tuned-completion--set :candidates matches)
           (tuned-completion--set :index 0)
           (tuned-completion--show))
-      (tuned-completion--quit)
-      (when tuned-completion-auto
-        (tuned-completion--schedule)))))
-
-(defun tuned-completion--schedule ()
-  "Open the preview after a short idle pause."
-  (when tuned-completion--timer
-    (cancel-timer tuned-completion--timer))
-  (setq tuned-completion--pending (list (current-buffer) (point)))
-  (setq tuned-completion--timer
-        (run-with-idle-timer tuned-completion-auto-delay nil
-                             #'tuned-completion--auto-show)))
-
-(defun tuned-completion--auto-show ()
-  "Open the preview if the buffer and point are unchanged."
-  (when tuned-completion--timer
-    ;; Harmless when the idle timer itself is calling us; it keeps a direct
-    ;; call (tests, M-x) from leaving a second timer behind.
-    (cancel-timer tuned-completion--timer))
-  (setq tuned-completion--timer nil)
-  (let ((pending tuned-completion--pending))
-    (setq tuned-completion--pending nil)
-    (when (and pending
-               (buffer-live-p (car pending))
-               (eq (car pending) (current-buffer))
-               (= (cadr pending) (point))
-               tuned-completion-mode
-               tuned-completion-auto
-               (not tuned-completion--session)
-               (not buffer-read-only)
-               (not (tuned-completion--excluded-mode-p))
-               (tuned-completion--word-char-p (char-before))
-               (not (tuned-completion--cjk-word-char-p (char-before)))
-               (tuned-completion--auto-p))
-      (tuned-completion--start 'next t))))
+      (tuned-completion--quit))))
 
 (defun tuned-completion--post-self-insert ()
-  "Update the menu after a typed character, or schedule a preview."
-  (let ((session tuned-completion--session))
-    (cond
-     ((not tuned-completion-mode) nil)
-     ((tuned-completion--excluded-mode-p)
-      (when (or session tuned-completion--timer)
-        (tuned-completion--quit)))
-     ((not (tuned-completion--word-char-p (char-before)))
-      ;; A space or punctuation ends the word: close a stale menu.
-      (when (or session tuned-completion--timer)
-        (tuned-completion--quit)))
-     ((tuned-completion--cjk-word-char-p (char-before))
-      (when (or session tuned-completion--timer)
-        (tuned-completion--quit)))
-     ((and session (plist-get session :preview))
-      (tuned-completion--refilter))
-     (session
-      (tuned-completion--quit)
-      (when (and tuned-completion-auto (tuned-completion--auto-p))
-        (tuned-completion--schedule)))
-     ((and tuned-completion-auto (tuned-completion--auto-p))
-      (tuned-completion--schedule)))))
+  "Narrow the menu after a typed character, or close it when the word ends.
+The hook is installed only while a session is open, so typing with the menu
+closed never calls this function."
+  (when tuned-completion--session
+    (if (or (tuned-completion--excluded-mode-p)
+            (not (tuned-completion--word-char-p (char-before)))
+            (tuned-completion--cjk-word-char-p (char-before)))
+        (tuned-completion--quit)
+      (tuned-completion--refilter))))
 
 (defun tuned-completion--typing-p ()
   "Non-nil when the last command inserted text.
 Modes such as Org remap `self-insert-command' to a command of their own
 (`org-self-insert-command'), so the command before remapping counts as
-typing too.  Otherwise every typed character would close the menu and the
-next one would only reopen it after the idle delay."
+typing too.  Otherwise the menu would close on the first character typed
+into it instead of narrowing its candidates."
   (or (eq this-command 'self-insert-command)
       (eq this-original-command 'self-insert-command)))
 
@@ -771,17 +642,15 @@ next one would only reopen it after the idle delay."
 ;;;###autoload
 (define-minor-mode tuned-completion-mode
   "Vim-like in-buffer completion with a small menu.
-The manual commands are `tuned-completion-next' and
-`tuned-completion-previous'; in Evil they are already on C-n and C-p.
-The mode controls the automatic preview and the Evil keys."
+The commands are `tuned-completion-next' and `tuned-completion-previous';
+in Evil they are already on C-n and C-p.  The menu never opens by itself:
+the mode only installs those keys and, while the menu is open, the hooks
+that narrow it as you type."
   :global t
   :lighter nil
   :group 'tuned-completion
   (if tuned-completion-mode
-      (progn
-        (add-hook 'post-self-insert-hook #'tuned-completion--post-self-insert)
-        (tuned-completion--set-evil-funcs t))
-    (remove-hook 'post-self-insert-hook #'tuned-completion--post-self-insert)
+      (tuned-completion--set-evil-funcs t)
     (tuned-completion--quit)
     (tuned-completion--set-evil-funcs nil)))
 

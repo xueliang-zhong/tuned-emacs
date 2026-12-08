@@ -7,49 +7,130 @@
 (require 'cl-lib)
 (require 'tuned-completion)
 
-(defmacro tuned-completion-tests-session (typed candidates &rest body)
-  "Run BODY in a buffer where TYPED is typed, with a preview of CANDIDATES.
-The preview highlights the first candidate and has not inserted it."
+(defmacro tuned-completion-tests-session (text candidates &rest body)
+  "Run BODY in a buffer whose text is TEXT, with an open menu over CANDIDATES.
+The first candidate is selected, as after a C-n start."
   (declare (indent 2))
   `(with-temp-buffer
-     (insert ,typed)
-     (let ((tuned-completion--session
-            (list :buffer (current-buffer)
-                  :window (selected-window)
-                  :start (copy-marker (- (point) (length ,typed)))
-                  :prefix ,typed
-                  :all ,candidates
-                  :candidates ,candidates
-                  :index 0
-                  :preview t
-                  :overlay nil)))
-       (cl-letf (((symbol-function 'tuned-completion--show) #'ignore)
-                 ((symbol-function 'tuned-completion--quit) #'ignore))
-         ,@body))))
+     (insert ,text)
+     (setq tuned-completion--session
+           (list :buffer (current-buffer)
+                 :window (selected-window)
+                 :start (copy-marker 1)
+                 :prefix ,text
+                 :all ,candidates
+                 :candidates ,candidates
+                 :index 0
+                 :overlay nil))
+     (unwind-protect
+         (cl-letf (((symbol-function 'tuned-completion--show) #'ignore))
+           ,@body)
+       (tuned-completion--quit))))
 
 (defun tuned-completion-tests-text ()
   "The text of the buffer, as TAB left it."
   (buffer-substring-no-properties (point-min) (point-max)))
 
-(ert-deftest tuned-completion-tab-goes-on-when-the-word-is-the-first-candidate ()
-  "A typed word equal to the first candidate is selected: TAB moves to the second."
+(ert-deftest tuned-completion-tab-goes-to-the-next-candidate ()
+  "TAB moves the selection on, as C-n does."
   (tuned-completion-tests-session "foo" '("foo" "foo-bar" "foo-baz")
     (tuned-completion-tab)
     (should (equal "foo-bar" (tuned-completion-tests-text)))
     (should (= 1 (plist-get tuned-completion--session :index)))))
 
-(ert-deftest tuned-completion-tab-inserts-the-first-candidate-when-it-differs ()
-  "A typed word that differs from the first candidate is completed to it, as before."
-  (tuned-completion-tests-session "fo" '("foo" "fob")
+(ert-deftest tuned-completion-tab-wraps-around ()
+  "TAB after the last candidate comes back to the first."
+  (tuned-completion-tests-session "foo-baz" '("foo" "foo-bar" "foo-baz")
+    (tuned-completion--set :index 2)
     (tuned-completion-tab)
     (should (equal "foo" (tuned-completion-tests-text)))
     (should (= 0 (plist-get tuned-completion--session :index)))))
 
-(ert-deftest tuned-completion-tab-with-one-candidate-inserts-it ()
-  "With a single candidate there is no second one to move to: insert it."
+(ert-deftest tuned-completion-tab-with-one-candidate-keeps-it ()
+  "With a single candidate there is no second one to move to."
   (tuned-completion-tests-session "foo" '("foo")
     (tuned-completion-tab)
     (should (equal "foo" (tuned-completion-tests-text)))))
+
+(ert-deftest tuned-completion-tab-without-a-menu-runs-the-fallback ()
+  "With nothing open, TAB keeps the command the editing style gave it."
+  (let ((tuned-completion-tab-fallback
+         (lambda () (interactive) (insert "fallback"))))
+    (with-temp-buffer
+      (tuned-completion-tab)
+      (should (equal "fallback" (tuned-completion-tests-text))))))
+
+(ert-deftest tuned-completion-tab-before-wins-even-with-a-menu ()
+  "The Org template check gets the first chance, and closes the menu."
+  (let ((tuned-completion-tab-before (lambda () t)))
+    (tuned-completion-tests-session "foo" '("foo" "foo-bar")
+      (tuned-completion-tab)
+      (should (equal "foo" (tuned-completion-tests-text)))
+      (should-not tuned-completion--session))))
+
+(ert-deftest tuned-completion-next-inserts-the-first-candidate ()
+  "C-n starts the menu and inserts the nearest match."
+  (with-temp-buffer
+    (insert "alpha alpine alphabet\n")
+    (goto-char (point-max))
+    (insert "alp")
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-completion--show) #'ignore))
+          (tuned-completion-next)
+          (should (equal "alpha alpine alphabet\nalphabet"
+                         (tuned-completion-tests-text)))
+          (should (= 0 (plist-get tuned-completion--session :index))))
+      (tuned-completion--quit))))
+
+(ert-deftest tuned-completion-next-cycles-through-the-candidates ()
+  "Later C-n presses walk the list and wrap around."
+  (with-temp-buffer
+    (insert "alpha alpine alphabet\n")
+    (goto-char (point-max))
+    (insert "alp")
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-completion--show) #'ignore))
+          (tuned-completion-next)
+          (should (equal "alpha alpine alphabet\nalphabet"
+                         (tuned-completion-tests-text)))
+          (tuned-completion-next)
+          (should (equal "alpha alpine alphabet\nalpine"
+                         (tuned-completion-tests-text)))
+          (tuned-completion-next)
+          (should (equal "alpha alpine alphabet\nalpha"
+                         (tuned-completion-tests-text)))
+          (tuned-completion-next)
+          (should (equal "alpha alpine alphabet\nalphabet"
+                         (tuned-completion-tests-text))))
+      (tuned-completion--quit))))
+
+(ert-deftest tuned-completion-previous-inserts-the-last-candidate ()
+  "C-p starts at the other end of the list."
+  (with-temp-buffer
+    (insert "alpha alpine alphabet\n")
+    (goto-char (point-max))
+    (insert "alp")
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-completion--show) #'ignore))
+          (tuned-completion-previous)
+          (should (equal "alpha alpine alphabet\nalpha"
+                         (tuned-completion-tests-text)))
+          (should (= 2 (plist-get tuned-completion--session :index))))
+      (tuned-completion--quit))))
+
+(ert-deftest tuned-completion-typing-narrows-the-open-menu ()
+  "Typing while the menu is open filters its candidates, as in Vim."
+  (tuned-completion-tests-session "foob" '("foobar" "foobaz" "fooqux")
+    (tuned-completion--post-self-insert)
+    (should (equal '("foobar" "foobaz")
+                   (plist-get tuned-completion--session :candidates)))
+    (should (= 0 (plist-get tuned-completion--session :index)))))
+
+(ert-deftest tuned-completion-typing-a-space-closes-the-menu ()
+  "A space ends the word and with it the completion session."
+  (tuned-completion-tests-session "foo " '("foobar")
+    (tuned-completion--post-self-insert)
+    (should-not tuned-completion--session)))
 
 ;; completion-at-point in ivy: the candidates, not the table
 
