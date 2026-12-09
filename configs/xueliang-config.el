@@ -385,6 +385,8 @@ window goes with the buffer, as `kill-buffer-and-window' does."
 
 (declare-function tuned-panel-window "tuned-panel" (&optional side frame))
 (declare-function tuned-panel-toggle "tuned-panel" ())
+(declare-function tuned-panel-toggle-side "tuned-panel" (side))
+(declare-function tuned-panel--role-side "tuned-panel" (role))
 (defvar tuned-panel-buffer-mode-map)
 
 (declare-function tuned-panel--buffers "tuned-panel" (&optional side))
@@ -392,14 +394,16 @@ window goes with the buffer, as `kill-buffer-and-window' does."
 
 (defun xueliang-dired-panel ()
   "Toggle the panel's Dired, or show the current directory in it.
-When the panel is showing Dired, F9 hides the panel; otherwise it shows
-the current file's directory in the panel's Dired tab.  An open Dired tab
-is reused: it moves to the directory, so the panel keeps one Dired.  The
-panel shows the file names only, as the far-left sidebar did, and the
-line at point is highlighted, as it was there."
-  (let ((panel (tuned-panel-window)))
+When Dired's panel is showing Dired, F9 hides that panel, whichever panel
+or source window is selected; otherwise it shows the current file's
+directory in the panel's Dired tab.  An open Dired tab is reused: it moves
+to the directory, so the panel keeps one Dired.  The panel shows the file
+names only, as the far-left sidebar did, and the line at point is
+highlighted, as it was there."
+  (let* ((side (tuned-panel--role-side 'dired))
+         (panel (tuned-panel-window side)))
     (if (and panel (xueliang-dired-sidebar--dired-p panel))
-        (tuned-panel-toggle)
+        (tuned-panel-toggle-side side)
       (xueliang-cd-current-dir)
       (let ((directory default-directory)
             (dired (seq-find (lambda (buffer)
@@ -413,7 +417,7 @@ line at point is highlighted, as it was there."
               (tuned-panel-show dired t)
               (tuned-dired directory))
           (tuned-dired directory))
-        (when-let* ((window (tuned-panel-window)))
+        (when-let* ((window (tuned-panel-window side)))
           (with-current-buffer (window-buffer window)
             (when (derived-mode-p 'dired-mode)
               (hl-line-mode 1))))))))
@@ -455,16 +459,18 @@ shows the current directory there; see `xueliang-dired-panel'."
 (declare-function tuned-tagbar-toggle "tuned-tagbar" ())
 (defun xueliang-tagbar ()
   "Toggle the tagbar, in the side panel or as its own sidebar.
-With `tuned-panel-mode' on, F7 hides the panel when it shows the tagbar;
-otherwise it shows the tagbar there, bringing a hidden tab to the front.
-Without the panel, `tuned-tagbar-toggle' keeps its own toggle."
+With `tuned-panel-mode' on, F7 hides the tagbar's panel when it shows the
+tagbar, whichever panel or source window is selected; otherwise it shows
+the tagbar there, bringing a hidden tab to the front.  Without the panel,
+`tuned-tagbar-toggle' keeps its own toggle."
   (interactive)
   (if (bound-and-true-p tuned-panel-mode)
-      (let ((panel (tuned-panel-window)))
+      (let* ((side (tuned-panel--role-side 'tagbar))
+             (panel (tuned-panel-window side)))
         (if (and panel
                  (with-current-buffer (window-buffer panel)
                    (derived-mode-p 'tuned-tagbar-mode)))
-            (tuned-panel-toggle)
+            (tuned-panel-toggle-side side)
           (tuned-tagbar-toggle)))
     (tuned-tagbar-toggle)))
 
