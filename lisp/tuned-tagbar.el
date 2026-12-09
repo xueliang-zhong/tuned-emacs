@@ -12,7 +12,7 @@
 ;; imenu backend works: Emacs Lisp functions and variables, Org headings, and
 ;; so on.  Jumping goes straight to the tag's position.
 ;;
-;; F8 toggles the sidebar (`tuned-tagbar-toggle').  The list follows edits
+;; F7 toggles the sidebar (`tuned-tagbar-toggle').  The list follows edits
 ;; after a short idle delay, saves and buffer switches.  The item that
 ;; encloses point is highlighted, and the sidebar scrolls to keep it
 ;; visible.

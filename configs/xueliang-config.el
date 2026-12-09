@@ -197,7 +197,7 @@ the title is evaluated at the next redisplay, after the state changed."
   (force-mode-line-update t))
 
 ;; Golden ratio: the candidate list takes 38.2% of the frame height, like
-;; the F9 sidebar.  Computed for every minibuffer, so a resized frame gets
+;; the F6 sidebar.  Computed for every minibuffer, so a resized frame gets
 ;; a resized list, exactly like the old `ivy-height-alist' function.
 (defun xueliang-ivy-golden-height ()
   "Size the ivy list to the golden ratio of the frame height.
@@ -341,10 +341,12 @@ window goes with the buffer, as `kill-buffer-and-window' does."
       (select-window (or (ignore-errors (split-window-right)) (split-window-below))))
     (funcall orig-fn arg)))
 
-(defun xueliang-org-sort-upheading ()
-  "Sort org tree entries by todo order." (interactive)
+(defun xueliang-org-upheading-sort-by-priority ()
+  "Move up one Org heading and sort its child entries by priority."
+  (interactive)
   (when (derived-mode-p 'org-mode)
-    (evil-next-line 1) (outline-up-heading 1 t) (org-sort-entries nil ?o)))
+    (evil-next-line 1)
+    (outline-up-heading 1 t) (org-sort-entries nil ?o)))
 
 ;; ============================================================
 ;; Helper functions
@@ -364,12 +366,12 @@ window goes with the buffer, as `kill-buffer-and-window' does."
     ;; Drop font-lock's face properties; redisplay adds them back where needed.
     (insert (substring-no-properties line))))
 
-;; F9: file tree, in the side panel or as a narrow far-left window
+;; F6: file tree, in the side panel or as a narrow far-left window
 (defconst xueliang-dired-sidebar--parameter 'xueliang-dired-sidebar
-  "Window parameter that marks the window F9 opened.")
+  "Window parameter that marks the window F6 opened.")
 
 (defun xueliang-dired-sidebar--window ()
-  "Return the window F9 opened, or nil."
+  "Return the window F6 opened, or nil."
   (seq-find (lambda (window)
               (window-parameter window xueliang-dired-sidebar--parameter))
             (window-list)))
@@ -394,7 +396,7 @@ window goes with the buffer, as `kill-buffer-and-window' does."
 
 (defun xueliang-dired-panel ()
   "Toggle the panel's Dired, or show the current directory in it.
-When Dired's panel is showing Dired, F9 hides that panel, whichever panel
+When Dired's panel is showing Dired, F6 hides that panel, whichever panel
 or source window is selected; otherwise it shows the current file's
 directory in the panel's Dired tab.  An open Dired tab is reused: it moves
 to the directory, so the panel keeps one Dired.  The panel shows the file
@@ -427,7 +429,7 @@ highlighted, as it was there."
 Without the panel, the sidebar is its own window split off the frame root,
 so opening it never deletes, reuses or replaces another window; closing it
 deletes only the sidebar.  With `tuned-panel-mode' on, Dired is a tab of
-the side panel: F9 hides the panel when it shows Dired, and otherwise
+the side panel: F6 hides the panel when it shows Dired, and otherwise
 shows the current directory there; see `xueliang-dired-panel'."
   (interactive)
   (if (bound-and-true-p tuned-panel-mode)
@@ -1227,16 +1229,15 @@ built-in mode such as `text-mode' costs nothing and is kept."
   "<f3>"   #'counsel-imenu
   "<f4>"   #'evil-window-delete
   "<f5>"   #'xueliang-eshell-popup ; eshell panel on/off
-  "<f6>"   #'counsel-yank-pop
+  "<f6>"   #'xueliang-dired-sidebar ; Dired panel on/off
   "<f7>"   #'xueliang-tagbar          ; Tagbar-like imenu sidebar
-  "<f8>"   #'xueliang-imenu-or-org-today
-  "<f9>"   #'xueliang-dired-sidebar
-  "<f10>"  #'tuned-home
-  "<f11>"  #'tuned-panel-toggle
+  "<f8>"   #'tuned-home
+  "<f10>"  #'xueliang-imenu-or-org-today
+  "<f11>"  #'xueliang-org-upheading-sort-by-priority ; sort Org subtree
   "<f12>"  #'xueliang-open-knowledge-links
   "C-<f4>" #'kill-buffer-and-window)
 
-;; Tools in panels, as in an IDE: Dired (F9) on the left, quickfix and eshell
+;; Tools in panels, as in an IDE: Dired (F6) on the left, quickfix and eshell
 ;; (F5) at the bottom, the Git status, the tagbar (F7) and the rest on the
 ;; right, each panel with a tab per buffer.  C-<tab> or gt switches tabs, SPC .
 ;; hides and shows the panels, SPC o h/j/l one of them.  See lisp/tuned-panel.el.
@@ -1252,7 +1253,7 @@ built-in mode such as `text-mode' costs nothing and is kept."
     (keymap-set tuned-panel-buffer-mode-map "s-w" #'tuned-panel-close-tab)
     (keymap-set tuned-panel-buffer-mode-map "s-t" #'tuned-panel-new-tab)))
 ;; The + on the panel's tab line lists these, with the keys bound to them:
-;; my own commands, so it shows F9, F5 and SPC ' rather than the defaults.
+;; my own commands, so it shows F6, F5 and SPC ' rather than the defaults.
 (setq tuned-panel-tools
       '((dired "Dired" xueliang-dired-sidebar)
         (git-status "Git status" xueliang-git-status-window)
