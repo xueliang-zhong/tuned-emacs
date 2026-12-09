@@ -23,6 +23,7 @@
 
 (require 'imenu)
 (require 'rx)
+(require 'tuned-help)
 
 (defgroup tuned-lean nil
   "Lean 4 syntax highlighting."
@@ -325,6 +326,8 @@ by kind."
   (setq-local imenu-create-index-function
               #'tuned-lean-imenu-create-index)
   (setq-local indent-tabs-mode nil))
+
+(tuned-help-bind tuned-lean-mode-map)
 
 ;;;###autoload
 (add-to-list 'auto-mode-alist '("\\.lean\\'" . tuned-lean-mode) t)
