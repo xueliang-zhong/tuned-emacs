@@ -81,9 +81,9 @@ tool goes to is `tuned-panel-layout'."
   :group 'tuned-panel)
 
 (defcustom tuned-panel-layout
-  '((left dired tagbar)
+  '((left dired)
     (bottom quickfix eshell async-compile)
-    (right git-status scratch jobs doctor byte-compile native-compile))
+    (right git-status tagbar scratch jobs doctor byte-compile native-compile))
   "Which tools each panel holds, as (SIDE ROLE...), in tab order.
 SIDE is `left', `right', `top' or `bottom'; each ROLE is a role of
 `tuned-panel-roles' or the role a tool command pins its buffer with.  A
