@@ -83,6 +83,7 @@ jobs:
             tests/tuned-quickfix-tests.el \
             tests/tuned-idle-preload-tests.el \
             tests/tuned-languages-tests.el \
+            tests/tuned-lean-tests.el \
             tests/tuned-worker-tests.el \
             tests/tuned-latency-kit-tests.el \
             tests/tuned-panel-tests.el; do

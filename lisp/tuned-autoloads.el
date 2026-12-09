@@ -302,6 +302,24 @@ grammars are mapped for files opened afterwards.
 (register-definition-prefixes "tuned-languages" '("tuned-languages-"))
 
 
+;;; Generated autoloads from tuned-lean.el
+
+(autoload 'tuned-lean-mode "tuned-lean"
+"Major mode for editing Lean 4 source.
+This mode only highlights the source; it starts no Lean process, language
+server or build.  The syntax table handles nested `/- ... -/' comments and
+`--' line comments.  Imenu lists the declarations in the buffer, grouped
+by kind.
+
+In addition to any hooks its parent mode `prog-mode' might have run,
+this mode runs the hook `tuned-lean-mode-hook', as the final or
+penultimate step during initialization.
+
+\\{tuned-lean-mode-map}" t)
+(add-to-list 'auto-mode-alist '("\\.lean\\'" . tuned-lean-mode) t)
+(register-definition-prefixes "tuned-lean" '("tuned-lean--"))
+
+
 ;;; Generated autoloads from tuned-lookup.el
 
 (autoload 'tuned-lookup-man "tuned-lookup"
