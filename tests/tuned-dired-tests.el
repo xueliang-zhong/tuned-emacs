@@ -16,9 +16,12 @@
     (funcall pred)))
 
 (defmacro tuned-dired-test--with-folder (var &rest body)
-  "Bind VAR to a temporary folder holding a text file, a binary file and a subfolder."
+  "Bind VAR to a temporary folder holding a text file, a binary file and a subfolder.
+The session is already warmed up, so small folders take the in-process path.
+Bind `tuned-dired--warmed-up' to nil inside BODY to test the first listing."
   (declare (indent 1))
-  `(let* ((,var (file-name-as-directory (make-temp-file "tuned-dired-test-" t))))
+  `(let* ((,var (file-name-as-directory (make-temp-file "tuned-dired-test-" t)))
+          (tuned-dired--warmed-up t))
      (unwind-protect
          (progn
            (with-temp-file (expand-file-name "a.txt" ,var) (insert "hello\nworld\n"))
@@ -73,8 +76,41 @@
     (cl-letf (((symbol-function 'tuned-async-windows-p) (lambda () t)))
       (should-not (tuned-dired--probe dir)))))
 
+(ert-deftest tuned-dired-first-listing-is-asynchronous-and-warms-the-next ()
+  "The first listing of a session is async even for a tiny local folder.
+Its answer warms Emacs, so the next small folder can be listed in process."
+  (tuned-dired-test--with-folder dir
+    (let ((tuned-dired--warmed-up nil)
+          (tuned-dired-in-process-max-entries 200))
+      (let ((buf (tuned-dired-noselect dir)))
+        (unwind-protect
+            (progn
+              ;; The async listing has not answered: the window is still blank.
+              (with-current-buffer buf
+                (should (zerop (buffer-size)))
+                (should (tuned-async-busy-p 'listing)))
+              (should (tuned-dired-test--wait
+                       (lambda () (with-current-buffer buf (> (buffer-size) 0)))))
+              (should tuned-dired--warmed-up)
+              (with-current-buffer buf
+                (should (string-match-p "a\\.txt" (buffer-string)))))
+          (kill-buffer buf))))))
+
+(ert-deftest tuned-dired-warm-session-obeys-the-threshold ()
+  "Once warm, a folder over the threshold still takes the async path."
+  (tuned-dired-test--with-folder dir
+    ;; a.txt, bin.dat and sub are three entries; a limit of two is too small.
+    (let ((tuned-dired-in-process-max-entries 2)
+          (called nil))
+      (cl-letf (((symbol-function 'tuned-dired--load-async)
+                 (lambda () (setq called t))))
+        (let ((buf (tuned-dired-noselect dir)))
+          (unwind-protect
+              (should called)
+            (kill-buffer buf)))))))
+
 (ert-deftest tuned-dired-small-folder-lists-in-process-at-once ()
-  "A small folder is rendered before `tuned-dired-noselect' returns."
+  "A small folder in a warm session is rendered before `noselect' returns."
   (tuned-dired-test--with-folder dir
     (let ((buf (tuned-dired-noselect dir)))
       (unwind-protect

@@ -6,9 +6,13 @@
 ;; Keywords: files, convenience
 
 ;;; Commentary:
-;; `tuned-dired' keeps the look and keys of Dired.  A small folder is probed
-;; first and listed at once inside Emacs, with no process, loader or job: the
-;; predicted cost is lower than starting anything.  A bigger, remote or
+;; `tuned-dired' keeps the look and keys of Dired.  The first listing of a
+;; session is always asynchronous, on every platform: it pays for Dired's
+;; font-lock, the first rendering and the window, and doing that inside the
+;; first command would only move the wait into the window that is opening.
+;; Once that listing has warmed Emacs, a small local folder on macOS or Linux
+;; is probed and listed at once inside Emacs, with no process, loader or job:
+;; the predicted cost is lower than starting anything.  A bigger, remote or
 ;; unreadable folder, and every folder on Windows, shows an empty window with
 ;; the same animated loader as GBlame in the middle of the window and in the
 ;; mode-line slot; a refresh
@@ -69,11 +73,12 @@ Human-readable sizes and hidden files are on by default."
 
 (defcustom tuned-dired-in-process-max-entries 200
   "Largest folder `tuned-dired' lists inside Emacs, without an async job.
-`tuned-dired--probe' reads at most one name past this limit; a folder
-within it is listed at once with Emacs's own Lisp implementation of
-`ls', so no process, loader or job is started.  Bigger, remote and
-unreadable folders keep the asynchronous listing, as do all folders on
-Windows.  Set this to nil or 0 to always list asynchronously."
+Once the first listing of a session has warmed Emacs, `tuned-dired--probe'
+reads at most one name past this limit; a folder within it is listed at
+once with Emacs's own Lisp implementation of `ls', so no process, loader
+or job is started.  The first listing is always asynchronous, and bigger,
+remote and unreadable folders keep the asynchronous listing, as do all
+folders on Windows.  Set this to nil or 0 to always list asynchronously."
   :type '(choice (const :tag "Always asynchronous" nil) natnum)
   :group 'tuned-dired)
 
@@ -144,6 +149,13 @@ The dump is bounded like the text preview, so a huge binary costs the same."
 
 (defvar-local tuned-dired--blank nil
   "Non-nil while this Dired buffer is still waiting for its first listing.")
+
+(defvar tuned-dired--warmed-up nil
+  "Non-nil after one listing has been rendered in this Emacs session.
+The first listing is always asynchronous, even for a small folder: it
+warms Dired's font-lock and the display code that later in-process
+listings reuse.  Once it has finished, small folders on macOS and Linux
+can be listed in process.")
 
 (defvar-local tuned-dired--center nil
   "Overlay drawing the loader in the middle of a blank Dired window.")
@@ -244,6 +256,7 @@ whether the text came from a process or from Emacs itself."
       (set-visited-file-modtime
        (file-attribute-modification-time (file-attributes (tuned-dired--directory)))))
     (run-hooks 'dired-after-readin-hook)
+    (setq tuned-dired--warmed-up t)
     (tuned-dired--stop-spinner)
     (force-mode-line-update)))
 
@@ -296,13 +309,24 @@ takes over."
             count)))
     (error nil)))
 
+(defun tuned-dired--in-process-p ()
+  "Non-nil when this buffer's directory should be listed inside Emacs.
+The first listing of a session is asynchronous on every platform, to warm
+Emacs.  After that, macOS and Linux list a local folder within
+`tuned-dired-in-process-max-entries' in process; Windows, remote folders
+and bigger folders stay asynchronous."
+  (and tuned-dired--warmed-up
+       (tuned-dired--probe (tuned-dired--directory))))
+
 (defun tuned-dired--load ()
-  "List this buffer's directory, in process when `tuned-dired--probe' allows.
-A small folder is rendered at once, with no process, loader or job.  A
-bigger, remote or unavailable one keeps the old listing on screen and
-starts an asynchronous `ls'; a first load is empty and shows the loader
-in both the mode line and its middle."
-  (if (tuned-dired--probe (tuned-dired--directory))
+  "List this buffer's directory, in process when the policy allows it.
+The first listing of a session is always an asynchronous `ls', even for a
+small folder, so warming Dired's font-lock and display code happens off the
+first command.  A later small folder on macOS or Linux is rendered at once,
+with no process, loader or job.  A bigger, remote or unavailable one keeps
+the old listing on screen and starts an asynchronous `ls'; a first load is
+empty and shows the loader in both the mode line and its middle."
+  (if (tuned-dired--in-process-p)
       (progn
         ;; An earlier async listing must not render stale text over this one.
         (tuned-async-cancel 'listing)
@@ -1060,8 +1084,10 @@ Every command restarts it, so only a still cursor triggers the load."
 ;;;###autoload
 (define-derived-mode tuned-dired-mode dired-mode "Tuned-Dired"
   "Dired with fast in-process listings and asynchronous previews.
-The buffer uses Dired's own insertion, faces and file operations.  A
-small folder is listed inside Emacs; a big one is read in a subprocess."
+The buffer uses Dired's own insertion, faces and file operations.  The
+first listing of a session is asynchronous; afterwards a small local
+folder on macOS or Linux is listed inside Emacs, and a big one in a
+subprocess."
   (setq-local revert-buffer-function #'tuned-dired--revert)
   (setq-local dired-actual-switches tuned-dired-listing-switches)
   (setq-local tuned-dired--preview-file nil)
