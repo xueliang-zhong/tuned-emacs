@@ -71,8 +71,8 @@ The layout is `tuned-panel-tests--layout': one panel on the right."
 
 (defmacro tuned-panel-tests--with-panels (&rest body)
   "Run BODY as `tuned-panel-tests--with-panel' does, in the standard layout:
-Dired and the tagbar on the left, quickfix and the shell at the bottom, the
-rest on the right."
+Dired on the left, quickfix and the shell at the bottom, the rest, the
+tagbar among them, on the right."
   (declare (indent 0))
   `(let ((tuned-panel-tests--layout
           (eval (car (get 'tuned-panel-layout 'standard-value)) t)))
@@ -226,13 +226,13 @@ panel, role by role."
                                      'scratch "Scratch"))
            (tags (tuned-panel-tests--buffer "*Tagbar*"))
            (dired (tuned-panel-tests--buffer "*tuned-dired: lisp*"))
-           (mine (list dired tags shell git scratch)))
+           (mine (list dired shell git tags scratch)))
       (should (equal mine (seq-filter (lambda (b) (memq b mine))
                                       (tuned-panel--buffers))))
-      (should (equal (list dired tags)
+      (should (equal (list dired)
                      (seq-filter (lambda (b) (memq b mine))
                                  (tuned-panel--buffers 'left))))
-      (should (equal (list git scratch)
+      (should (equal (list git tags scratch)
                      (seq-filter (lambda (b) (memq b mine))
                                  (tuned-panel--buffers 'right)))))))
 (ert-deftest tuned-panel-dired-shows-file-names-only ()
@@ -336,10 +336,14 @@ panel, role by role."
 (defvar tuned-panel-tests--ran-from nil
   "The buffer of the window `tuned-panel-tests--open-shell' ran from.")
 
+(defvar tuned-panel-tests--opening-tool nil
+  "The value of `tuned-panel--opening-tool' seen by the tool's command.")
+
 (defun tuned-panel-tests--open-shell ()
   "A stand-in for a command that opens a tool."
   (interactive)
-  (setq tuned-panel-tests--ran-from (window-buffer (selected-window))))
+  (setq tuned-panel-tests--ran-from (window-buffer (selected-window))
+        tuned-panel-tests--opening-tool tuned-panel--opening-tool))
 
 (ert-deftest tuned-panel-plus-button-lists-the-tools ()
   "The + is on the tab line; its page lists each tool, its keys and state."
@@ -392,11 +396,13 @@ panel, role by role."
           (source-buffer (window-buffer (selected-window))))
       (tuned-panel-show (tuned-panel-tests--buffer "*git-status: repo*"))
       (tuned-panel-new-tab)
-      (setq tuned-panel-tests--ran-from nil)
+      (setq tuned-panel-tests--ran-from nil
+            tuned-panel-tests--opening-tool nil)
       (with-current-buffer (window-buffer (tuned-panel-window))
         (should (looking-at "Shell"))
         (tuned-panel-launcher-open))
       (should (eq source-buffer tuned-panel-tests--ran-from))
+      (should tuned-panel-tests--opening-tool)
       (should-not (get-buffer tuned-panel--launcher-name)))))
 
 (ert-deftest tuned-panel-toggle-without-tools-opens-the-launcher ()

@@ -1108,8 +1108,11 @@ ARGS are the arguments of `ivy-read'; other callers' are left as they are."
     "k" #'magit-previous-line
     "l" #'evil-forward-char))
 
-(defun xueliang-eshell-popup ()
-  "Open eshell in the current file's directory.
+(declare-function tuned-panel--role "tuned-panel" (buffer))
+(defvar tuned-panel--opening-tool)
+
+(defun xueliang-eshell-open ()
+  "Open eshell in the current file's directory, ready to type.
 With `tuned-panel-mode' on, eshell is a tab of the side panel.
 Otherwise `tuned-windows-mode' splits the window: eshell reuses its own
 window when it has one and never replaces Git status, Dired or the tagbar."
@@ -1119,6 +1122,24 @@ window when it has one and never replaces Git status, Dired or the tagbar."
       (tuned-eshell)
     (eshell))
   (evil-append-line 1))
+
+(defun xueliang-eshell-popup ()
+  "Open eshell in the current file's directory, or toggle its panel.
+With `tuned-panel-mode' on, eshell is a tab of the side panel: when that
+panel is showing a shell, F5 hides the panel, whichever panel or source
+window is selected; otherwise it shows the shell for the current folder.
+The + page opens the shell even when its panel is showing one; see
+`xueliang-eshell-open'."
+  (interactive)
+  (if (not (bound-and-true-p tuned-panel-mode))
+      (xueliang-eshell-open)
+    (let* ((side (tuned-panel--role-side 'eshell))
+           (panel (tuned-panel-window side)))
+      (if (and (not (bound-and-true-p tuned-panel--opening-tool))
+               panel
+               (eq (tuned-panel--role (window-buffer panel)) 'eshell))
+          (tuned-panel-toggle-side side)
+        (xueliang-eshell-open)))))
 
 ;; ============================================================
 ;; Persistent scratch - like Doom's scratch notes
@@ -1205,7 +1226,7 @@ built-in mode such as `text-mode' costs nothing and is kept."
   "<f2>"   #'xueliang-toggle-chinese-input ; pyim on/off, see above
   "<f3>"   #'counsel-imenu
   "<f4>"   #'evil-window-delete
-  "<f5>"   #'xueliang-eshell-popup
+  "<f5>"   #'xueliang-eshell-popup ; eshell panel on/off
   "<f6>"   #'counsel-yank-pop
   "<f7>"   #'xueliang-tagbar          ; Tagbar-like imenu sidebar
   "<f8>"   #'xueliang-imenu-or-org-today
@@ -1215,8 +1236,8 @@ built-in mode such as `text-mode' costs nothing and is kept."
   "<f12>"  #'xueliang-open-knowledge-links
   "C-<f4>" #'kill-buffer-and-window)
 
-;; Tools in panels, as in an IDE: Dired (F9) and the tagbar (F7) on the left,
-;; quickfix and eshell (F5) at the bottom, the Git status and the rest on the
+;; Tools in panels, as in an IDE: Dired (F9) on the left, quickfix and eshell
+;; (F5) at the bottom, the Git status, the tagbar (F7) and the rest on the
 ;; right, each panel with a tab per buffer.  C-<tab> or gt switches tabs, SPC .
 ;; hides and shows the panels, SPC o h/j/l one of them.  See lisp/tuned-panel.el.
 (when (fboundp 'tuned-panel-mode)
@@ -1253,7 +1274,7 @@ built-in mode such as `text-mode' costs nothing and is kept."
   (while specs
     (keymap-set tuned-leader-map (pop specs) (cons (pop specs) (pop specs)))))
 
-(xueliang-leader "'"   "eshell"         #'xueliang-eshell-popup ; as F5: here, ready to type
+(xueliang-leader "'"   "eshell"         #'xueliang-eshell-open ; here, ready to type
            "b s" "scratch window" #'xueliang-open-scratch-buffer-window
            "c c" "just all"       #'xueliang-just-make
            "f p" "dotfiles"       #'xueliang-find-file-in-dotfiles

@@ -14,10 +14,10 @@
 ;; live in panels at the edges of the frame, as the side bars of VS Code do,
 ;; and the source windows keep the rest:
 ;;
-;;   left    Dired and the tagbar
+;;   left    Dired
 ;;   bottom  the quickfix list and the shell
-;;   right   everything else: the Git status, *tuned-scratch*, the jobs,
-;;           the Doctor, the compile selections and monitors
+;;   right   everything else: the Git status, the tagbar, *tuned-scratch*,
+;;           the jobs, the Doctor, the compile selections and monitors
 ;;
 ;; `tuned-panel-layout' says which tools go to which panel, and in what tab
 ;; order; a tool it does not name goes to `tuned-panel-default-side'.  The
@@ -360,6 +360,11 @@ It is the frame's only window then, and it shows that panel's tabs; its
   "Non-nil while a panel switches between its own tabs.
 A maximized panel stays maximized then; another tool opened from outside
 brings the side panels back.")
+
+(defvar tuned-panel--opening-tool nil
+  "Non-nil while the launcher page runs the command of the tool it opens.
+A command that toggles its panel opens the tool then, instead of hiding
+the panel the launcher just chose.")
 
 (defun tuned-panel--across-p (side)
   "Non-nil when a panel on SIDE runs across the frame: at the top or bottom."
@@ -770,14 +775,17 @@ given, enough to show how to open a tool."
 (defun tuned-panel--open-tool (tool)
   "Show TOOL's tab when it is open; otherwise run its command to open it.
 The command runs from the source window, so a command that starts from the
-current file, such as an eshell in the file's directory, starts from it."
+current file, such as an eshell in the file's directory, starts from it.
+A tool whose command toggles its panel opens it: `tuned-panel--opening-tool'
+is set while the command runs."
   (pcase-let ((`(,role ,_label ,command) tool))
     (if-let* ((buffer (and (not (memq role tuned-panel-multiple-roles))
                            (tuned-panel--tool-buffer role))))
         (tuned-panel-show buffer t)
       (when-let* ((source (tuned-panel--source-window)))
         (select-window source))
-      (call-interactively command))))
+      (let ((tuned-panel--opening-tool t))
+        (call-interactively command)))))
 
 ;;; The launcher page
 
@@ -1404,12 +1412,11 @@ and any other tab line keeps the choice it had."
 ;;;###autoload
 (define-minor-mode tuned-panel-mode
   "Show the tool buffers in panels at the edges of the frame, with tabs.
-Dired and the tagbar are on the left, the quickfix list, the shell of
-`tuned-eshell' and the async compile at the bottom, and the other tools on
-the right; see
-`tuned-panel-layout' and the commentary of `tuned-panel'.  The left and
-right panels take the full height of the frame.  With the mode off,
-windows follow `tuned-windows' alone."
+Dired is on the left, the quickfix list, the shell of `tuned-eshell' and
+the async compile at the bottom, and the other tools, the tagbar among
+them, on the right; see `tuned-panel-layout' and the commentary of
+`tuned-panel'.  The left and right panels take the full height of the
+frame.  With the mode off, windows follow `tuned-windows' alone."
   :global t
   :group 'tuned-panel
   (if tuned-panel-mode
