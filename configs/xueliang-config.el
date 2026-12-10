@@ -5,6 +5,7 @@
 ;; ============================================================
 (defconst xueliang-mac-p (eq system-type 'darwin))
 (defconst xueliang-win-p (eq system-type 'windows-nt))
+(defconst xueliang-linux-p (eq system-type 'gnu/linux))
 ;; The same font weight looks different per platform: `semi-bold' is right on
 ;; macOS, while Windows needs `medium' to get the same visual weight.
 (defconst xueliang-font-weight (if xueliang-win-p 'medium 'medium))
@@ -614,7 +615,7 @@ disappearing with the shell command's temporary buffer."
     (dolist (face '(default fixed-pitch fixed-pitch-serif variable-pitch))
       (set-face-attribute face nil :family font :weight xueliang-font-weight))
     (set-face-attribute 'default nil
-                        :height (if (eq system-type 'windows-nt) 120 180)))
+                        :height (if xueliang-win-p 110 180)))
   (setq-default line-spacing 0.06)
   ;; Direct CJK and symbol fallback on MacOS: avoids a slow full
   ;; system-font scan when drawing at the first time
@@ -643,12 +644,28 @@ disappearing with the shell command's temporary buffer."
 ;; The `spacemacs-theme` passes :background nil unless this is
 ;; non-nil, which Emacs 31 warns about. Load with highlights on, then
 ;; clear them below.
-(setq spacemacs-theme-org-highlight t) (or
- (ignore-errors (load-theme 'doom-moonlight t))
- (ignore-errors (load-theme 'doom-dark+ t))
- (ignore-errors (load-theme 'spacemacs-dark t))
- (ignore-errors (load-theme 'doom-tokyo-night t))
-)
+(setq spacemacs-theme-org-highlight t)
+
+;; Themes per platform: Windows starts from a light theme, macOS and Linux
+;; from a dark one.  Each list is a fallback chain, so a missing theme falls
+;; through to the next.
+(when xueliang-win-p
+  (or (ignore-errors (load-theme 'doom-acario-light t))
+      (ignore-errors (load-theme 'doom-moonlight t))
+      (ignore-errors (load-theme 'spacemacs-dark t))
+      (ignore-errors (load-theme 'doom-tokyo-night t))))
+
+(when xueliang-mac-p
+  (or (ignore-errors (load-theme 'doom-moonlight t))
+      (ignore-errors (load-theme 'spacemacs-dark t))
+      (ignore-errors (load-theme 'doom-dark+ t))
+      (ignore-errors (load-theme 'doom-tokyo-night t))))
+
+(when xueliang-linux-p
+  (or (ignore-errors (load-theme 'doom-moonlight t))
+      (ignore-errors (load-theme 'doom-dark+ t))
+      (ignore-errors (load-theme 'spacemacs-dark t))
+      (ignore-errors (load-theme 'doom-tokyo-night t))))
 
 ;; Remove the muddy background strip behind comments in `spacemacs-dark'
 (set-face-attribute 'font-lock-comment-face nil :background 'unspecified)
