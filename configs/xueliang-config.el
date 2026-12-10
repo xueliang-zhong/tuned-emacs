@@ -672,10 +672,8 @@ disappearing with the shell command's temporary buffer."
   (keymap-set isearch-mode-map "M-3" #'xueliang-isearch-insert-hash))
 
 ;; Priority Suggestions: 1 = high, 2 = medium, 3 = low
-(xueliang-idle-require 'org        0.5)   ; org-mode and its library, before the first .org file
-(xueliang-idle-require 'org-superstar 0.5) ; xueliang-org-setup turns these on for every .org file
+(xueliang-idle-require 'org      0.5)   ; org-mode and its library, before the first .org file
 (xueliang-idle-require 'evil-org 0.5)
-;; (xueliang-idle-require 'eshell 1.0)    ; eshell is preloaded by tuned-idle-preload
 
 ;; Garbage collection: keep the allocation budget high while working and
 ;; collect when idle.  tuned-early.el sets 128 MiB after startup; raise it

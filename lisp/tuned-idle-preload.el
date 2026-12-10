@@ -15,11 +15,11 @@
 
 ;;; Code:
 
-(defcustom tuned-idle-preload-features '(dired tuned-dired diff-mode)
+(defcustom tuned-idle-preload-features nil
   "Features to load while Emacs is idle, in this order.
-`diff-mode' is the library `tuned-git-show-mode' requires when it is first
-activated (about 11 ms).  eshell is not preloaded: its idle load was noticed
-as a stutter, so its first call pays the cost instead."
+Empty on purpose: `dired', `tuned-dired' and `diff-mode' were preloaded
+here and the work was noticed as a stutter while idle, so their first use
+pays the cost instead, as eshell's already did."
   :type '(repeat symbol)
   :group 'tuned-idle-preload)
 

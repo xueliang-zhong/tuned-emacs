@@ -108,7 +108,8 @@
   (tuned-load-module 'tuned-eshell))  ; the zsh history in eshell
 (tuned-load-module 'tuned-ivy-spinner)
 (tuned-load-module 'tuned-lookup)     ; K, without WoMan's synchronous formatting
-;; Heavy features (eshell, dired) load while Emacs is idle, not on first use.
+;; Idle preloader: warms the themes while Emacs is idle.  Its feature list
+;; is empty by default; a feature listed there loads while idle, not on use.
 (tuned-load-module 'tuned-idle-preload)
 (when (featurep 'tuned-idle-preload)
   (tuned-protect "idle preload" #'tuned-idle-preload-start))
