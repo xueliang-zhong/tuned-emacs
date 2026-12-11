@@ -42,5 +42,38 @@
         (should-not (string-match-p "checking\\.\\.\\." (buffer-string))))
       (kill-buffer "*tuned-spell-doctor*"))))
 
+;; Proved in lean/Tuned/SpellLocate.lean: a word is found as a whole symbol,
+;; then as a whole word, and only then as plain text.
+(ert-deftest tuned-spell-locate-finds-the-word-not-a-substring-of-another ()
+  "`foo' in `foo-bar' is not found inside the earlier `snafoo'."
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (insert "snafoo foo-bar\n")
+    (let ((entries (tuned-spell--locate-words '("foo") (current-buffer)
+                                              (point-min) (point-max))))
+      (should (= (length entries) 1))
+      (should (= (plist-get (car entries) :pos) 8)))))
+
+(ert-deftest tuned-spell-locate-keeps-words-of-punctuation-and-skips-missing ()
+  (with-temp-buffer
+    (insert "a -- b\nword here\n")
+    (let ((entries (tuned-spell--locate-words '("--" "word" "absent" "here")
+                                              (current-buffer)
+                                              (point-min) (point-max))))
+      (should (equal (mapcar (lambda (e) (plist-get e :word)) entries)
+                     '("--" "word" "here")))
+      (should (equal (mapcar (lambda (e) (plist-get e :pos)) entries)
+                     '(3 8 13))))))
+
+(ert-deftest tuned-spell-locate-reports-the-lines-of-a-narrowed-buffer ()
+  "The line is the buffer's own, not counted from the start of the narrowing."
+  (with-temp-buffer
+    (insert "one\ntwo\nthree\nmistake\n")
+    (narrow-to-region (progn (goto-char (point-min)) (forward-line 2) (point))
+                      (point-max))
+    (let ((entries (tuned-spell--locate-words '("mistake") (current-buffer)
+                                              (point-min) (point-max))))
+      (should (= (plist-get (car entries) :line) 4)))))
+
 (provide 'tuned-spell-tests)
 ;;; tuned-spell-tests.el ends here

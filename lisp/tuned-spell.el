@@ -112,33 +112,38 @@ output must not keep the CR in a word."
 (defun tuned-spell--locate-words (words buffer beg end)
   "Return entries for WORDS between BEG and END in BUFFER.
 WORDS must be in the order the checker printed them.  A word that
-cannot be found is skipped; the rest keep their positions."
+cannot be found is skipped; the rest keep their positions.
+
+Each word is looked for as a whole symbol, then as a whole word (the checker
+splits `foo-bar' in a Lisp buffer, where the dash is part of a symbol), and
+only then as plain text, which is for words of punctuation alone: plain text
+first would find `foo' inside an earlier `snafoo'.  The line is the buffer's
+own, whatever the narrowing."
   (with-current-buffer buffer
     (save-excursion
       (goto-char beg)
       (let ((case-fold-search t)
             entries)
         (dolist (word words)
-          (let ((from (point))
-                (re (concat "\\_<" (regexp-quote word) "\\_>")))
-            (if (re-search-forward re end t)
-                (let ((pos (match-beginning 0)))
-                  (push (list :buffer buffer
-                              :pos pos
-                              :line (line-number-at-pos pos)
-                              :word word
-                              :display (buffer-name buffer))
-                        entries))
-              ;; A word made only of punctuation has no word boundaries.
-              (goto-char from)
-              (when (search-forward word end t)
-                (let ((pos (match-beginning 0)))
-                  (push (list :buffer buffer
-                              :pos pos
-                              :line (line-number-at-pos pos)
-                              :word word
-                              :display (buffer-name buffer))
-                        entries))))))
+          (let* ((from (point))
+                 (quoted (regexp-quote word))
+                 (pos (or (and (re-search-forward
+                                (concat "\\_<" quoted "\\_>") end t)
+                               (match-beginning 0))
+                          (progn (goto-char from)
+                                 (and (re-search-forward
+                                       (concat "\\<" quoted "\\>") end t)
+                                      (match-beginning 0)))
+                          (progn (goto-char from)
+                                 (and (search-forward word end t)
+                                      (match-beginning 0))))))
+            (when pos
+              (push (list :buffer buffer
+                          :pos pos
+                          :line (line-number-at-pos pos t)
+                          :word word
+                          :display (buffer-name buffer))
+                    entries))))
         (nreverse entries)))))
 
 (defun tuned-spell--entry-candidate (entry)
