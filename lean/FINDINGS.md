@@ -139,6 +139,7 @@ requires `(HEAD`, which `fixed_subject_without_decoration`,
 `fixed_subject_with_decoration`, `fixed_subject_detached` and
 `fixed_subject_plain` pin down.  Latent rather than visible, fixed in
 `lisp/tuned-git-core.el`, ERT test `tuned-git-core-subject-keeps-a-leading-parenthesis`.
+This fix was a heuristic and is replaced by the delimited format of section 13.
 
 ## 7. A job limit of 0 made the package fetch wait out its whole deadline
 
@@ -285,4 +286,34 @@ The section's tags are now pushed one by one, and `new_is_in_order` proves the
 result is the index read left to right with sections opened in place, at every
 depth.  The ERT test `tuned-tagbar-flatten-keeps-the-order-of-the-index`
 covers plain, mixed, two-section and nested indexes and fails on the old code.
+
+## 13. The recent-commits list cuts a subject that starts with `(...)`
+
+`Tuned.GitPorcelain.old_format_is_ambiguous`:
+
+```lean
+theorem old_format_is_ambiguous :
+    renderOld "abc1".toList "WIP".toList "fix".toList =
+        renderOld "abc1".toList [] "(WIP) fix".toList ∧ ...
+```
+
+Section 6 fixed the subject of the *newest* commit with a rule that only a
+`(HEAD` decoration is skipped.  Reading `tuned-git-show-insert-commit`, which
+draws every line of the "Recent commits" list, showed the same regexp with no
+such rule: the other nine commits have no HEAD, and a subject like `(WIP) fix`
+was drawn as a *ref* named `WIP` followed by `fix`, parentheses gone.  The
+theorem shows why no regexp can be right: a commit with the ref `WIP` and the
+subject `fix` and a commit with no refs and the subject `(WIP) fix` print the
+same `--oneline --decorate` line.
+
+The status view now asks git for `--format=%h%x09%D%x09%s` (hash, ref names,
+subject, separated by tabs; `tuned-git-core-log-format`), and
+`tuned-git-core-log-fields` reads it.  `fields_round_trip` proves that any hex
+hash, any refs without a tab and any subject (a tab in the subject is fine)
+read back exactly, and `wip_subject_is_a_subject`, `refs_and_wip_subject`,
+`subject_may_hold_tabs` pin the cases.  `tuned-git-core-subject` and
+`tuned-git-show-insert-commit` both use it.  ERT tests:
+`tuned-git-core-log-fields-are-unambiguous`,
+`tuned-git-core-log-format-reads-a-real-log` (runs real `git log`) and
+`tuned-git-show-keeps-a-parenthesis-that-starts-a-subject`.
 

@@ -281,4 +281,89 @@ theorem subject_needs_a_hash :
     subjectFixed " fix".toList = [] ∧ subjectFixed "".toList = [] := by
   decide
 
+
+/-! ## The log format: why the subject needed a delimiter
+
+`--oneline --decorate` joins hash, refs and subject with spaces, and writes the
+refs in parentheses only when there are some.  A commit with the refs `WIP`
+and the subject `fix` and a commit with no refs and the subject `(WIP) fix`
+print the same line.  No parser can be right for both.  The status view now
+asks git for `%h<TAB>%D<TAB>%s`. -/
+
+/-- A log line of `--oneline --decorate`: hash, refs in parentheses if any,
+subject. -/
+def renderOld (hash refs subject : Str) : Str :=
+  hash ++ ' ' :: (if refs = [] then subject else '(' :: (refs ++ ") ".toList ++ subject))
+
+/-- **Two different commits print the same line**, so the old format cannot be
+parsed back. -/
+theorem old_format_is_ambiguous :
+    renderOld "abc1".toList "WIP".toList "fix".toList =
+        renderOld "abc1".toList [] "(WIP) fix".toList ∧
+      ("WIP".toList, "fix".toList) ≠ ([], "(WIP) fix".toList) := by
+  decide
+
+/-- A log line of the tab format: `%h<TAB>%D<TAB>%s`. -/
+def renderTab (hash refs subject : Str) : Str :=
+  hash ++ '\t' :: (refs ++ '\t' :: subject)
+
+/-- `tuned-git-core-log-fields`: hash of hex digits, a tab, refs without a tab,
+a tab, the rest. -/
+def fields (line : Str) : Option (Str × Str × Str) :=
+  let hash := line.takeWhile isHex
+  match line.drop hash.length with
+  | '\t' :: rest =>
+      if hash = [] then none
+      else
+        let refs := rest.takeWhile (· ≠ '\t')
+        match rest.drop refs.length with
+        | '\t' :: subject => some (hash, refs, subject)
+        | _ => none
+  | _ => none
+
+theorem takeWhile_then_stop (p : Char → Bool) (h : Str) (d : Char) (x : Str)
+    (hall : ∀ c ∈ h, p c = true) (hd : p d = false) :
+    (h ++ d :: x).takeWhile p = h ∧ (h ++ d :: x).drop h.length = d :: x := by
+  induction h with
+  | nil => simp [hd]
+  | cons c rest ih =>
+      have hc := hall c (by simp)
+      have := ih (fun e he => hall e (by simp [he]))
+      simp [List.takeWhile_cons, hc, this.1, this.2]
+
+/-- **The tab format reads back exactly what was written**: any hash of hex
+digits, any refs without a tab, any subject, `(WIP)` first or not. -/
+theorem fields_round_trip (hash refs subject : Str) (hne : hash ≠ [])
+    (hhex : ∀ c ∈ hash, isHex c = true) (hrefs : '\t' ∉ refs) :
+    fields (renderTab hash refs subject) = some (hash, refs, subject) := by
+  have tab_not_hex : isHex '\t' = false := by decide
+  have h1 := takeWhile_then_stop isHex hash '\t' (refs ++ '\t' :: subject) hhex tab_not_hex
+  have h2 := takeWhile_then_stop (· ≠ '\t') refs '\t' subject
+    (fun c hc => by
+      have : c ≠ '\t' := fun e => hrefs (e ▸ hc)
+      simpa using this)
+    (by simp)
+  unfold fields renderTab
+  simp only [h1.1, h1.2, if_neg hne, h2.1, h2.2]
+
+/-- The subject `(WIP) fix` with no refs is a subject. -/
+theorem wip_subject_is_a_subject :
+    fields "abc1\t\t(WIP) fix".toList = some ("abc1".toList, [], "(WIP) fix".toList) := by
+  decide
+
+/-- Refs and the same subject are refs and a subject. -/
+theorem refs_and_wip_subject :
+    fields "abc1\tHEAD -> main\t(WIP) fix".toList
+      = some ("abc1".toList, "HEAD -> main".toList, "(WIP) fix".toList) := by
+  decide
+
+/-- A subject may hold tabs: only the first two separate fields. -/
+theorem subject_may_hold_tabs :
+    fields "abc1\t\ta\tb".toList = some ("abc1".toList, [], "a\tb".toList) := by
+  decide
+
+/-- The old space format is not read. -/
+theorem old_format_is_not_read : fields "abc1 (WIP) fix".toList = none := by
+  decide
+
 end Tuned.GitPorcelain
