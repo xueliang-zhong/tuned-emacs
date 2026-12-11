@@ -78,6 +78,7 @@ jobs:
             tests/tuned-help-tests.el \
             tests/tuned-completion-tests.el \
             tests/tuned-spell-tests.el \
+            tests/tuned-doctor-tests.el \
             tests/tuned-git-status-tests.el \
             tests/tuned-tagbar-tests.el \
             tests/tuned-quickfix-tests.el \
