@@ -55,11 +55,18 @@
       (should-not sections)
       (should (string-match-p "Binary files differ" (buffer-string))))))
 
+(ert-deftest tuned-git-show-keeps-a-parenthesis-that-starts-a-subject ()
+  "`(WIP) fix' without refs is shown whole, and not as a ref named WIP."
+  (with-temp-buffer
+    (tuned-git-show-insert-commit "abc1234\t\t(WIP) fix it")
+    (should (string-match-p "abc1234 (WIP) fix it" (buffer-string)))
+    (should-not (get-text-property (+ (point-min) 8) 'face))))
+
 (ert-deftest tuned-git-show-inserts-a-commit-with-faces ()
   "A log line keeps its hash property and drops HEAD decoration."
   (with-temp-buffer
     (tuned-git-show-insert-commit
-     "abc1234 (HEAD -> main, origin/main) a subject")
+     "abc1234\tHEAD -> main, origin/main\ta subject")
     (should (equal (get-text-property (point-min) 'tuned-git-status-commit)
                    "abc1234"))
     (should (string-match-p "abc1234" (buffer-string)))

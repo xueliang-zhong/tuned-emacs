@@ -60,15 +60,25 @@ The output is NUL-separated (`-z'); a newline also ends the line."
     (when (string-match "\\`## [^ \n]+\\.\\.\\.\\([^ \n]+\\)" line)
       (match-string 1 line))))
 
+(defconst tuned-git-core-log-format "--format=%h%x09%D%x09%s"
+  "The `git log' format the status view reads: hash, ref names, subject.
+The fields are separated by tabs.  `--oneline --decorate' separates them by
+spaces, and a subject that starts with a parenthesised word, \"(WIP) fix\",
+then cannot be told from the `(refs) ' that follow a hash.")
+
+(defun tuned-git-core-log-fields (line)
+  "Return (HASH REFS SUBJECT) for one LINE of `git log' in the status format.
+REFS is the list of ref names as git prints it, \"\" for none.  Nil when LINE
+is not in `tuned-git-core-log-format'.  The subject may hold tabs itself:
+only the first two separate fields."
+  (when (string-match "\\`\\([0-9a-f]+\\)\t\\([^\t]*\\)\t\\(.*\\)\\'" line)
+    (list (match-string 1 line) (match-string 2 line) (match-string 3 line))))
+
 (defun tuned-git-core-subject (log)
   "Return the newest commit's subject from LOG output.
-LOG is `git log --oneline --decorate': the newest commit is HEAD, so its
-decoration, when it has one, starts with \"(HEAD\".  A subject that starts
-with a parenthesised word of its own, \"(WIP) fix\", stays whole."
-  (let ((line (car (split-string log "\n"))))
-    (if (string-match "\\`[0-9a-f]+ \\(?:(HEAD[^)]*) \\)?\\(.*\\)\\'" line)
-        (match-string 1 line)
-      "")))
+LOG is `git log' in `tuned-git-core-log-format', newest commit first."
+  (or (nth 2 (tuned-git-core-log-fields (car (split-string log "\n"))))
+      ""))
 
 (defun tuned-git-core-entries (status)
   "Return (STAGED UNSTAGED UNTRACKED) file entries from STATUS output.

@@ -192,30 +192,27 @@ not write another module's buffer-local state."
         sections))))
 
 (defun tuned-git-show-insert-commit (line)
-  "Insert one LINE from `git log --oneline --decorate' with faces."
-  (if (not (string-match "\\`\\([0-9a-f]+\\) \\(?:(\\([^)]*\\)) \\)?\\(.*\\)\\'" line))
-      (insert (concat line "\n"))
-    ;; Capture the groups before `split-string' overwrites the match data.
-    (let* ((hash (match-string 1 line))
-           (refs-raw (match-string 2 line))
-           (subject (or (match-string 3 line) ""))
-           (refs (and refs-raw
-                      (seq-remove (lambda (ref)
-                                    (or (string-prefix-p "HEAD -> " ref)
-                                        (string-prefix-p "origin/HEAD -> " ref)
-                                        (string= ref "origin/HEAD")))
-                                  (split-string refs-raw ", " t))))
-           (text (concat
-                  (propertize hash 'face 'tuned-git-status-hash)
-                  " "
-                  (if refs
-                      (concat (mapconcat (lambda (ref)
-                                           (propertize ref 'face 'tuned-git-status-ref))
-                                         refs " ")
-                              " ")
-                    "")
-                  subject "\n")))
-      (insert (propertize text 'tuned-git-status-commit hash)))))
+  "Insert one LINE of `git log' in `tuned-git-core-log-format' with faces."
+  (if-let* ((fields (tuned-git-core-log-fields line)))
+      (let* ((hash (nth 0 fields))
+             (subject (nth 2 fields))
+             (refs (seq-remove (lambda (ref)
+                                 (or (string-prefix-p "HEAD -> " ref)
+                                     (string-prefix-p "origin/HEAD -> " ref)
+                                     (string= ref "origin/HEAD")))
+                               (split-string (nth 1 fields) ", " t)))
+             (text (concat
+                    (propertize hash 'face 'tuned-git-status-hash)
+                    " "
+                    (if refs
+                        (concat (mapconcat (lambda (ref)
+                                             (propertize ref 'face 'tuned-git-status-ref))
+                                           refs " ")
+                                " ")
+                      "")
+                    subject "\n")))
+        (insert (propertize text 'tuned-git-status-commit hash)))
+    (insert (concat line "\n"))))
 
 (defun tuned-git-show--show-line-face (line)
   "Return the face for one LINE of `git show' diff output."

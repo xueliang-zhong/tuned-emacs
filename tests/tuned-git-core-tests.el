@@ -35,20 +35,54 @@
                  "detached HEAD"))
   (should (equal (tuned-git-core-branch "## No commits yet on main\0") "main"))
   (should (equal (tuned-git-core-subject
-                  "abc123 (HEAD -> main, origin/main) a subject\n")
+                  "abc123\tHEAD -> main, origin/main\ta subject\n")
                  "a subject"))
   (should (equal (tuned-git-core-subject "not a log line") "")))
 
+(ert-deftest tuned-git-core-log-fields-are-unambiguous ()
+  "A subject that starts with `(WIP)' is a subject, with or without refs.
+`--oneline --decorate' could not tell it from the refs; the tab format can.
+Proved in lean/Tuned/GitPorcelain.lean (`fields_header')."
+  (should (equal (tuned-git-core-log-fields "abc1\t\t(WIP) fix")
+                 '("abc1" "" "(WIP) fix")))
+  (should (equal (tuned-git-core-log-fields "abc1\tHEAD -> main\t(WIP) fix")
+                 '("abc1" "HEAD -> main" "(WIP) fix")))
+  (should (equal (tuned-git-core-log-fields "abc1\tHEAD -> main, origin/main, tag: v1\tfix")
+                 '("abc1" "HEAD -> main, origin/main, tag: v1" "fix")))
+  ;; A subject may hold a tab; only the first two separate fields.
+  (should (equal (tuned-git-core-log-fields "abc1\t\ta\tb\tc") '("abc1" "" "a\tb\tc")))
+  (should (equal (tuned-git-core-log-fields "abc1\t\t") '("abc1" "" "")))
+  ;; Not the status format.
+  (should-not (tuned-git-core-log-fields "abc1 (WIP) fix"))
+  (should-not (tuned-git-core-log-fields ""))
+  (should-not (tuned-git-core-log-fields "\tx\ty")))
+
 (ert-deftest tuned-git-core-subject-keeps-a-leading-parenthesis ()
-  "A subject that starts with `(WIP)' is not mistaken for a decoration.
-Proved in lean/Tuned/GitPorcelain.lean."
-  (should (equal (tuned-git-core-subject "abc1 (WIP) fix") "(WIP) fix"))
-  (should (equal (tuned-git-core-subject "abc1 (HEAD -> main) (WIP) fix") "(WIP) fix"))
-  (should (equal (tuned-git-core-subject "abc1 (HEAD -> main, origin/main) fix") "fix"))
-  (should (equal (tuned-git-core-subject "abc1 (HEAD) fix") "fix"))
-  (should (equal (tuned-git-core-subject "abc1 (x)") "(x)"))
-  (should (equal (tuned-git-core-subject "abc1 fix the thing\nabc0 older") "fix the thing"))
+  (should (equal (tuned-git-core-subject "abc1\t\t(WIP) fix") "(WIP) fix"))
+  (should (equal (tuned-git-core-subject "abc1\tHEAD -> main\t(WIP) fix") "(WIP) fix"))
+  (should (equal (tuned-git-core-subject "abc1\tHEAD -> main, origin/main\tfix") "fix"))
+  (should (equal (tuned-git-core-subject "abc1\t\t(x)") "(x)"))
+  (should (equal (tuned-git-core-subject "abc1\t\tfix the thing\nabc0\t\tolder") "fix the thing"))
   (should (equal (tuned-git-core-subject "") "")))
+
+(ert-deftest tuned-git-core-log-format-reads-a-real-log ()
+  "The format `git log' prints is the one the parser reads."
+  (let ((repo (tuned-git-test-repo)))
+    (unwind-protect
+        (let ((default-directory repo))
+          (with-temp-buffer
+            (call-process (tuned-git-core-executable) nil t nil
+                          "-c" "user.name=t" "-c" "user.email=t@example.org"
+                          "commit" "--allow-empty" "-q" "-m" "(WIP) first\tword")
+            (erase-buffer)
+            (call-process (tuned-git-core-executable) nil t nil
+                          "log" "--no-color" "-n" "1" tuned-git-core-log-format)
+            (let ((fields (tuned-git-core-log-fields
+                           (car (split-string (buffer-string) "\n")))))
+              (should fields)
+              (should (equal (nth 2 fields) "(WIP) first\tword"))
+              (should (string-match-p "HEAD" (nth 1 fields))))))
+      (delete-directory repo t))))
 
 (ert-deftest tuned-git-core-entries-ignore-the-old-path-of-a-rename ()
   "The record after a rename holds only the old path, even when it looks

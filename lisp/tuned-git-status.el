@@ -866,7 +866,7 @@ starts four processes instead of over fifty."
   (let ((results (make-hash-table :test #'eq))
         (pending 4))
     (with-current-buffer buffer
-      (dolist (spec '((log "log" "--oneline" "--decorate" "--no-color" "-n" "10")
+      (dolist (spec `((log "log" "--no-color" "-n" "10" ,tuned-git-core-log-format)
                       (status "status" "--porcelain=v1" "--branch" "-z")
                       (unstaged "diff" "--no-color" "--no-ext-diff")
                       (staged "diff" "--cached" "--no-color" "--no-ext-diff")))
