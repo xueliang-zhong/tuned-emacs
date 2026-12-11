@@ -393,11 +393,15 @@ lists, while `RET' in the dashboard can still show it."
     (should (equal (tuned-jobs--state-string task) "failed (exit 2)"))))
 
 (ert-deftest tuned-jobs-truncate-keeps-the-width ()
-  "Short text is untouched; long text is cut and ends with an ellipsis."
+  "Short text is untouched; long text is cut and ends with an ellipsis.
+A non-positive width keeps nothing, so the result never exceeds it."
   (should (equal (tuned-jobs--truncate "abc" 3) "abc"))
   (let ((text (tuned-jobs--truncate "abcdef" 4)))
     (should (= (string-width text) 4))
-    (should (string-suffix-p "…" text))))
+    (should (string-suffix-p "…" text)))
+  (should (equal (tuned-jobs--truncate "abcdef" 0) ""))
+  (should (equal (tuned-jobs--truncate "abcdef" -3) ""))
+  (should (equal (tuned-jobs--truncate "" 0) "")))
 
 (ert-deftest tuned-jobs-drop-removes-the-task-and-its-hidden-log ()
   "Dropping a finished task also kills a log that is not on screen."

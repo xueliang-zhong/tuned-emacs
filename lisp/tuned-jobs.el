@@ -268,10 +268,13 @@ A failure usually ends with the line that says why, after progress."
                 (split-string text "\n"))))))
 
 (defun tuned-jobs--truncate (text width)
-  "Return TEXT cut to WIDTH columns, with an ellipsis when it is cut."
-  (if (<= (string-width text) width)
-      text
-    (concat (truncate-string-to-width text (max 0 (1- width))) "…")))
+  "Return TEXT cut to WIDTH columns, with an ellipsis when it is cut.
+A non-positive WIDTH keeps nothing: the result is the empty string, not an
+ellipsis that would be one column wider than the requested width."
+  (cond
+   ((<= (string-width text) width) text)
+   ((<= width 0) "")
+   (t (concat (truncate-string-to-width text (1- width)) "…"))))
 
 (defun tuned-jobs--notify (task)
   "Report TASK when its policy asks for a report."
