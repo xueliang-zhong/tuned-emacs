@@ -1103,6 +1103,12 @@ ARGS are the arguments of `ivy-read'; other callers' are left as they are."
 (with-eval-after-load 'org-indent
   (setq org-indent-agent-active-delay '(0 0 60000)))
 
+;; tuned-org-indent replaces org-indent's per-line pass (about 6x faster on a 2 MB file,
+;; same text properties) and indents the windows first.
+(with-eval-after-load 'org-indent
+  (require 'tuned-org-indent)
+  (tuned-org-indent-mode 1))
+
 ;; The single-dot spinner that shows org-indent working: see the Util functions in this file.
 (with-eval-after-load 'org-indent (xueliang-org-indent-spinner-install))
 
