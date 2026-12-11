@@ -22,6 +22,10 @@ Bind `tuned-dired--warmed-up' to nil inside BODY to test the first listing."
   (declare (indent 1))
   `(let* ((,var (file-name-as-directory (make-temp-file "tuned-dired-test-" t)))
           (tuned-dired--warmed-up t))
+     ;; Windows lists every folder asynchronously by design; these tests pin the
+     ;; in-process path, so they run it as macOS and Linux do.  The test that
+     ;; pins the Windows rule stubs the predicate itself.
+     (cl-letf (((symbol-function 'tuned-async-windows-p) (lambda () nil)))
      (unwind-protect
          (progn
            (with-temp-file (expand-file-name "a.txt" ,var) (insert "hello\nworld\n"))
@@ -32,7 +36,7 @@ Bind `tuned-dired--warmed-up' to nil inside BODY to test the first listing."
            (with-temp-file (expand-file-name "inner.txt" (expand-file-name "sub" ,var))
              (insert "x"))
            ,@body)
-       (delete-directory ,var t))))
+       (delete-directory ,var t)))))
 
 (defun tuned-dired-test--preview-text ()
   (with-current-buffer tuned-dired-preview-buffer-name
