@@ -36,10 +36,10 @@
 (require 'tuned-git-test-kit)
 
 (defconst tuned-command-latency-exempt
-  '((tuned-eshell . "the first call loads eshell, and the zsh history is read then; the
-idle preload that hid this was removed on purpose, as it stuttered while idle.
-Trimming eshell-modules-list only saves about 20 ms (eshell-term), so the rest
-is the price of that choice.  Its time is still measured and logged.")
+  '((tuned-eshell . "the first call loads eshell and its modules, about 100 ms; the idle
+preload that hid this was removed on purpose, as it stuttered while idle.  The
+unused modules are already left out (`tuned-eshell-unused-modules').  Its time is
+still measured and logged.")
     (tuned-dired . "the first call loads dired, about 30 ms; the idle preload that hid
 this was removed on purpose, as it stuttered while idle.  Its time is still
 measured and logged."))

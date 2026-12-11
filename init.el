@@ -105,7 +105,7 @@
 (with-eval-after-load 'org
   (tuned-load-module 'tuned-org-babel-async))
 (with-eval-after-load 'eshell
-  (tuned-load-module 'tuned-eshell))  ; the zsh history in eshell
+  (tuned-load-module 'tuned-eshell))  ; eshell defaults, and the shell tab of the panel
 (tuned-load-module 'tuned-ivy-spinner)
 (tuned-load-module 'tuned-lookup)     ; K, without WoMan's synchronous formatting
 ;; Idle preloader: warms the themes while Emacs is idle.  Its feature list
