@@ -317,3 +317,44 @@ read back exactly, and `wip_subject_is_a_subject`, `refs_and_wip_subject`,
 `tuned-git-core-log-format-reads-a-real-log` (runs real `git log`) and
 `tuned-git-show-keeps-a-parenthesis-that-starts-a-subject`.
 
+## 14. A `!` in an ivy query matched everything
+
+`Tuned.IvyOrderless.old_accepts_the_excluded_word`:
+
+```lean
+theorem old_accepts_the_excluded_word :
+    satisfies (compileOld ["foo", "!bar"]) "foo-bar" = true
+```
+
+`orderless-ivy-re-builder` is
+`(mapcar (lambda (x) (cons x t)) (cdr (orderless-compile str)))`.  orderless
+1.8's `!` dispatcher is `orderless-not`, which returns a *predicate*, and the
+adapter keeps only the regexps: `!bar` compiled to nothing, so `"foo !bar"`
+accepted `"foo-bar"`.  The old `ivy--regex-plus` did negate with `!`, so this
+would have been a regression hidden by the adapter's silence.
+
+The wrapper compiles a word without its `!` and emits ivy's negative matcher,
+`(RE . nil)`.  `ivy--re-filter` applies it to a whole candidate and
+`swiper-isearch` applies it to one line, so the negation works in both.
+`orderless-without-literal` was the first attempt, but its regexp is anchored
+to the whole string (`\`` ... `\'`), so it can never match a line of a swiper
+buffer; the model and the ERT test pin the negative-matcher shape instead.
+`new_rejects_the_excluded_word` and `new_keeps_the_others` pin the two
+outcomes, and `new_negation_is_literal` proves the negated condition is exactly
+"the candidate does not contain the word".
+
+A lone `!` adds no condition (`lone_bang_adds_no_condition`), a trailing `!`
+negates as well (`suffix_bang_also_negates`), and without a bang the wrapper
+and the raw adapter agree (`new_agrees_on_plain_words`).  An escaped space
+stays inside one word, as orderless splits it, so `"foo\ bar"` matches the
+literal `"foo bar"` (ERT test `tuned-ivy-a-backslash-quotes-a-space`).
+
+The same change moved the lists from `ivy--regex-plus` to orderless.  The old
+comment claimed the words matched in any order, but `ivy--regex-plus` joins
+them with `.*`: `regex_plus_rejects_out_of_order` proves `"fo ba"` did not find
+`"bar-foo"`.  `new_order_independent` proves that permuting the words cannot
+change the answer now.
+
+ERT: `tests/tuned-ivy-tests.el` covers the builder, the negations, the
+dispatchers, the highlighting and the swiper line filter.  The suite is run by
+`emacs -Q`, so it activates the profile's `elpa-MAJOR.MINOR` directory first.

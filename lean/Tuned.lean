@@ -21,3 +21,4 @@ import Tuned.SpellLocate
 import Tuned.LookupClean
 import Tuned.DoctorVersion
 import Tuned.TagbarFlatten
+import Tuned.IvyOrderless
