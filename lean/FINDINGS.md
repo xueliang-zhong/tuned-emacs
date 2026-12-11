@@ -185,3 +185,36 @@ full 15 s deadline and passes now in milliseconds.  The variable is a plain
   that looks like `?? a` adds nothing) and `entries_bounded`.  One observation
   that is not changed: a conflicted file (`UU`) is listed in both the staged
   and the unstaged section (`unmerged_is_listed_twice`).
+
+## 9. A misspelled word is located inside another word
+
+`Tuned.SpellLocate.old_rule_picks_a_substring_of_another_word`:
+
+```lean
+theorem old_rule_picks_a_substring_of_another_word :
+    locateOld "snafoo foo-bar".toList "foo".toList 0 14 = some 3
+theorem fixed_rule_finds_the_word :
+    locateFixed "snafoo foo-bar".toList "foo".toList 0 14 = some 7
+```
+
+`tuned-spell--locate-words` looked for each word as a whole symbol and, when
+that failed, as plain text.  The plain search was written for words of
+punctuation only, but it runs for every word the first search misses.  In a
+Lisp buffer `-` is part of a symbol, so the checker's `foo` from `foo-bar` is
+not a whole symbol, and the plain search found `foo` inside the earlier
+`snafoo`: the entry points at the wrong place and the next word is searched
+from there.  The search now tries the whole word (`\<foo\>`) between the two
+(`fixed_rule_finds_the_word`), keeps the plain search for punctuation
+(`fixed_rule_keeps_the_plain_search`), and never changes what the symbol search
+found (`fixed_keeps_symbol_matches`).  `search_sound` and `next_start_is_after`
+prove a found position is in range, really holds the word, and that positions
+advance.  The ERT test
+`tuned-spell-locate-finds-the-word-not-a-substring-of-another` fails on the old
+code.
+
+A second, plain defect was found while reading the same function, with no
+model needed: `(line-number-at-pos pos)` counts from the start of a narrowing,
+so a narrowed buffer listed `file:2:` for its fourth line.  It now passes
+ABSOLUTE.  The ERT test `tuned-spell-locate-reports-the-lines-of-a-narrowed-buffer`
+fails on the old code.
+

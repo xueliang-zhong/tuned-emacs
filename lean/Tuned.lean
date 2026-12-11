@@ -17,3 +17,4 @@ import Tuned.CompletionWindow
 import Tuned.DiredBinary
 import Tuned.GitDiffPath
 import Tuned.FetchJobs
+import Tuned.SpellLocate
