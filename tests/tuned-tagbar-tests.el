@@ -60,6 +60,31 @@
   (let ((tuned-tagbar-icon-style 'none))
     (should (equal "" (tuned-tagbar--icon 'function t)))))
 
+;; Proved in lean/Tuned/TagbarFlatten.lean: the old flattening appended a
+;; section's items to a list that is reversed at the end, so a section came out
+;; backwards and ahead of the items before it.
+(ert-deftest tuned-tagbar-flatten-keeps-the-order-of-the-index ()
+  (require 'imenu)
+  (cl-flet ((names (index)
+              (mapcar (lambda (item) (substring-no-properties (car item)))
+                      (tuned-tagbar--flatten-imenu index))))
+    ;; Plain items.
+    (should (equal (names '(("a" . 1) ("b" . 2) ("c" . 3))) '("a" "b" "c")))
+    ;; A section between plain items stays between them, in order.
+    (should (equal (names '(("A" . 1) ("Sec" ("x" . 2) ("y" . 3)) ("B" . 4)))
+                   '("A" "x" "y" "B")))
+    ;; Two sections keep their own order and their order among themselves.
+    (should (equal (names '(("S1" ("a" . 1) ("b" . 2)) ("S2" ("c" . 3) ("d" . 4))))
+                   '("a" "b" "c" "d")))
+    ;; A section inside a section.
+    (should (equal (names '(("O" ("p" . 1) ("I" ("q" . 2) ("r" . 3)) ("s" . 4)) ("t" . 5)))
+                   '("p" "q" "r" "s" "t")))
+    ;; Each item keeps the title of its own section.
+    (let ((items (tuned-tagbar--flatten-imenu
+                  '(("S1" ("a" . 1)) ("S2" ("b" . 2))))))
+      (should (equal (mapcar (lambda (item) (tuned-tagbar--group-title item nil)) items)
+                     '("S1" "S2"))))))
+
 ;; The tags of an Emacs Lisp buffer, from its imenu index.
 (defconst tuned-tagbar-tests--source
   "(defun tuned-tagbar-test-fn () nil)\n(defvar tuned-tagbar-test-var nil)\n")

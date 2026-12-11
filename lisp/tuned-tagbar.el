@@ -397,8 +397,11 @@ no title, so they are shown under \"Tags\"."
   (let (items)
     (dolist (entry index)
       (if (imenu--subalist-p entry)
-          (setq items (append items
-                              (tuned-tagbar--flatten-imenu (cdr entry) (car entry))))
+          ;; ITEMS is newest first, as the `push' below builds it and the
+          ;; final `nreverse' expects: the section's items go in one by one.
+          ;; Appending them in order would be reversed by that `nreverse'.
+          (dolist (item (tuned-tagbar--flatten-imenu (cdr entry) (car entry)))
+            (push item items))
         (when (and (consp entry) (stringp (car entry)))
           (let ((name (copy-sequence (car entry))))
             (when section
