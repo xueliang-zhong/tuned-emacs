@@ -693,23 +693,23 @@ disappearing with the shell command's temporary buffer."
 (xueliang-idle-require 'evil-org 0.5)
 
 ;; Garbage collection: keep the allocation budget high while working and
-;; collect when idle.  tuned-early.el sets 128 MiB after startup; raise it
-;; here so a burst of typing does not collect in the middle of a redisplay.
+;; collect when Emacs loses the focus.  tuned-early.el sets 128 MiB after
+;; startup; raise it here so a burst of typing does not collect in the
+;; middle of a redisplay.
 ;;
-;; The idle collection runs from an idle timer: once per idle stretch, after
-;; a second without input, and only when enough was allocated since the last
-;; collection to be worth it.  The old version polled every second and
-;; collected every five seconds for as long as Emacs sat idle: 10 full
-;; collections a minute, 50 ms each, freeing nothing, and waking the CPU
-;; all day.  Idle Emacs allocates almost nothing, so now it does not collect.
-(defvar xueliang-gc-timer nil
-  "The idle timer that collects garbage, or nil.")
-
+;; The collection takes about 100 ms and costs the same whenever it runs: the
+;; time follows the live data, not the garbage, so a smaller budget would
+;; only repeat it.  It used to run from an idle timer, a second after the
+;; last key, and a key pressed during it waited for the whole pause, at a
+;; moment nobody could predict.  Now it runs when no frame has the focus:
+;; the user is in another application and nothing can wait for it.  It runs
+;; only when enough was allocated since the last collection to be worth it.
+;; Idle Emacs allocates almost nothing, so it does not collect.
 (defconst xueliang-gc-cons-threshold (* 256 1024 1024)
   "Allocation budget while working, in bytes.")
 
 (defconst xueliang-gc-idle-min-allocated (* 32 1024 1024)
-  "Bytes allocated since the last collection before an idle one runs.")
+  "Bytes allocated since the last collection before a focus-loss one runs.")
 
 (defun xueliang-gc-allocated ()
   "Return an estimate of the bytes allocated since Emacs started.
@@ -731,12 +731,11 @@ disappearing with the shell command's temporary buffer."
   "Raise the allocation budget after startup."
   (setq gc-cons-threshold xueliang-gc-cons-threshold))
 
-(defun xueliang-gc-collect-when-idle ()
-  "Collect garbage after a second of idle time, if there is enough of it.
-The idle timer calls this once per idle stretch, so a collection never
-interrupts typing or a redisplay.  The minibuffer is left alone because a
-collection there would stall completion."
-  (when (and (not (active-minibuffer-window))
+(defun xueliang-gc-collect-when-unfocused ()
+  "Collect garbage when no frame has the focus, if there is enough of it.
+A collection in the minibuffer is skipped: the next focus loss does it."
+  (when (and (not (seq-some #'frame-focus-state (frame-list)))
+             (not (active-minibuffer-window))
              (> (- (xueliang-gc-allocated) xueliang-gc-allocated-at-last)
                 xueliang-gc-idle-min-allocated))
     (garbage-collect)))
@@ -745,10 +744,7 @@ collection there would stall completion."
 ;; Append: tuned-early.el also sets the threshold from `emacs-startup-hook',
 ;; and `add-hook' puts a new function at the front, so ours must come after.
 (add-hook 'emacs-startup-hook #'xueliang-gc-raise-threshold t)
-(when (timerp xueliang-gc-timer)
-  (cancel-timer xueliang-gc-timer))
-(setq xueliang-gc-timer
-      (run-with-idle-timer 1 t #'xueliang-gc-collect-when-idle))
+(add-function :after after-focus-change-function #'xueliang-gc-collect-when-unfocused)
 
 ;; ============================================================
 ;; Global Settings
@@ -801,6 +797,15 @@ collection there would stall completion."
       compilation-scroll-output 'first-error)
 
 ;; Performance: Disable bidirectional text for speed
+;; Fewer layout passes: a window is sized in pixels in one pass instead of whole
+;; columns and rows in several, and the frame keeps its size when a font, menu
+;; bar or tool bar changes.  The font caches are not compacted at each
+;; collection; with CJK text they are large, and compacting them is slow.
+(setq window-resize-pixelwise t
+      frame-resize-pixelwise t
+      frame-inhibit-implied-resize t
+      inhibit-compacting-font-caches t)
+
 (setq-default bidi-display-reordering nil
               bidi-paragraph-direction 'left-to-right
               scroll-margin 0)
