@@ -291,7 +291,9 @@ loader stops, so it can both draw and clear the loader.  ARGS is a plist:
 
   :frames    frames to cycle, default `tuned-spinner-default-frames'
   :interval  seconds per frame, default `tuned-spinner-interval'
-  :limit     stop after this many frames; nil runs until stopped
+  :limit     stop after this many ticks; nil runs until stopped.  The first
+             frame is drawn before the first tick, so :limit 0 still draws
+             one frame and :limit 1 draws two.
 
 Frames are drawn in the `tuned-spinner' face.  The first frame is drawn
 before this function returns.  Return the state."
