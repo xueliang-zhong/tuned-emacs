@@ -82,15 +82,20 @@ patterns are fontified.")
   (bound-and-true-p tuned-root))
 
 (defun tuned-doctor--version-string ()
-  "Return the distribution version, or `unknown'."
-  (or (and (boundp 'tuned-version) tuned-version)
-      (let* ((root (tuned-doctor--distro-root))
-             (file (and root (expand-file-name "VERSION" root))))
-        (when (and file (file-regular-p file))
-          (with-temp-buffer
-            (insert-file-contents file)
-            (string-trim (buffer-string)))))
-      "unknown"))
+  "Return the distribution version, or `unknown'.
+An empty VERSION file is no version: it would otherwise pass the check with
+a blank line."
+  (let ((version
+         (or (and (boundp 'tuned-version) tuned-version)
+             (let* ((root (tuned-doctor--distro-root))
+                    (file (and root (expand-file-name "VERSION" root))))
+               (when (and file (file-regular-p file))
+                 (with-temp-buffer
+                   (insert-file-contents file)
+                   (string-trim (buffer-string))))))))
+    (if (and (stringp version) (not (string-empty-p version)))
+        version
+      "unknown")))
 
 (defun tuned-doctor--check-version ()
   "Check that VERSION is readable."

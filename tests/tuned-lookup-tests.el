@@ -14,6 +14,23 @@ It must be nil: the module loads the library only when a page arrives.")
 
 ;;; The topic
 
+(ert-deftest tuned-lookup-clean-keeps-a-plus-that-ends-a-name ()
+  "`g++' and `gtk+' are topics; a stray plus after a space or a comma is not."
+  (should (equal "g++" (tuned-lookup--clean "g++")))
+  (should (equal "g++" (tuned-lookup--clean " (g++), ")))
+  (should (equal "c++filt" (tuned-lookup--clean "c++filt")))
+  (should (equal "gtk+" (tuned-lookup--clean "gtk+.")))
+  (should (equal "x" (tuned-lookup--clean "x +")))
+  (should (equal "" (tuned-lookup--clean "+ ++")))
+  (should (equal "foo" (tuned-lookup--clean "foo,"))))
+
+(ert-deftest tuned-lookup-word-at-point-keeps-gplusplus ()
+  (with-temp-buffer
+    (insert "Compile with g++, then run.\n")
+    (goto-char (point-min))
+    (search-forward "g+")
+    (should (equal "g++" (tuned-lookup-word-at-point)))))
+
 (ert-deftest tuned-lookup-word-keeps-a-lisp-name ()
   "A hyphenated name is one topic, not two words."
   (with-temp-buffer

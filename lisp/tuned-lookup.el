@@ -96,12 +96,30 @@ result window, and only then split a new one.")
 A leading hyphen is literal in `skip-chars' syntax, and `[:alnum:]'
 takes letters and digits from every script, not only ASCII.")
 
+(defun tuned-lookup--trim-tail (text)
+  "Return TEXT without the punctuation at its end.
+A run of `+' stays when a letter, digit or `_' comes right before it: it is
+part of the name, as in `g++', `c++filt' and `gtk+'.  Any other `+' goes."
+  (let ((end (length text)))
+    (while (and (> end 0)
+                (let ((c (aref text (1- end))))
+                  (if (eq c ?+)
+                      (let ((start (1- end)))
+                        (while (and (> start 0) (eq (aref text (1- start)) ?+))
+                          (setq start (1- start)))
+                        (not (and (> start 0)
+                                  (string-match-p "[[:alnum:]_]"
+                                                  (string (aref text (1- start)))))))
+                    (not (string-match-p "[[:alnum:]_]" (string c))))))
+      (setq end (1- end)))
+    (substring text 0 end)))
+
 (defun tuned-lookup--clean (text)
-  "Return TEXT without surrounding whitespace or punctuation."
+  "Return TEXT without surrounding whitespace or punctuation.
+A `+' that ends a name stays: `g++' is a topic, not `g'."
   (string-trim
    (replace-regexp-in-string "\\`[^[:alnum:]_]+" ""
-                             (replace-regexp-in-string
-                              "[^[:alnum:]_]+\\'" "" text))))
+                             (tuned-lookup--trim-tail text))))
 
 (defun tuned-lookup-word-at-point ()
   "Return the lookup topic at point, or an empty string.
