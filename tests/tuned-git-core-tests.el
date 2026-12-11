@@ -125,10 +125,12 @@ like a status line.  Proved in lean/Tuned/GitPorcelain.lean."
 
 (ert-deftest tuned-git-core-executable-replaces-only-the-macos-stub ()
   "The stub gives way to the real git; any other git, or none, stays."
+  ;; Windows decides "executable" by the file name (.exe), so the temporary
+  ;; file would never be one there: the test says which path is executable.
   (let ((real (make-temp-file "tuned-real-git-")))
     (unwind-protect
-        (progn
-          (set-file-modes real #o755)
+        (cl-letf (((symbol-function 'file-executable-p)
+                   (lambda (file) (equal file real))))
           (let ((tuned-git-core--darwin-real-gits (list "/nonexistent/git" real)))
             ;; macOS with the stub first on PATH: the real binary.
             (cl-letf (((symbol-function 'executable-find) (lambda (&rest _) "/usr/bin/git"))
