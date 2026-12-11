@@ -34,10 +34,11 @@
   ;; The minibuffer is ivy (`tuned-ivy'), not Crafted's vertico and consult:
   ;; crafted-completion-packages is not loaded, so it selects nothing here,
   ;; and the ivy packages are selected instead: tuned-ivy needs them on a
-  ;; fresh profile too, not only in the author's package list.
+  ;; fresh profile too, not only in the author's package list.  orderless is
+  ;; ivy's matching style there; its adapter needs the package, not vertico.
   (require 'crafted-evil-packages)
   (require 'crafted-org-packages)
-  (dolist (package '(ivy counsel swiper ivy-rich))
+  (dolist (package '(ivy counsel swiper ivy-rich orderless))
     (add-to-list 'package-selected-packages package)))
 
 (defun tuned-crafted-load-modules ()

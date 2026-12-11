@@ -70,6 +70,7 @@ jobs:
             tests/tuned-git-status-tests.el \
             tests/tuned-tagbar-tests.el \
             tests/tuned-quickfix-tests.el \
+            tests/tuned-ivy-tests.el \
             tests/tuned-idle-preload-tests.el \
             tests/tuned-languages-tests.el \
             tests/tuned-lean-tests.el \

@@ -930,7 +930,8 @@ ARGS are the arguments of `ivy-read'; other callers' are left as they are."
 
 ;; Buffers match by prefix (completion-styles `basic'): a style that matches
 ;; every candidate cost three times as much on the hundreds a backend hands
-;; over per query (20 ms against 6 ms).  The minibuffer uses ivy's own matching.
+;; over per query (20 ms against 6 ms).  The minibuffer uses orderless's
+;; matching, through ivy (`tuned-ivy').
 (setq completion-styles '(basic))
 
 ;; Text modes (org, markdown, text) put `ispell-completion-at-point' in

@@ -2,29 +2,33 @@
 
 ;; Author: Xueliang Zhong
 ;; Version: 0.1.0
-;; Package-Requires: ((emacs "30.1") (ivy "0.15") (counsel "0.15") (swiper "0.15"))
+;; Package-Requires: ((emacs "30.1") (ivy "0.15") (counsel "0.15")
+;;                    (swiper "0.15") (orderless "1.0"))
 ;; Keywords: convenience, completion
 
 ;;; Commentary:
 ;; The minibuffer's completion lists are ivy's.  `ivy-mode' takes over
 ;; `completing-read'; `counsel-mode' gives the commands M-x, find-file and the
 ;; rest their counsel versions; swiper is the search (C-s and the leader keys
-;; that used to be consult-line).  Matching is ivy's own: the words typed match
-;; in any order, like orderless.  On a graphical display the list floats in a
-;; posframe child frame at the centre of the frame, as the completion menu
-;; does (see `tuned-completion'), so the text under the minibuffer stays put.
-;; A terminal keeps the list in the minibuffer: a child frame needs a window
-;; system.
+;; that used to be consult-line).  Matching is orderless's, through its Ivy
+;; adapter: the words typed match in any order, each as a literal or a regexp.
+;; On a graphical display the list floats in a posframe child frame at the
+;; centre of the frame, as the completion menu does (see `tuned-completion'),
+;; so the text under the minibuffer stays put.  A terminal keeps the list in
+;; the minibuffer: a child frame needs a window system.
 ;;
-;; Replaces Crafted's vertico, consult, orderless, marginalia and embark
-;; minibuffer setup: tuned-crafted no longer loads them.  cape stays, for the
-;; completion-at-point sources in buffers.
+;; Replaces Crafted's vertico, consult, marginalia and embark minibuffer
+;; setup: tuned-crafted no longer loads them.  orderless stays, but only as
+;; ivy's matcher, through the adapter below; it is not a completion style
+;; here, and completion-styles keeps `basic' for the in-buffer sources.  cape
+;; stays too, for the completion-at-point sources in buffers.
 
 ;;; Code:
 
 (require 'ivy)
 (require 'counsel)
 (require 'swiper)
+(require 'orderless)
 
 ;; ivy-posframe loads only on a graphical display: declare its names here so
 ;; the byte compiler knows them.
@@ -40,8 +44,48 @@
       ivy-count-format "(%d/%d) "
       ivy-wrap t
       ivy-height 12
-      ;; Words in any order, like orderless: "fo ba" finds "foo-bar".
-      ivy-re-builders-alist '((t . ivy--regex-plus)))
+      ;; orderless does the matching: "fo ba" finds "bar-foo".  ivy's own
+      ;; builders match the words in the order typed (`ivy--regex-plus') or as
+      ;; a fuzzy subsequence (`ivy--regex-fuzzy').  orderless compiles the
+      ;; input into one regexp per word, which ivy and swiper both understand.
+      ivy-re-builders-alist '((t . tuned-ivy-orderless-re-builder)))
+
+(defun tuned-ivy-orderless-re-builder (str)
+  "Compile STR with orderless into the matchers ivy filters candidates with.
+`orderless-ivy-re-builder' keeps only the regexps of a compiled pattern and
+drops the predicates.  orderless's default `!' dispatcher returns a predicate
+(`orderless-not'), which ivy cannot take, and dropping it would make
+\"foo !bar\" match everything.  Here a word with a `!' at either end is
+compiled without it and marked with ivy's negative matcher, `(RE . nil)',
+which `ivy--re-filter' applies to whole candidates and `swiper-isearch'
+applies to one line at a time.  `orderless-without-literal' would instead
+build a regexp anchored to the whole string, which a swiper line cannot
+satisfy.  The other affix dispatchers (`^', `$', `=', `~', `,' and `%')
+return regexps and keep their meaning; `&' (annotation) needs completion
+metadata that ivy does not pass, so it does nothing."
+  (let* ((sep orderless-component-separator)
+         (words (cond ((functionp sep) (funcall sep str))
+                      ((consp sep) (apply (car sep) str (cdr sep)))
+                      (t (split-string str sep))))
+         (words (if (equal (car (last words)) "") (butlast words) words))
+         ;; `orderless-compile' splits its argument again, which would divide a
+         ;; word that held an escaped space; keep each word one component.
+         (orderless-component-separator (lambda (word) (list word)))
+         matchers)
+    (dolist (word words)
+      (let* ((len (length word))
+             (bang (and (> len 1)
+                        (cond ((eq (aref word 0) ?!) 'prefix)
+                              ((eq (aref word (1- len)) ?!) 'suffix))))
+             (core (cond ((eq bang 'prefix) (substring word 1))
+                         ((eq bang 'suffix) (substring word 0 -1))
+                         (t word))))
+        (dolist (re (cdr (orderless-compile core)))
+          (push (cons re (not bang)) matchers))))
+    (or (nreverse matchers) "")))
+
+(add-to-list 'ivy-highlight-functions-alist
+             '(tuned-ivy-orderless-re-builder . orderless-ivy-highlight))
 
 (defun tuned-ivy--reset-state-predicate (orig state)
   "Call ORIG on STATE with a predicate that Emacs 31's `cl-remove-if-not' takes.
