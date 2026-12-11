@@ -39,6 +39,8 @@ dependencies.
 | `Tuned.FetchJobs` | `tuned-fetch--run` | The rounds cover every job; the old launch guard started nothing at a limit of 0 (budget `count + 1` timeouts); the new guard starts the first job for every setting and never runs more than `max 1 jobs`. |
 | `Tuned.OrgIndentRuns` | `tuned-org-indent-add-properties` | The runs of equal line pairs expand back to exactly the lines (none lost, duplicated or reordered); no run is empty; never more calls than lines; two slices flushed at their boundary cover the same lines as one pass. |
 | `Tuned.SpellLocate` | `tuned-spell--locate-words` | A found position is in range and the word is really there; the next search starts after the match; the old plain-text fallback found `foo` inside an earlier `snafoo` instead of in `foo-bar` (pinned by a theorem); the rule now tries the symbol, then the word, then plain text, and keeps every symbol match the old rule found. |
+| `Tuned.LookupClean` | `tuned-lookup--clean`, `tuned-lookup--trim-tail` | The old trailing-punctuation regexp cut `g++` to `g` and `gtk+` to `gtk`; the new trim keeps a run of `+` that follows a word character, drops a stray one after a space, is the old trim whenever the text has no `+`, never touches the inside of a topic (the result is a prefix) and is idempotent. |
+| `Tuned.DoctorVersion` | `tuned-doctor--version-string` | An empty VERSION file passed the check with a blank version (`or` keeps `""`); the new rule reads it as `unknown`, never returns an empty version, and agrees with the old one whenever that gave a real version. |
 
 ## Modeling notes
 

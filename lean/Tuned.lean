@@ -18,3 +18,5 @@ import Tuned.DiredBinary
 import Tuned.GitDiffPath
 import Tuned.FetchJobs
 import Tuned.SpellLocate
+import Tuned.LookupClean
+import Tuned.DoctorVersion

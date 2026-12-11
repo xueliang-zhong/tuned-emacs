@@ -218,3 +218,43 @@ so a narrowed buffer listed `file:2:` for its fourth line.  It now passes
 ABSOLUTE.  The ERT test `tuned-spell-locate-reports-the-lines-of-a-narrowed-buffer`
 fails on the old code.
 
+## 10. `g++` is looked up as `g`
+
+`Tuned.LookupClean.old_cuts_gplusplus`:
+
+```lean
+theorem old_cuts_gplusplus : trimOld "g++".toList = "g".toList
+theorem new_keeps_gplusplus : trimNew "g++".toList = "g++".toList
+```
+
+The topic characters of `tuned-lookup` include `+`, so that `g++`, `c++filt`
+and `gtk+` can be looked up, but `tuned-lookup--clean` then removed every
+trailing character that is not a letter, digit or `_`: the `+` of `g++` went
+with the sentence punctuation, and the man page asked for was `g`.  A `+` in
+the middle (`c++filt`) survived, which hid it.  `tuned-lookup--trim-tail` keeps
+a run of `+` that follows a word character (`new_keeps_gtkplus_before_a_dot`,
+`new_keeps_plus_before_a_comma`), drops one after a space
+(`new_drops_a_stray_plus`), and is the old trim whenever the text has no `+`
+(`new_agrees_without_plus`).  It only removes a tail
+(`trimNew_is_a_prefix`) and trimming twice is trimming once
+(`trimNew_idempotent`).  ERT tests `tuned-lookup-clean-keeps-a-plus-that-ends-a-name`
+and `tuned-lookup-word-at-point-keeps-gplusplus` fail on the old code.
+
+## 11. An empty VERSION file passes the doctor
+
+`Tuned.DoctorVersion.old_passes_with_a_blank_version`:
+
+```lean
+theorem old_passes_with_a_blank_version :
+    passes (versionOld none (some [])) = true ∧ versionOld none (some []) = []
+```
+
+`tuned-doctor--version-string` is an `or` whose second branch gives the
+trimmed text of the VERSION file, and the empty string is not nil: an empty or
+blank file gave `""`, which is not `"unknown"`, so `tuned-doctor--check-version`
+reported `ok` with a blank version.  The version is now `unknown` when it is
+empty (`new_fails_on_an_empty_file`, `new_is_never_empty`) and unchanged
+otherwise (`new_agrees_when_not_empty`).  The new
+`tests/tuned-doctor-tests.el` covers an empty, a blank and a missing file, and
+fails on the old code.
+
