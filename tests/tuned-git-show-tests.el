@@ -67,5 +67,15 @@
     (should-not (string-match-p "HEAD ->" (buffer-string)))
     (should (string-match-p "a subject" (buffer-string)))))
 
+;; Proved in lean/Tuned/GitDiffPath.lean: the path is found by length, so it
+;; may hold spaces, `b/' or anything else.
+(ert-deftest tuned-git-show-diff-path-reads-awkward-paths ()
+  (dolist (path '("a" "my file.txt" "x b/y" "a/b/c" "b/" "dir with  two  spaces/f"))
+    (let ((lines (list (format "diff --git a/%s b/%s" path path) "index 1..2 100644")))
+      (should (equal (tuned-git-show--diff-path lines) path))))
+  ;; A header naming two different paths names none.
+  (should-not (tuned-git-show--diff-path (list "diff --git a/x b/y")))
+  (should-not (tuned-git-show--diff-path (list "diff --git a/ b/"))))
+
 (provide 'tuned-git-show-tests)
 ;;; tuned-git-show-tests.el ends here

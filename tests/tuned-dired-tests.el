@@ -679,6 +679,19 @@ The program is `insert-directory-program', which is `gls' on some Macs."
     (when-let* ((buf (get-buffer (tuned-dired--buffer-name dir))))
       (kill-buffer buf))))
 
+;; Proved in lean/Tuned/DiredBinary.lean: binary means MORE than one control
+;; character in twenty, exactly, whatever the length.
+(ert-deftest tuned-dired-binary-check-boundary-is-exactly-five-percent ()
+  (dolist (k '(1 2 3 10))
+    (let ((text (concat (make-string k 1) (make-string (- (* 20 k) k) ?x))))
+      ;; k control characters in 20k: exactly 5 %, still text.
+      (should-not (tuned-dired-preview--binary-text-p text))
+      ;; One more control character: binary.
+      (should (tuned-dired-preview--binary-text-p
+               (concat (make-string (1+ k) 1) (make-string (- (* 20 k) k 1) ?x))))))
+  ;; Under twenty characters a single control character is already over.
+  (should (tuned-dired-preview--binary-text-p "abcdef")))
+
 ;; The binary check is a regexp scan with an early exit; these pin its rules.
 (ert-deftest tuned-dired-binary-check-follows-its-rules ()
   "NUL is binary; ordinary whitespace is not; many control characters are."

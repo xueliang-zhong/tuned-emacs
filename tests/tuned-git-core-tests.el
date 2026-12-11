@@ -39,6 +39,27 @@
                  "a subject"))
   (should (equal (tuned-git-core-subject "not a log line") "")))
 
+(ert-deftest tuned-git-core-subject-keeps-a-leading-parenthesis ()
+  "A subject that starts with `(WIP)' is not mistaken for a decoration.
+Proved in lean/Tuned/GitPorcelain.lean."
+  (should (equal (tuned-git-core-subject "abc1 (WIP) fix") "(WIP) fix"))
+  (should (equal (tuned-git-core-subject "abc1 (HEAD -> main) (WIP) fix") "(WIP) fix"))
+  (should (equal (tuned-git-core-subject "abc1 (HEAD -> main, origin/main) fix") "fix"))
+  (should (equal (tuned-git-core-subject "abc1 (HEAD) fix") "fix"))
+  (should (equal (tuned-git-core-subject "abc1 (x)") "(x)"))
+  (should (equal (tuned-git-core-subject "abc1 fix the thing\nabc0 older") "fix the thing"))
+  (should (equal (tuned-git-core-subject "") "")))
+
+(ert-deftest tuned-git-core-entries-ignore-the-old-path-of-a-rename ()
+  "The record after a rename holds only the old path, even when it looks
+like a status line.  Proved in lean/Tuned/GitPorcelain.lean."
+  (should (equal (tuned-git-core-entries "## main\0R  new\0?? a\0")
+                 '((("renamed" . "new")) nil nil)))
+  (should (equal (tuned-git-core-entries "## main\0UU f\0")
+                 '((("unmerged" . "f")) (("unmerged" . "f")) nil)))
+  (should (equal (tuned-git-core-entries "## main\0!! ignored\0?? new\0")
+                 '(nil nil (("untracked" . "new"))))))
+
 (ert-deftest tuned-git-core-queue-key-follows-links-and-subfolders ()
   "The same repository through a symlink or a subfolder shares one key."
   (let* ((repo (tuned-git-test-repo))

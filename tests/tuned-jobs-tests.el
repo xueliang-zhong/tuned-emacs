@@ -41,6 +41,21 @@
       (accept-process-output nil 0.1))
     (nreverse messages)))
 
+(ert-deftest tuned-jobs-age-switches-unit-where-rounding-carries ()
+  "No age prints as 60.0s or 60m: the unit changes at the rounding boundary.
+The boundaries are proved in lean/Tuned/JobsAge.lean."
+  (should (equal (tuned-jobs--format-age 0) "0.0s"))
+  (should (equal (tuned-jobs--format-age 59.9) "59.9s"))
+  (should (equal (tuned-jobs--format-age 59.94) "59.9s"))
+  (should (equal (tuned-jobs--format-age 59.96) "1m"))
+  (should (equal (tuned-jobs--format-age 60) "1m"))
+  (should (equal (tuned-jobs--format-age 3569) "59m"))
+  (should (equal (tuned-jobs--format-age 3571) "1.0h"))
+  (should (equal (tuned-jobs--format-age 3600) "1.0h"))
+  ;; Never a number a unit too big, anywhere near a boundary.
+  (dolist (seconds '(59.949 59.95 59.999 3569.9 3570 3599.999))
+    (should-not (string-match-p "\\`60\\(?:\\.0\\)?[sm]\\'" (tuned-jobs--format-age seconds)))))
+
 (ert-deftest tuned-jobs-policy-has-the-four-kinds ()
   "Every task kind has a policy, with operation failures reported."
   (dolist (kind '(view task maintenance speculative))

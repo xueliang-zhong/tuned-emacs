@@ -61,9 +61,12 @@ The output is NUL-separated (`-z'); a newline also ends the line."
       (match-string 1 line))))
 
 (defun tuned-git-core-subject (log)
-  "Return the newest commit's subject from LOG output."
+  "Return the newest commit's subject from LOG output.
+LOG is `git log --oneline --decorate': the newest commit is HEAD, so its
+decoration, when it has one, starts with \"(HEAD\".  A subject that starts
+with a parenthesised word of its own, \"(WIP) fix\", stays whole."
   (let ((line (car (split-string log "\n"))))
-    (if (string-match "\\`[0-9a-f]+ \\(?:([^)]*) \\)?\\(.*\\)\\'" line)
+    (if (string-match "\\`[0-9a-f]+ \\(?:(HEAD[^)]*) \\)?\\(.*\\)\\'" line)
         (match-string 1 line)
       "")))
 

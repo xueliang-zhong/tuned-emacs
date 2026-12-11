@@ -411,13 +411,20 @@ process is marked cancelled here."
                     (tuned-jobs--task-stalled task)))
              tuned-jobs--tasks))
 
+(defun tuned-jobs--format-age (seconds)
+  "Return SECONDS as a short age, to 0.1 second below a minute.
+The unit changes where the rounding carries over, not at 60 and 3600: the
+number printed is rounded, and an age of 59.97 s printed as \"60.0s\" and
+one of 3590 s as \"60m\", a unit too early."
+  (cond ((< seconds 59.95) (format "%.1fs" seconds))
+        ((< seconds 3570) (format "%dm" (round (/ seconds 60))))
+        (t (format "%.1fh" (/ seconds 3600.0)))))
+
 (defun tuned-jobs--age-string (task)
   "Return a short age or duration for TASK, to 0.1 second below a minute."
-  (let ((seconds (max 0 (- (or (tuned-jobs--task-ended task) (float-time))
-                           (tuned-jobs--task-started task)))))
-    (cond ((< seconds 60) (format "%.1fs" seconds))
-          ((< seconds 3600) (format "%dm" (round (/ seconds 60))))
-          (t (format "%.1fh" (/ seconds 3600.0))))))
+  (tuned-jobs--format-age
+   (max 0 (- (or (tuned-jobs--task-ended task) (float-time))
+             (tuned-jobs--task-started task)))))
 
 (defun tuned-jobs--state-string (task)
   "Return the state column for TASK.

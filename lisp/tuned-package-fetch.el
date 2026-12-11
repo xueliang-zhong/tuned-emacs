@@ -55,7 +55,10 @@ command ends at `tuned-fetch-timeout'."
                        (message "tuned-fetch: progress callback failed: %s"
                                 (error-message-string err))))))
                 (launch ()
-                  (while (and queue (< running tuned-fetch-max-jobs)
+                  ;; `max 1' as for the deadline above: with a limit of 0 no
+                  ;; job would ever start and the batch would wait out its
+                  ;; whole deadline.
+                  (while (and queue (< running (max 1 tuned-fetch-max-jobs))
                               (< (float-time) deadline))
                     (let ((index (pop queue)))
                       (condition-case err

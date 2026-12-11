@@ -28,6 +28,20 @@
     (should (string-match-p "two" (cdr (nth 1 results))))
     (should (string-match-p "three" (cdr (nth 2 results))))))
 
+(ert-deftest tuned-fetch-run-with-no-job-limit-still-runs ()
+  "A job limit of 0 or less runs one job at a time instead of none.
+Proved in lean/Tuned/FetchJobs.lean: the deadline used `(max 1 jobs)' and the
+launch guard the raw value, so a limit of 0 started nothing."
+  (dolist (limit '(0 -3))
+    (let* ((tuned-fetch-max-jobs limit)
+           (tuned-fetch-timeout 5)
+           (start (float-time))
+           (results (tuned-fetch--run (list (list "sh" "-c" "echo a")
+                                            (list "sh" "-c" "echo b")))))
+      (should (< (- (float-time) start) 4))
+      (should (equal (mapcar #'car results) '(0 0)))
+      (should (string-match-p "a" (cdr (nth 0 results)))))))
+
 (ert-deftest tuned-fetch-run-with-no-commands-returns-nil ()
   "An empty list of commands returns at once, with no results."
   (should-not (tuned-fetch--run nil)))
