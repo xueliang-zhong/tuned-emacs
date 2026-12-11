@@ -286,7 +286,7 @@ added, removed, context and hunk-heading faces as the status hunks."
 The run takes the buffer's `show' slot, so a newer request cancels it."
   (tuned-async-run
    :name "tuned-git-show"
-   :command (list "git" "--no-pager" "show" "--no-color" hash)
+   :command (list (tuned-git-core-executable) "--no-pager" "show" "--no-color" hash)
    :directory root
    :slot 'show
    :on-done (lambda (text code)

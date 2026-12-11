@@ -129,6 +129,38 @@ The user's own `GIT_SSH_COMMAND' always wins."
                   " -o ServerAliveInterval=10 -o ServerAliveCountMax=3")
           process-environment)))
 
+;; On macOS `/usr/bin/git' is not git: it is a stub that asks `xcrun' for the real
+;; one and runs that, so every call pays about 6 ms before git starts (10.7 ms
+;; against 4.5 ms for `rev-parse').  A status view makes dozens of calls.
+(defconst tuned-git-core--darwin-stub "/usr/bin/git"
+  "The macOS stub that forwards to the git of the developer tools.")
+
+(defconst tuned-git-core--darwin-real-gits
+  '("/Library/Developer/CommandLineTools/usr/bin/git"
+    "/Applications/Xcode.app/Contents/Developer/usr/bin/git")
+  "Where the developer tools keep the git the macOS stub runs.")
+
+(defvar tuned-git-core--executable nil
+  "The resolved git program, or nil before the first call.")
+
+(defun tuned-git-core--resolve-executable ()
+  "Return the git to run: the real binary behind the macOS stub, else the PATH one.
+Only the stub is replaced.  A git found elsewhere on PATH (Homebrew, Nix, a
+user's own) is the user's choice and stays.  Without any git, return \"git\"
+so the caller's own error shows."
+  (let ((found (executable-find "git")))
+    (or (and (eq system-type 'darwin)
+             (equal found tuned-git-core--darwin-stub)
+             (seq-find #'file-executable-p tuned-git-core--darwin-real-gits))
+        found
+        "git")))
+
+(defun tuned-git-core-executable ()
+  "Return the git program to run, resolved once per session."
+  (or tuned-git-core--executable
+      (setq tuned-git-core--executable
+            (tuned-git-core--resolve-executable))))
+
 (defun tuned-git-core-git-command (args)
   "Return the full git command line for ARGS.
 `--no-optional-locks' stops a read such as `status' from rewriting
@@ -136,7 +168,8 @@ The user's own `GIT_SSH_COMMAND' always wins."
 without the flag each refresh would trigger the next one.  Commands that
 must write still lock as usual.  A command that talks to a remote also
 gets `tuned-git-core--network-options'."
-  (append '("git" "--no-pager" "--no-optional-locks" "-c" "core.quotepath=false")
+  (append (list (tuned-git-core-executable)
+                "--no-pager" "--no-optional-locks" "-c" "core.quotepath=false")
           (and (tuned-git-core--network-p args)
                (tuned-git-core--network-options))
           args))
@@ -150,7 +183,7 @@ asynchronous."
   (with-temp-buffer
     ;; `let*': the call must see ROOT as its directory, not the caller's.
     (let* ((default-directory root)
-           (code (apply #'call-process "git" nil t nil
+           (code (apply #'call-process (tuned-git-core-executable) nil t nil
                         "--no-pager" "-c" "core.quotepath=false" args)))
       (when (zerop code)
         (let ((text (string-trim (buffer-string))))

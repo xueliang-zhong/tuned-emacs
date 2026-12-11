@@ -68,6 +68,40 @@
     (should (equal (last push 1) '("push")))
     (should (equal (last status 1) '("--porcelain")))))
 
+(ert-deftest tuned-git-core-executable-replaces-only-the-macos-stub ()
+  "The stub gives way to the real git; any other git, or none, stays."
+  (let ((real (make-temp-file "tuned-real-git-")))
+    (unwind-protect
+        (progn
+          (set-file-modes real #o755)
+          (let ((tuned-git-core--darwin-real-gits (list "/nonexistent/git" real)))
+            ;; macOS with the stub first on PATH: the real binary.
+            (cl-letf (((symbol-function 'executable-find) (lambda (&rest _) "/usr/bin/git"))
+                      (system-type 'darwin))
+              (should (equal (tuned-git-core--resolve-executable) real)))
+            ;; macOS with a git of the user's own (Homebrew, say): untouched.
+            (cl-letf (((symbol-function 'executable-find) (lambda (&rest _) "/opt/homebrew/bin/git"))
+                      (system-type 'darwin))
+              (should (equal (tuned-git-core--resolve-executable) "/opt/homebrew/bin/git")))
+            ;; Another system: the stub path means nothing there.
+            (cl-letf (((symbol-function 'executable-find) (lambda (&rest _) "/usr/bin/git"))
+                      (system-type 'gnu/linux))
+              (should (equal (tuned-git-core--resolve-executable) "/usr/bin/git")))
+            ;; No git at all: the plain name, so the caller's error shows.
+            (cl-letf (((symbol-function 'executable-find) (lambda (&rest _) nil))
+                      (system-type 'gnu/linux))
+              (should (equal (tuned-git-core--resolve-executable) "git")))
+            ;; Stub on macOS but no developer tools: keep the stub.
+            (let ((tuned-git-core--darwin-real-gits '("/nonexistent/git")))
+              (cl-letf (((symbol-function 'executable-find) (lambda (&rest _) "/usr/bin/git"))
+                        (system-type 'darwin))
+                (should (equal (tuned-git-core--resolve-executable) "/usr/bin/git"))))))
+      (delete-file real))))
+
+(ert-deftest tuned-git-core-command-starts-with-the-resolved-git ()
+  (let ((tuned-git-core--executable "/some/real/git"))
+    (should (equal (car (tuned-git-core-git-command '("status"))) "/some/real/git"))))
+
 (ert-deftest tuned-git-core-git-string-trims-and-reports-failure ()
   "The synchronous helper returns config text, and nil on failure."
   (let ((repo (tuned-git-test-repo)))

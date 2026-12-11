@@ -23,6 +23,7 @@
 (require 'tuned-async)    ; owned processes
 (require 'tuned-spinner)  ; the loader
 (declare-function tuned-git-core-write "tuned-git-core" (job))
+(declare-function tuned-git-core-executable "tuned-git-core" ())
 
 ;; ============================================================
 ;; GBlame - git blame on the left, like vim's :Gblame
@@ -255,7 +256,7 @@ line per source line and a loader until the output arrives."
     (tuned-gblame--start-spinner)
     (tuned-async-run
      :name "tuned-gblame"
-     :command (append '("git" "--no-pager" "-c" "core.quotepath=false"
+     :command (append (list (tuned-git-core-executable) "--no-pager" "-c" "core.quotepath=false"
                         "blame" "--line-porcelain" "--")
                       (list (file-relative-name file root)))
      :directory root

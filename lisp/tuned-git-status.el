@@ -1080,7 +1080,8 @@ A queue that is busy refreshes the status itself when it drains."
   "List the tracked and untracked files of ROOT, then watch their directories."
   (tuned-async-run
    :name "tuned-git-watch-scan"
-   :command '("git" "ls-files" "-z" "--cached" "--others" "--exclude-standard")
+   :command (list (tuned-git-core-executable)
+                  "ls-files" "-z" "--cached" "--others" "--exclude-standard")
    :directory root
    :owner buffer
    :slot 'watch-scan
