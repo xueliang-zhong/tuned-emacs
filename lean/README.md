@@ -30,6 +30,14 @@ dependencies.
 | `Tuned.DiredPreview` | `tuned-dired-preview--clip` | At most `limit` lines survive; short text is unchanged; long text keeps exactly `limit` lines; only the last kept line gets the ellipsis; the first `limit - 1` lines are untouched. |
 | `Tuned.OrgIndent` | `tuned-org-indent--text-wrap` | A cache hit equals the pure wrap; a miss inserts the pure wrap and preserves the cache invariant; the `>= 160` bypass is still pure; a sequence of inserts preserves the invariant. |
 | `Tuned.GitShow` | `tuned-git-show--split-diff` | The header and hunks partition the input; the header has no `@@` line; every hunk group is non-empty and starts with an `@@` line. |
+| `Tuned.JobsAge` | `tuned-jobs--format-age` | The unit switch of a task's age: the old rule printed `60.0s` and `60m` one unit early (both pinned by theorems); the rule now switches at 59.95 s and 3570 s, seconds stay below 60.0, minutes stay in 1..59, hours start at 1.0, and the rest is unchanged. |
+| `Tuned.GitPorcelain` | `tuned-git-core-entries`, `tuned-git-core-subject` | The old-path record of a rename never contributes, even when it looks like `?? a`; one record adds at most two entries; `UU` is listed in both sections; ignored files add nothing; a subject that starts with `(WIP)` was cut when the commit had no decoration, and is kept now. |
+| `Tuned.DiredProbe` | `tuned-dired--probe` | The probe accepts exactly the folders of at most `max` entries (`.` and `..` accounted for), refuses `max + 1`, accepts an empty folder, accepts nothing at `max = 0`, and reads at most `max + 3` names. |
+| `Tuned.DiredBinary` | `tuned-dired-preview--binary-text-p` | "Binary" is exactly "more than one control character in twenty": the floor in `total / 20` loses nothing, stopping the count early does not change the verdict, and exactly 5 % is still text. |
+| `Tuned.GitDiffPath` | `tuned-git-show--diff-path` | Every non-empty path round-trips through `a/X b/X`, spaces and `b/` included; what is returned is always the path named twice; differing names and the empty path give none. |
+| `Tuned.CompletionWindow` | `tuned-completion--show` | Every drawn row is a candidate; the selected candidate is always drawn; a list that fits starts at row 0; the first and the last candidate are at the top and bottom; the window moves by at most one row per step. |
+| `Tuned.FetchJobs` | `tuned-fetch--run` | The rounds cover every job; the old launch guard started nothing at a limit of 0 (budget `count + 1` timeouts); the new guard starts the first job for every setting and never runs more than `max 1 jobs`. |
+| `Tuned.OrgIndentRuns` | `tuned-org-indent-add-properties` | The runs of equal line pairs expand back to exactly the lines (none lost, duplicated or reordered); no run is empty; never more calls than lines; two slices flushed at their boundary cover the same lines as one pass. |
 
 ## Modeling notes
 

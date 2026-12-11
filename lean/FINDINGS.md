@@ -98,3 +98,90 @@ The models also cover, without finding a counterexample:
 * the git-show split loses no line and each hunk starts with `@@`
   (`Tuned.GitShow.splitDiff_partition`,
   `splitDiff_hunk_starts_with_hunk`).
+
+## 5. The age column prints a number one unit too big
+
+`Tuned.JobsAge.old_shows_sixty_seconds` and `old_shows_sixty_minutes`:
+
+```lean
+theorem old_shows_sixty_seconds : ageShown 59950 = .seconds 600
+theorem old_shows_sixty_minutes : ageShown 3570000 = .minutes 60
+```
+
+`tuned-jobs--age-string` chose the unit with the exact age (`< 60`,
+`< 3600`) but printed the rounded number, so an age from 59.95 s to 59.999 s
+showed `60.0s` and one from 3570 s to 3599.999 s showed `60m`, where `1m` and
+`1.0h` were meant.  `old_sixty_seconds_range` and `old_sixty_minutes_range`
+give the whole windows.  Cosmetic, and fixed in `lisp/tuned-jobs.el`: the unit
+now changes at 59.95 s and 3570 s (`tuned-jobs--format-age`).  The new rule is
+proved to keep seconds below 60.0, minutes in 1..59 and hours from 1.0
+(`fixed_seconds_below_sixty`, `fixed_minutes_in_range`,
+`fixed_hours_at_least_one`) and to agree with the old one outside the two
+windows (`fixed_agrees_outside_the_windows`).  The ERT test
+`tuned-jobs-age-switches-unit-where-rounding-carries` covers it.
+
+## 6. A subject that starts with `(WIP)` loses it
+
+`Tuned.GitPorcelain.old_subject_loses_a_leading_parenthesis`:
+
+```lean
+theorem old_subject_loses_a_leading_parenthesis :
+    subject "abc1 (WIP) fix".toList = "fix".toList
+```
+
+`tuned-git-core-subject` skipped an optional `(refs) ` group with
+`([^)]*) `, which cannot tell the decoration of a commit from a subject that
+starts with a parenthesised word.  The newest commit is HEAD, whose
+decoration always starts with `(HEAD`, so a decorated line is read right
+(`old_subject_with_decoration`); a line without a decoration (decorations
+filtered by `log.excludeDecoration`, say) lost its first word.  The regexp now
+requires `(HEAD`, which `fixed_subject_without_decoration`,
+`fixed_subject_with_decoration`, `fixed_subject_detached` and
+`fixed_subject_plain` pin down.  Latent rather than visible, fixed in
+`lisp/tuned-git-core.el`, ERT test `tuned-git-core-subject-keeps-a-leading-parenthesis`.
+
+## 7. A job limit of 0 made the package fetch wait out its whole deadline
+
+`Tuned.FetchJobs.old_guard_blocks_at_zero` and `old_budget_at_zero`:
+
+```lean
+theorem old_guard_blocks_at_zero (running queued : Nat) :
+    mayStart 0 running queued = false
+theorem old_budget_at_zero (count : Nat) : budget count 0 = count + 1
+```
+
+`tuned-fetch--run` computed its deadline from `(max 1 tuned-fetch-max-jobs)`
+but started a job only while `running < tuned-fetch-max-jobs`.  With the
+variable set to 0 (or below) no job ever started and the install waited
+`count + 1` timeouts, over three hours for 90 packages at the default 120 s.
+The guard now uses `(max 1 ...)` too (`new_guard_starts_first_job`,
+`new_guard_bounded`, `guards_agree` for every sensible setting).  The ERT test
+`tuned-fetch-run-with-no-job-limit-still-runs` fails on the old code after the
+full 15 s deadline and passes now in milliseconds.  The variable is a plain
+`defvar`, so this needs a user to set it; still a hang by configuration.
+
+## 8. New models that found no bug
+
+* `Tuned.DiredProbe`: the in-process listing is chosen for exactly the folders
+  of at most `max` entries, with no off-by-one for `.` and `..`
+  (`accepts_iff`, `full_folder_accepted`, `one_over_refused`,
+  `empty_folder_accepted`), and a limit of 0 disables it
+  (`zero_limit_accepts_nothing`).
+* `Tuned.DiredBinary`: "more than one control character in twenty" is exactly
+  `total < 20 * found` (`binary_iff_more_than_five_percent`); exactly five
+  percent is text (`exactly_five_percent_is_text`) and the early stop of the
+  count does not change the verdict (`early_stop_is_sound`).
+* `Tuned.GitDiffPath`: `diffPath_header` proves every non-empty path round
+  trips, spaces and `b/` included, and `diffPath_sound` that the result is
+  always the path named twice.
+* `Tuned.CompletionWindow`: the selected candidate is always among the drawn
+  rows, every drawn row exists, and the window moves by at most one row
+  (`selected_is_drawn`, `rows_in_range`, `scroll_step_at_most_one`).
+* `Tuned.OrgIndentRuns`: the run grouping of `tuned-org-indent` covers every
+  line exactly once with no empty range and at most as many calls as lines,
+  also across an interrupt and resume (`runs_expand`, `runs_nonempty`,
+  `runs_length_le`, `slices_cover`).
+* `Tuned.GitPorcelain` also proves `rename_ignores_old_path` (an old path
+  that looks like `?? a` adds nothing) and `entries_bounded`.  One observation
+  that is not changed: a conflicted file (`UU`) is listed in both the staged
+  and the unstaged section (`unmerged_is_listed_twice`).

@@ -9,3 +9,11 @@ import Tuned.WrapIndex
 import Tuned.DiredPreview
 import Tuned.OrgIndent
 import Tuned.GitShow
+import Tuned.JobsAge
+import Tuned.GitPorcelain
+import Tuned.DiredProbe
+import Tuned.OrgIndentRuns
+import Tuned.CompletionWindow
+import Tuned.DiredBinary
+import Tuned.GitDiffPath
+import Tuned.FetchJobs
