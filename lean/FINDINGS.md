@@ -258,3 +258,31 @@ otherwise (`new_agrees_when_not_empty`).  The new
 `tests/tuned-doctor-tests.el` covers an empty, a blank and a missing file, and
 fails on the old code.
 
+## 12. The tagbar lists a section's tags backwards
+
+`Tuned.TagbarFlatten.old_puts_a_section_first_and_backwards` and
+`old_reverses_two_sections`:
+
+```lean
+theorem old_puts_a_section_first_and_backwards :
+    oldFlat [.tag 1, .section 0 [.tag 2, .tag 3], .tag 4] = [3, 2, 1, 4]
+theorem old_reverses_two_sections :
+    oldFlat [.section 0 [.tag 1, .tag 2], .section 1 [.tag 3, .tag 4]] = [4, 3, 2, 1]
+```
+
+`tuned-tagbar--flatten-imenu` builds its list newest first with `push` and
+ends with `nreverse`.  A section was added with `append`, in index order, to
+that reversed list, so the final `nreverse` turned the section around and put
+it ahead of the tags before it.  An index of only sections (what most modes
+give: `Variables`, `Functions`, ...) came out entirely reversed, and nothing
+sorts it afterwards: `tuned-tagbar--grouped` keeps the order it is given.  The
+old rule was right without sections (`old_is_right_without_sections`), which
+is why it went unnoticed, and it lost no tag (`old_loses_no_tag`).  The test
+`tuned-tagbar-imenu-items-come-from-the-index` only checked that names were
+present.
+
+The section's tags are now pushed one by one, and `new_is_in_order` proves the
+result is the index read left to right with sections opened in place, at every
+depth.  The ERT test `tuned-tagbar-flatten-keeps-the-order-of-the-index`
+covers plain, mixed, two-section and nested indexes and fails on the old code.
+

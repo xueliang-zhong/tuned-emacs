@@ -41,6 +41,7 @@ dependencies.
 | `Tuned.SpellLocate` | `tuned-spell--locate-words` | A found position is in range and the word is really there; the next search starts after the match; the old plain-text fallback found `foo` inside an earlier `snafoo` instead of in `foo-bar` (pinned by a theorem); the rule now tries the symbol, then the word, then plain text, and keeps every symbol match the old rule found. |
 | `Tuned.LookupClean` | `tuned-lookup--clean`, `tuned-lookup--trim-tail` | The old trailing-punctuation regexp cut `g++` to `g` and `gtk+` to `gtk`; the new trim keeps a run of `+` that follows a word character, drops a stray one after a space, is the old trim whenever the text has no `+`, never touches the inside of a topic (the result is a prefix) and is idempotent. |
 | `Tuned.DoctorVersion` | `tuned-doctor--version-string` | An empty VERSION file passed the check with a blank version (`or` keeps `""`); the new rule reads it as `unknown`, never returns an empty version, and agrees with the old one whenever that gave a real version. |
+| `Tuned.TagbarFlatten` | `tuned-tagbar--flatten-imenu` | The old flattening appended a section to a list that is reversed at the end, so `A`, `x y`, `B` came out as `y x A B` and two sections came out fully reversed (both pinned by theorems); it was right only without sections and lost no tag. The new one returns the tags in index order at every depth (`new_is_in_order`). |
 
 ## Modeling notes
 

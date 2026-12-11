@@ -20,3 +20,4 @@ import Tuned.FetchJobs
 import Tuned.SpellLocate
 import Tuned.LookupClean
 import Tuned.DoctorVersion
+import Tuned.TagbarFlatten
