@@ -1025,7 +1025,7 @@ built-in mode such as `text-mode' costs nothing and is kept."
 ;; until Emacs has been idle for a moment.  The file opens at once, and its
 ;; branch shows in the mode line a moment later, while nothing is typed.
 ;; Every way of opening a file gets this, not only the commands we wrote.
-(defvar xueliang-vc-idle-delay 0.3
+(defvar xueliang-vc-idle-delay 0
   "Seconds of idle time before a newly opened file's VC state is refreshed.")
 
 (defun xueliang-vc-refresh-when-idle ()
