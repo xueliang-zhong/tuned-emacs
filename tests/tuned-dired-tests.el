@@ -876,5 +876,33 @@ The listing is left in the current buffer."
       (tuned-dired-tests--listing-with-icons 5)
       (should-not tuned-dired--icon-overlays))))
 
+(ert-deftest tuned-dired-new-listing-starts-on-an-entry ()
+  "Point starts on a file, not the header, and going up lands on the folder."
+  (let* ((root (file-name-as-directory (make-temp-file "tuned-dired-point-" t)))
+         (child (expand-file-name "child" root))
+         (buffer (generate-new-buffer "*tuned-dired-point*")))
+    (unwind-protect
+        (progn
+          (make-directory child)
+          (write-region "" nil (expand-file-name "a.txt" root) nil 'quiet)
+          (write-region "" nil (expand-file-name "b.txt" child) nil 'quiet)
+          (with-current-buffer buffer
+            (setq default-directory root)
+            (tuned-dired-mode)
+            (tuned-dired--render-in-process)
+            (should (equal (dired-get-filename 'no-dir t) "a.txt"))
+            ;; A refresh keeps point where the user put it.
+            (should (dired-goto-file child))
+            (tuned-dired--render-in-process)
+            (should (equal (dired-get-filename 'no-dir t) "child"))
+            (let ((inhibit-read-only t))
+              (erase-buffer))
+            (setq tuned-dired--focus child)
+            (tuned-dired--render-in-process)
+            (should (equal (dired-get-filename 'no-dir t) "child"))
+            (should-not tuned-dired--focus)))
+      (kill-buffer buffer)
+      (delete-directory root t))))
+
 (provide 'tuned-dired-tests)
 ;;; tuned-dired-tests.el ends here

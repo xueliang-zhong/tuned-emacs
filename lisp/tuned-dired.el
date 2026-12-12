@@ -166,6 +166,10 @@ can be listed in process.")
 (defvar-local tuned-dired--preview-file nil
   "Entry whose preview this Dired buffer last requested.")
 
+(defvar-local tuned-dired--focus nil
+  "File to put point on when the next new listing arrives, or nil.
+It is the folder just left, after going up.")
+
 (defun tuned-dired--directory ()
   "Return this buffer's directory as a directory name."
   (file-name-as-directory (expand-file-name default-directory)))
@@ -239,17 +243,42 @@ folders small enough that the work stays cheap."
     (dired-build-subdir-alist)
     (set-buffer-modified-p nil)))
 
+(defun tuned-dired--goto-first ()
+  "Put point on the entry a new listing should start at.
+That is `tuned-dired--focus' when it is listed, else the first entry that is
+not \".\" or \"..\", else the first entry there is."
+  (unless (and tuned-dired--focus
+               (ignore-errors (dired-goto-file tuned-dired--focus)))
+    (goto-char (point-min))
+    (let (first found)
+      (while (and (not found) (not (eobp)))
+        (when-let* ((name (dired-get-filename 'no-dir t)))
+          (unless first (setq first (point)))
+          (unless (member name '("." ".."))
+            (setq found (point))))
+        (forward-line 1))
+      (goto-char (or found first (point-min)))
+      (dired-move-to-filename)))
+  (setq tuned-dired--focus nil)
+  (dolist (window (get-buffer-window-list (current-buffer) nil t))
+    (set-window-point window (point))))
+
 (defun tuned-dired--render-with (insert)
   "Replace this Dired buffer with a listing inserted by INSERT.
 INSERT is called with this buffer current.  Marks, point, icons, the
 directory's modification time and the loaders are restored afterwards,
 whether the text came from a process or from Emacs itself."
-  (let ((positions (ignore-errors (dired-save-positions)))
+  (let ((new (zerop (buffer-size)))
+        (positions (ignore-errors (dired-save-positions)))
         (marks (ignore-errors (dired-remember-marks (point-min) (point-max)))))
     (funcall insert)
     (tuned-dired--draw-icons)
     (when marks (ignore-errors (dired-mark-remembered marks)))
-    (when positions (ignore-errors (dired-restore-positions positions)))
+    ;; A new folder starts on an entry, not on the header line, so RET and l
+    ;; work at once; a refresh keeps point where it was.
+    (if new
+        (tuned-dired--goto-first)
+      (when positions (ignore-errors (dired-restore-positions positions))))
     (when (fboundp 'dired--align-all-files)
       (ignore-errors (dired--align-all-files)))
     (ignore-errors
@@ -576,7 +605,11 @@ window and does not leave a trail of buffers behind."
                 default-directory directory
                 dired-directory directory
                 dired-actual-switches tuned-dired-listing-switches
-                list-buffers-directory directory)
+                list-buffers-directory directory
+                tuned-dired--focus (and (equal (file-name-directory
+                                                (directory-file-name old))
+                                               directory)
+                                        (directory-file-name old)))
           (dired-advertise)
           (rename-buffer (tuned-dired--buffer-name directory) t))
         (dired-sort-set-mode-line)
@@ -1193,6 +1226,7 @@ preview window and `g' loads the file again."
   (evil-set-initial-state 'tuned-dired-preview-mode 'normal)
   (evil-define-key* 'normal tuned-dired-mode-map
     "h"             #'tuned-dired-up-directory
+    "-"             #'tuned-dired-up-directory
     "l"             #'tuned-dired-open
     (kbd "RET")     #'tuned-dired-open
     (kbd "<return>") #'tuned-dired-open
