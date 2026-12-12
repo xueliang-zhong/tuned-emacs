@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Mutation check: break the Lisp in a way the model should notice, and fail
+# if the differential test stays green.
+#
+# The Lisp under test is a source-only copy of lisp/ (no .elc), so the check
+# also exercises the "load source" rule.  Run from anywhere; the Lean
+# executables must already be built (`cd lean && lake build`).
+set -euo pipefail
+
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+emacs=${EMACS:-emacs}
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/tuned-mutation.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+
+reset_lisp() {
+    rm -rf "$tmp/lisp"
+    mkdir -p "$tmp/lisp"
+    cp "$repo"/lisp/*.el "$tmp/lisp/"
+}
+
+run_test() {
+    local test=$1
+    TUNED_REQUIRE_LEAN=1 "$emacs" -Q --batch \
+        -L "$tmp/lisp" -L "$repo/tests" \
+        -l "$repo/tests/$test" \
+        -f ert-run-tests-batch-and-exit
+}
+
+expect_caught() {
+    local description=$1
+    shift
+    if run_test "$@" >"$tmp/log" 2>&1; then
+        echo "mutation survived: $description" >&2
+        cat "$tmp/log" >&2
+        exit 1
+    fi
+    echo "caught: $description"
+}
+
+reset_lisp
+
+# The unmutated copy must pass, otherwise the check proves nothing.
+run_test tuned-async-queue-model-tests.el >"$tmp/log" 2>&1 || {
+    echo "baseline queue test failed" >&2
+    cat "$tmp/log" >&2
+    exit 1
+}
+run_test tuned-pure-model-tests.el >"$tmp/log" 2>&1 || {
+    echo "baseline pure test failed" >&2
+    cat "$tmp/log" >&2
+    exit 1
+}
+
+# 1. The zero-width guard in tuned-jobs--truncate: width 0 must keep "".
+python3 - "$tmp/lisp/tuned-jobs.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '((<= width 0) "")'
+new = '((< width 0) "")'
+assert old in text, "truncate guard not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "truncate loses its zero-width guard" tuned-pure-model-tests.el
+reset_lisp
+
+# 2. The NUL clause in tuned-dired-preview--binary-text-p.
+python3 - "$tmp/lisp/tuned-dired.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(or (and (string-search "\\0" text) t)'
+new = '(or (and nil t)'
+assert old in text, "binary NUL clause not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "binary loses its NUL clause" tuned-pure-model-tests.el
+reset_lisp
+
+# 3. The polite-stop guard in tuned-async--queue-start.
+python3 - "$tmp/lisp/tuned-async.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '((assoc key tuned-async--queue-stopping) nil)'
+new = '((and nil (assoc key tuned-async--queue-stopping)) nil)'
+assert old in text, "queue stopping guard not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "queue starts during a polite stop" tuned-async-queue-model-tests.el
+
+echo "all mutations caught"

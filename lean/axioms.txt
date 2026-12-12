@@ -1,0 +1,12 @@
+Tuned.Spec.async_at_most_one_live_process
+Tuned.Spec.async_start_impossible_while_stopping
+Tuned.Spec.async_push_after_polite_clear_waits
+Tuned.Spec.async_served_sublist
+Tuned.Spec.async_no_drain_twice
+Tuned.Spec.text_truncate_width_le
+Tuned.Spec.text_truncate_narrow_long_width
+Tuned.Spec.text_truncate_cjk_six_width
+Tuned.Spec.text_padright_at_least_target
+Tuned.Spec.dired_binary_text_iff
+Tuned.Spec.wrap_move_bounds
+Tuned.Spec.completion_rows_in_range

@@ -30,8 +30,53 @@ synchronous push, `f` finish, `c` clear, `k` polite clear, `s` the stopped
 process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window` or `binary` and
 one case per line.  The ERT tests write random traces/cases, run both the
-executable and the real Lisp function, and compare the observations.  The CI
-job `.github/workflows/tuned-lean.yml` runs `lake build` and both tests.
+executable and the real Lisp function, and compare the observations.
+
+## Keeping the models tied to the code
+
+The manifest `model-manifest.el` maps each Lisp definition to the Lean model
+and theorem, with a level (`diff`, `spec` or `trusted`) and a fingerprint.
+The fingerprint is SHA-256 over the `read` form (docstring removed) of the
+Lisp name and its `:deps`; `fingerprint.el` checks it.  It proves that someone
+looked after the Lisp changed, not that the model is equivalent -- the
+differential tests are for that.
+
+| Lisp | Lean | Theorem | Level |
+| --- | --- | --- | --- |
+| `tuned-jobs--truncate` | `Tuned.TextWidth.truncate` | `truncate_width_le` | diff |
+| `tuned-completion--pad-right` | `Tuned.TextWidth.padRight` | `padRight_at_least_target` | diff |
+| `tuned-dired-preview--binary-text-p` | `Tuned.DiredBinary.binaryText` | `binary_text_iff` | diff |
+| `tuned-ivy-orderless-re-builder` | `Tuned.IvyOrderless.compileNew` | `new_rejects_the_excluded_word` | spec |
+| `tuned-async--queue-start` | `Tuned.AsyncQueue.Step` | `at_most_one_live_process` | diff |
+| `tuned-async-queue-push` | `Tuned.AsyncQueue.enqueue` | `push_after_polite_clear_waits` | diff |
+| `tuned-async-queue-clear` | `Tuned.AsyncQueue.clear` | `no_clear_twice` | diff |
+| `tuned-completion--wrap-index` | `Tuned.WrapIndex.move` | `move_bounds` | diff |
+| `tuned-completion--window` | `Tuned.CompletionWindow.firstRow` | `rows_in_range` | diff |
+
+The fingerprints themselves are in `model-manifest.el`; the table is the
+human-readable view.
+
+`Tuned/Spec.lean` restates the audited theorem statements and delegates the
+proofs.  A statement change is a visible diff in that file, and if a module's
+statement moves the proof term stops type-checking.
+
+`verify-axioms.sh` runs `#print axioms` on the spec theorems and accepts only
+`propext`, `Classical.choice` and `Quot.sound`; `sorryAx` fails.
+
+`mutation-check.sh` breaks a source-only copy of `lisp/` in three places (the
+truncate zero guard, the binary NUL clause, the polite-stop guard) and fails
+if the differential tests stay green.  The differential tests require Lean in
+CI (`TUNED_REQUIRE_LEAN=1`) and refuse to run from `.elc`.
+
+```sh
+emacs -Q --batch -l lean/fingerprint.el \
+  --eval '(tuned-fingerprint-check "lean/model-manifest.el")'
+bash lean/verify-axioms.sh
+bash lean/mutation-check.sh
+```
+
+The CI job `.github/workflows/tuned-lean.yml` runs `lake build`, the axiom
+check, the fingerprint check, both differential tests and the mutation check.
 
 ## Modules
 

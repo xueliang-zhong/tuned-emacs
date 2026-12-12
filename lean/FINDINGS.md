@@ -522,3 +522,32 @@ The deprecation warnings for `if_pos`/`if_neg`/`if_true`/`if_false` were
 replaced by `ite_eq_left`/`ite_eq_right`/`ite_true`/`ite_false` (the clean
 build went from 63 warnings to 19; the rest are unused simp arguments in
 older modules).
+
+## 17. The checker's own gap: width 0 only met empty text
+
+The first version of the truncate differential test chose
+`width = index mod 14` and `length = (index * 7) mod 14`.  Whenever the width
+was 0, the length was also 0, so the zero-width branch never met non-empty
+text.  Changing the Lisp guard from `(<= width 0)` to `(< width 0)` left the
+differential test green.
+
+The mutation check (`lean/mutation-check.sh`) caught it.  The generator now
+uses `length = (index * 5 + 3) mod 14`, so width 0 sees a non-empty string,
+and that mutation fails.  This is the reason the mutation check is part of CI:
+it tests the tests, not only the models.
+
+The current trust boundaries are:
+
+* `lean/model-manifest.el` + `lean/fingerprint.el` — a Lisp change moves a
+  fingerprint, so CI forces the model owner to look.  It does not prove
+  equivalence.
+* `tests/tuned-async-queue-model-tests.el` and
+  `tests/tuned-pure-model-tests.el` — differential checks; `TUNED_REQUIRE_LEAN`
+  turns a missing Lean toolchain into a failure, and the tests refuse to run
+  from `.elc` in CI.
+* `lean/Tuned/Spec.lean` — the audited statements; changing one is a visible
+  diff and breaks the module proof if it moves.
+* `lean/verify-axioms.sh` + `lean/axioms.txt` — `#print axioms` for the spec
+  theorems, with only `propext`, `Classical.choice` and `Quot.sound` allowed.
+* `lean/mutation-check.sh` — breaks the source-only Lisp in three known
+  places and fails if a differential test stays green.

@@ -21,6 +21,20 @@
                     (file-name-directory (or load-file-name buffer-file-name)))
   "The directory of the Lean project.")
 
+(defun tuned-async-queue-model--require-lake ()
+  "Fail when Lean is required but `lake' is missing; skip otherwise."
+  (unless (executable-find "lake")
+    (if (getenv "TUNED_REQUIRE_LEAN")
+        (ert-fail "lake is required (TUNED_REQUIRE_LEAN) but is not on PATH")
+      (ert-skip "lake is not on PATH; the Lean CI job runs this test"))))
+
+(defun tuned-async-queue-model--assert-source (feature)
+  "In CI, refuse to test FEATURE when it was loaded from byte code."
+  (when (getenv "TUNED_REQUIRE_LEAN")
+    (let ((file (symbol-file feature 'defun)))
+      (when (and file (string-suffix-p ".elc" file))
+        (ert-fail (format "%s was loaded from %s, not source" feature file))))))
+
 (defconst tuned-async-queue-model--traces 60
   "How many random traces the check runs.")
 
@@ -218,8 +232,8 @@ job.")
 
 (ert-deftest tuned-async-queue-model-agrees-with-the-lisp ()
   "The Lean queue model and the Lisp queue observe the same states."
-  (unless (executable-find "lake")
-    (ert-skip "lake is not on PATH; the Lean CI job runs this test"))
+  (tuned-async-queue-model--require-lake)
+  (tuned-async-queue-model--assert-source 'tuned-async)
   (let ((traces (append tuned-async-queue-model--handwritten
                         (tuned-async-queue-model--traces-list))))
     (let ((expected (tuned-async-queue-model--lean-output traces))

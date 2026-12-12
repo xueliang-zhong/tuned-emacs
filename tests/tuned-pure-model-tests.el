@@ -26,6 +26,20 @@
 (defconst tuned-pure-model--seed 20261212
   "The LCG seed; keep it fixed so a failure can be replayed.")
 
+(defun tuned-pure-model--require-lake ()
+  "Fail when Lean is required but `lake' is missing; skip otherwise."
+  (unless (executable-find "lake")
+    (if (getenv "TUNED_REQUIRE_LEAN")
+        (ert-fail "lake is required (TUNED_REQUIRE_LEAN) but is not on PATH")
+      (ert-skip "lake is not on PATH; the Lean CI job runs this test"))))
+
+(defun tuned-pure-model--assert-source (feature)
+  "In CI, refuse to test FEATURE when it was loaded from byte code."
+  (when (getenv "TUNED_REQUIRE_LEAN")
+    (let ((file (symbol-file feature 'defun)))
+      (when (and file (string-suffix-p ".elc" file))
+        (ert-fail (format "%s was loaded from %s, not source" feature file))))))
+
 (defun tuned-pure-model--next (state)
   "Return (VALUE . NEXT-STATE) from the LCG STATE."
   (let ((next (logand (+ (* state 1103515245) 12345) #x7fffffff)))
@@ -83,8 +97,7 @@ The caller must delete the file."
 
 (defun tuned-pure-model--compare (command cases expected)
   "Compare the checker's output for COMMAND and CASES with EXPECTED."
-  (unless (executable-find "lake")
-    (ert-skip "lake is not on PATH; the Lean CI job runs this test"))
+  (tuned-pure-model--require-lake)
   (let ((actual (tuned-pure-model--run command cases)))
     (cl-loop for case in cases
              for want in expected
@@ -104,12 +117,13 @@ The caller must delete the file."
 
 (ert-deftest tuned-pure-model-truncate-agrees ()
   "The Lean truncate model and `tuned-jobs--truncate' agree."
+  (tuned-pure-model--assert-source 'tuned-jobs)
   (let ((state tuned-pure-model--seed)
         (cases nil)
         (expected nil))
     (dotimes (index 240)
       (let* ((width (mod index 14))
-             (length (mod (* index 7) 14))
+             (length (mod (+ (* index 5) 3) 14))
              (step (tuned-pure-model--string
                     tuned-pure-model--truncate-alphabet length state)))
         (setq state (cdr step))
@@ -125,6 +139,7 @@ The caller must delete the file."
 
 (ert-deftest tuned-pure-model-wrap-agrees ()
   "The Lean wrap model and `tuned-completion--wrap-index' agree."
+  (tuned-pure-model--assert-source 'tuned-completion)
   (let ((cases nil)
         (expected nil))
     (cl-loop for count from 1 to 8 do
@@ -143,6 +158,7 @@ The caller must delete the file."
 
 (ert-deftest tuned-pure-model-window-agrees ()
   "The Lean window model and `tuned-completion--window' agree."
+  (tuned-pure-model--assert-source 'tuned-completion)
   (let ((cases nil)
         (expected nil))
     (cl-loop for count from 1 to 10 do
@@ -177,6 +193,7 @@ The caller must delete the file."
 
 (ert-deftest tuned-pure-model-binary-agrees ()
   "The Lean binary model and `tuned-dired-preview--binary-text-p' agree."
+  (tuned-pure-model--assert-source 'tuned-dired)
   (let ((state tuned-pure-model--seed)
         (cases nil)
         (expected nil))

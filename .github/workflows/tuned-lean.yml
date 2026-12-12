@@ -1,9 +1,10 @@
 name: tuned-emacs (Lean models)
 
 # The Lean 4 models are part of the repository, so a change to the Lisp that
-# invalidates a model must not pass CI.  This job builds every model and runs
-# the differential queue check: the Lean executable and the real Lisp queue
-# process the same random traces and must observe the same states.
+# invalidates a model must not pass CI.  This job builds every model, checks
+# the Lisp fingerprints and the axiom whitelist, runs the queue and pure
+# differential tests from source, and then breaks the Lisp in three places to
+# prove the tests notice.
 
 on:
   push:
@@ -20,6 +21,8 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      TUNED_REQUIRE_LEAN: '1'
     steps:
       - name: Check out
         uses: actions/checkout@v5
@@ -39,18 +42,21 @@ jobs:
         working-directory: lean
         run: lake build
 
-      # A `sorry` would make the build green while proving nothing.
-      - name: Reject sorry
-        run: |
-          if grep -rnE '\bsorry\b' --include='*.lean' --exclude-dir=.lake lean; then
-            echo "sorry found in the Lean sources" >&2
-            exit 1
-          fi
+      # A `sorry` would make the build green while proving nothing; the
+      # axiom whitelist catches it in the statements that matter, including a
+      # `sorry` hidden in a proof term.
+      - name: Check the axiom whitelist
+        run: bash lean/verify-axioms.sh
 
       - name: Install GNU Emacs 31
         uses: purcell/setup-emacs@master
         with:
           version: '31.1'
+
+      - name: Check the Lisp/model manifest
+        run: |
+          emacs -Q --batch -l lean/fingerprint.el \
+            --eval '(tuned-fingerprint-check "lean/model-manifest.el")'
 
       - name: Differential queue check
         run: |
@@ -65,3 +71,9 @@ jobs:
             -L lisp -L tests \
             -l tests/tuned-pure-model-tests.el \
             -f ert-run-tests-batch-and-exit
+
+      # Break the Lisp in three places the model is supposed to cover; the
+      # check must turn red each time.  The scripts copy only *.el, so this
+      # also proves the source-only rule.
+      - name: Mutation check
+        run: bash lean/mutation-check.sh
