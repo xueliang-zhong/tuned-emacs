@@ -288,7 +288,10 @@ in it.  C-x C-f completes a file name and C-x C-l a whole line."
           tuned-completion-auto-prefix 2)
   (tuned-completion-mode 1)
   (keymap-set evil-insert-state-map "TAB" #'tuned-completion-tab)
-  (keymap-set evil-insert-state-map "C-x C-f" #'cape-file)
+  ;; `cape' is one of the author's packages; without it, Emacs's own.
+  (keymap-set evil-insert-state-map "C-x C-f"
+              (if (fboundp 'cape-file) #'cape-file
+                #'comint-dynamic-complete-filename))
   (keymap-set evil-insert-state-map "C-x C-l" #'xueliang-complete-line)
   (keymap-set evil-normal-state-map "C-x C-l" #'xueliang-complete-line))
 (defvar tuned-completion-tab-fallback)
