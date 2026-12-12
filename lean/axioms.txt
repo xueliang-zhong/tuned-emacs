@@ -17,6 +17,7 @@ Tuned.Spec.startup_cleanup_put_off_iff
 Tuned.Spec.startup_nothing_missing_loads_nothing
 Tuned.Spec.startup_same_installs
 Tuned.Spec.lazy_languages_same_mapping
+Tuned.Spec.term_session_iff
 Tuned.Spec.tmux_pane_iff
 Tuned.Spec.tmux_saved_before_leaving
 Tuned.Spec.tmux_paste_is_foreign

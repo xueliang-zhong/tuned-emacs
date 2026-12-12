@@ -3,6 +3,7 @@ import Tuned.WrapIndex
 import Tuned.CompletionWindow
 import Tuned.DiredBinary
 import Tuned.StartupRecent
+import Tuned.TermSession
 import Tuned.TmuxNav
 import Tuned.TmuxSync
 
@@ -17,6 +18,7 @@ per line and compare the output with the real Lisp function.  Commands:
 * `window`   — `<index>\t<menu-height>\t<count>` → `<first>\t<rows>`
 * `binary`   — `<nul 0/1>\t<total>\t<controls>` → `<0/1>`
 * `recent`   — `<count>\t<kept 0/1 per entry>` → the chosen positions
+* `term`     — `<display>\t<daemon>\t<batch>\t<zero>\t<author>` → `<0/1>`
 * `move`     — `<window>\t<in-tmux>\t<save>` → the actions, in order
 * `paste`    — `<ok>\t<text>\t<last, or ->` → `some:<text>` or `none`
 * `stale`    — `<file>\t<modified>\t<remote>\t<readable>\t<current>` → `<0/1>`
@@ -88,6 +90,11 @@ def renderRecent (count : Nat) (flags : List Bool) : String :=
 def bits (line : String) : List Bool := (splitTabs line).map (· == "1")
 
 def renderBit (b : Bool) : String := if b then "1" else "0"
+
+def renderTerm (line : String) : String :=
+  match bits line with
+  | [a, b, c, d, e] => renderBit (Tuned.TermSession.terminal ⟨a, b, c, d, e⟩)
+  | _ => "?"
 
 def renderAction : Tuned.TmuxNav.Action → String
   | .select => "select"
@@ -161,6 +168,7 @@ def main (args : List String) : IO Unit := do
         match parseRecent line with
         | some (count, flags) => IO.println (renderRecent count flags)
         | none => IO.println "?"
+  | "term" => runLines text fun line => IO.println (renderTerm line)
   | "move" => runLines text fun line => IO.println (renderMove line)
   | "paste" => runLines text fun line => IO.println (renderPaste line)
   | "stale" => runLines text fun line => IO.println (renderStale line)

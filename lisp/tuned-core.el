@@ -66,6 +66,18 @@ author's font and theme)."
   (or tuned-load-author-config
       (member (getenv "TUNED_AUTHOR_CONFIG") '("1" "true" "yes"))))
 
+(defun tuned-term-session-p (display daemon batch switch)
+  "Non-nil when this start should load the light terminal editor.
+DISPLAY is `initial-window-system', DAEMON is (daemonp), BATCH is
+`noninteractive' and SWITCH is $TUNED_TERM, where \"0\" asks for the full
+profile.  Only the author's configuration has a terminal editor."
+  (and (not display)
+       (not daemon)
+       (not batch)
+       (not (equal switch "0"))
+       (tuned-author-config-enabled-p)
+       t))
+
 ;; configs/ holds the blank starting point (config.el, packages.el), which
 ;; `tuned install' copies into a new user folder, and the author's files with
 ;; the same names behind a prefix (xueliang-config.el, xueliang-packages.el).

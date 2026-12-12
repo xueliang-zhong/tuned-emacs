@@ -17,6 +17,7 @@
 (require 'tuned-jobs)
 (require 'tuned-completion)
 (require 'tuned-dired)
+(require 'tuned-core)
 (require 'tuned-tmux-terminal)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
 ;; file.  Point it at a temporary file so the tests never touch the real list.
@@ -287,6 +288,21 @@ The caller must delete the file."
 (defun tuned-pure-model--row (values)
   "VALUES, booleans, as the checker's tab-separated 0 and 1."
   (mapconcat (lambda (value) (if value "1" "0")) values "\t"))
+
+(ert-deftest tuned-pure-model-term-session-agrees ()
+  "Every kind of start is judged as the Lean model judges it."
+  (tuned-pure-model--assert-source 'tuned-core)
+  (let (cases expected)
+    (pcase-dolist (`(,display ,daemon ,batch ,zero ,author)
+                   (tuned-pure-model--bits 5))
+      (dolist (switch (if zero '("0") '(nil "" "1")))
+        (push (tuned-pure-model--row (list display daemon batch zero author))
+              cases)
+        (cl-letf (((symbol-function 'tuned-author-config-enabled-p)
+                   (lambda () author)))
+          (push (if (tuned-term-session-p display daemon batch switch) "1" "0")
+                expected))))
+    (tuned-pure-model--compare "term" (nreverse cases) (nreverse expected))))
 
 (ert-deftest tuned-pure-model-tmux-move-agrees ()
   "The window keys do what the model does, in the same order."

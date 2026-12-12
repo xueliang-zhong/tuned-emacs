@@ -25,6 +25,7 @@ import Tuned.IvyOrderless
 import Tuned.StartupRecent
 import Tuned.StartupPackages
 import Tuned.LazyLanguages
+import Tuned.TermSession
 import Tuned.TmuxNav
 import Tuned.TmuxSync
 

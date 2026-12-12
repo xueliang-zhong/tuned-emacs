@@ -96,6 +96,11 @@
 	 "tuned-languages-disable" "tuned-languages-toggle")
 	:fingerprint
 	"954b6af9ef8b2a3a184c3cf4ad3204e246c14e63eae4bd68781040e60de264aa")
+ (:lisp "tuned-term-session-p" :lean "Tuned.TermSession.terminal"
+	:theorem "Tuned.TermSession.terminal_iff" :spec
+	("Tuned.Spec.term_session_iff") :level "diff" :deps
+	("tuned-term-session-p") :fingerprint
+	"5476f6557866412026457d0e1cf4a2df836c83243eb043fc69da5fe7471205de")
  (:lisp "tuned-tmux--move" :lean "Tuned.TmuxNav.move" :theorem
 	"Tuned.TmuxNav.saved_before_leaving" :spec
 	("Tuned.Spec.tmux_pane_iff"

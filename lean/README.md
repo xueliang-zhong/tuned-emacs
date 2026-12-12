@@ -28,7 +28,7 @@ lake exe tuned-check truncate cases.txt
 Each line of `traces.txt` is one queue operation trace (`pN` push, `qN` a
 synchronous push, `f` finish, `c` clear, `k` polite clear, `s` the stopped
 process has gone); `async-queue-check` prints the observed queue state for
-each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `move`, `paste` or `stale` and
+each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste` or `stale` and
 one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
@@ -59,6 +59,7 @@ equivalent -- the differential tests are for that.
 | `tuned-home--recent-files` | `Tuned.StartupRecent.recent` | `screen_is_unchanged` | diff |
 | `tuned-install-missing-packages` | `Tuned.StartupPackages.new` | `same_installs` | spec |
 | `tuned-languages-enable-on-first-file` | `Tuned.LazyLanguages.step` | `files_see_the_same_mapping` | spec |
+| `tuned-term-session-p` | `Tuned.TermSession.terminal` | `terminal_iff` | diff |
 | `tuned-tmux--move` | `Tuned.TmuxNav.move` | `saved_before_leaving` | diff |
 | `tuned-tmux--foreign-text` | `Tuned.TmuxSync.foreign` | `foreign_iff` | diff |
 | `tuned-tmux--stale-p` | `Tuned.TmuxSync.stale` | `edits_are_kept` | diff |
@@ -134,6 +135,8 @@ mutation check.
 | `Tuned.StartupRecent` | `tuned-home--recent-files`, `tuned-home--enable-recentf` | With the cleanup put off, the screen lists exactly the first files the cleanup would have left, and looks no further than it needs; the cleanup is put off only when enabling the mode would have run it. |
 | `Tuned.StartupPackages` | `tuned-install-missing-packages` | With nothing missing `package.el` stays unloaded; the same packages are installed as before, provided the guard never calls present what `package-installed-p` would not (a counterexample shows the condition is needed). |
 | `Tuned.LazyLanguages` | `tuned-languages-enable-on-first-file` | Whatever mix of enable, disable and toggle comes first, every file sees the mapping it got when the grammars were looked up at start. |
+| `Tuned.TermSession` | `tuned-term-session-p` | The terminal editor is chosen exactly for an interactive text terminal of the author's profile with `TUNED_TERM` not `0`. |
+| `Tuned.TmuxNav` | `tuned-tmux--move`, `tuned-tmux-next` | An Emacs window always comes first; tmux is asked only inside tmux and only at the edge; with saving on, the save always precedes the pane change. |
 | `Tuned.TmuxSync` | `tuned-tmux--foreign-text`, `tuned-tmux--stale-p` | A paste is never empty, our own copy or a failed command's output, and is unaltered; a buffer with unsaved edits is never read again from disk. |
 
 ## Modeling notes

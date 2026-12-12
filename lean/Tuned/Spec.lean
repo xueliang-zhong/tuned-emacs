@@ -19,6 +19,7 @@ import Tuned.CompletionWindow
 import Tuned.StartupRecent
 import Tuned.StartupPackages
 import Tuned.LazyLanguages
+import Tuned.TermSession
 import Tuned.TmuxNav
 import Tuned.TmuxSync
 
@@ -155,6 +156,14 @@ theorem lazy_languages_same_mapping (es : List Tuned.LazyLanguages.Event) :
         Tuned.LazyLanguages.eagerRun es ∧
       (Tuned.LazyLanguages.run (es ++ [.file])).pending = false :=
   Tuned.LazyLanguages.files_see_the_same_mapping es
+
+/-! ## Terminal editor -/
+
+theorem term_session_iff (s : Tuned.TermSession.Start) :
+    Tuned.TermSession.terminal s = true ↔
+      s.display = false ∧ s.daemon = false ∧ s.batch = false ∧
+        s.zero = false ∧ s.author = true :=
+  Tuned.TermSession.terminal_iff s
 
 /-! ## tmux -/
 

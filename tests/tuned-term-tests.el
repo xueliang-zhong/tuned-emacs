@@ -1,0 +1,94 @@
+;;; tuned-term-tests.el --- tests for the terminal editor -*- lexical-binding: t; -*-
+
+;; The switch is a pure function.  The config itself loads in a child batch
+;; Emacs, so its global settings do not reach this one.
+
+;;; Code:
+
+(require 'ert)
+(require 'seq)
+(require 'tuned-core)
+
+(defconst tuned-term-test--root
+  (file-name-as-directory
+   (expand-file-name ".." (file-name-directory
+                           (or load-file-name buffer-file-name))))
+  "The tuned-emacs checkout, captured while this file is loaded.")
+
+(ert-deftest tuned-term-session-only-for-a-terminal ()
+  "Only `emacs -nw' with the author's configuration gets the terminal editor."
+  (let ((tuned-load-author-config t))
+    (should (tuned-term-session-p nil nil nil nil))
+    (should (tuned-term-session-p nil nil nil "1"))
+    (should-not (tuned-term-session-p 'ns nil nil nil))
+    (should-not (tuned-term-session-p nil t nil nil))
+    (should-not (tuned-term-session-p nil nil t nil))
+    (should-not (tuned-term-session-p nil nil nil "0"))))
+
+(ert-deftest tuned-term-session-not-for-other-users ()
+  "A profile with its own user folder keeps the full profile in a terminal."
+  (let ((tuned-load-author-config nil)
+        (process-environment (cons "TUNED_AUTHOR_CONFIG" process-environment)))
+    (should-not (tuned-term-session-p nil nil nil nil))))
+
+(defun tuned-term-test--package-dir ()
+  "Return a package directory that has Evil, or nil."
+  (let ((name (format "elpa-%d.%d" emacs-major-version emacs-minor-version)))
+    (seq-find
+     (lambda (dir)
+       (and (file-directory-p dir)
+            (directory-files dir nil "\\`evil-[0-9]")))
+     (list (expand-file-name name user-emacs-directory)
+           (expand-file-name (concat "~/.emacs-profiles/tuned-emacs/" name))))))
+
+(ert-deftest tuned-term-config-loads-editor-and-git ()
+  "The config loads cleanly, with Evil, the keys and the lazy commands."
+  (let ((packages (tuned-term-test--package-dir)))
+    (skip-unless packages)
+    (let* ((home (make-temp-file "tuned-term-test-" t))
+           (form
+            `(progn
+               (setq tuned-root ,tuned-term-test--root
+                     user-emacs-directory ,(file-name-as-directory home)
+                     package-user-dir ,packages)
+               (require 'tuned-core)
+               (load (expand-file-name "configs/xueliang-term-config" tuned-root)
+                     nil t)
+               (prin1
+                (list :failures tuned-load-failures
+                      :evil (bound-and-true-p evil-mode)
+                      :keys (length (tuned-leader--collect tuned-leader-map "SPC"))
+                      :status (eq (keymap-lookup tuned-leader-map "g g")
+                                  'xueliang-git-status-window)
+                      :unbound
+                      (seq-remove
+                       (lambda (row) (commandp (nth 2 row)))
+                       (tuned-leader--collect tuned-leader-map "SPC"))
+                      :commands (seq-remove
+                                 #'commandp
+                                 '(tuned-git-status tuned-gblame
+                                   tuned-dired-jump xueliang-term-find-file))
+                      :heavy (seq-filter #'featurep
+                                         '(org magit ivy tuned-git-status
+                                           tuned-dired)))))))
+      (unwind-protect
+          (with-temp-buffer
+            (should (zerop (call-process
+                            (expand-file-name invocation-name
+                                              invocation-directory)
+                            nil (list t nil) nil "-Q" "--batch"
+                            "-L" (expand-file-name "lisp" tuned-term-test--root)
+                            "--eval" (prin1-to-string form))))
+            (goto-char (point-min))
+            (let ((result (read (current-buffer))))
+              (should-not (plist-get result :failures))
+              (should (plist-get result :evil))
+              (should (plist-get result :status))
+              (should-not (plist-get result :commands))
+              (should (> (plist-get result :keys) 100))
+              (should-not (plist-get result :unbound))
+              (should-not (plist-get result :heavy))))
+        (delete-directory home t)))))
+
+(provide 'tuned-term-tests)
+;;; tuned-term-tests.el ends here
