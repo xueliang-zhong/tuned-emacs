@@ -61,6 +61,7 @@ jobs:
             tests/tuned-git-show-tests.el \
             tests/tuned-early-tests.el \
             tests/tuned-home-tests.el \
+            tests/tuned-bootstrap-tests.el \
             tests/tuned-perf-trace-tests.el \
             tests/tuned-spinner-tests.el \
             tests/tuned-themes-tests.el \

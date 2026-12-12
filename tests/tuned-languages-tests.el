@@ -67,4 +67,41 @@ BODY may change `tuned-languages-tests--installed'.  The count is bound to
       (should (= 0 (hash-table-count tuned-languages--available))))))
 
 (provide 'tuned-languages-tests)
+;;; Mapping on the first file
+
+(ert-deftest tuned-languages-enables-on-the-first-file ()
+  "Nothing is looked up at start; the first mode choice maps the grammars."
+  (let ((tuned-languages--enabled nil)
+        (major-mode-remap-alist nil)
+        (tuned-languages--added nil)
+        (enabled 0))
+    (cl-letf (((symbol-function 'tuned-languages-available-p)
+               (lambda () t))
+              ((symbol-function 'tuned-languages--apply-remaps)
+               (lambda () (cl-incf enabled))))
+      (unwind-protect
+          (progn
+            (tuned-languages-enable-on-first-file)
+            (should (= 0 enabled))
+            (with-temp-buffer (set-auto-mode))
+            (with-temp-buffer (set-auto-mode))
+            (should (= 1 enabled))
+            (should tuned-languages--enabled))
+        (advice-remove 'set-auto-mode #'tuned-languages--enable-for-file)))))
+
+(ert-deftest tuned-languages-toggle-before-the-first-file-disables ()
+  "Before the first file the modes count as on, so a toggle turns them off."
+  (let ((tuned-languages--enabled nil)
+        (tuned-languages--added nil))
+    (cl-letf (((symbol-function 'tuned-languages-available-p)
+               (lambda () t)))
+      (unwind-protect
+          (progn
+            (tuned-languages-enable-on-first-file)
+            (tuned-languages-toggle)
+            (should-not (advice-member-p #'tuned-languages--enable-for-file
+                                         'set-auto-mode))
+            (should-not tuned-languages--enabled))
+        (advice-remove 'set-auto-mode #'tuned-languages--enable-for-file)))))
+
 ;;; tuned-languages-tests.el ends here

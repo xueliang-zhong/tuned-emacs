@@ -131,8 +131,8 @@
 ;; Language modes start last, so the user's `config.el' can set
 ;; `tuned-languages-enabled-modes' and `tuned-languages-auto-install' with
 ;; plain `setq' before the tree-sitter mappings are built.
-(when (fboundp 'tuned-languages-enable)
-  (tuned-protect "tuned-languages-enable" #'tuned-languages-enable))
+(when (fboundp 'tuned-languages-enable-on-first-file)
+  (tuned-protect "tuned-languages-enable" #'tuned-languages-enable-on-first-file))
 
 ;; ============================================================
 ;; Keep the package list complete

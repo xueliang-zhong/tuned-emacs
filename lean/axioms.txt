@@ -11,3 +11,9 @@ Tuned.Spec.dired_binary_text_iff
 Tuned.Spec.ivy_new_rejects_the_excluded_word
 Tuned.Spec.wrap_move_bounds
 Tuned.Spec.completion_rows_in_range
+Tuned.Spec.startup_screen_is_unchanged
+Tuned.Spec.startup_recent_ignores_the_rest
+Tuned.Spec.startup_cleanup_put_off_iff
+Tuned.Spec.startup_nothing_missing_loads_nothing
+Tuned.Spec.startup_same_installs
+Tuned.Spec.lazy_languages_same_mapping

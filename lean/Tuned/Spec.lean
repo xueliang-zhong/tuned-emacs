@@ -16,6 +16,9 @@ import Tuned.DiredBinary
 import Tuned.IvyOrderless
 import Tuned.WrapIndex
 import Tuned.CompletionWindow
+import Tuned.StartupRecent
+import Tuned.StartupPackages
+import Tuned.LazyLanguages
 
 namespace Tuned.Spec
 
@@ -105,5 +108,50 @@ theorem completion_rows_in_range (index menuHeight count : Int)
           (Tuned.CompletionWindow.menuRows menuHeight count) count +
         Tuned.CompletionWindow.menuRows menuHeight count ≤ count :=
   Tuned.CompletionWindow.rows_in_range index menuHeight count hc hm
+
+/-! ## Start-up: the recent files -/
+
+theorem startup_screen_is_unchanged {α β : Type} [DecidableEq β]
+    (keep : α → Bool) (key : α → β) (n : Nat) (xs : List α)
+    (hnodup : (xs.map key).Nodup) :
+    Tuned.StartupRecent.recent keep n xs =
+      (Tuned.StartupRecent.cleanup keep key [] xs).take n :=
+  Tuned.StartupRecent.screen_is_unchanged keep key n xs hnodup
+
+theorem startup_recent_ignores_the_rest {α : Type} (keep : α → Bool) (n : Nat)
+    (xs ys : List α)
+    (h : (Tuned.StartupRecent.recent keep n xs).length = n) :
+    Tuned.StartupRecent.recent keep n (xs ++ ys) =
+      Tuned.StartupRecent.recent keep n xs :=
+  Tuned.StartupRecent.recent_ignores_the_rest keep n xs ys h
+
+theorem startup_cleanup_put_off_iff (on : Bool)
+    (s : Tuned.StartupRecent.Setting) :
+    (Tuned.StartupRecent.enable on s).2 = true ↔
+      on = false ∧ s = .mode :=
+  Tuned.StartupRecent.put_off_iff on s
+
+/-! ## Start-up: package.el -/
+
+theorem startup_nothing_missing_loads_nothing {α : Type}
+    (present installed : α → Bool) (selected : List α)
+    (h : ∀ p ∈ selected, present p = true) :
+    (Tuned.StartupPackages.new present installed selected).loaded = false :=
+  Tuned.StartupPackages.nothing_missing_loads_nothing present installed selected h
+
+theorem startup_same_installs {α : Type} (present installed : α → Bool)
+    (selected : List α)
+    (sound : ∀ p ∈ selected, present p = true → installed p = true) :
+    (Tuned.StartupPackages.new present installed selected).installs =
+      (Tuned.StartupPackages.old installed selected).installs :=
+  Tuned.StartupPackages.same_installs present installed selected sound
+
+/-! ## Start-up: tree-sitter grammars -/
+
+theorem lazy_languages_same_mapping (es : List Tuned.LazyLanguages.Event) :
+    (Tuned.LazyLanguages.run (es ++ [.file])).applied =
+        Tuned.LazyLanguages.eagerRun es ∧
+      (Tuned.LazyLanguages.run (es ++ [.file])).pending = false :=
+  Tuned.LazyLanguages.files_see_the_same_mapping es
 
 end Tuned.Spec

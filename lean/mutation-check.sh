@@ -16,6 +16,8 @@ reset_lisp() {
     rm -rf "$tmp/lisp"
     mkdir -p "$tmp/lisp"
     cp "$repo"/lisp/*.el "$tmp/lisp/"
+    # tuned-core, which tuned-home loads, reads the version beside lisp/.
+    cp "$repo/VERSION" "$tmp/"
 }
 
 run_test() {
@@ -77,7 +79,20 @@ PY
 expect_caught "binary loses its NUL clause" tuned-pure-model-tests.el
 reset_lisp
 
-# 3. The polite-stop guard in tuned-async--queue-start.
+# 3. The skipping of dead files in tuned-home--recent-files.
+python3 - "$tmp/lisp/tuned-home.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(when (and (recentf-include-p full) (recentf-keep-p full))'
+new = '(when full'
+assert old in text, "recent files filter not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "home lists dead files" tuned-pure-model-tests.el
+reset_lisp
+
+# 4. The polite-stop guard in tuned-async--queue-start.
 python3 - "$tmp/lisp/tuned-async.el" <<'PY'
 import sys
 path = sys.argv[1]

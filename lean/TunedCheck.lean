@@ -2,6 +2,7 @@ import Tuned.TextWidth
 import Tuned.WrapIndex
 import Tuned.CompletionWindow
 import Tuned.DiredBinary
+import Tuned.StartupRecent
 
 /-!
 # Executable checks for the pure models
@@ -13,6 +14,7 @@ per line and compare the output with the real Lisp function.  Commands:
 * `wrap`     — `<index>\t<delta>\t<count>` → `<index>`
 * `window`   — `<index>\t<menu-height>\t<count>` → `<first>\t<rows>`
 * `binary`   — `<nul 0/1>\t<total>\t<controls>` → `<0/1>`
+* `recent`   — `<count>\t<kept 0/1 per entry>` → the chosen positions
 -/
 
 namespace Tuned.Check
@@ -67,6 +69,17 @@ def parseBinary (line : String) : Option (Bool × Nat × Nat) :=
 def renderBinary (nul : Bool) (total found : Nat) : String :=
   if Tuned.DiredBinary.binaryText nul total found then "1" else "0"
 
+def parseRecent (line : String) : Option (Nat × List Bool) :=
+  match splitTabs line with
+  | [count, flags] =>
+      (parseNat count).map fun n => (n, flags.toList.map (· == '1'))
+  | _ => none
+
+def renderRecent (count : Nat) (flags : List Bool) : String :=
+  let entries := flags.zipIdx
+  let chosen := Tuned.StartupRecent.recent (·.1) count entries
+  ",".intercalate (chosen.map fun e => toString e.2)
+
 def readInput (args : List String) : IO String :=
   match args with
   | f :: _ => IO.FS.readFile f
@@ -108,5 +121,10 @@ def main (args : List String) : IO Unit := do
       runLines text fun line =>
         match parseBinary line with
         | some (nul, total, found) => IO.println (renderBinary nul total found)
+        | none => IO.println "?"
+  | "recent" =>
+      runLines text fun line =>
+        match parseRecent line with
+        | some (count, flags) => IO.println (renderRecent count flags)
         | none => IO.println "?"
   | _ => IO.println "unknown command"

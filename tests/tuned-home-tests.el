@@ -11,6 +11,10 @@
 (let ((file (make-temp-file "tuned-home-recentf-" nil ".eld")))
   (setq recentf-save-file file)
   (add-hook 'kill-emacs-hook (lambda () (ignore-errors (delete-file file)))))
+;; The lists below name files that do not exist, so leave the start-up
+;; cleanup, and the skipping that stands in for it, to their own tests.
+(defvar recentf-auto-cleanup)
+(setq recentf-auto-cleanup 'never)
 (require 'tuned-home)
 
 (defvar tuned-root "/tmp/")
@@ -377,5 +381,53 @@ the GBlame loader is; the frame goes when the scan ends."
             (tuned-home--draw-scan-center nil)
             (should-not tuned-home--scan-center)))
       (kill-buffer buffer))))
+
+;;; The cleanup put off at start-up
+
+(ert-deftest tuned-home-skips-dead-files-while-the-cleanup-waits ()
+  "Until the cleanup runs, the screen lists what it would leave."
+  (let ((one (make-temp-file "tuned-home-one-"))
+        (two (make-temp-file "tuned-home-two-")))
+    (unwind-protect
+        (let ((recentf-list (list one (concat one "-gone") two))
+              (recentf-exclude nil)
+              (tuned-home-recent-count 9)
+              (tuned-home--recentf-unclean t))
+          (should (equal (tuned-home--recent-files) (list one two)))
+          (let ((tuned-home-recent-count 1))
+            (should (equal (tuned-home--recent-files) (list one))))
+          (tuned-home--recentf-cleanup)
+          (should-not tuned-home--recentf-unclean)
+          (should (= 2 (length recentf-list))))
+      (delete-file one)
+      (delete-file two))))
+
+(ert-deftest tuned-home-puts-off-the-recentf-cleanup ()
+  "Enabling recentf only reads the list; the cleanup is left to an idle timer."
+  (let ((recentf-mode nil)
+        (recentf-auto-cleanup 'mode)
+        (tuned-home--recentf-unclean nil)
+        seen timer)
+    (cl-letf (((symbol-function 'recentf-mode)
+               (lambda (&rest _) (setq seen recentf-auto-cleanup)))
+              ((symbol-function 'run-with-idle-timer)
+               (lambda (_secs _repeat function &rest _) (setq timer function))))
+      (tuned-home--enable-recentf))
+    (should (eq seen 'never))
+    (should (eq recentf-auto-cleanup 'mode))
+    (should tuned-home--recentf-unclean)
+    (should (eq timer 'tuned-home--recentf-cleanup))))
+
+(ert-deftest tuned-home-keeps-a-chosen-recentf-cleanup-setting ()
+  "A setting other than the default is left to `recentf-mode'."
+  (let ((recentf-mode nil)
+        (recentf-auto-cleanup 'never)
+        (tuned-home--recentf-unclean nil)
+        seen)
+    (cl-letf (((symbol-function 'recentf-mode)
+               (lambda (&rest _) (setq seen recentf-auto-cleanup))))
+      (tuned-home--enable-recentf))
+    (should (eq seen 'never))
+    (should-not tuned-home--recentf-unclean)))
 
 ;;; tuned-home-tests.el ends here

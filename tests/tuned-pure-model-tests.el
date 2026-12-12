@@ -17,6 +17,15 @@
 (require 'tuned-jobs)
 (require 'tuned-completion)
 (require 'tuned-dired)
+;; tuned-home turns recentf on, which reads and, at exit, writes its save
+;; file.  Point it at a temporary file so the tests never touch the real list.
+(defvar recentf-save-file)
+(defvar recentf-auto-cleanup)
+(let ((file (make-temp-file "tuned-pure-recentf-" nil ".eld")))
+  (setq recentf-save-file file
+        recentf-auto-cleanup 'never)
+  (add-hook 'kill-emacs-hook (lambda () (ignore-errors (delete-file file)))))
+(require 'tuned-home)
 
 (defconst tuned-pure-model--lean-dir
   (expand-file-name "../lean"
@@ -231,6 +240,40 @@ The caller must delete the file."
     (setq cases (nreverse cases))
     (setq expected (nreverse expected))
     (tuned-pure-model--compare "binary" cases expected)))
+
+;;; Recent files
+
+(ert-deftest tuned-pure-model-recent-agrees ()
+  "The Lean loop and `tuned-home--recent-files' choose the same entries."
+  (tuned-pure-model--assert-source 'tuned-home)
+  (let ((state tuned-pure-model--seed)
+        (recentf-exclude nil)
+        (recentf-keep (list (lambda (file) (string-suffix-p "-1" file))))
+        (tuned-home--recentf-unclean t)
+        (cases nil)
+        (expected nil))
+    (dotimes (index 200)
+      (let* ((step (tuned-pure-model--string
+                    '("0" "1") (mod (* index 7) 23) state))
+             (flags (car step))
+             ;; At least one, and at least one kept entry, so that no
+             ;; output line is empty.
+             (flags (concat flags "1"))
+             (tuned-home-recent-count (1+ (mod index 10)))
+             (recentf-list
+              (cl-loop for i from 0 below (length flags)
+                       collect (format "/nowhere/f%d-%c" i (aref flags i)))))
+        (setq state (cdr step))
+        (push (format "%d\t%s" tuned-home-recent-count flags) cases)
+        (push (mapconcat (lambda (file)
+                           (number-to-string
+                            (seq-position recentf-list file)))
+                         (tuned-home--recent-files)
+                         ",")
+              expected)))
+    (setq cases (nreverse cases))
+    (setq expected (nreverse expected))
+    (tuned-pure-model--compare "recent" cases expected)))
 
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

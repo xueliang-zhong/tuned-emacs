@@ -56,11 +56,49 @@ Centred by pixel width, so a variable-pitch or larger face is centred too."
   "Insert the greeting."
   (tuned-home--insert-centered "Welcome to Tuned Emacs" 'tuned-home-greeting))
 
+(defvar tuned-home--recentf-unclean nil
+  "Non-nil while the start-up cleanup of `recentf-list' is still to run.")
+
+(defun tuned-home--recent-files ()
+  "Return the first `tuned-home-recent-count' files of `recentf-list'.
+While the cleanup is still to run, files it would drop are skipped, so
+only the few files listed are looked up on disk."
+  (if (not tuned-home--recentf-unclean)
+      (seq-take recentf-list tuned-home-recent-count)
+    (let ((rest recentf-list)
+          (count 0)
+          files)
+      (while (and rest (< count tuned-home-recent-count))
+        (let* ((file (pop rest))
+               (full (recentf-expand-file-name file)))
+          (when (and (recentf-include-p full) (recentf-keep-p full))
+            (push file files)
+            (setq count (1+ count)))))
+      (nreverse files))))
+
+(defun tuned-home--recentf-cleanup ()
+  "Run the cleanup of `recentf-list' that the start put off."
+  (setq tuned-home--recentf-unclean nil)
+  (let ((inhibit-message t))
+    (recentf-cleanup)))
+
+(defun tuned-home--enable-recentf ()
+  "Turn `recentf-mode' on, leaving its cleanup for the first idle time.
+By default enabling the mode looks up every saved file there and then,
+which is a large part of the start.  Any other `recentf-auto-cleanup'
+setting is left as it is."
+  (if (or recentf-mode (not (eq recentf-auto-cleanup 'mode)))
+      (recentf-mode 1)
+    (let ((recentf-auto-cleanup 'never))
+      (recentf-mode 1))
+    (setq tuned-home--recentf-unclean t)
+    (run-with-idle-timer 3 nil #'tuned-home--recentf-cleanup)))
+
 (defun tuned-home--insert-recent ()
   "Insert the recent files, each with the digit that opens it."
   ;; One spelling per file: /Users/me/x and ~/x are the same entry.
   (setq recentf-list (seq-uniq (mapcar #'abbreviate-file-name recentf-list)))
-  (setq tuned-home--files (seq-take recentf-list tuned-home-recent-count))
+  (setq tuned-home--files (tuned-home--recent-files))
   (when tuned-home--files
     (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                          "\n\nRecent Files:\n")
@@ -571,7 +609,7 @@ are text only, not bound here."
 
 ;; The home screen lists recent files, so recentf must be on before it draws.
 ;; Its size and cleanup settings are personal, in configs/xueliang-config.el.
-(recentf-mode 1)
+(tuned-home--enable-recentf)
 
 (provide 'tuned-home)
 ;;; tuned-home.el ends here

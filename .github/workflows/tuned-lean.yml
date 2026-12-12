@@ -4,7 +4,7 @@ name: tuned-emacs (Lean models)
 # invalidates a model must not pass CI.  This job builds every model, checks
 # the Lisp fingerprints, the manifest/Spec/axioms correspondence and the axiom
 # whitelist, runs the queue and pure differential tests from source, and then
-# breaks the Lisp in three places to prove the tests notice.
+# breaks the Lisp in four places to prove the tests notice.
 
 on:
   push:
@@ -77,7 +77,7 @@ jobs:
             -l tests/tuned-pure-model-tests.el \
             -f ert-run-tests-batch-and-exit
 
-      # Break the Lisp in three places the model is supposed to cover; the
+      # Break the Lisp in four places the model is supposed to cover; the
       # check must turn red each time.  The scripts copy only *.el, so this
       # also proves the source-only rule.
       - name: Mutation check

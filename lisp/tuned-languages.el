@@ -155,6 +155,27 @@ grammar in the entry."
       (push pair major-mode-remap-alist)
       (push pair tuned-languages--added))))
 
+(defun tuned-languages--no-lazy-install ()
+  "Keep Emacs from installing a grammar by itself."
+  (when (boundp 'treesit-auto-install-grammar)
+    (customize-set-variable 'treesit-auto-install-grammar 'never))
+  (when (boundp 'treesit-enabled-modes)
+    (customize-set-variable 'treesit-enabled-modes nil)))
+
+(defun tuned-languages--enable-for-file (&rest _)
+  "Map the installed grammars, before the first file's mode is chosen.
+An error is shown, not signalled: the file must still open."
+  (with-demoted-errors "tuned-languages: %S"
+    (tuned-languages-enable)))
+
+(defun tuned-languages-enable-on-first-file ()
+  "Run `tuned-languages-enable' when a major mode is first chosen for a file.
+Looking for every catalog grammar takes tens of milliseconds, most of all
+when none is installed, so the start of Emacs does not wait for it."
+  (when (tuned-languages-available-p)
+    (tuned-languages--no-lazy-install)
+    (advice-add 'set-auto-mode :before #'tuned-languages--enable-for-file)))
+
 ;;;###autoload
 (defun tuned-languages-enable ()
   "Use tree-sitter major modes whose grammars are already installed.
@@ -162,15 +183,13 @@ The command never installs a grammar and never prompts.  It also pins
 `treesit-auto-install-grammar' to `never' and `treesit-enabled-modes' to
 nil so Emacs's own lazy installation cannot prompt from a mode body."
   (interactive)
+  (advice-remove 'set-auto-mode #'tuned-languages--enable-for-file)
   (if (not (tuned-languages-available-p))
       (progn
         (setq tuned-languages--enabled nil)
         (message "tuned-languages: this Emacs was built without tree-sitter")
         nil)
-    (when (boundp 'treesit-auto-install-grammar)
-      (customize-set-variable 'treesit-auto-install-grammar 'never))
-    (when (boundp 'treesit-enabled-modes)
-      (customize-set-variable 'treesit-enabled-modes nil))
+    (tuned-languages--no-lazy-install)
     (tuned-languages--apply-remaps)
     (setq tuned-languages--enabled t)))
 
@@ -180,6 +199,7 @@ nil so Emacs's own lazy installation cannot prompt from a mode body."
 Only the mappings this module added are removed; unrelated mappings the
 user made stay."
   (interactive)
+  (advice-remove 'set-auto-mode #'tuned-languages--enable-for-file)
   (dolist (pair tuned-languages--added)
     (setq major-mode-remap-alist (delete pair major-mode-remap-alist)))
   (setq tuned-languages--added nil
@@ -189,7 +209,8 @@ user made stay."
 (defun tuned-languages-toggle ()
   "Toggle between tree-sitter and classic major modes."
   (interactive)
-  (if tuned-languages--enabled
+  (if (or tuned-languages--enabled
+          (advice-member-p #'tuned-languages--enable-for-file 'set-auto-mode))
       (tuned-languages-disable)
     (tuned-languages-enable)))
 

@@ -28,7 +28,7 @@ lake exe tuned-check truncate cases.txt
 Each line of `traces.txt` is one queue operation trace (`pN` push, `qN` a
 synchronous push, `f` finish, `c` clear, `k` polite clear, `s` the stopped
 process has gone); `async-queue-check` prints the observed queue state for
-each line.  `tuned-check` takes `truncate`, `wrap`, `window` or `binary` and
+each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary` or `recent` and
 one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
@@ -56,6 +56,9 @@ equivalent -- the differential tests are for that.
 | `tuned-async-queue-clear` | `Tuned.AsyncQueue.Step` (`.clear`) | `no_clear_twice` | diff |
 | `tuned-completion--wrap-index` | `Tuned.WrapIndex.move` | `move_bounds` | diff |
 | `tuned-completion--window` | `Tuned.CompletionWindow.firstRow` | `rows_in_range` | diff |
+| `tuned-home--recent-files` | `Tuned.StartupRecent.recent` | `screen_is_unchanged` | diff |
+| `tuned-install-missing-packages` | `Tuned.StartupPackages.new` | `same_installs` | spec |
+| `tuned-languages-enable-on-first-file` | `Tuned.LazyLanguages.step` | `files_see_the_same_mapping` | spec |
 
 The fingerprints themselves are in `model-manifest.el`; the table is the
 human-readable view.  The completion entries also pin their callers:
@@ -75,8 +78,9 @@ confirms that every Lean constant and theorem named by the manifest exists.
 `verify-axioms.sh` runs `#print axioms` on the spec theorems and accepts only
 `propext`, `Classical.choice` and `Quot.sound`; `sorryAx` fails.
 
-`mutation-check.sh` breaks a source-only copy of `lisp/` in three places (the
-truncate zero guard, the binary NUL clause, the polite-stop guard) and fails
+`mutation-check.sh` breaks a source-only copy of `lisp/` in four places (the
+truncate zero guard, the binary NUL clause, the dead-file filter of the home
+screen, the polite-stop guard) and fails
 if the differential tests stay green.  The differential tests require Lean in
 CI (`TUNED_REQUIRE_LEAN=1`) and refuse to run from `.elc`.  The truncate test
 uses the widths the jobs view actually passes (38 and 82) and a batch of
@@ -123,6 +127,9 @@ mutation check.
 | `Tuned.DoctorVersion` | `tuned-doctor--version-string` | An empty VERSION file passed the check with a blank version (`or` keeps `""`); the new rule reads it as `unknown`, never returns an empty version, and agrees with the old one whenever that gave a real version. |
 | `Tuned.TagbarFlatten` | `tuned-tagbar--flatten-imenu` | The old flattening appended a section to a list that is reversed at the end, so `A`, `x y`, `B` came out as `y x A B` and two sections came out fully reversed (both pinned by theorems); it was right only without sections and lost no tag. The new one returns the tags in index order at every depth (`new_is_in_order`). |
 | `Tuned.IvyOrderless` | `tuned-ivy-orderless-re-builder` | The ivy adapter keeps only the regexps of a compiled pattern, so orderless's `!` (a predicate) vanished: `"foo !bar"` accepted `foo-bar` (pinned). The wrapper compiles the word without the bang and emits ivy's negative matcher, so `!` works at either end, a lone `!` adds nothing, and plain words are unchanged; permuting the words cannot change the answer, while `ivy--regex-plus` did not match out of order. |
+| `Tuned.StartupRecent` | `tuned-home--recent-files`, `tuned-home--enable-recentf` | With the cleanup put off, the screen lists exactly the first files the cleanup would have left, and looks no further than it needs; the cleanup is put off only when enabling the mode would have run it. |
+| `Tuned.StartupPackages` | `tuned-install-missing-packages` | With nothing missing `package.el` stays unloaded; the same packages are installed as before, provided the guard never calls present what `package-installed-p` would not (a counterexample shows the condition is needed). |
+| `Tuned.LazyLanguages` | `tuned-languages-enable-on-first-file` | Whatever mix of enable, disable and toggle comes first, every file sees the mapping it got when the grammars were looked up at start. |
 
 ## Modeling notes
 

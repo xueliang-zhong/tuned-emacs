@@ -22,5 +22,8 @@ import Tuned.LookupClean
 import Tuned.DoctorVersion
 import Tuned.TagbarFlatten
 import Tuned.IvyOrderless
+import Tuned.StartupRecent
+import Tuned.StartupPackages
+import Tuned.LazyLanguages
 
 import Tuned.Spec

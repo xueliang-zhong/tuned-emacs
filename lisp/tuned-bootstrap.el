@@ -44,10 +44,13 @@
 
 (defun tuned-package-present-p (pkg)
   "Non-nil when PKG is activated or built-in.
-Checks `package-alist' and `locate-library' first so a normal start
-where every package is already installed never needs to load
-`package.el' and its 37 dependencies."
-  (if (or (featurep 'package) (null package-alist))
+Ask `package-installed-p' wherever that costs nothing: from Emacs 31 it
+comes with package activation.  Where it would autoload `package.el' and
+its 37 dependencies, check `package-alist' and `locate-library' instead,
+so a normal start with every package installed stays without them."
+  (if (or (not (autoloadp (symbol-function 'package-installed-p)))
+          (featurep 'package)
+          (null package-alist))
       (package-installed-p pkg)
     (or (assq pkg package-alist)
         (locate-library (symbol-name pkg)))))
@@ -127,12 +130,15 @@ checks, from the first refresh on, not only in the retry after a failure.
 The refresh itself signals when gpg cannot verify an archive, so a retry that
 starts later would never run.  Use it only where gpg is unusable, such as a
 throwaway CI runner."
-  (require 'package)
-  (let ((package-check-signature
-         (if (equal (getenv "TUNED_ALLOW_UNSIGNED") "1")
-             nil
-           package-check-signature)))
-    (tuned-install-missing-packages--run)))
+  ;; Look before loading package.el: with nothing missing, which is every
+  ;; normal start, it and its 37 files stay unloaded.
+  (when (seq-remove #'tuned-package-present-p package-selected-packages)
+    (require 'package)
+    (let ((package-check-signature
+           (if (equal (getenv "TUNED_ALLOW_UNSIGNED") "1")
+               nil
+             package-check-signature)))
+      (tuned-install-missing-packages--run))))
 
 (defun tuned-install-missing-packages--run ()
   "Refresh the archives, then install what `package-selected-packages' lists.
@@ -206,7 +212,9 @@ When that fails (no network or no git on the first run), the next start
 retries; the rest of the profile still works."
   (let ((packages (append tuned-vc-packages
                           (bound-and-true-p tuned-user-vc-packages))))
-    (when (seq-remove #'package-installed-p (mapcar #'car packages))
+    ;; `tuned-package-present-p', not `package-installed-p': on Emacs 30
+    ;; that one autoloads package.el and its 37 files on every start.
+    (when (seq-remove #'tuned-package-present-p (mapcar #'car packages))
       (require 'package-vc)
       (dolist (spec packages)
         (unless (package-installed-p (car spec))

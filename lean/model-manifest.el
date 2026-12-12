@@ -65,4 +65,34 @@
 	("Tuned.Spec.completion_rows_in_range") :level "diff" :deps
 	("tuned-completion--window" "tuned-completion--show")
 	:fingerprint
-	"6100bbe9c3c43af52680e503bdeeeb14001a3433aae61ff04d018774829425b3"))
+	"6100bbe9c3c43af52680e503bdeeeb14001a3433aae61ff04d018774829425b3")
+ (:lisp "tuned-home--recent-files" :lean "Tuned.StartupRecent.recent"
+	:theorem "Tuned.StartupRecent.screen_is_unchanged" :spec
+	("Tuned.Spec.startup_screen_is_unchanged"
+	 "Tuned.Spec.startup_recent_ignores_the_rest"
+	 "Tuned.Spec.startup_cleanup_put_off_iff")
+	:level "diff" :deps
+	("tuned-home--recent-files" "tuned-home--insert-recent"
+	 "tuned-home--enable-recentf" "tuned-home--recentf-cleanup")
+	:fingerprint
+	"d5ba08b2398d658f6925b75e4b87636660b73a3a3c735d05568ef838eb93eb8d")
+ (:lisp "tuned-install-missing-packages" :lean
+	"Tuned.StartupPackages.new" :theorem
+	"Tuned.StartupPackages.same_installs" :spec
+	("Tuned.Spec.startup_nothing_missing_loads_nothing"
+	 "Tuned.Spec.startup_same_installs")
+	:level "spec" :deps
+	("tuned-install-missing-packages" "tuned-package-present-p"
+	 "tuned-install-missing-packages--run"
+	 "tuned-install-vc-packages")
+	:fingerprint
+	"53940ad02f96b2cd4f6b49ec3aaa34fd2d1a1f356e85ff68774d263abbf348ea")
+ (:lisp "tuned-languages-enable-on-first-file" :lean
+	"Tuned.LazyLanguages.step" :theorem
+	"Tuned.LazyLanguages.files_see_the_same_mapping" :spec
+	("Tuned.Spec.lazy_languages_same_mapping") :level "spec" :deps
+	("tuned-languages-enable-on-first-file"
+	 "tuned-languages--enable-for-file" "tuned-languages-enable"
+	 "tuned-languages-disable" "tuned-languages-toggle")
+	:fingerprint
+	"954b6af9ef8b2a3a184c3cf4ad3204e246c14e63eae4bd68781040e60de264aa"))
