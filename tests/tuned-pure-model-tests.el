@@ -17,6 +17,7 @@
 (require 'tuned-jobs)
 (require 'tuned-completion)
 (require 'tuned-dired)
+(require 'tuned-tmux-terminal)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
 ;; file.  Point it at a temporary file so the tests never touch the real list.
 (defvar recentf-save-file)
@@ -274,6 +275,81 @@ The caller must delete the file."
     (setq cases (nreverse cases))
     (setq expected (nreverse expected))
     (tuned-pure-model--compare "recent" cases expected)))
+
+(defun tuned-pure-model--bits (count)
+  "Every list of COUNT booleans."
+  (if (zerop count)
+      (list nil)
+    (cl-loop for rest in (tuned-pure-model--bits (1- count))
+             collect (cons nil rest)
+             collect (cons t rest))))
+
+(defun tuned-pure-model--row (values)
+  "VALUES, booleans, as the checker's tab-separated 0 and 1."
+  (mapconcat (lambda (value) (if value "1" "0")) values "\t"))
+
+(ert-deftest tuned-pure-model-tmux-move-agrees ()
+  "The window keys do what the model does, in the same order."
+  (tuned-pure-model--assert-source 'tuned-tmux-terminal)
+  (let (cases expected)
+    (pcase-dolist (`(,window ,in-tmux ,save) (tuned-pure-model--bits 3))
+      ;; `tuned-tmux--move' and `tuned-tmux-next' share the model.
+      (dolist (command (list (lambda () (tuned-tmux--move 'left "-L"))
+                             #'tuned-tmux-next))
+        (let ((actions nil)
+              (tuned-tmux-save-on-switch save))
+          (cl-letf (((symbol-function 'tuned-tmux-p) (lambda () in-tmux))
+                    ((symbol-function 'save-some-buffers)
+                     (lambda (&rest _) (push "save" actions)))
+                    ((symbol-function 'call-process)
+                     (lambda (&rest _) (push "pane" actions) 0)))
+            (save-window-excursion
+              (delete-other-windows)
+              ;; A window on the left, and so a next window too.
+              (when window
+                (select-window (split-window-right)))
+              (let ((before (selected-window)))
+                (funcall command)
+                (unless (eq before (selected-window))
+                  (push "select" actions)))))
+          (push (tuned-pure-model--row (list window in-tmux save)) cases)
+          (push (concat "move:" (string-join (reverse actions) ",")) expected))))
+    (tuned-pure-model--compare "move" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-tmux-paste-agrees ()
+  "The same clipboard contents count as new in Lisp and in the model."
+  (tuned-pure-model--assert-source 'tuned-tmux-terminal)
+  (let (cases expected)
+    (dolist (status '(0 1))
+      (dolist (text '("" "a" "b" "中 文"))
+        (dolist (last '(nil "" "a" "中 文"))
+          (push (format "%d\t%s\t%s" (if (zerop status) 1 0) text (or last "-"))
+                cases)
+          (let ((out (tuned-tmux--foreign-text status text last)))
+            (push (if out (concat "some:" out) "none") expected)))))
+    (tuned-pure-model--compare "paste" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-tmux-stale-agrees ()
+  "The same buffers are read again in Lisp and in the model."
+  (tuned-pure-model--assert-source 'tuned-tmux-terminal)
+  (let (cases expected)
+    (with-temp-buffer
+      (pcase-dolist (`(,file ,modified ,remote ,readable ,current)
+                     (tuned-pure-model--bits 5))
+        (setq buffer-file-name (and file "/nowhere/file"))
+        (cl-letf (((symbol-function 'buffer-modified-p)
+                   (lambda (&rest _) modified))
+                  ((symbol-function 'file-remote-p) (lambda (&rest _) remote))
+                  ((symbol-function 'file-readable-p)
+                   (lambda (&rest _) readable))
+                  ((symbol-function 'verify-visited-file-modtime)
+                   (lambda (&rest _) current)))
+          (push (if (tuned-tmux--stale-p (current-buffer)) "1" "0") expected))
+        (push (tuned-pure-model--row
+               (list file modified remote readable current))
+              cases))
+      (setq buffer-file-name nil))
+    (tuned-pure-model--compare "stale" (nreverse cases) (nreverse expected))))
 
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

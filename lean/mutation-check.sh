@@ -103,5 +103,31 @@ assert old in text, "queue stopping guard not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
 expect_caught "queue starts during a polite stop" tuned-async-queue-model-tests.el
+reset_lisp
+
+# 5. The guard that keeps unsaved edits in tuned-tmux--stale-p.
+python3 - "$tmp/lisp/tuned-tmux-terminal.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(not (buffer-modified-p))'
+new = 't'
+assert old in text, "modified-buffer guard not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "a changed file overwrites unsaved edits" tuned-pure-model-tests.el
+reset_lisp
+
+# 6. The save before leaving for a tmux pane.
+python3 - "$tmp/lisp/tuned-tmux-terminal.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(save-some-buffers t)'
+new = 'nil'
+assert old in text, "save on switch not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "leaving for tmux no longer saves" tuned-pure-model-tests.el
 
 echo "all mutations caught"

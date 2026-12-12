@@ -95,4 +95,26 @@
 	 "tuned-languages--enable-for-file" "tuned-languages-enable"
 	 "tuned-languages-disable" "tuned-languages-toggle")
 	:fingerprint
-	"954b6af9ef8b2a3a184c3cf4ad3204e246c14e63eae4bd68781040e60de264aa"))
+	"954b6af9ef8b2a3a184c3cf4ad3204e246c14e63eae4bd68781040e60de264aa")
+ (:lisp "tuned-tmux--move" :lean "Tuned.TmuxNav.move" :theorem
+	"Tuned.TmuxNav.saved_before_leaving" :spec
+	("Tuned.Spec.tmux_pane_iff"
+	 "Tuned.Spec.tmux_saved_before_leaving")
+	:level "diff" :deps
+	("tuned-tmux--move" "tuned-tmux--select-pane"
+	 "tuned-tmux-next")
+	:fingerprint
+	"ffb69e633f8adbeff54de4f77d24fcea5739ac6dd8d6c4cacceb693b4492f393")
+ (:lisp "tuned-tmux--foreign-text" :lean "Tuned.TmuxSync.foreign"
+	:theorem "Tuned.TmuxSync.foreign_iff" :spec
+	("Tuned.Spec.tmux_paste_is_foreign") :level "diff" :deps
+	("tuned-tmux--foreign-text" "tuned-tmux--paste"
+	 "tuned-tmux--cut")
+	:fingerprint
+	"074866c3f2e890b188055be657f9b80d5ae1d7535993df6a9bb6bafa53bc40f9")
+ (:lisp "tuned-tmux--stale-p" :lean "Tuned.TmuxSync.stale" :theorem
+	"Tuned.TmuxSync.edits_are_kept" :spec
+	("Tuned.Spec.tmux_edits_are_kept") :level "diff" :deps
+	("tuned-tmux--stale-p" "tuned-tmux-revert-changed-files")
+	:fingerprint
+	"c36f2b9301d53aeb5dda67e782f33cf397ce556b28e76bd9b9e928b0c744b324"))

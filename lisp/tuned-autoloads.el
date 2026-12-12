@@ -646,6 +646,37 @@ shows \"checking...\" until the answer arrives, so Emacs does not wait." t)
 (register-definition-prefixes "tuned-themes" '("tuned-themes--"))
 
 
+;;; Generated autoloads from tuned-tmux-terminal.el
+
+(defvar tuned-tmux-terminal-mode nil
+"Non-nil if Tuned-Tmux-Terminal mode is enabled.
+See the `tuned-tmux-terminal-mode' command
+for a description of this minor mode.
+Setting this variable directly does not take effect;
+either customize it (see the info node `Easy Customization')
+or call the function `tuned-tmux-terminal-mode'.")
+(custom-autoload 'tuned-tmux-terminal-mode "tuned-tmux-terminal" nil)
+(autoload 'tuned-tmux-terminal-mode "tuned-tmux-terminal"
+"Window keys, clipboard and file refresh for Emacs inside tmux.
+
+This is a global minor mode.  If called interactively, toggle the
+`Tuned-Tmux-Terminal mode' mode.  If the prefix argument is positive,
+enable the mode, and if it is zero or negative, disable the mode.
+
+If called from Lisp, toggle the mode if ARG is `toggle'.  Enable the
+mode if ARG is nil, omitted, or is a positive number.  Disable the mode
+if ARG is a negative number.
+
+To check whether the minor mode is enabled in the current buffer,
+evaluate `(default-value \\='tuned-tmux-terminal-mode)'.
+
+The mode's hook is called both when the mode is enabled and when it is
+disabled.
+
+(fn &optional ARG)" t)
+(register-definition-prefixes "tuned-tmux-terminal" '("tuned-tmux-"))
+
+
 ;;; Generated autoloads from tuned-windows.el
 
 (defvar tuned-windows-mode nil

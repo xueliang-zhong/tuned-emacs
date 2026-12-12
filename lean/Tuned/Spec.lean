@@ -19,6 +19,8 @@ import Tuned.CompletionWindow
 import Tuned.StartupRecent
 import Tuned.StartupPackages
 import Tuned.LazyLanguages
+import Tuned.TmuxNav
+import Tuned.TmuxSync
 
 namespace Tuned.Spec
 
@@ -153,5 +155,27 @@ theorem lazy_languages_same_mapping (es : List Tuned.LazyLanguages.Event) :
         Tuned.LazyLanguages.eagerRun es ∧
       (Tuned.LazyLanguages.run (es ++ [.file])).pending = false :=
   Tuned.LazyLanguages.files_see_the_same_mapping es
+
+/-! ## tmux -/
+
+theorem tmux_pane_iff (window inTmux saveOn : Bool) :
+    Tuned.TmuxNav.Action.pane ∈ Tuned.TmuxNav.move window inTmux saveOn ↔
+      window = false ∧ inTmux = true :=
+  Tuned.TmuxNav.pane_iff window inTmux saveOn
+
+theorem tmux_saved_before_leaving (window inTmux : Bool)
+    (h : Tuned.TmuxNav.Action.pane ∈ Tuned.TmuxNav.move window inTmux true) :
+    Tuned.TmuxNav.move window inTmux true = [.save, .pane] :=
+  Tuned.TmuxNav.saved_before_leaving window inTmux h
+
+theorem tmux_paste_is_foreign (ok : Bool) (text out : List Char)
+    (last : Option (List Char)) :
+    Tuned.TmuxSync.foreign ok text last = some out ↔
+      out = text ∧ ok = true ∧ text ≠ [] ∧ last ≠ some text :=
+  Tuned.TmuxSync.foreign_iff ok text out last
+
+theorem tmux_edits_are_kept (b : Tuned.TmuxSync.Buffer)
+    (h : b.modified = true) : Tuned.TmuxSync.stale b = false :=
+  Tuned.TmuxSync.edits_are_kept b h
 
 end Tuned.Spec

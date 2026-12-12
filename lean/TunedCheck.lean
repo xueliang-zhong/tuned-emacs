@@ -3,6 +3,8 @@ import Tuned.WrapIndex
 import Tuned.CompletionWindow
 import Tuned.DiredBinary
 import Tuned.StartupRecent
+import Tuned.TmuxNav
+import Tuned.TmuxSync
 
 /-!
 # Executable checks for the pure models
@@ -15,6 +17,9 @@ per line and compare the output with the real Lisp function.  Commands:
 * `window`   — `<index>\t<menu-height>\t<count>` → `<first>\t<rows>`
 * `binary`   — `<nul 0/1>\t<total>\t<controls>` → `<0/1>`
 * `recent`   — `<count>\t<kept 0/1 per entry>` → the chosen positions
+* `move`     — `<window>\t<in-tmux>\t<save>` → the actions, in order
+* `paste`    — `<ok>\t<text>\t<last, or ->` → `some:<text>` or `none`
+* `stale`    — `<file>\t<modified>\t<remote>\t<readable>\t<current>` → `<0/1>`
 -/
 
 namespace Tuned.Check
@@ -80,6 +85,35 @@ def renderRecent (count : Nat) (flags : List Bool) : String :=
   let chosen := Tuned.StartupRecent.recent (·.1) count entries
   ",".intercalate (chosen.map fun e => toString e.2)
 
+def bits (line : String) : List Bool := (splitTabs line).map (· == "1")
+
+def renderBit (b : Bool) : String := if b then "1" else "0"
+
+def renderAction : Tuned.TmuxNav.Action → String
+  | .select => "select"
+  | .save => "save"
+  | .pane => "pane"
+
+def renderMove (line : String) : String :=
+  match bits line with
+  | [w, t, s] =>
+      "move:" ++ ",".intercalate ((Tuned.TmuxNav.move w t s).map renderAction)
+  | _ => "?"
+
+def renderPaste (line : String) : String :=
+  match splitTabs line with
+  | [ok, text, last] =>
+      let last := if last == "-" then none else some last.toList
+      match Tuned.TmuxSync.foreign (ok == "1") text.toList last with
+      | some out => "some:" ++ String.ofList out
+      | none => "none"
+  | _ => "?"
+
+def renderStale (line : String) : String :=
+  match bits line with
+  | [a, b, c, d, e] => renderBit (Tuned.TmuxSync.stale ⟨a, b, c, d, e⟩)
+  | _ => "?"
+
 def readInput (args : List String) : IO String :=
   match args with
   | f :: _ => IO.FS.readFile f
@@ -127,4 +161,7 @@ def main (args : List String) : IO Unit := do
         match parseRecent line with
         | some (count, flags) => IO.println (renderRecent count flags)
         | none => IO.println "?"
+  | "move" => runLines text fun line => IO.println (renderMove line)
+  | "paste" => runLines text fun line => IO.println (renderPaste line)
+  | "stale" => runLines text fun line => IO.println (renderStale line)
   | _ => IO.println "unknown command"
