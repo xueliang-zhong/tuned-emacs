@@ -150,7 +150,7 @@ theorem last_event_is_newest (b : Buffer α) (event : α)
         (b.history ++ [event]).length - b.capacity := by
       simp only [List.length_append, List.length_singleton]
       omega
-    rw [List.getLast?_drop, if_neg hnot]
+    rw [List.getLast?_drop, ite_eq_right hnot]
     rw [List.getLast?_append]
     simp
   · simp
@@ -161,7 +161,7 @@ theorem push_keeps_short_history (b : Buffer α) (event : α)
     (b.push event).history = b.history ++ [event] := by
   unfold Buffer.push
   simp only
-  rw [if_neg]
+  rw [ite_eq_right]
   · simp only [List.length_append, List.length_singleton]
     omega
 
@@ -219,7 +219,7 @@ def nextIndex (index capacity : Nat) : Nat :=
   if index + 1 = capacity then 0 else index + 1
 
 /-- The `if` is the same as a modulus, for an index that is in range. -/
-theorem nextIndex_eq_mod {index capacity : Nat} (hcap : 0 < capacity)
+theorem nextIndex_eq_mod {index capacity : Nat} (_hcap : 0 < capacity)
     (hidx : index < capacity) :
     nextIndex index capacity = (index + 1) % capacity := by
   unfold nextIndex

@@ -68,8 +68,8 @@ theorem new_is_never_empty (defined file : Option Str) : versionNew defined file
   unfold versionNew
   dsimp only
   by_cases hv : (defined.orElse fun _ => file).getD unknown = []
-  · rw [if_pos hv]; decide
-  · rw [if_neg hv]; exact hv
+  · rw [ite_eq_left hv]; decide
+  · rw [ite_eq_right hv]; exact hv
 
 /-- The new rule agrees with the old one whenever the old one gave a real
 version: only the empty text changes. -/
@@ -78,6 +78,6 @@ theorem new_agrees_when_not_empty (defined file : Option Str)
   unfold versionOld at h
   unfold versionNew versionOld
   dsimp only
-  rw [if_neg h]
+  rw [ite_eq_right h]
 
 end Tuned.DoctorVersion

@@ -1,6 +1,6 @@
 name = "tuned"
 version = "0.1.0"
-defaultTargets = ["Tuned", "async-queue-check"]
+defaultTargets = ["Tuned", "async-queue-check", "tuned-check"]
 
 [[lean_lib]]
 name = "Tuned"
@@ -8,3 +8,7 @@ name = "Tuned"
 [[lean_exe]]
 name = "async-queue-check"
 root = "AsyncQueueCheck"
+
+[[lean_exe]]
+name = "tuned-check"
+root = "TunedCheck"

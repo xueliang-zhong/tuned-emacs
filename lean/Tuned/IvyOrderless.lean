@@ -3,30 +3,38 @@
 
 ```elisp
 (defun tuned-ivy-orderless-re-builder (str)
-  (let ((orderless-affix-dispatch-alist
-         (cons (cons ?! #'orderless-without-literal)
-               (assq-delete-all ?! orderless-affix-dispatch-alist))))
-    (orderless-ivy-re-builder str)))
+  ...
+  (dolist (word words)
+    (let* ((len (length word))
+           (bang (and (> len 1)
+                      (cond ((eq (aref word 0) ?!) 'prefix)
+                            ((eq (aref word (1- len)) ?!) 'suffix))))
+           (core (cond ((eq bang 'prefix) (substring word 1))
+                       ((eq bang 'suffix) (substring word 0 -1))
+                       (t word))))
+      (dolist (re (cdr (orderless-compile core)))
+        (push (cons re (not bang)) matchers))))
+  (or (nreverse matchers) ""))
 ```
 
-`orderless-ivy-re-builder` is
-`(mapcar (lambda (x) (cons x t)) (cdr (orderless-compile str)))`: it keeps the
-regexps of a compiled pattern, drops the predicate, and marks every regexp
-positive.  orderless's default `!` dispatcher is `orderless-not`, which
-returns a predicate, so the raw adapter turns `!bar` into no condition at all
-and "foo !bar" accepts "foo-bar".  The wrapper compiles the word without its
-bang and emits ivy's negative matcher, `(RE . nil)`.
+The wrapper compiles each word without its bang and marks every regexp from
+that word with `(not bang)`: a plain word gets `t`, a word with a `!` gets
+`nil`, ivy's negative matcher.  `orderless-without-literal` was the first
+attempt, but its regexp is anchored to the whole string (`\`` ... `\'`), so a
+line of a swiper buffer can never satisfy it; `ivy--re-filter` applies a
+negative matcher to a whole candidate and `swiper-isearch` applies it to one
+line.  `orderless-compile core` may return several regexps for one word; the
+model keeps one literal per word, which is enough for the polarity question
+because every regexp from a word gets the same `(not bang)`.
 
 The model states a condition as a literal text and whether it must or must
 not occur.  `negated` is the cdr of ivy's `(RE . MATCH-P)` matcher:
 `ivy--re-filter` applies a negative regexp to whole candidates, and
-`swiper-isearch` applies it to one line, which is why the wrapper does not use
-`orderless-without-literal`: that regexp is anchored to the whole string and
-cannot be reused on a line.  A positive component in orderless also matches
-as a regexp, which only widens a match; the model takes the literal part,
-which is enough for the polarity question the wrapper answers.  A word carries
-at most one `!`, at either end; repeated bangs (`!!foo`) and the other affix
-dispatchers are outside the model.
+`swiper-isearch` applies it to one line.  A positive component in orderless
+also matches as a regexp, which only widens a match; the model takes the
+literal part, which is enough for the polarity question the wrapper answers.
+A word carries at most one `!`, at either end; repeated bangs (`!!foo`) and
+the other affix dispatchers are outside the model.
 -/
 
 namespace Tuned.IvyOrderless

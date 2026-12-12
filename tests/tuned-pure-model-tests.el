@@ -1,0 +1,201 @@
+;;; tuned-pure-model-tests.el --- differential checks for pure models -*- lexical-binding: t; -*-
+
+;; Run: emacs -Q --batch -L lisp -L tests \
+;;        -l tests/tuned-pure-model-tests.el -f ert-run-tests-batch-and-exit
+;;
+;; Each test writes cases to a file, runs `lake exe tuned-check COMMAND', and
+;; compares the output with the real Lisp function.  The check is skipped
+;; when `lake' is not on PATH; the Lean CI job runs it with Lean installed.
+
+;;; Code:
+
+(setq load-prefer-newer t)
+
+(require 'ert)
+(require 'cl-lib)
+(require 'subr-x)
+(require 'tuned-jobs)
+(require 'tuned-completion)
+(require 'tuned-dired)
+
+(defconst tuned-pure-model--lean-dir
+  (expand-file-name "../lean"
+                    (file-name-directory (or load-file-name buffer-file-name)))
+  "The directory of the Lean project.")
+
+(defconst tuned-pure-model--seed 20261212
+  "The LCG seed; keep it fixed so a failure can be replayed.")
+
+(defun tuned-pure-model--next (state)
+  "Return (VALUE . NEXT-STATE) from the LCG STATE."
+  (let ((next (logand (+ (* state 1103515245) 12345) #x7fffffff)))
+    (cons next next)))
+
+(defun tuned-pure-model--pick (items state)
+  "Return (ITEM . NEXT-STATE) choosing from ITEMS with STATE."
+  (let* ((step (tuned-pure-model--next state))
+         (item (nth (mod (car step) (length items)) items)))
+    (cons item (cdr step))))
+
+(defun tuned-pure-model--string (alphabet length state)
+  "Return (STRING . NEXT-STATE) of LENGTH characters from ALPHABET."
+  (let ((parts nil)
+        (state state))
+    (dotimes (_ length)
+      (let ((step (tuned-pure-model--pick alphabet state)))
+        (push (car step) parts)
+        (setq state (cdr step))))
+    (cons (apply #'concat (nreverse parts)) state)))
+
+(defun tuned-pure-model--lines (cases)
+  "Write CASES to a temporary file and return its name.
+The caller must delete the file."
+  (let ((file (make-temp-file "tuned-pure-cases" nil ".txt")))
+    (with-temp-file file
+      (insert (mapconcat #'identity cases "\n") "\n"))
+    file))
+
+(defun tuned-pure-model--run (command cases)
+  "Run COMMAND on CASES in the Lean checker and return its output lines."
+  (let ((file (tuned-pure-model--lines cases)))
+    (unwind-protect
+        (let ((default-directory tuned-pure-model--lean-dir)
+              (errors (generate-new-buffer " *tuned-check-stderr*")))
+          (unwind-protect
+              (with-temp-buffer
+                (let ((proc (make-process
+                             :name "tuned-check"
+                             :buffer (current-buffer)
+                             :stderr errors
+                             :sentinel #'ignore
+                             :command (list "lake" "exe" "tuned-check"
+                                            command file))))
+                  (while (process-live-p proc)
+                    (accept-process-output proc 0.1))
+                  (unless (eq (process-exit-status proc) 0)
+                    (ert-fail
+                     (format "lake exe tuned-check %s failed (%s): %s"
+                             command (process-exit-status proc)
+                             (with-current-buffer errors (buffer-string)))))
+                  (split-string (buffer-string) "\n" t)))
+            (kill-buffer errors)))
+      (delete-file file))))
+
+(defun tuned-pure-model--compare (command cases expected)
+  "Compare the checker's output for COMMAND and CASES with EXPECTED."
+  (unless (executable-find "lake")
+    (ert-skip "lake is not on PATH; the Lean CI job runs this test"))
+  (let ((actual (tuned-pure-model--run command cases)))
+    (cl-loop for case in cases
+             for want in expected
+             for got in actual
+             for index from 0
+             unless (equal got want)
+             do (ert-fail
+                 (format "%s case %d %S\n  Lean: %s\n  Lisp: %s"
+                         command index case got want)))
+    (should (= (length actual) (length cases)))))
+
+;;; Truncate
+
+(defconst tuned-pure-model--truncate-alphabet
+  '("a" "b" "c" " " "中" "文")
+  "Characters whose display width the Lean model knows exactly.")
+
+(ert-deftest tuned-pure-model-truncate-agrees ()
+  "The Lean truncate model and `tuned-jobs--truncate' agree."
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (index 240)
+      (let* ((width (mod index 14))
+             (length (mod (* index 7) 14))
+             (step (tuned-pure-model--string
+                    tuned-pure-model--truncate-alphabet length state)))
+        (setq state (cdr step))
+        (let ((text (car step)))
+          (push (format "%d\t%s" width text) cases)
+          (let ((out (tuned-jobs--truncate text width)))
+            (push (format "%s\t%d" out (string-width out)) expected)))))
+    (setq cases (nreverse cases))
+    (setq expected (nreverse expected))
+    (tuned-pure-model--compare "truncate" cases expected)))
+
+;;; Wrap index
+
+(ert-deftest tuned-pure-model-wrap-agrees ()
+  "The Lean wrap model and `tuned-completion--wrap-index' agree."
+  (let ((cases nil)
+        (expected nil))
+    (cl-loop for count from 1 to 8 do
+             (cl-loop for index from 0 below count do
+                      (cl-loop for delta from -5 to 5 do
+                               (push (format "%d\t%d\t%d" index delta count) cases)
+                               (push (number-to-string
+                                      (tuned-completion--wrap-index
+                                       index delta count))
+                                     expected))))
+    (setq cases (nreverse cases))
+    (setq expected (nreverse expected))
+    (tuned-pure-model--compare "wrap" cases expected)))
+
+;;; Completion window
+
+(ert-deftest tuned-pure-model-window-agrees ()
+  "The Lean window model and `tuned-completion--window' agree."
+  (let ((cases nil)
+        (expected nil))
+    (cl-loop for count from 1 to 10 do
+             (cl-loop for height from 0 to 12 do
+                      (cl-loop for index from 0 below count do
+                               (push (format "%d\t%d\t%d" index height count) cases)
+                               (let ((geometry
+                                      (tuned-completion--window
+                                       index height count)))
+                                 (push (format "%d\t%d"
+                                               (car geometry) (cdr geometry))
+                                       expected)))))
+    (setq cases (nreverse cases))
+    (setq expected (nreverse expected))
+    (tuned-pure-model--compare "window" cases expected)))
+
+;;; Binary
+
+(defconst tuned-pure-model--binary-alphabet
+  '("a" "b" "\0" "\x01" "\x07" "\x08" "\t" "\n" "\x0b" "\x0c" "\r"
+    "\x0e" "\x1f" "中")
+  "Characters around the control-character boundary, including NUL.")
+
+(defun tuned-pure-model--control-count (text)
+  "Count the characters of TEXT that the binary regexp counts."
+  (let ((count 0))
+    (mapc (lambda (char)
+            (when (or (<= 1 char 7) (= char 11) (<= 14 char 31))
+              (cl-incf count)))
+          text)
+    count))
+
+(ert-deftest tuned-pure-model-binary-agrees ()
+  "The Lean binary model and `tuned-dired-preview--binary-text-p' agree."
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (index 300)
+      (let ((step (tuned-pure-model--string
+                   tuned-pure-model--binary-alphabet
+                   (mod (* index 11) 41)
+                   state)))
+        (setq state (cdr step))
+        (let* ((text (car step))
+               (nul (if (string-search "\0" text) 1 0)))
+          (push (format "%d\t%d\t%d"
+                        nul (length text) (tuned-pure-model--control-count text))
+                cases)
+          (push (if (tuned-dired-preview--binary-text-p text) "1" "0")
+                expected))))
+    (setq cases (nreverse cases))
+    (setq expected (nreverse expected))
+    (tuned-pure-model--compare "binary" cases expected)))
+
+(provide 'tuned-pure-model-tests)
+;;; tuned-pure-model-tests.el ends here

@@ -25,24 +25,24 @@ def firstRow (index height count : Int) : Int :=
 def menuRows (menuHeight count : Int) : Int := min menuHeight count
 
 /-- Every drawn row exists. -/
-theorem rows_in_range (index menuHeight count : Int) (hc : 0 < count)
-    (hm : 0 < menuHeight) :
+theorem rows_in_range (index menuHeight count : Int) (_hc : 0 < count)
+    (_hm : 0 < menuHeight) :
     0 ≤ firstRow index (menuRows menuHeight count) count ∧
       firstRow index (menuRows menuHeight count) count + menuRows menuHeight count ≤ count := by
   simp only [firstRow, menuRows]
   omega
 
 /-- The selected candidate is drawn, wherever it is. -/
-theorem selected_is_drawn (index menuHeight count : Int) (hi : 0 ≤ index)
-    (hlt : index < count) (hm : 0 < menuHeight) :
+theorem selected_is_drawn (index menuHeight count : Int) (_hi : 0 ≤ index)
+    (_hlt : index < count) (_hm : 0 < menuHeight) :
     firstRow index (menuRows menuHeight count) count ≤ index ∧
       index < firstRow index (menuRows menuHeight count) count + menuRows menuHeight count := by
   simp only [firstRow, menuRows]
   omega
 
 /-- A list that fits in the menu is drawn from its first row. -/
-theorem short_list_starts_at_zero (index menuHeight count : Int) (hi : 0 ≤ index)
-    (hlt : index < count) (hfit : count ≤ menuHeight) :
+theorem short_list_starts_at_zero (index menuHeight count : Int) (_hi : 0 ≤ index)
+    (_hlt : index < count) (hfit : count ≤ menuHeight) :
     firstRow index (menuRows menuHeight count) count = 0 := by
   simp only [firstRow, menuRows]
   omega
@@ -63,8 +63,8 @@ theorem last_candidate_at_bottom (menuHeight count : Int) (hc : 0 < count)
 
 /-- Moving the selection down by one moves the window by at most one row, so
 the list scrolls smoothly and never jumps. -/
-theorem scroll_step_at_most_one (index menuHeight count : Int) (hi : 0 ≤ index)
-    (hlt : index + 1 < count) (hm : 0 < menuHeight) :
+theorem scroll_step_at_most_one (index menuHeight count : Int) (_hi : 0 ≤ index)
+    (_hlt : index + 1 < count) (_hm : 0 < menuHeight) :
     firstRow (index + 1) (menuRows menuHeight count) count
         - firstRow index (menuRows menuHeight count) count ≤ 1 ∧
       0 ≤ firstRow (index + 1) (menuRows menuHeight count) count

@@ -55,7 +55,7 @@ theorem move_bounds {n : Nat} (hn : 0 < n) (index delta : Int) :
   exact wrap_bounds hn _
 
 /-- Moving by zero is the identity on an in-range index. -/
-theorem move_zero {n : Nat} (hn : 0 < n) {index : Int}
+theorem move_zero {n : Nat} (_hn : 0 < n) {index : Int}
     (hindex : 0 ≤ index) (hindex' : index < (n : Int)) :
     move index 0 n = index := by
   unfold move wrap
@@ -63,7 +63,7 @@ theorem move_zero {n : Nat} (hn : 0 < n) {index : Int}
   exact Int.emod_eq_of_lt hindex hindex'
 
 /-- Two moves compose: the intermediate wrap is irrelevant. -/
-theorem move_compose {n : Nat} (hn : 0 < n) (index delta₁ delta₂ : Int) :
+theorem move_compose {n : Nat} (_hn : 0 < n) (index delta₁ delta₂ : Int) :
     move (move index delta₁ n) delta₂ n = move index (delta₁ + delta₂) n := by
   unfold move wrap
   rw [Int.emod_add_emod]

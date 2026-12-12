@@ -68,7 +68,7 @@ theorem clip_short {lines : List (List Char)} {limit : Nat}
   · subst h0
     simp at h
     simp [h]
-  · simp only [h0, if_false]
+  · simp only [h0, ite_false]
     have hnot : ¬ lines.length > limit := by omega
     simp [hnot, List.take_of_length_le h]
 
@@ -78,9 +78,9 @@ theorem clip_length_of_long {lines : List (List Char)} {limit : Nat}
     (clip lines limit).length = limit := by
   unfold clip
   have h0 : limit ≠ 0 := by omega
-  simp only [h0, if_false]
+  simp only [h0, ite_false]
   have hnot : lines.length > limit := by omega
-  simp only [hnot, if_true]
+  simp only [hnot, ite_true]
   rw [markLast_length]
   rw [List.length_take]
   omega
@@ -125,9 +125,9 @@ theorem clip_keeps_prefix {lines : List (List Char)} {limit : Nat}
     (clip lines limit).take (limit - 1) = lines.take (limit - 1) := by
   unfold clip
   have h0 : limit ≠ 0 := by omega
-  simp only [h0, if_false]
+  simp only [h0, ite_false]
   by_cases h : lines.length > limit
-  · simp only [h, if_true]
+  · simp only [h, ite_true]
     have htake : (lines.take limit).length = limit := by
       rw [List.length_take]
       omega
@@ -137,7 +137,7 @@ theorem clip_keeps_prefix {lines : List (List Char)} {limit : Nat}
     rw [List.take_take]
     congr 1
     omega
-  · simp only [h, if_false]
+  · simp only [h, ite_false]
     rw [List.take_take]
     congr 1
     omega
@@ -170,9 +170,9 @@ theorem clip_last_line_has_ellipsis {lines : List (List Char)} {limit : Nat}
     ∃ line, (clip lines limit).getLast? = some line ∧ line.getLast? = some ellipsis := by
   unfold clip
   have h0 : limit ≠ 0 := by omega
-  simp only [h0, if_false]
+  simp only [h0, ite_false]
   have hnot : lines.length > limit := by omega
-  simp only [hnot, if_true]
+  simp only [hnot, ite_true]
   have hne : lines.take limit ≠ [] := by
     intro he
     have hlen : (lines.take limit).length = 0 := by simp [he]

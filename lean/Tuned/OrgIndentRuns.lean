@@ -125,13 +125,13 @@ theorem positive_step (s : State α) (k : α) (h : Positive s) : Positive (step 
       have hn : 0 < n := hc (c, n) (by simp)
       by_cases hk : k = c
       · subst hk
-        simp only [step, if_true, Positive]
+        simp only [step, ite_true, Positive]
         refine ⟨hd, ?_⟩
         intro r hr
         simp at hr
         subst hr
         omega
-      · simp only [step, hk, if_false, Positive]
+      · simp only [step, hk, ite_false, Positive]
         refine ⟨?_, ?_⟩
         · intro r hr
           simp at hr

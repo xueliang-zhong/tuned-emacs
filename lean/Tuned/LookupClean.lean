@@ -77,7 +77,7 @@ theorem go_agrees_without_plus (r : Str) (h : '+' ∉ r) :
   | cons c rest ih =>
       have hc : c ≠ '+' := fun e => h (by simp [e])
       have hrest : '+' ∉ rest := fun e => h (List.mem_cons_of_mem _ e)
-      simp only [go, hc, if_false, List.dropWhile_cons]
+      simp only [go, hc, ite_false, List.dropWhile_cons]
       by_cases hw : isWord c = true
       · simp [hw]
       · simp [hw, ih hrest]
@@ -100,22 +100,22 @@ theorem go_good (r : Str) : Good (go r) := by
   | cons c rest ih =>
       simp only [go]
       by_cases hp : c = '+'
-      · simp only [hp, if_true]
+      · simp only [hp, ite_true]
         cases hd : rest.dropWhile (· = '+') with
         | nil => left; rfl
         | cons d t =>
             by_cases hw : isWord d = true
-            · simp only [hw, if_true]
+            · simp only [hw, ite_true]
               right; right
               exact ⟨rest, rfl, d, t, hd, hw⟩
-            · simp only [hw, if_false]
+            · simp only [hw]
               exact ih
-      · simp only [hp, if_false]
+      · simp only [hp, ite_false]
         by_cases hw : isWord c = true
-        · simp only [hw, if_true]
+        · simp only [hw, ite_true]
           right; left
           exact ⟨c, rest, rfl, hw⟩
-        · simp only [hw, if_false]
+        · simp only [hw]
           exact ih
 
 /-- The plus is not a word character, so the first case of `go` cannot take it
@@ -144,18 +144,18 @@ theorem go_is_a_suffix (r : Str) : go r <:+ r := by
   | cons c rest ih =>
       simp only [go]
       by_cases hp : c = '+'
-      · simp only [hp, if_true]
+      · simp only [hp, ite_true]
         cases hd : rest.dropWhile (· = '+') with
         | nil => exact List.nil_suffix
         | cons d t =>
             by_cases hw : isWord d = true
-            · simp only [hw, if_true]; exact List.suffix_refl _
-            · simp only [hw, if_false]
+            · simp only [hw, ite_true]; exact List.suffix_refl _
+            · simp only [hw]
               exact ih.trans (List.suffix_cons _ _)
-      · simp only [hp, if_false]
+      · simp only [hp, ite_false]
         by_cases hw : isWord c = true
-        · simp only [hw, if_true]; exact List.suffix_refl _
-        · simp only [hw, if_false]
+        · simp only [hw, ite_true]; exact List.suffix_refl _
+        · simp only [hw]
           exact ih.trans (List.suffix_cons _ _)
 
 theorem trimNew_is_a_prefix (l : Str) : trimNew l <+: l := by

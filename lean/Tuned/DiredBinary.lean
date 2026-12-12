@@ -2,23 +2,29 @@
 # `tuned-dired-preview--binary-text-p`: the control-character ratio
 
 ```elisp
-(let* ((total (length text))
-       (limit (/ total 20))
-       (controls 0) (pos 0))
-  (and (> total 0)
-       (progn
-         (while (and (<= controls limit)
-                     (string-match "[\x01-\x07\x0b\x0e-\x1f]" text pos))
-           (setq controls (1+ controls) pos (match-end 0)))
-         (> controls limit))))
+(defun tuned-dired-preview--binary-text-p (text)
+  (or (and (string-search "\0" text) t)
+      (let* ((total (length text))
+             (limit (/ total 20))
+             (controls 0) (pos 0))
+        (and (> total 0)
+             (progn
+               (while (and (<= controls limit)
+                           (string-match "[\x01-\x07\x0b\x0e-\x1f]" text pos))
+                 (setq controls (1+ controls) pos (match-end 0)))
+               (> controls limit))))))
 ```
 
-The docstring says a text is binary when "more than one control character in
-twenty" is not a tab, newline, return, form feed or backspace.  The code
-compares the count with the *floor* of `total / 20` and stops counting at
-`limit + 1`.  The model proves that this is exactly "more than 5 %", with
-nothing lost to the rounding, and that stopping early does not change the
-answer.
+A NUL byte is binary outright.  Otherwise the docstring says a text is
+binary when "more than one control character in twenty" is not a tab,
+newline, return, form feed or backspace.  The code compares the count with
+the *floor* of `total / 20` and stops counting at `limit + 1`.  The model
+proves that this is exactly "more than 5 %", with nothing lost to the
+rounding, and that stopping early does not change the answer.  `binaryText`
+adds the NUL clause; `binary_text_iff` is the whole predicate.
+
+The old model had no NUL clause, so a text of NULs could be called text by
+the model while the code calls it binary.  The gap is closed here.
 -/
 
 namespace Tuned.DiredBinary
@@ -32,6 +38,20 @@ def counted (total found : Nat) : Nat :=
 characters the text really contains. -/
 def isBinary (total found : Nat) : Bool :=
   decide (0 < total) && decide (total / 20 < counted total found)
+
+/-- The whole predicate: a NUL byte is binary, or the control ratio is. -/
+def binaryText (nul : Bool) (total found : Nat) : Bool :=
+  nul || isBinary total found
+
+/-- A NUL byte is binary whatever the rest of the text is. -/
+theorem nul_is_binary (total found : Nat) :
+    binaryText true total found = true := by
+  simp [binaryText]
+
+/-- Without a NUL the NUL clause adds nothing. -/
+theorem no_nul_agrees (total found : Nat) :
+    binaryText false total found = isBinary total found := by
+  simp [binaryText]
 
 /-- Stopping early changes nothing: the verdict is "more than `limit`
 control characters". -/
@@ -48,6 +68,19 @@ theorem binary_iff_more_than_five_percent (total found : Nat) (h : 0 < total) :
     isBinary total found = true ↔ total < 20 * found := by
   rw [early_stop_is_sound total found h]
   omega
+
+/-- The complete verdict: a NUL byte, or more than one control in twenty. -/
+theorem binary_text_iff (nul : Bool) (total found : Nat) (h : 0 < total) :
+    binaryText nul total found = true ↔ nul = true ∨ total < 20 * found := by
+  unfold binaryText
+  rw [Bool.or_eq_true]
+  constructor
+  · rintro (hn | hr)
+    · exact Or.inl hn
+    · exact Or.inr ((binary_iff_more_than_five_percent total found h).1 hr)
+  · rintro (hn | hr)
+    · exact Or.inl hn
+    · exact Or.inr ((binary_iff_more_than_five_percent total found h).2 hr)
 
 /-- Exactly one in twenty is still text. -/
 theorem exactly_five_percent_is_text (k : Nat) (hk : 0 < k) :

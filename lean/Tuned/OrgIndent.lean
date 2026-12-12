@@ -111,7 +111,7 @@ theorem wrapEntry_correct {cache : Nat → Nat → Option (List Char)}
       CacheAgrees (wrapEntry cache linePrefix level indentation).2 linePrefix := by
   unfold wrapEntry
   by_cases h : indentation < wrapColumns
-  · simp only [h, if_true]
+  · simp only [h, ite_true]
     cases hlook : cache level indentation with
     | some line =>
         have hpair : cachedWrap cache linePrefix level indentation = (line, cache) := by
@@ -121,7 +121,7 @@ theorem wrapEntry_correct {cache : Nat → Nat → Option (List Char)}
         exact ⟨hInv level indentation line hlook, hInv⟩
     | none =>
         exact cachedWrap_miss hInv hlook
-  · simp only [h, if_false]
+  · simp only [h, ite_false]
     exact ⟨trivial, hInv⟩
 
 /-- A cache built from nothing is empty and agrees vacuously. -/

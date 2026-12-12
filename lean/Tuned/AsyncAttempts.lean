@@ -84,7 +84,7 @@ theorem choose_nonzero_continues (code : Int) (h : code ≠ 0)
   cases rest with
   | nil => contradiction
   | cons a rest =>
-      simp [choose, h]
+      simp [choose]
 
 /-- A thunk that could not start tries the next command. -/
 theorem choose_notStarted_continues (rest : List Attempt) :
@@ -146,7 +146,7 @@ theorem choose_some_mem {attempts : List Attempt} {code : Int}
                 simp only [choose] at h
                 cases h
                 simp
-              · simp only [choose, if_neg hc] at h
+              · simp only [choose] at h
                 exact List.mem_cons_of_mem _ (ih h)
 
 /-- A zero is returned only if some attempt exited zero. -/

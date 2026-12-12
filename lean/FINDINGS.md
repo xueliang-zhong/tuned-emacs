@@ -5,14 +5,14 @@ boundary down.  Module paths are relative to `lean/`.
 
 ## 1. `tuned-jobs--truncate` exceeds a zero width
 
-`Tuned.TextWidth.truncate_zero_violates_bound`:
+`Tuned.TextWidth.old_truncate_zero_violates_bound`:
 
 ```lean
-theorem truncate_zero_violates_bound :
-    ¬ (truncate ['a', 'b', 'c'] 0).length ≤ 0
+theorem old_truncate_zero_violates_bound :
+    ¬ textWidth (oldTruncate ['a', 'b', 'c'] 0) ≤ 0
 ```
 
-The Lisp was
+The old Lisp was
 
 ```elisp
 (concat (truncate-string-to-width text (max 0 (1- width))) "…")
@@ -20,16 +20,21 @@ The Lisp was
 
 For `width = 0` (or any negative width), `(max 0 (1- width))` is 0, so the
 result is `"…"`: one column, while the docstring promises "cut to WIDTH
-columns".  `(string-width (tuned-jobs--truncate "abcdef" 0))` is 1 in Emacs.
+columns".  `(string-width (tuned-jobs--truncate "abcdef" 0))` was 1 in Emacs.
 
 The current callers use widths 38, 82 and similar, so this is a latent
 boundary rather than a user-visible bug.  It is fixed in
 `lisp/tuned-jobs.el`: a non-positive width now returns `""`, and the ERT test
-`tuned-jobs-truncate-keeps-the-width` covers 0 and a negative width.
+`tuned-jobs-truncate-keeps-the-width` covers 0 and a negative width.  The
+model's fixed version is `truncate`, with `truncate_zero_empty` and the
+positive-width bound `truncate_width_le`.
 
-The Lean model also proves the positive-width contract:
-`truncate_length_le` and `truncate_long_length`, plus the `max target 1`
-bound `truncate_length_le_max`.
+The model counts display width, not `length`: `charWidth` gives CJK
+characters two columns.  The exact “cut to `target` columns” rule is therefore
+only proved for narrow text (`truncate_narrow_long_width`).  It is false in
+general: `(tuned-jobs--truncate "中文中文中文" 6)` is `"中文…"`, 5 columns, and
+`truncate_cjk_six_width` proves the same for the model.  The “at most
+`target` columns” bound holds for all text.
 
 ## 2. `:limit` counts ticks, not frames
 
@@ -169,10 +174,12 @@ full 15 s deadline and passes now in milliseconds.  The variable is a plain
   (`accepts_iff`, `full_folder_accepted`, `one_over_refused`,
   `empty_folder_accepted`), and a limit of 0 disables it
   (`zero_limit_accepts_nothing`).
-* `Tuned.DiredBinary`: "more than one control character in twenty" is exactly
-  `total < 20 * found` (`binary_iff_more_than_five_percent`); exactly five
-  percent is text (`exactly_five_percent_is_text`) and the early stop of the
-  count does not change the verdict (`early_stop_is_sound`).
+* `Tuned.DiredBinary`: a NUL byte is binary (`nul_is_binary`), and otherwise
+  "more than one control character in twenty" is exactly `total < 20 * found`
+  (`binary_iff_more_than_five_percent`); exactly five percent is text
+  (`exactly_five_percent_is_text`) and the early stop of the count does not
+  change the verdict (`early_stop_is_sound`).  `binary_text_iff` is the whole
+  predicate, NUL clause included.
 * `Tuned.GitDiffPath`: `diffPath_header` proves every non-empty path round
   trips, spaces and `b/` included, and `diffPath_sound` that the result is
   always the path named twice.
@@ -444,11 +451,74 @@ the synchronous queue would have done.
 ### Differential check
 
 `tests/tuned-async-queue-model-tests.el` runs the same 60 random operation
-traces through `lake exe async-queue-check` and through the real
-`tuned-async` queue, and compares the started order, the waiting order, the
-running and stopping jobs, the busy flag and the drain count.  `lake build`
+traces plus handwritten stop/sync cases through `lake exe async-queue-check`
+and through the real `tuned-async` queue, and compares the started order, the
+waiting order, the running and stopping jobs, the busy flag and the drain
+count.  `lake build`
 and this test run in `.github/workflows/tuned-lean.yml`, so a Lisp change that
 moves away from the model now fails CI instead of passing silently.  The
 check is not vacuous: with the `--queue-stopping` guard disabled, trace 2
 (`p1 p2 k p3 p4 p5 p6 f`) fails, because the Lisp starts jobs 3 and 4 while
 job 1 is still stopping, where the model starts only job 1.
+
+## 16. Model drift: display width, the NUL byte, and the ivy header
+
+This pass re-read the Lisp against the models and found three places where
+the model described an older or narrower program.
+
+### `Tuned.TextWidth` was proving the pre-fix truncate
+
+The model still had the old `(max 0 (1- width))` shape and called the result
+`truncate`, so `truncate_zero_violates_bound` was a theorem about code that no
+longer exists, and the fixed behavior had no proof.  The old function is now
+`oldTruncate` (`old_truncate_zero_width`,
+`old_truncate_zero_violates_bound`), and `truncate` is the current code:
+`truncate_zero_empty` proves a zero width keeps nothing, `truncate_width_le`
+the positive upper bound.
+
+The model also assumed one column per character, which made the exact-length
+claim false for CJK text.  `charWidth` now gives `中` and `文` two columns, and
+`truncate_cjk_six_width` proves the measured fact: six such characters at
+target 6 give two characters plus the ellipsis, 5 columns, not 6.  The exact
+statement is restricted to narrow text (`truncate_narrow_long_width`), and
+`padRight` pads by display width rather than `length`.
+
+### `Tuned.DiredBinary` had no NUL clause
+
+`tuned-dired-preview--binary-text-p` starts with
+`(and (string-search "\0" text) t)`.  The model only counted control
+characters.  `binaryText` now includes the NUL byte (`nul_is_binary`), and
+`binary_text_iff` is the whole predicate; the five-percent theorems apply to
+the ratio part.
+
+### `Tuned.IvyOrderless` showed code it no longer used
+
+The header quoted an early wrapper built on `orderless-without-literal`,
+while `lisp/tuned-ivy.el` compiles each word without its bang and marks every
+regexp with `(cons re (not bang))`.  The header now shows that code and says
+why the anchored `orderless-without-literal` regexp was rejected.  The model
+itself (one literal condition per word, negated by the bang) still matches
+the code; a note records that `orderless-compile` may return several regexps
+per word, all with the same polarity.
+
+### Checks that now keep the models honest
+
+`tests/tuned-async-queue-model-tests.el` gained handwritten traces for the
+paths random sequences rarely reach: `p1 p2 k p3 s` (a job queued during a
+polite stop), `p1 k q2 s`, and the `qN` token for a job that calls `DONE`
+synchronously.  The Lean executor was extended with `Job.sync`, so a
+synchronous job is started and completed in one pump pass and
+`runOp_reachable` still proves every step is a `Step` of the proof model.
+
+`tests/tuned-pure-model-tests.el` runs `lake exe tuned-check` against the
+real `tuned-jobs--truncate`, `tuned-completion--wrap-index`,
+`tuned-completion--window` and `tuned-dired-preview--binary-text-p`.  The
+completion helpers were extracted from `tuned-completion--move` and
+`--show` so the test calls the same formula the UI uses.  The new
+`.github/workflows/tuned-lean.yml` runs `lake build` and both differential
+tests.
+
+The deprecation warnings for `if_pos`/`if_neg`/`if_true`/`if_false` were
+replaced by `ite_eq_left`/`ite_eq_right`/`ite_true`/`ite_false` (the clean
+build went from 63 warnings to 19; the rest are unused simp arguments in
+older modules).

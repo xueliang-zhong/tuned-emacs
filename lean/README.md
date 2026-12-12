@@ -16,19 +16,22 @@ The project uses Lean 4.36 (`lean/lean-toolchain`) and has no external
 dependencies.
 
 `lake build` also builds `async-queue-check`, the executable used by the
-differential test in `../tests/tuned-async-queue-model-tests.el`:
+queue differential test, and `tuned-check`, used by the pure-function checks
+in `../tests/tuned-pure-model-tests.el`:
 
 ```sh
 cd lean
 lake exe async-queue-check traces.txt
+lake exe tuned-check truncate cases.txt
 ```
 
-Each line of `traces.txt` is one operation trace (`pN` push, `f` finish,
-`c` clear, `k` polite clear, `s` the stopped process has gone); the program
-prints the observed queue state for each line.  The ERT test writes random
-traces, runs both the executable and the real Lisp queue, and compares the
-observations.  The CI job `.github/workflows/tuned-lean.yml` runs `lake build`
-and that test.
+Each line of `traces.txt` is one queue operation trace (`pN` push, `qN` a
+synchronous push, `f` finish, `c` clear, `k` polite clear, `s` the stopped
+process has gone); `async-queue-check` prints the observed queue state for
+each line.  `tuned-check` takes `truncate`, `wrap`, `window` or `binary` and
+one case per line.  The ERT tests write random traces/cases, run both the
+executable and the real Lisp function, and compare the observations.  The CI
+job `.github/workflows/tuned-lean.yml` runs `lake build` and both tests.
 
 ## Modules
 
@@ -40,7 +43,7 @@ and that test.
 | `Tuned.RingBuffer` | `tuned-perf--record`, `--events`, `--dropped` | Capacity is never exceeded; event count is `min(total, capacity)`; the oldest-first order; the write index stays in `[0, capacity)`; the index after `n` writes is `n % capacity`; overwrite count. |
 | `Tuned.AsyncAttempts` | `tuned-async-attempts` | First zero exit short-circuits, non-zero exits and failed starts fall through, the last attempt always finishes, `on-done` runs exactly once (including no thunks), and at most one attempt is invoked per offered thunk. |
 | `Tuned.AsyncQueue` | `tuned-async--queue-start/push/clear` | Enqueue, start, complete, drain, abortive clear, polite clear and stop are all transitions.  FIFO: `served` is a subsequence of the enqueue log and a start takes the head; no job is served twice.  One key has at most one live process: `running` and `stopping` are mutually exclusive, a start requires both empty, and a push during a polite stop stays queued (`at_most_one_live_process`, `start_impossible_while_stopping`).  A drain needs an empty entry and removes it, so a second drain without a push is impossible.  The synchronous reference queue gives the same observation (`ref_observation`); a mutation that drops the stop guard is refuted by `blind_breaks_the_bound`. |
-| `Tuned.TextWidth` | `tuned-jobs--truncate`, `tuned-completion--pad-right`, `tuned-gblame--pad` | A positive target is respected; the zero-width counterexample; padding never truncates and is a lower bound; the original text is a prefix. |
+| `Tuned.TextWidth` | `tuned-jobs--truncate`, `tuned-completion--pad-right`, `tuned-gblame--pad` | Display width, not character count: a positive target is an upper bound; the zero-width counterexample is kept as `oldTruncate`; the exact cut is proved for narrow text and refuted for CJK (`"中文中文中文"` at 6 is 5 columns); padding never truncates, reaches the target for short text, and keeps the original as a prefix. |
 | `Tuned.WrapIndex` | `tuned-completion--move`, `tuned-panel--step` | The wrapped index is in `[0, count)`; previous/next wrap boundaries; repeated moves compose; one-element and full-turn boundaries. |
 | `Tuned.DiredPreview` | `tuned-dired-preview--clip` | At most `limit` lines survive; short text is unchanged; long text keeps exactly `limit` lines; only the last kept line gets the ellipsis; the first `limit - 1` lines are untouched. |
 | `Tuned.OrgIndent` | `tuned-org-indent--text-wrap` | A cache hit equals the pure wrap; a miss inserts the pure wrap and preserves the cache invariant; the `>= 160` bypass is still pure; a sequence of inserts preserves the invariant. |
@@ -48,7 +51,7 @@ and that test.
 | `Tuned.JobsAge` | `tuned-jobs--format-age` | The unit switch of a task's age: the old rule printed `60.0s` and `60m` one unit early (both pinned by theorems); the rule now switches at 59.95 s and 3570 s, seconds stay below 60.0, minutes stay in 1..59, hours start at 1.0, and the rest is unchanged. |
 | `Tuned.GitPorcelain` | `tuned-git-core-entries`, `tuned-git-core-subject` | The old-path record of a rename never contributes, even when it looks like `?? a`; one record adds at most two entries; `UU` is listed in both sections; ignored files add nothing; the old `--oneline --decorate` line cannot be parsed back (two different commits print the same line, pinned by a theorem), so the status view reads a tab-separated format whose parser provably returns what was written, `(WIP)` subjects included. |
 | `Tuned.DiredProbe` | `tuned-dired--probe` | The probe accepts exactly the folders of at most `max` entries (`.` and `..` accounted for), refuses `max + 1`, accepts an empty folder, accepts nothing at `max = 0`, and reads at most `max + 3` names. |
-| `Tuned.DiredBinary` | `tuned-dired-preview--binary-text-p` | "Binary" is exactly "more than one control character in twenty": the floor in `total / 20` loses nothing, stopping the count early does not change the verdict, and exactly 5 % is still text. |
+| `Tuned.DiredBinary` | `tuned-dired-preview--binary-text-p` | A NUL byte is binary; otherwise "binary" is exactly "more than one control character in twenty": the floor in `total / 20` loses nothing, stopping the count early does not change the verdict, and exactly 5 % is still text. |
 | `Tuned.GitDiffPath` | `tuned-git-show--diff-path` | Every non-empty path round-trips through `a/X b/X`, spaces and `b/` included; what is returned is always the path named twice; differing names and the empty path give none. |
 | `Tuned.CompletionWindow` | `tuned-completion--show` | Every drawn row is a candidate; the selected candidate is always drawn; a list that fits starts at row 0; the first and the last candidate are at the top and bottom; the window moves by at most one row per step. |
 | `Tuned.FetchJobs` | `tuned-fetch--run` | The rounds cover every job; the old launch guard started nothing at a limit of 0 (budget `count + 1` timeouts); the new guard starts the first job for every setting and never runs more than `max 1 jobs`. |
@@ -70,6 +73,10 @@ and that test.
 * A few Lean arithmetic operations are total where Emacs Lisp signals:
   `Nat`/`Int` `% 0` does not divide by zero.  The relevant callers guard the
   zero case; the module headers say where that matters.
+* Concrete `decide`/`rfl` theorems are boundary witnesses: they pin the
+  counterexamples in `FINDINGS.md` (the zero-width truncate, the CJK width,
+  the two-live-process mutation).  The contract for a module is the general
+  theorem named in the table, not the number of named examples.
 
 ## Principles
 

@@ -41,10 +41,10 @@ theorem diffPath_header (x : Str) (hx : x ≠ []) : diffPath (header x) = some x
     rw [length_header]
     omega
   have hpath : ((header x).drop 2).take x.length = x := by
-    simp [header, List.drop_append, List.take_append_of_le_length]
+    simp [header, List.drop_append]
   unfold diffPath
   simp only [hn, hpath]
-  rw [if_pos]
+  rw [ite_eq_left]
   exact ⟨hlen, rfl⟩
 
 /-- What is returned is always the path named twice. -/

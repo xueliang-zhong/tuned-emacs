@@ -171,7 +171,7 @@ theorem contribOf_size (x y : Char) (p : Str) :
   unfold contribOf
   by_cases h : x = '?' ∧ y = '?'
   · simp [h]
-  · simp only [h, if_false]
+  · simp only [h, ite_false]
     split <;> split <;> simp
 
 theorem contribution_size (line : Str) :
@@ -188,12 +188,12 @@ theorem entries_bounded (records : List Str) :
   | case1 => simp [go]
   | case2 line rest h ih =>
       rw [go]
-      simp only [h, if_true]
+      simp only [h, ite_true]
       simp only [List.length_cons]
       omega
   | case3 line rest h ih =>
       rw [go]
-      simp only [h, if_false, List.length_append, List.length_cons]
+      simp only [h, ite_false, List.length_append, List.length_cons]
       have hc := contribution_size line
       have hr := afterRecord_length_le line rest
       omega
@@ -344,7 +344,7 @@ theorem fields_round_trip (hash refs subject : Str) (hne : hash ≠ [])
       simpa using this)
     (by simp)
   unfold fields renderTab
-  simp only [h1.1, h1.2, if_neg hne, h2.1, h2.2]
+  simp only [h1.1, h1.2, ite_eq_right hne, h2.1, h2.2]
 
 /-- The subject `(WIP) fix` with no refs is a subject. -/
 theorem wip_subject_is_a_subject :

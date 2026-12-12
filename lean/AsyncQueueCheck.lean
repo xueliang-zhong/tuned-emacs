@@ -10,7 +10,8 @@ can feed the same random operation trace to Lean and to the real
 
 Trace format: one trace per line, tokens separated by spaces.
 
-* `pN` — push job `N`
+* `pN` — push job `N`, which stays running until a finish/clear
+* `qN` — push job `N`, which calls `DONE` synchronously and returns no process
 * `f`  — finish the running job normally
 * `c`  — abortive clear
 * `k`  — polite clear
@@ -18,28 +19,51 @@ Trace format: one trace per line, tokens separated by spaces.
 
 The queue loop is not an operation: `pump` starts the head of the waiting
 list when idle, or drains an empty entry, exactly as
-`tuned-async--queue-start` does after every operation.
+`tuned-async--queue-start` does after every operation.  A synchronous job
+starts and completes in the same pass of the loop, so the next job may start
+before `pump` returns.
 -/
 
 namespace Tuned.AsyncQueue
 
+/-- An executable job: the id observed by the test, and whether the job calls
+`DONE` synchronously (no process) or leaves a process running. -/
+structure Job where
+  id : Nat
+  sync : Bool
+  deriving DecidableEq, Repr
+
 structure Machine where
-  state : State Nat
+  state : State Job
   drains : Nat
   deriving Repr
 
-def Machine.ofList (all : List Nat) : Machine :=
+def Machine.ofList (all : List Job) : Machine :=
   { state := { initial all with entry := !all.isEmpty }, drains := 0 }
 
-/-- One pass of the queue loop.  A start makes `running` non-empty and a
-drain empties `entry`, so one pass is enough; the real loop's `again` only
-matters for jobs that call `DONE` synchronously. -/
-def pumpState (s : State Nat) : State Nat × Bool :=
-  if s.entry = true ∧ s.running = none ∧ s.stopping = none then
-    match s.waiting with
-    | [] => ({ s with entry := false }, true)
-    | j :: rest => ({ s with waiting := rest, running := some j }, false)
-  else (s, false)
+/-- Run one queue-loop pass.  A synchronous job is started and completed in
+the same pass, then the loop tries again. -/
+def pumpFuel : Nat → State Job → State Job × Bool
+  | 0, s => (s, false)
+  | n + 1, s =>
+      if s.entry = true ∧ s.running = none ∧ s.stopping = none then
+        match s.waiting with
+        | [] => ({ s with entry := false }, true)
+        | job :: rest =>
+            let started : State Job :=
+              { s with waiting := rest, running := some job }
+            if job.sync then
+              let completed : State Job :=
+                { started with running := none,
+                               completed := started.completed ++ [job] }
+              pumpFuel n completed
+            else (started, false)
+      else (s, false)
+
+/-- The waiting list shrinks by one per synchronous job and a drain empties
+the entry, so `waiting.length + 1` passes are enough. -/
+def pumpState (s : State Job) : State Job × Bool :=
+  pumpFuel (s.waiting.length + 1) s
 
 def pump (m : Machine) : Machine :=
   let (s', drained) := pumpState m.state
@@ -48,21 +72,40 @@ def pump (m : Machine) : Machine :=
 @[simp] theorem pump_state (m : Machine) :
     (pump m).state = (pumpState m.state).1 := rfl
 
-/-- Every pass of the executable loop is a `Step` (or no step). -/
-theorem pumpState_reachable {s : State Nat} (h : Reachable s) :
-    Reachable (pumpState s).1 := by
-  unfold pumpState
-  split
-  · rename_i hidle
-    obtain ⟨hentry, hrunning, hstopping⟩ := hidle
-    split
-    · rename_i hwait
-      exact Reachable.step h (Step.drain hwait hrunning hstopping hentry)
-    · rename_i j rest hwait
-      exact Reachable.step h (Step.start hwait hrunning hstopping hentry)
-  · exact h
+/-- Every pass of the executable loop is one or two `Step`s. -/
+theorem pumpFuel_reachable (n : Nat) {s : State Job} (h : Reachable s) :
+    Reachable (pumpFuel n s).1 := by
+  induction n generalizing s with
+  | zero => exact h
+  | succ n ih =>
+      unfold pumpFuel
+      split
+      · rename_i hidle
+        obtain ⟨hentry, hrunning, hstopping⟩ := hidle
+        split
+        · rename_i hwait
+          exact Reachable.step h (Step.drain hwait hrunning hstopping hentry)
+        · rename_i job rest hwait
+          have hstart : Reachable { s with waiting := rest, running := some job } :=
+            Reachable.step h (Step.start hwait hrunning hstopping hentry)
+          split
+          · rename_i hsync
+            have hcomplete : Reachable { s with
+                waiting := rest, running := none,
+                completed := s.completed ++ [job] } := by
+              simpa using
+                (Reachable.step hstart
+                  (Step.complete (s := { s with waiting := rest, running := some job })
+                    (job := job) rfl))
+            exact ih hcomplete
+          · exact hstart
+      · exact h
 
-def clearState (s : State Nat) : State Nat :=
+theorem pumpState_reachable {s : State Job} (h : Reachable s) :
+    Reachable (pumpState s).1 :=
+  pumpFuel_reachable (s.waiting.length + 1) h
+
+def clearState (s : State Job) : State Job :=
   { s with
     waiting := [], running := none,
     completed := s.completed ++ s.running.toList,
@@ -74,6 +117,7 @@ def clearNow (m : Machine) : Machine :=
 
 inductive Op where
   | push (j : Nat)
+  | pushSync (j : Nat)
   | finish
   | clear
   | clearPolite
@@ -82,14 +126,19 @@ inductive Op where
 
 def runOp : Op → Machine → Machine
   | .push j, m =>
-      if j ∈ m.state.enqueued then m
-      else pump { state := enqueue m.state j, drains := m.drains }
+      if j ∈ m.state.enqueued.map Job.id then m
+      else pump { state := enqueue m.state { id := j, sync := false },
+                  drains := m.drains }
+  | .pushSync j, m =>
+      if j ∈ m.state.enqueued.map Job.id then m
+      else pump { state := enqueue m.state { id := j, sync := true },
+                  drains := m.drains }
   | .finish, m =>
       match m.state.running with
-      | some j =>
+      | some job =>
           pump { state := { m.state with
                      running := none,
-                     completed := m.state.completed ++ [j] },
+                     completed := m.state.completed ++ [job] },
                  drains := m.drains }
       | none => m
   | .clear, m =>
@@ -98,10 +147,10 @@ def runOp : Op → Machine → Machine
       let s := m.state
       if s.entry then
         match s.running with
-        | some j =>
+        | some job =>
             if s.stopping.isNone then
               { state := { s with
-                  waiting := [], running := none, stopping := some j,
+                  waiting := [], running := none, stopping := some job,
                   dropped := s.dropped ++ s.waiting, entry := false },
                 drains := m.drains }
             else m
@@ -109,10 +158,10 @@ def runOp : Op → Machine → Machine
       else m
   | .stop, m =>
       match m.state.stopping with
-      | some j =>
+      | some job =>
           pump { state := { m.state with
                      stopping := none,
-                     completed := m.state.completed ++ [j] },
+                     completed := m.state.completed ++ [job] },
                  drains := m.drains + 1 }
       | none => m
 
@@ -123,18 +172,30 @@ theorem runOp_reachable {m : Machine} (h : Reachable m.state) (op : Op) :
     Reachable (runOp op m).state := by
   cases op with
   | push j =>
-      by_cases hmem : j ∈ m.state.enqueued
+      by_cases hmem : j ∈ m.state.enqueued.map Job.id
       · simpa [runOp, hmem] using h
-      · have hpush : Reachable (enqueue m.state j) :=
-          Reachable.step h (Step.push j hmem)
+      · have hfresh : ({ id := j, sync := false } : Job) ∉ m.state.enqueued := by
+          intro hmem'
+          exact hmem (List.mem_map_of_mem (f := Job.id) hmem')
+        have hpush : Reachable (enqueue m.state { id := j, sync := false }) :=
+          Reachable.step h (Step.push _ hfresh)
+        simpa [runOp, hmem] using pumpState_reachable hpush
+  | pushSync j =>
+      by_cases hmem : j ∈ m.state.enqueued.map Job.id
+      · simpa [runOp, hmem] using h
+      · have hfresh : ({ id := j, sync := true } : Job) ∉ m.state.enqueued := by
+          intro hmem'
+          exact hmem (List.mem_map_of_mem (f := Job.id) hmem')
+        have hpush : Reachable (enqueue m.state { id := j, sync := true }) :=
+          Reachable.step h (Step.push _ hfresh)
         simpa [runOp, hmem] using pumpState_reachable hpush
   | finish =>
       cases hr : m.state.running with
       | none => simpa [runOp, hr] using h
-      | some j =>
+      | some job =>
           have hcomplete : Reachable { m.state with
               running := none,
-              completed := m.state.completed ++ [j] } :=
+              completed := m.state.completed ++ [job] } :=
             Reachable.step h (Step.complete hr)
           simpa [runOp, hr] using pumpState_reachable hcomplete
   | clear =>
@@ -151,11 +212,11 @@ theorem runOp_reachable {m : Machine} (h : Reachable m.state) (op : Op) :
               Reachable.step h (Step.clear hentry)
             simpa [runOp, hentry, hr, clearNow] using
               pumpState_reachable hclear
-        | some j =>
+        | some job =>
             cases hs : m.state.stopping with
             | none =>
                 have hpolite : Reachable { m.state with
-                    waiting := [], running := none, stopping := some j,
+                    waiting := [], running := none, stopping := some job,
                     dropped := m.state.dropped ++ m.state.waiting,
                     entry := false } :=
                   Reachable.step h (Step.clearPolite hentry hr)
@@ -165,28 +226,28 @@ theorem runOp_reachable {m : Machine} (h : Reachable m.state) (op : Op) :
   | stop =>
       cases hs : m.state.stopping with
       | none => simpa [runOp, hs] using h
-      | some j =>
+      | some job =>
           have hstop : Reachable { m.state with
               stopping := none,
-              completed := m.state.completed ++ [j] } :=
+              completed := m.state.completed ++ [job] } :=
             Reachable.step h (Step.stop hs)
           simpa [runOp, hs] using pumpState_reachable hstop
 
-def renderNatList (l : List Nat) : String :=
-  if l.isEmpty then "-" else String.intercalate "," (l.map toString)
+def renderJobs (l : List Job) : String :=
+  if l.isEmpty then "-" else String.intercalate "," (l.map (fun j => toString j.id))
 
-def renderOption : Option Nat → String
+def renderJob? : Option Job → String
   | none => "-"
-  | some n => toString n
+  | some j => toString j.id
 
 /-- The observation compared with the Lisp side. -/
 def observe (m : Machine) : String :=
   let s := m.state
   String.intercalate ";"
-    [ s!"started={renderNatList s.served}",
-      s!"waiting={renderNatList s.waiting}",
-      s!"running={renderOption s.running}",
-      s!"stopping={renderOption s.stopping}",
+    [ s!"started={renderJobs s.served}",
+      s!"waiting={renderJobs s.waiting}",
+      s!"running={renderJob? s.running}",
+      s!"stopping={renderJob? s.stopping}",
       s!"busy={if s.entry || s.stopping.isSome then "1" else "0"}",
       s!"drains={m.drains}" ]
 
@@ -198,6 +259,10 @@ def parseOp (tok : String) : Option Op :=
   else if tok.startsWith "p" then
     match (tok.drop 1).toNat? with
     | some n => some (.push n)
+    | none => none
+  else if tok.startsWith "q" then
+    match (tok.drop 1).toNat? with
+    | some n => some (.pushSync n)
     | none => none
   else none
 

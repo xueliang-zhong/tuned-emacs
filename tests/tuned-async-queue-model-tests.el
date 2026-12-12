@@ -30,6 +30,19 @@
 (defconst tuned-async-queue-model--seed 20261212
   "The LCG seed; keep it fixed so a failure can be replayed.")
 
+(defconst tuned-async-queue-model--handwritten
+  '("p1 p2 k p3 s"
+    "p1 p2 k p3 s f"
+    "p1 k q2 s"
+    "q1 q2 q3"
+    "p1 q2 f"
+    "q1 p2"
+    "p1 q2 k q3 s"
+    "p1 p2 c q3")
+  "Traces for the paths a random sequence rarely reaches: a job queued
+during a polite stop, a synchronous DONE, and a clear followed by a sync
+job.")
+
 (defun tuned-async-queue-model--next (state)
   "Return (VALUE . NEXT-STATE) from the LCG STATE."
   (let ((next (logand (+ (* state 1103515245) 12345) #x7fffffff)))
@@ -46,8 +59,11 @@
              (bucket (mod value 100)))
         (setq state (cdr step))
         (cond
-         ((< bucket 40)
+         ((< bucket 35)
           (push (format "p%d" next-id) ops)
+          (cl-incf next-id))
+         ((< bucket 45)
+          (push (format "q%d" next-id) ops)
           (cl-incf next-id))
          ((< bucket 65) (push "f" ops))
          ((< bucket 75) (push "c" ops))
@@ -129,6 +145,17 @@
                 (puthash job id job-id)
                 (tuned-async-queue-push
                  key job (lambda () (cl-incf drains)))))
+             ((string-prefix-p "q" tok)
+              ;; A job that calls DONE on the spot and returns no process:
+              ;; the queue loop must continue with the next job.
+              (let* ((id (string-to-number (substring tok 1)))
+                     (job (lambda (done)
+                            (setq started (append started (list id)))
+                            (funcall done)
+                            nil)))
+                (puthash job id job-id)
+                (tuned-async-queue-push
+                 key job (lambda () (cl-incf drains)))))
              ((equal tok "f")
               (let ((proc (tuned-async-queue-running key)))
                 (when (processp proc)
@@ -167,21 +194,34 @@
         (progn
           (with-temp-file file
             (insert (mapconcat #'identity traces "\n") "\n"))
-          (let ((default-directory tuned-async-queue-model--lean-dir))
-            (with-temp-buffer
-              (let ((status (call-process "lake" nil (current-buffer) nil
-                                          "exe" "async-queue-check" file)))
-                (unless (eq status 0)
-                  (ert-fail (format "lake exe failed (%s): %s"
-                                    status (buffer-string))))
-                (split-string (buffer-string) "\n" t)))))
+          (let ((default-directory tuned-async-queue-model--lean-dir)
+                (errors (generate-new-buffer " *async-queue-check-stderr*")))
+            (unwind-protect
+                (with-temp-buffer
+                  (let ((proc (make-process
+                               :name "async-queue-check"
+                               :buffer (current-buffer)
+                               :stderr errors
+                               :sentinel #'ignore
+                               :command (list "lake" "exe" "async-queue-check"
+                                              file))))
+                    (while (process-live-p proc)
+                      (accept-process-output proc 0.1))
+                    (unless (eq (process-exit-status proc) 0)
+                      (ert-fail
+                       (format "lake exe failed (%s): %s"
+                               (process-exit-status proc)
+                               (with-current-buffer errors (buffer-string)))))
+                    (split-string (buffer-string) "\n" t)))
+              (kill-buffer errors))))
       (delete-file file))))
 
 (ert-deftest tuned-async-queue-model-agrees-with-the-lisp ()
   "The Lean queue model and the Lisp queue observe the same states."
   (unless (executable-find "lake")
     (ert-skip "lake is not on PATH; the Lean CI job runs this test"))
-  (let ((traces (tuned-async-queue-model--traces-list)))
+  (let ((traces (append tuned-async-queue-model--handwritten
+                        (tuned-async-queue-model--traces-list))))
     (let ((expected (tuned-async-queue-model--lean-output traces))
           (actual nil))
       (cl-loop for trace in traces

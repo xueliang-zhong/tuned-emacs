@@ -344,6 +344,48 @@ above."
                                (not (tuned-async-queue-busy-p key))))))
       (should (= drains 2)))))
 
+(ert-deftest tuned-async-queue-polite-stop-drops-a-dead-owners-push ()
+  "A job queued during a polite stop must not start if its owner died.
+This is the combination of the stopping window and the buffer-kill cleanup:
+the queued job is removed while the old process is still stopping, and the
+queue then drains without starting anything."
+  (let* ((key (cons "owner-during-stop" 'git-writes))
+         (owner (generate-new-buffer " *tuned-async-owner-stop*"))
+         (first nil)
+         (second-started nil))
+    (cl-letf (((symbol-function 'tuned-async-interrupt)
+               (lambda (proc)
+                 (process-put proc 'tuned-async-status 'cancelled)
+                 proc)))
+      (unwind-protect
+          (progn
+            (with-current-buffer owner
+              (tuned-async-enqueue key
+                                   (list :owner owner
+                                         :attempts '(("sleep" "5")))))
+            (setq first (tuned-async-queue-running key))
+            (should (processp first))
+            (tuned-async-clear-queue key nil t)
+            (with-current-buffer owner
+              (tuned-async-enqueue
+               key
+               (list :owner owner
+                     :attempts '(("sh" "-c" "printf second"))
+                     :on-start (lambda () (setq second-started t)))))
+            ;; The owner dies before the politely stopped process goes.
+            (kill-buffer owner)
+            (delete-process first)
+            (should (tuned-async-test--wait
+                     (lambda () (not (tuned-async-queue-busy-p key)))))
+            (should-not second-started))
+        (when (buffer-live-p owner) (kill-buffer owner))
+        (when (process-live-p first) (delete-process first))
+        (setq tuned-async--queue-table
+              (assoc-delete-all key tuned-async--queue-table))
+        (setq tuned-async--queue-stopping
+              (seq-remove (lambda (cell) (equal (car cell) key))
+                          tuned-async--queue-stopping))))))
+
 (ert-deftest tuned-async-enqueue-key-is-shared-across-buffers ()
   "One explicit key serializes jobs enqueued from different buffers."
   (let* ((key (cons "shared-repository" 'git-writes))

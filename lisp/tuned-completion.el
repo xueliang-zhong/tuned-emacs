@@ -396,11 +396,16 @@ the current buffer.  DEADLINE bounds the whole scan."
       (delete-region start (point))
       (insert candidate))))
 
+(defun tuned-completion--wrap-index (index delta count)
+  "Return INDEX moved by DELTA modulo COUNT, as the menu wraps."
+  (mod (+ index delta) count))
+
 (defun tuned-completion--move (delta)
   "Move DELTA candidates, wrapping around, and insert the result."
   (let* ((session tuned-completion--session)
          (count (length (plist-get session :candidates)))
-         (index (mod (+ (plist-get session :index) delta) count)))
+         (index (tuned-completion--wrap-index
+                 (plist-get session :index) delta count)))
     (tuned-completion--set :index index)
     (tuned-completion--insert-current)
     (tuned-completion--show)))
@@ -470,6 +475,13 @@ move: an inline overlay would push them down and leave a gap."
                    :y-pixel-offset 1
                    :accept-focus nil)))
 
+(defun tuned-completion--window (index height count)
+  "Return (FIRST . ROWS) of the menu drawn around INDEX.
+HEIGHT is the configured menu height and COUNT the number of candidates."
+  (let* ((rows (min height count))
+         (first (max 0 (min (- index (/ rows 2)) (- count rows)))))
+    (cons first rows)))
+
 (defun tuned-completion--show ()
   "Draw or refresh the completion menu in the selected window."
   (let* ((session tuned-completion--session)
@@ -477,8 +489,10 @@ move: an inline overlay would push them down and leave a gap."
          (count (length candidates)))
     (when (> count 0)
       (let* ((index (plist-get session :index))
-             (height (min tuned-completion-menu-height count))
-             (first (max 0 (min (- index (/ height 2)) (- count height))))
+             (geometry (tuned-completion--window
+                        index tuned-completion-menu-height count))
+             (height (cdr geometry))
+             (first (car geometry))
              (start (plist-get session :start))
              (use-posframe (tuned-completion--posframe-p))
              (max-width (min tuned-completion-max-width
