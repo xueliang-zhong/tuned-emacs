@@ -13,6 +13,7 @@ the one `lean/verify-axioms.sh` checks.
 import Tuned.AsyncQueue
 import Tuned.TextWidth
 import Tuned.DiredBinary
+import Tuned.IvyOrderless
 import Tuned.WrapIndex
 import Tuned.CompletionWindow
 
@@ -78,6 +79,14 @@ theorem dired_binary_text_iff (nul : Bool) (total found : Nat) (h : 0 < total) :
     Tuned.DiredBinary.binaryText nul total found = true ↔
       nul = true ∨ total < 20 * found :=
   Tuned.DiredBinary.binary_text_iff nul total found h
+
+/-! ## Orderless `!` -/
+
+theorem ivy_new_rejects_the_excluded_word :
+    Tuned.IvyOrderless.satisfies
+      (Tuned.IvyOrderless.compileNew ["foo".toList, "!bar".toList])
+      "foo-bar".toList = false :=
+  Tuned.IvyOrderless.new_rejects_the_excluded_word
 
 /-! ## Wrapping -/
 

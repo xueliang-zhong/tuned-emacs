@@ -2,9 +2,9 @@ name: tuned-emacs (Lean models)
 
 # The Lean 4 models are part of the repository, so a change to the Lisp that
 # invalidates a model must not pass CI.  This job builds every model, checks
-# the Lisp fingerprints and the axiom whitelist, runs the queue and pure
-# differential tests from source, and then breaks the Lisp in three places to
-# prove the tests notice.
+# the Lisp fingerprints, the manifest/Spec/axioms correspondence and the axiom
+# whitelist, runs the queue and pure differential tests from source, and then
+# breaks the Lisp in three places to prove the tests notice.
 
 on:
   push:
@@ -57,6 +57,11 @@ jobs:
         run: |
           emacs -Q --batch -l lean/fingerprint.el \
             --eval '(tuned-fingerprint-check "lean/model-manifest.el")'
+
+      - name: Check the manifest, Spec and axioms
+        run: |
+          emacs -Q --batch -l lean/verify-manifest.el \
+            --eval '(tuned-manifest-check "lean/model-manifest.el")'
 
       - name: Differential queue check
         run: |

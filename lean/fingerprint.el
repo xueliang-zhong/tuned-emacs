@@ -16,6 +16,13 @@
 (require 'seq)
 (require 'subr-x)
 
+(defconst tuned-fingerprint--definition-heads
+  '(defun defmacro defsubst cl-defun cl-defmacro cl-defsubst
+    defconst defvar defcustom)
+  "Definition forms the fingerprint covers.
+A `defsubst' or `cl-defun' is inlined or called like any other definition,
+so it is a dependency the model has to pin.")
+
 (defun tuned-fingerprint--read-forms (file)
   "Return the definition forms in FILE as (NAME . FORM) pairs."
   (with-temp-buffer
@@ -25,34 +32,63 @@
       (condition-case nil
           (while t
             (let ((form (read (current-buffer))))
+              ;; A bare `(defvar NAME)' only declares the variable for the
+              ;; compiler; the real definition (often a `defcustom' or
+              ;; `define-minor-mode') comes later.
               (when (and (consp form)
-                         (memq (car form)
-                               '(defun defmacro defconst defvar defcustom)))
+                         (memq (car form) tuned-fingerprint--definition-heads)
+                         (not (and (eq (car form) 'defvar)
+                                   (= (length form) 2))))
                 (push (cons (nth 1 form) form) forms))))
         (end-of-file nil))
       (nreverse forms))))
 
+(defun tuned-fingerprint--kind (form)
+  "Return `function' or `variable' for the definition FORM."
+  (if (memq (car form)
+            '(defun defmacro defsubst cl-defun cl-defmacro cl-defsubst))
+      'function
+    'variable))
+
 (defun tuned-fingerprint--table (directory)
-  "Return a hash table of definitions found in DIRECTORY."
+  "Return a hash table of definitions found in DIRECTORY.
+Each value is an alist of (KIND . FORM).  Signal an error on a duplicate
+definition of the same kind: silently keeping the last one would make the
+fingerprint depend on file order.  A function and a variable may share a
+name, as `tuned-version' does."
   (let ((table (make-hash-table :test #'eq)))
     (dolist (file (directory-files directory t "\\`tuned-.*\\.el\\'"))
       (dolist (pair (tuned-fingerprint--read-forms file))
-        (puthash (car pair) (cdr pair) table)))
+        (let* ((name (car pair))
+               (form (cdr pair))
+               (kind (tuned-fingerprint--kind form))
+               (forms (gethash name table)))
+          (when (assq kind forms)
+            (error "Duplicate %s definition of %s (again in %s)"
+                   kind name file))
+          (puthash name (cons (cons kind form) forms) table))))
     table))
 
 (defun tuned-fingerprint--strip-doc (form)
   "Return FORM without its docstring, if it has one."
-  (if (and (memq (car form) '(defun defmacro defconst defvar defcustom))
+  (if (and (memq (car form) tuned-fingerprint--definition-heads)
            (stringp (nth 3 form)))
       (append (seq-take form 3) (seq-drop form 4))
     form))
 
+(defun tuned-fingerprint--form (table name)
+  "Return the single definition of NAME in TABLE."
+  (let ((forms (gethash name table)))
+    (unless forms
+      (error "No definition found for %s" name))
+    (when (cdr forms)
+      (error "Ambiguous definition of %s: both a function and a variable" name))
+    (cdar forms)))
+
 (defun tuned-fingerprint--canonical (table name)
   "Return the printed definition of NAME from TABLE."
-  (let ((form (gethash name table)))
-    (unless form
-      (error "No definition found for %s" name))
-    (prin1-to-string (tuned-fingerprint--strip-doc form))))
+  (prin1-to-string (tuned-fingerprint--strip-doc
+                    (tuned-fingerprint--form table name))))
 
 (defun tuned-fingerprint--hash (table names)
   "Return the SHA-256 fingerprint of NAMES in TABLE."
@@ -109,7 +145,8 @@
     (with-temp-file manifest-file
       (insert ";;; model-manifest.el --- Lisp-to-Lean model manifest -*- lexical-binding: t; -*-\n")
       (insert ";; Generated/checked by lean/fingerprint.el.  :level is diff, spec or trusted.\n")
-      (insert ";; The fingerprint covers the root and :deps, without docstrings.\n\n")
+      (insert ";; The fingerprint covers the root and :deps, without docstrings.\n")
+      (insert ";; :spec names the audited statements in Tuned/Spec.lean and axioms.txt.\n\n")
       (pp entries (current-buffer)))
     (princ (format "updated %d fingerprints in %s\n"
                    (length entries) manifest-file))))

@@ -8,5 +8,6 @@ Tuned.Spec.text_truncate_narrow_long_width
 Tuned.Spec.text_truncate_cjk_six_width
 Tuned.Spec.text_padright_at_least_target
 Tuned.Spec.dired_binary_text_iff
+Tuned.Spec.ivy_new_rejects_the_excluded_word
 Tuned.Spec.wrap_move_bounds
 Tuned.Spec.completion_rows_in_range
