@@ -35,3 +35,6 @@ Tuned.Spec.modeline_own_line_is_kept
 Tuned.Spec.modeline_toggle_twice_restores
 Tuned.Spec.modeline_all_drawn
 Tuned.Spec.modeline_blend_between
+Tuned.Spec.parity_unexplained_nil_iff
+Tuned.Spec.parity_equivalent_iff
+Tuned.Spec.parity_stale_nil_iff

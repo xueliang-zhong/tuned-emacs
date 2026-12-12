@@ -1,3 +1,4 @@
+import Tuned.Parity
 import Tuned.TextWidth
 import Tuned.WrapIndex
 import Tuned.CompletionWindow
@@ -22,6 +23,7 @@ per line and compare the output with the real Lisp function.  Commands:
 * `term`     — `<display>\t<daemon>\t<batch>\t<zero>\t<author>` → `<0/1>`
 * `move`     — `<window>\t<in-tmux>\t<save>` → the actions, in order
 * `paste`    — `<ok>\t<text>\t<last, or ->` → `some:<text>` or `none`
+* `parity`   — `A|B\t<context>\t<key>\t<value>`, `X\t<a>\t<b>`, cases split by `===` → `U…`, `S…`, `end` each
 * `stale`    — `<file>\t<modified>\t<remote>\t<readable>\t<current>` → `<0/1>`
 * `head`     — `<first line of HEAD>` → `some:<branch>` or `none`
 * `escape`   — `<text>` → `<mode line string>`
@@ -201,6 +203,22 @@ def renderSlot (line : String) : String :=
     (⟨false, none, false⟩, [])
   " ".intercalate trace.2.reverse
 
+/-- Lines `A/B\tcontext\tkey\tvalue` and `X\tfirst\tsecond`. -/
+def parityReport (text : String) : List String :=
+  let rows := (text.splitOn "\n").map splitTabs
+  let table (tag : String) : Tuned.Parity.Table :=
+    rows.filterMap fun
+      | [t, c, k, v] => if t == tag then some ((c, k), v) else none
+      | _ => none
+  let allowed := rows.filterMap fun
+    | ["X", a, b] => some (a, b)
+    | _ => none
+  let a := table "A"
+  let b := table "B"
+  ((Tuned.Parity.unexplained a b allowed).eraseDups.map
+      fun p => "U\t" ++ p.1 ++ "\t" ++ p.2) ++
+    ((Tuned.Parity.stale a b allowed).map fun d => "S\t" ++ d.1 ++ "\t" ++ d.2)
+
 def readInput (args : List String) : IO String :=
   match args with
   | f :: _ => IO.FS.readFile f
@@ -262,4 +280,9 @@ def main (args : List String) : IO Unit := do
   | "fit" => runLines text fun line => IO.println (renderFit line)
   | "state" => runLines text fun line => IO.println (renderState line)
   | "slot" => runLines text fun line => IO.println (renderSlot line)
+  | "parity" =>
+      for block in text.splitOn "===\n" do
+        for line in parityReport block do
+          IO.println line
+        IO.println "end"
   | _ => IO.println "unknown command"

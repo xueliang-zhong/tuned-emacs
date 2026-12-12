@@ -155,5 +155,18 @@ assert old in text, "branch prefix cut not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
 expect_caught "the branch keeps a slash" tuned-pure-model-tests.el
+reset_lisp
+
+# The configuration parity check: a difference must not pass unlisted.
+python3 - "$tmp/lisp/tuned-parity.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(if (member (cons a b) allowed)'
+new = '(if t'
+assert old in text, "parity allowance test not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "an unlisted configuration difference passes" tuned-pure-model-tests.el
 
 echo "all mutations caught"

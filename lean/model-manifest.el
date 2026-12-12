@@ -176,4 +176,12 @@
 	"Tuned.Modeline.blend_between" :spec
 	("Tuned.Spec.modeline_blend_between") :level "spec" :deps
 	("tuned-modeline--blend") :fingerprint
-	"5d49109aabccff9dbc7e1c9e7d6defcb867966b6c7978c7316b29ca8f540e67c"))
+	"5d49109aabccff9dbc7e1c9e7d6defcb867966b6c7978c7316b29ca8f540e67c")
+ (:lisp "tuned-parity-check" :lean "Tuned.Parity.unexplained" :theorem
+	"Tuned.Parity.unexplained_nil_iff" :spec
+	("Tuned.Spec.parity_unexplained_nil_iff"
+	 "Tuned.Spec.parity_equivalent_iff"
+	 "Tuned.Spec.parity_stale_nil_iff")
+	:level "diff" :deps
+	("tuned-parity-check" "tuned-parity--table") :fingerprint
+	"32900cd0a68c7127a82c0e5dd4e5af9010ab40c6b11577c9af0536f3276c1f76"))

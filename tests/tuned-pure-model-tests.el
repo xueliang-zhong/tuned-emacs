@@ -20,6 +20,7 @@
 (require 'tuned-core)
 (require 'tuned-modeline)
 (require 'tuned-tmux-terminal)
+(require 'tuned-parity)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
 ;; file.  Point it at a temporary file so the tests never touch the real list.
 (defvar recentf-save-file)
@@ -514,6 +515,48 @@ The caller must delete the file."
       (push (string-join trace ",") cases)
       (push (tuned-pure-model--slot-run trace) expected))
     (tuned-pure-model--compare "slot" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-parity-agrees ()
+  "Lisp and the model find the same differences and the same unused excuses."
+  (tuned-pure-model--assert-source 'tuned-parity)
+  (let ((state tuned-pure-model--seed)
+        (values '("f" "g" "-"))
+        cases expected)
+    (cl-flet ((pick (items)
+                (let ((step (tuned-pure-model--pick items state)))
+                  (setq state (cdr step))
+                  (car step))))
+      (dotimes (_ 300)
+        (let (first second allowed)
+          (dolist (table '(first second))
+            (dotimes (_ (pick '(0 1 2 3 5)))
+              (let ((entry (cons (cons (pick '("n" "i")) (pick '("a" "b" "SPC x")))
+                                 (pick values))))
+                (if (eq table 'first) (push entry first) (push entry second)))))
+          (dotimes (_ (pick '(0 0 1 2 4)))
+            (push (cons (pick values) (pick values)) allowed))
+          (push (mapconcat
+                 #'identity
+                 (append
+                  (mapcar (lambda (e) (format "A\t%s\t%s\t%s" (caar e) (cdar e) (cdr e)))
+                          first)
+                  (mapcar (lambda (e) (format "B\t%s\t%s\t%s" (caar e) (cdar e) (cdr e)))
+                          second)
+                  (mapcar (lambda (d) (format "X\t%s\t%s" (car d) (cdr d)))
+                          allowed))
+                 "\n")
+                cases)
+          (let ((result (tuned-parity-check first second allowed)))
+            (dolist (place (car result))
+              (push (format "U\t%s\t%s" (car place) (cdr place)) expected))
+            (dolist (pair (cdr result))
+              (push (format "S\t%s\t%s" (car pair) (cdr pair)) expected))
+            (push "end" expected)))))
+    (setq cases (nreverse cases))
+    ;; One input, the cases separated by lines of "===".
+    (should (equal (tuned-pure-model--run
+                    "parity" (list (mapconcat #'identity cases "\n===\n")))
+                   (nreverse expected)))))
 
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

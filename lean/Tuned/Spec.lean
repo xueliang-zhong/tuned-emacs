@@ -23,6 +23,7 @@ import Tuned.TermSession
 import Tuned.TmuxNav
 import Tuned.TmuxSync
 import Tuned.Modeline
+import Tuned.Parity
 
 namespace Tuned.Spec
 
@@ -258,5 +259,26 @@ theorem modeline_blend_between (a b n d : Nat) (hd : 0 < d) (hn : n ≤ d) :
     min a b ≤ Tuned.Modeline.blend a b n d ∧
       Tuned.Modeline.blend a b n d ≤ max a b :=
   Tuned.Modeline.blend_between a b n d hd hn
+
+/-! ## The two configurations behave the same -/
+
+theorem parity_unexplained_nil_iff (a b : Tuned.Parity.Table)
+    (allowed : List (String × String)) :
+    Tuned.Parity.unexplained a b allowed = [] ↔
+      ∀ p, Tuned.Parity.look a p = Tuned.Parity.look b p ∨
+        (Tuned.Parity.look a p, Tuned.Parity.look b p) ∈ allowed :=
+  Tuned.Parity.unexplained_nil_iff a b allowed
+
+theorem parity_equivalent_iff (a b : Tuned.Parity.Table) :
+    Tuned.Parity.unexplained a b [] = [] ↔
+      ∀ p, Tuned.Parity.look a p = Tuned.Parity.look b p :=
+  Tuned.Parity.equivalent_iff a b
+
+theorem parity_stale_nil_iff (a b : Tuned.Parity.Table)
+    (allowed : List (String × String)) :
+    Tuned.Parity.stale a b allowed = [] ↔
+      ∀ d ∈ allowed, ∃ p, Tuned.Parity.look a p ≠ Tuned.Parity.look b p ∧
+        (Tuned.Parity.look a p, Tuned.Parity.look b p) = d :=
+  Tuned.Parity.stale_nil_iff a b allowed
 
 end Tuned.Spec
