@@ -16,7 +16,7 @@
 (require 'tuned-spinner) ; the loader shown while it scans
 (require 'evil nil t) ; optional: digit keys in normal and motion state
 
-(autoload 'tuned-jobs "tuned-jobs")
+(autoload 'tuned-jobs "tuned-jobs" nil t)
 (autoload 'tuned-perf-trace-show-folder "tuned-perf-trace" nil t)
 (autoload 'tuned-describe-all-key-bindings "tuned-key-bindings" nil t)
 (autoload 'tuned-doctor "tuned-doctor")

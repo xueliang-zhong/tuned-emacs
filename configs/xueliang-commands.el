@@ -38,48 +38,17 @@
 (declare-function tuned-panel-window "tuned-panel")
 (declare-function tuned-panel-show "tuned-panel")
 (declare-function tuned-panel-toggle-side "tuned-panel")
-(declare-function counsel-rg "counsel")
-(declare-function counsel-git-grep "counsel")
-(declare-function yas-minor-mode "yasnippet")
-(declare-function yas-insert-snippet "yasnippet")
-(declare-function yas-new-snippet "yasnippet")
 (declare-function evil-append-line "evil-commands")
 (declare-function tuned-eshell "tuned-eshell")
 
-;; Split and move into the new window, like vim's :vs / :sp
-(defun xueliang-split-right () (interactive) (select-window (split-window-right)))
-
-(defun xueliang-split-below () (interactive) (select-window (split-window-below)))
-
-;; Project search: ripgrep where it is installed, git grep where it is not
-;; (git is on Windows too).  `SPC p s', `SPC s p' and `SPC *' all go through it.
-(defun xueliang-search-project (&optional initial)
-  "Search the project with ripgrep, or with git grep where ripgrep is not installed.
-INITIAL is the text the search starts with."
-  (interactive)
-  (if (executable-find "rg")
-      (counsel-rg initial)
-    (counsel-git-grep initial)))
-
-;; `SPC *': like Vim's <leader>*, search the project for the symbol
-;; under the cursor.  No symbol under point just opens an empty prompt.
-(defun xueliang-search-project-at-point ()
-  "Search the project for the symbol at point."
-  (interactive)
-  (xueliang-search-project (thing-at-point 'symbol t)))
-
-(defun xueliang-insert-snippet ()
-  "Insert a yasnippet for the current mode (Spacemacs SPC i s)."
-  (interactive)
-  (require 'yasnippet)
-  (yas-minor-mode 1)
-  (yas-insert-snippet))
-
-(defun xueliang-new-snippet ()
-  "Create a new yasnippet for the current mode."
-  (interactive)
-  (require 'yasnippet)
-  (yas-new-snippet))
+;; Splits, project search and snippets are tuned-key-bindings' commands, which
+;; every user has; these are the names my other code calls them by.
+(defalias 'xueliang-split-right #'tuned-sk-split-right)
+(defalias 'xueliang-split-below #'tuned-sk-split-below)
+(defalias 'xueliang-search-project #'tuned-sk-search-project)
+(defalias 'xueliang-search-project-at-point #'tuned-sk-search-project-at-point)
+(defalias 'xueliang-insert-snippet #'tuned-sk-insert-snippet)
+(defalias 'xueliang-new-snippet #'tuned-sk-new-snippet)
 
 (defun xueliang-cd-current-dir ()
   "cd to directory of current buffer/file." (interactive)

@@ -13,7 +13,7 @@
 ;; on conflicts (e.g. SPC SPC, SPC x, SPC g f).
 ;;
 ;; This is an adapter rather than a standalone package: it reads the user
-;; folder and calls commands defined in xueliang-config.el.
+;; folder and names commands of the packages the profile installs.
 
 ;;; Code:
 
@@ -24,7 +24,7 @@
 ;; Theme switching replaces the theme, and themes load whole on Emacs 31.
 (require 'tuned-themes)
 ;; The binding tables name commands from packages that load later (Org,
-;; winner, evil-nerd-commenter, the author's helpers), so the header turns off
+;; winner, evil-nerd-commenter), so the header turns off
 ;; the byte compiler's "not known to be defined" warnings for this file.  The
 ;; smoke test `tuned-leader-commands-exist' checks every bound command exists
 ;; in a fully loaded profile instead.
@@ -86,6 +86,24 @@ for that."
           (enable-theme next))
       (load-theme next t))
     (message "Theme: %s" next)))
+
+(defun tuned-sk-split-right () "Split to the right and go there, like Vim's :vs."
+  (interactive) (select-window (split-window-right)))
+(defun tuned-sk-split-below () "Split below and go there, like Vim's :sp."
+  (interactive) (select-window (split-window-below)))
+(defun tuned-sk-search-project (&optional initial)
+  "Search the project with ripgrep, or with git grep where it is not installed.
+INITIAL is the text the search starts with."
+  (interactive)
+  (if (executable-find "rg")
+      (counsel-rg initial)
+    (counsel-git-grep initial)))
+(defun tuned-sk-search-project-at-point () "Search the project for the symbol at point."
+  (interactive) (tuned-sk-search-project (thing-at-point 'symbol t)))
+(defun tuned-sk-insert-snippet () "Insert a yasnippet for the current mode."
+  (interactive) (require 'yasnippet) (yas-minor-mode 1) (yas-insert-snippet))
+(defun tuned-sk-new-snippet () "Create a new yasnippet for the current mode."
+  (interactive) (require 'yasnippet) (yas-new-snippet))
 
 ;;; SPC tree
 (defvar-keymap tuned-leader-map :doc "Keys under SPC (and M-m outside normal state).")
@@ -162,8 +180,8 @@ for that."
   "h d a" "symbol" #'describe-symbol
 
   "i" "insert" nil
-  "i s" "snippet" #'xueliang-insert-snippet
-  "i S" "new snippet" #'xueliang-new-snippet
+  "i s" "snippet" #'tuned-sk-insert-snippet
+  "i S" "new snippet" #'tuned-sk-new-snippet
 
   "j" "jump" nil
   "j j" "to chars" #'avy-goto-char-timer  "j l" "to line" #'avy-goto-line
@@ -179,7 +197,7 @@ for that."
   "p b" "project buffer" #'project-switch-to-buffer  "p d" "project dired" #'project-dired
   "p k" "kill buffers" #'project-kill-buffers  "p c" "compile" #'project-compile
   "p '" "eshell" #'project-eshell
-  "p s" "search" #'xueliang-search-project
+  "p s" "search" #'tuned-sk-search-project
 
   "q" "quit" nil
   "q q" "quit" #'save-buffers-kill-terminal  "q Q" "kill emacs" #'kill-emacs
@@ -191,7 +209,7 @@ for that."
 
   "s" "search" nil
   "s s" "this buffer" #'swiper
-  "s p" "project" #'xueliang-search-project
+  "s p" "project" #'tuned-sk-search-project
   "s j" "imenu" #'imenu
   "s c" "clear highlight" #'evil-ex-nohighlight
 
@@ -215,8 +233,8 @@ for that."
   "w k" "up" #'evil-window-up  "w l" "right" #'evil-window-right
   "w H" "move far left" #'evil-window-move-far-left  "w J" "move to bottom" #'evil-window-move-very-bottom
   "w K" "move to top" #'evil-window-move-very-top  "w L" "move far right" #'evil-window-move-far-right
-  "w /" "split right" #'xueliang-split-right  "w -" "split below" #'xueliang-split-below
-  "w v" "split right" #'xueliang-split-right  "w s" "split below" #'xueliang-split-below
+  "w /" "split right" #'tuned-sk-split-right  "w -" "split below" #'tuned-sk-split-below
+  "w v" "split right" #'tuned-sk-split-right  "w s" "split below" #'tuned-sk-split-below
   "w d" "close" #'delete-window  "w m" "maximize" #'delete-other-windows
   "w =" "balance" #'balance-windows  "w w" "other window" #'other-window
   "w u" "undo layout" #'winner-undo  "w U" "redo layout" #'winner-redo)
@@ -593,7 +611,7 @@ backward search in ordinary buffers."
 (tuned-sk-bind tuned-leader-map
   "RET" "switch buffer"  #'ivy-switch-buffer
   "?"   "help"           #'tuned-universal-help
-  "*"   "project symbol" #'xueliang-search-project-at-point
+  "*"   "project symbol" #'tuned-sk-search-project-at-point
   "/"   "search buffer"  #'swiper
   "x"   "M-x"            #'execute-extended-command
   "b w" "read-only"      #'read-only-mode
