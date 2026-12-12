@@ -1,6 +1,7 @@
 ;;; tuned-default-config-tests.el --- tests for a new user's start -*- lexical-binding: t; -*-
 
-;; What a new user starts with: nothing of the author's may be needed.
+;; configs/config.el is what a new user starts from.  It loads in a child
+;; batch Emacs, so its global settings do not reach this one.
 
 ;;; Code:
 
@@ -11,6 +12,58 @@
    (expand-file-name ".." (file-name-directory
                            (or load-file-name buffer-file-name))))
   "The tuned-emacs checkout, captured while this file is loaded.")
+
+(defun tuned-default-config-test--load (before)
+  "Evaluate BEFORE, load config.el in a child Emacs and return its settings."
+  (let* ((root tuned-default-config-test--root)
+         (home (make-temp-file "tuned-default-config-test-" t))
+         (form
+          `(progn
+             (setq user-emacs-directory ,(file-name-as-directory home))
+             ,before
+             (load ,(expand-file-name "configs/config.el" root) nil t)
+             (prin1
+              (list :themes custom-enabled-themes
+                    :pairs (bound-and-true-p electric-pair-mode)
+                    :short use-short-answers
+                    :backups (cdar backup-directory-alist)
+                    :numbers (and (memq 'display-line-numbers-mode
+                                        prog-mode-hook)
+                                  t)
+                    :truncate (default-value 'truncate-lines)
+                    :tmux (featurep 'tuned-tmux-terminal))))))
+    (unwind-protect
+        (with-temp-buffer
+          (should (zerop (call-process
+                          (expand-file-name invocation-name
+                                            invocation-directory)
+                          nil (list t nil) nil "-Q" "--batch"
+                          "-L" (expand-file-name "lisp" root)
+                          "--eval" (prin1-to-string form))))
+          (goto-char (point-min))
+          (cons (file-name-as-directory home) (read (current-buffer))))
+      (delete-directory home t))))
+
+(ert-deftest tuned-default-config-sets-the-expected-defaults ()
+  "A new user gets a theme, pairs, line numbers and tidy backups."
+  (let* ((result (tuned-default-config-test--load nil))
+         (home (car result))
+         (settings (cdr result)))
+    (should (equal (plist-get settings :themes) '(modus-vivendi-tinted)))
+    (should (plist-get settings :pairs))
+    (should (plist-get settings :short))
+    (should (equal (plist-get settings :backups)
+                   (expand-file-name "backups" home)))
+    (should (plist-get settings :numbers))
+    ;; Matters of taste stay at Emacs's own defaults.
+    (should-not (plist-get settings :truncate))
+    (should-not (plist-get settings :tmux))))
+
+(ert-deftest tuned-default-config-keeps-a-saved-theme ()
+  "A theme already on, from custom.el, is not replaced."
+  (let ((settings (cdr (tuned-default-config-test--load
+                        '(load-theme 'wombat t)))))
+    (should (equal (plist-get settings :themes) '(wombat)))))
 
 (ert-deftest tuned-default-config-shared-keys-name-no-personal-command ()
   "Everyone loads lisp/, so none of it may call the author's own commands."
