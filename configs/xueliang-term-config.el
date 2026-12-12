@@ -7,8 +7,10 @@
 ;; Git status and Dired.  No Crafted, no package activation, no Org, no
 ;; eshell.  TUNED_TERM=0 starts the full profile in a terminal instead.
 ;;
-;; The SPC keys are the full profile's own: `tuned-key-bindings' and
-;; xueliang-commands.el, so a key added there is here too.
+;; Typing behaves as in the full profile: the keys are its own
+;; (`tuned-key-bindings', xueliang-commands.el, xueliang-editing.el), so one
+;; added there is here too, and tests/tuned-config-parity-tests.el fails when
+;; the two differ anywhere not listed there with its reason.
 ;;
 ;; Keep the start fast.  Only what the first screen needs loads before it: the
 ;; theme and the file.  Evil loads right after that screen is drawn, keys
@@ -19,17 +21,18 @@
 (defvar recentf-max-saved-items)
 (defvar recentf-auto-cleanup)
 (defvar evil-want-keybinding)
-(defvar evil-want-C-u-scroll)
-(defvar evil-want-Y-yank-to-eol)
-(defvar evil-want-fine-undo)
+(defvar evil-want-integration)
+(defvar evil-respect-visual-line-mode)
+(defvar evil-want-C-i-jump)
 (defvar evil-undo-system)
-(defvar evil-symbol-word-search)
-(defvar evil-shift-width)
 (defvar evil-intercept-esc)
 (defvar ivy-minibuffer-map)
 (defvar evil-insert-state-map)
 (defvar xterm-extra-capabilities)
 (declare-function evil-mode "evil")
+(declare-function evilnc-default-hotkeys "evil-nerd-commenter")
+(declare-function evil-global-set-key "evil-core")
+(declare-function evil-select-search-module "evil-search")
 (declare-function evil-define-key* "evil-core")
 (declare-function evil-ex-define-cmd "evil-ex")
 (declare-function tuned-windows-mode "tuned-windows")
@@ -48,8 +51,7 @@
 (setq inhibit-startup-screen t
       initial-scratch-message nil
       ring-bell-function #'ignore
-      inhibit-startup-echo-area-message t
-      use-short-answers t)
+      inhibit-startup-echo-area-message t)
 
 ;; ============================================================
 ;; Editing
@@ -59,15 +61,17 @@
 (setq backup-directory-alist
       `(("." . ,(expand-file-name "backups" user-emacs-directory)))
       backup-by-copying t
-      create-lockfiles nil
-      vc-follow-symlinks t
-      scroll-margin 3
-      scroll-conservatively 101)
-(electric-pair-mode 1)
-;; Long lines are cut at the window's edge, as in the full profile.
-;; `SPC t l' wraps them.
-(setq-default truncate-lines t)
+      scroll-conservatively 101
+      initial-major-mode 'text-mode)
+(delete-selection-mode 1)
 (column-number-mode 1)
+;; Crafted's defaults that change what keys and commands do.  The panels
+;; need the first two: `switch-to-buffer' then follows their display rules.
+(setq switch-to-buffer-obey-display-actions t
+      switch-to-buffer-in-dedicated-window 'pop
+      tab-always-indent 'complete
+      completion-cycle-threshold 3
+      dired-dwim-target t)
 
 ;; Point places and recent files are shared with the full profile.  The first
 ;; file needs `save-place' at once; `recentf' costs more and waits until idle.
@@ -152,9 +156,6 @@
 (with-eval-after-load 'tuned-git-status
   (tuned-protect "tuned-windows-mode" (lambda () (tuned-windows-mode 1))))
 
-;; tuned-git-commands has no autoload cookies: the full profile loads it.
-(autoload 'tuned-gblame "tuned-git-commands" nil t)
-
 (autoload 'markdown-mode "markdown-mode" nil t)
 (add-to-list 'auto-mode-alist '("\\.\\(?:md\\|markdown\\)\\'" . markdown-mode))
 ;; Installed tree-sitter grammars.  Loading `tuned-languages' brings in
@@ -190,11 +191,22 @@
 ;; ============================================================
 ;; Minibuffer: ivy, loaded once idle or by the first command that needs it
 ;; ============================================================
+(defconst xueliang-term-ivy-remaps
+  '((ivy-switch-buffer . xueliang-term-switch-buffer)
+    (find-file . xueliang-term-find-file)
+    (counsel-recentf . xueliang-term-recent)
+    (project-find-file . xueliang-term-project-file)
+    (execute-extended-command . xueliang-term-M-x)
+    (swiper . xueliang-term-swiper))
+  "Commands whose keys load ivy first, while it is not loaded.")
+
 (defun xueliang-term-ivy ()
   "Load `tuned-ivy' if its packages are installed."
   (unless (featurep 'tuned-ivy)
     (with-demoted-errors "tuned-ivy: %S"
-      (require 'tuned-ivy))))
+      (require 'tuned-ivy)
+      (pcase-dolist (`(,command . ,_) xueliang-term-ivy-remaps)
+        (keymap-global-unset (format "<remap> <%s>" command) t)))))
 
 (defmacro xueliang-term-defcommand (name command fallback)
   "Define NAME to run the ivy COMMAND, or FALLBACK when ivy is missing."
@@ -225,8 +237,6 @@
 (declare-function counsel-rg "counsel")
 (declare-function project-root "project")
 
-(unless noninteractive
-  (run-with-idle-timer 0.5 nil #'xueliang-term-ivy))
 
 ;; ============================================================
 ;; The mode line: the full profile's, loaded once idle
@@ -246,17 +256,12 @@
 ;; ============================================================
 ;; Evil and the keys
 ;; ============================================================
+;; The same start as Crafted gives the full profile.
 (setq evil-want-keybinding nil
-      ;; Every buffer starts in normal state, so C-w works everywhere.
-      evil-emacs-state-modes nil
-      evil-insert-state-modes nil
-      evil-motion-state-modes nil
-      evil-want-C-u-scroll t
-      evil-want-Y-yank-to-eol t
-      evil-want-fine-undo t
+      evil-want-integration t
+      evil-want-C-i-jump nil            ; TAB indents, as in the full profile
+      evil-respect-visual-line-mode t
       evil-undo-system 'undo-redo
-      evil-symbol-word-search t
-      evil-shift-width 2
       ;; A terminal sends ESC as the Meta prefix.  Read a lone ESC as the
       ;; Escape key everywhere, the minibuffer included, as Vim does.
       evil-intercept-esc 'always)
@@ -265,41 +270,23 @@
 (with-eval-after-load 'ivy
   (keymap-set ivy-minibuffer-map "<escape>" #'minibuffer-keyboard-quit))
 
-;; The same keys run these, which load ivy with its settings first.
-(keymap-global-set "<remap> <ivy-switch-buffer>" #'xueliang-term-switch-buffer)
-(keymap-global-set "<remap> <find-file>" #'xueliang-term-find-file)
-(keymap-global-set "<remap> <counsel-recentf>" #'xueliang-term-recent)
-(keymap-global-set "<remap> <project-find-file>" #'xueliang-term-project-file)
-(keymap-global-set "<remap> <execute-extended-command>" #'xueliang-term-M-x)
-(keymap-global-set "<remap> <swiper>" #'xueliang-term-swiper)
-
-(defun xueliang-term-tab ()
-  "Indent by two spaces: TAB with no completion menu."
-  (interactive)
-  (insert "  "))
+;; Until ivy is loaded these keys run wrappers that load it first; after
+;; that they name ivy's own commands, as in the full profile.
+(pcase-dolist (`(,command . ,wrapper) xueliang-term-ivy-remaps)
+  (keymap-global-set (format "<remap> <%s>" command) wrapper))
 
 (defun xueliang-term-completion ()
   "The completion menu and keys of the full profile.
 The menu opens by itself two characters into a word; C-n, C-p and TAB move
-in it.  C-x C-f completes a file name and C-x C-l a whole line."
+in it; its insert-state keys are in `xueliang-editing-setup'."
   (require 'tuned-completion)
-  (setq tuned-completion-tab-fallback #'xueliang-term-tab)
+  (setq tuned-completion-tab-fallback #'xueliang-tab-indent)
   (setopt tuned-completion-style 'prefix
           tuned-completion-auto-prefix 2)
-  (tuned-completion-mode 1)
-  (keymap-set evil-insert-state-map "TAB" #'tuned-completion-tab)
-  ;; `cape' is one of the author's packages; without it, Emacs's own.
-  (autoload 'comint-dynamic-complete-filename "comint" nil t)
-  (keymap-set evil-insert-state-map "C-x C-f"
-              (if (fboundp 'cape-file) #'cape-file
-                #'comint-dynamic-complete-filename))
-  (keymap-set evil-insert-state-map "C-x C-l" #'xueliang-complete-line)
-  (keymap-set evil-normal-state-map "C-x C-l" #'xueliang-complete-line))
+  (tuned-completion-mode 1))
 (defvar tuned-completion-tab-fallback)
 (defvar tuned-completion-style)
 (defvar tuned-completion-auto-prefix)
-(defvar evil-normal-state-map)
-(defvar evil-collection-key-blacklist)
 (declare-function tuned-completion-mode "tuned-completion")
 
 (defun xueliang-term-keys ()
@@ -308,57 +295,87 @@ in it.  C-x C-f completes a file name and C-x C-l a whole line."
   (if (not (tuned-load-module 'evil))
       (message "Evil is not installed; run `bin/tuned install'")
     (evil-mode 1)
+    ;; As Crafted does, before the key bindings take `,' for the major mode.
+    (tuned-protect "comment keys" #'evilnc-default-hotkeys)
     (tuned-load-module 'tuned-key-bindings)
     (tuned-load-file (expand-file-name "configs/xueliang-commands" tuned-root)
                      "xueliang-commands.el")
+    (tuned-load-file (expand-file-name "configs/xueliang-editing" tuned-root)
+                     "xueliang-editing.el")
     (tuned-protect "leader keys" #'xueliang-leader-setup)
     ;; F3 to F12 and C-F4, as in the full profile.  F5 and F12 reach Emacs
     ;; through tmux only when tmux.conf passes them on.
     (tuned-protect "function keys" #'xueliang-function-keys-setup)
-    (keymap-set evil-insert-state-map "C-v" #'yank)
-    (tuned-protect "completion" #'xueliang-term-completion)
-    ;; C-w on into tmux panes, the system clipboard, changed files.
-    (when (tuned-load-module 'tuned-tmux-terminal)
-      (tuned-protect "tuned-tmux-terminal-mode"
-                     (lambda () (tuned-tmux-terminal-mode 1))))
-    ;; SPC and , stay the leader keys where `evil-collection' has its own.
-    (setq evil-collection-key-blacklist '("SPC" ","))
-    ;; Magit's keys under Evil, as in the full profile, when Magit loads.
-    (with-eval-after-load 'magit
-      (when (require 'evil-collection nil t)
-        (evil-collection-init 'magit)))
-    ;; Built-in Dired (`emacs -nw DIRECTORY'): the full profile's keys, h, l
-    ;; and RET among them.  `evil-collection' first, so ours win.
-    (with-eval-after-load 'dired
-      (when (require 'evil-collection nil t)
-        (evil-collection-init 'dired)))
-    (tuned-protect "dired keys" #'xueliang-dired-setup)
+    (evil-select-search-module 'evil-search-module 'evil-search)
+    ;; Crafted's: j and k move by screen lines.
+    (evil-global-set-key 'motion "j" #'evil-next-visual-line)
+    (evil-global-set-key 'motion "k" #'evil-previous-visual-line)
+    (keymap-global-set "C-M-u" #'universal-argument)
+    (keymap-global-set "M-#" #'dictionary-lookup-definition)
+    (keymap-global-set "<f2>" #'xueliang-term-chinese-input)
+    ;; Crafted's window keys.
+    (keymap-global-set "C-c w" (define-keymap
+                                 "u" #'winner-undo "r" #'winner-redo
+                                 "n" #'windmove-down "p" #'windmove-up
+                                 "b" #'windmove-left "f" #'windmove-right))
+    (keymap-global-set "<remap> <list-buffers>" #'ibuffer-list-buffers)
     ;; Commands without an autoload of their own: SPC ; and SPC w u/U.
     (autoload 'evilnc-comment-operator "evil-nerd-commenter-operator" nil t)
+    ;; SPC n s: the full profile has Org loaded by now, a terminal on demand.
+    (autoload 'org-narrow-to-subtree "org" nil t)
     (tuned-protect "winner-mode" (lambda () (winner-mode 1)))
-    ;; There is no Org here.
-    (keymap-unset tuned-leader-map "n s" t)
     ;; The home screen is SPC b h; a terminal starts in *scratch* or the file.
     (setq initial-buffer-choice nil)
     ;; SPC . and SPC o: the panels, as in the full profile.
     (tuned-protect "tuned-windows-mode" (lambda () (tuned-windows-mode 1)))
     (tuned-protect "tuned-panel-mode" (lambda () (tuned-panel-mode 1)))
-    (evil-define-key* '(normal visual motion) 'global
-      (kbd "C-u") #'evil-scroll-up)
-    (evil-define-key* 'normal 'global
-      "-" #'tuned-dired-jump)
-    (keymap-set evil-insert-state-map "C-g" #'evil-normal-state)
-    (evil-ex-define-cmd "Gstatus" #'xueliang-git-status-window)
-    (evil-ex-define-cmd "Gblame" #'tuned-gblame)
-    (dolist (cmd '("vs" "vsplit")) (evil-ex-define-cmd cmd #'xueliang-split-right))
-    (dolist (cmd '("sp" "split")) (evil-ex-define-cmd cmd #'xueliang-split-below))
-    ;; After the key bindings: winum, on there, edits the mode line it finds.
+    ;; `evil-collection' registers Dired's keys before mine are, so mine win.
+    (setq evil-collection-key-blacklist '("SPC" ","))
+    (when (require 'evil-collection nil t)
+      (tuned-protect "evil-collection dired"
+                     (lambda () (evil-collection-init 'dired))))
+    (xueliang-term-my-keys)
+    (tuned-protect "completion" #'xueliang-term-completion)
+    ;; C-w on into tmux panes, the system clipboard, changed files.
+    (when (tuned-load-module 'tuned-tmux-terminal)
+      (tuned-protect "tuned-tmux-terminal-mode"
+                     (lambda () (tuned-tmux-terminal-mode 1))))
     (if noninteractive
-        (xueliang-term-modeline)
-      (run-with-idle-timer 0.1 nil #'xueliang-term-modeline))
-    ;; Personal files add their own SPC keys (SPC y).
-    (run-with-idle-timer 0.5 nil #'xueliang-term-load-personal)))
+        (xueliang-term-load-rest)
+      (run-with-idle-timer 0.1 nil #'xueliang-term-load-rest))))
+
+(defun xueliang-term-chinese-input ()
+  "Say how Chinese is typed here: F2's pyim is not loaded in a terminal."
+  (interactive)
+  (message "In a terminal, use the system's input method"))
+
+(defun xueliang-term-my-keys ()
+  "The full profile's own keys and editing behaviour."
+  (tuned-protect "dired keys" #'xueliang-dired-setup)
+  (tuned-protect "editing" #'xueliang-editing-setup))
+(declare-function xueliang-editing-setup "xueliang-editing")
+
+(defun xueliang-term-load-rest ()
+  "Load what the full profile has that the first keys do not need."
+  (tuned-load-module 'tuned-git-commands)    ; :Gstatus, :Gwrite, :Gcommit
+  ;; Evil's keys in the other modes.  SPC and , stay the leader keys.
+  (when (require 'evil-collection nil t)
+    (tuned-protect "evil-collection" #'evil-collection-init)
+    ;; Mine again, over the collection's.
+    (xueliang-term-my-keys))
+  ;; After the collection, whose [q and ]q these replace.
+  (tuned-load-module 'tuned-quickfix)        ; :copen, [q, ]q
+  (tuned-protect "global-auto-revert-mode"
+                 (lambda () (global-auto-revert-mode 1)))
+  (tuned-protect "which-key-mode" (lambda () (which-key-mode 1)))
+  (tuned-protect "repeat-mode" (lambda () (repeat-mode 1)))
+  (xueliang-term-ivy)
+  (xueliang-term-modeline)
+  ;; Personal files add their own SPC keys (SPC y).
+  (xueliang-term-load-personal))
 (declare-function xueliang-leader-setup "xueliang-commands")
+(defvar evil-collection-key-blacklist)
+(declare-function xueliang-tab-indent "xueliang-editing")
 (declare-function xueliang-function-keys-setup "xueliang-commands")
 (declare-function xueliang-dired-setup "xueliang-commands")
 (declare-function tuned-panel-mode "tuned-panel")

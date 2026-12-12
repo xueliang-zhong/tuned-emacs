@@ -91,9 +91,7 @@
                                  #'commandp
                                  '(tuned-git-status tuned-gblame
                                    tuned-dired-jump xueliang-term-find-file))
-                      :heavy (seq-filter #'featurep
-                                         '(org magit ivy tuned-git-status
-                                           tuned-dired)))))))
+                      :heavy (seq-filter #'featurep '(org magit)))))))
       (unwind-protect
           (with-temp-buffer
             (should (zerop (call-process
