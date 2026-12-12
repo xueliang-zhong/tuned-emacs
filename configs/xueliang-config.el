@@ -515,6 +515,10 @@ A collection in the minibuffer is skipped: the next focus loss does it."
 ;; Append: tuned-early.el also sets the threshold from `emacs-startup-hook',
 ;; and `add-hook' puts a new function at the front, so ours must come after.
 (add-hook 'emacs-startup-hook #'xueliang-gc-raise-threshold t)
+;; Keep a per-file record of every start slower than this, not only of the
+;; 3 s ones: ~/.emacs.d/startup-slow.log, overwritten by the next slow start.
+(defvar tuned-slow-start-seconds)
+(setq tuned-slow-start-seconds 1.2)
 (add-function :after after-focus-change-function #'xueliang-gc-collect-when-unfocused)
 
 ;; ============================================================

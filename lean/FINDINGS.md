@@ -536,6 +536,19 @@ uses `length = (index * 5 + 3) mod 14`, so width 0 sees a non-empty string,
 and that mutation fails.  This is the reason the mutation check is part of CI:
 it tests the tests, not only the models.
 
+## 18. The mode line: a loader lost, and a list read as a conditional
+
+Modelling which buffer draws the loader slot (`Tuned.Modeline`), the
+invariant "a running loader is drawn" failed for the first `adopt`: turning
+`tuned-modeline-mode` off under a running loader, in a buffer with no mode
+line of its own, left the old default, which draws no slot
+(`drop_alone_loses_the_loader`).  `adopt` now installs the slot again.
+
+Found while checking the drawing: the right part of the mode line was a list
+whose first element was a segment hidden by the window's width.  Emacs reads
+a list with a nil car as `(COND THEN ELSE)`, so only the third element was
+drawn (`leading_nil_loses_the_rest`).  The list now starts with `""`.
+
 The current trust boundaries are:
 
 * `lean/model-manifest.el` + `lean/fingerprint.el` — a Lisp change moves a
@@ -549,5 +562,5 @@ The current trust boundaries are:
   diff and breaks the module proof if it moves.
 * `lean/verify-axioms.sh` + `lean/axioms.txt` — `#print axioms` for the spec
   theorems, with only `propext`, `Classical.choice` and `Quot.sound` allowed.
-* `lean/mutation-check.sh` — breaks the source-only Lisp in three known
+* `lean/mutation-check.sh` — breaks the source-only Lisp in eight known
   places and fails if a differential test stays green.

@@ -51,6 +51,7 @@ jobs:
             tests/tuned-perf-trace-tests.el \
             tests/tuned-spinner-tests.el \
             tests/tuned-themes-tests.el \
+            tests/tuned-modeline-tests.el \
             tests/tuned-dired-tests.el \
             tests/tuned-git-core-tests.el \
             tests/tuned-jobs-tests.el \

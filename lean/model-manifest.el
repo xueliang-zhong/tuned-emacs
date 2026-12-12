@@ -122,4 +122,58 @@
 	("Tuned.Spec.tmux_edits_are_kept") :level "diff" :deps
 	("tuned-tmux--stale-p" "tuned-tmux-revert-changed-files")
 	:fingerprint
-	"c36f2b9301d53aeb5dda67e782f33cf397ce556b28e76bd9b9e928b0c744b324"))
+	"c36f2b9301d53aeb5dda67e782f33cf397ce556b28e76bd9b9e928b0c744b324")
+ (:lisp "tuned-modeline--parse-head" :lean "Tuned.Modeline.parseHead"
+	:theorem "Tuned.Modeline.parse_ref" :spec
+	("Tuned.Spec.modeline_parse_ref"
+	 "Tuned.Spec.modeline_parse_detached")
+	:level "diff" :deps ("tuned-modeline--parse-head")
+	:fingerprint
+	"4ddf489ee4a569f8a83d49640de8a00bdb13bfcf30a6fae7b1efc521fb96e849")
+ (:lisp "tuned-modeline--text" :lean "Tuned.Modeline.escape" :theorem
+	"Tuned.Modeline.escape_is_drawn_literally" :spec
+	("Tuned.Spec.modeline_escape_is_drawn_literally") :level
+	"diff" :deps ("tuned-modeline--text") :fingerprint
+	"19ce3a1c759c478b8d4c82493da6c387eb56fd329fd42760b59b92e6d8e0e544")
+ (:lisp "tuned-modeline--type-name" :lean "Tuned.Modeline.typeName"
+	:theorem "Tuned.Modeline.typeName_ts" :spec
+	("Tuned.Spec.modeline_type_name_ts") :level "diff" :deps
+	("tuned-modeline--type-name") :fingerprint
+	"1c6714bfdb0c3be82f5fdf42539e5614dad62fe2a642e514a465208fe3b0a990")
+ (:lisp "tuned-modeline--branch-section" :lean
+	"Tuned.Modeline.branchSection" :theorem
+	"Tuned.Modeline.wider_shows_no_less" :spec
+	("Tuned.Spec.modeline_wider_shows_no_less"
+	 "Tuned.Spec.modeline_branch_fits")
+	:level "diff" :deps
+	("tuned-modeline--branch-section" "tuned-modeline--file-info")
+	:fingerprint
+	"3b57cb97cb7c5537c110c29dc27d667d0e473e3838b975205f7dd28293a2418d")
+ (:lisp "tuned-modeline--state" :lean "Tuned.Modeline.state" :theorem
+	"Tuned.Modeline.state_is_told_apart" :spec
+	("Tuned.Spec.modeline_state_is_told_apart") :level "diff"
+	:deps ("tuned-modeline--state") :fingerprint
+	"53eafa0aba4a557099e8b0078dc4520da3442dbe6f60582da5125c86ca05fd99")
+ (:lisp "tuned-modeline--adopt" :lean "Tuned.Modeline.adopt" :theorem
+	"Tuned.Modeline.at_most_one_slot" :spec
+	("Tuned.Spec.modeline_at_most_one_slot"
+	 "Tuned.Spec.modeline_busy_is_drawn"
+	 "Tuned.Spec.modeline_own_line_is_kept"
+	 "Tuned.Spec.modeline_toggle_twice_restores")
+	:level "diff" :deps
+	("tuned-modeline--adopt" "tuned-modeline-format"
+	 "tuned-spinner-mode-line-install"
+	 "tuned-spinner--mode-line-construct")
+	:fingerprint
+	"3d14541f5e47e43cb123359e3286660eec3b50749197bbc53f664dab16d23b42")
+ (:lisp "tuned-modeline--render" :lean "Tuned.Modeline.draw" :theorem
+	"Tuned.Modeline.all_drawn" :spec
+	("Tuned.Spec.modeline_all_drawn") :level "spec" :deps
+	("tuned-modeline--render" "tuned-modeline--align")
+	:fingerprint
+	"75e72f47c5ec0c65320c73b85a9e5571361bc182ed011207d293c231c48c373a")
+ (:lisp "tuned-modeline--blend" :lean "Tuned.Modeline.blend" :theorem
+	"Tuned.Modeline.blend_between" :spec
+	("Tuned.Spec.modeline_blend_between") :level "spec" :deps
+	("tuned-modeline--blend") :fingerprint
+	"5d49109aabccff9dbc7e1c9e7d6defcb867966b6c7978c7316b29ca8f540e67c"))

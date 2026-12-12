@@ -129,5 +129,31 @@ assert old in text, "save on switch not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
 expect_caught "leaving for tmux no longer saves" tuned-pure-model-tests.el
+reset_lisp
+
+# 7. The slot given back to a running loader when the mode line changes.
+python3 - "$tmp/lisp/tuned-modeline.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(when (or tuned-spinner--slot tuned-spinner-mode-line)'
+new = '(when nil'
+assert old in text, "loader reinstall not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "turning the mode line off loses a loader" tuned-pure-model-tests.el
+reset_lisp
+
+# 8. The length of the prefix cut from a HEAD line.
+python3 - "$tmp/lisp/tuned-modeline.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(substring head 16)'
+new = '(substring head 15)'
+assert old in text, "branch prefix cut not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "the branch keeps a slash" tuned-pure-model-tests.el
 
 echo "all mutations caught"

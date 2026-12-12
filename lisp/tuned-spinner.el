@@ -387,10 +387,18 @@ Keys: :label, :width (the widest label of this busy period), :limit,
 (defconst tuned-spinner--mode-line-construct '(:eval tuned-spinner-mode-line)
   "The mode line element that draws the slot.")
 
+(defvar tuned-spinner-mode-line-native nil
+  "A `mode-line-format' that draws `tuned-spinner-mode-line' itself, or nil.
+A buffer using it gets no second slot.")
+
 (defun tuned-spinner-mode-line-install ()
-  "Put the loader slot at the left edge of this buffer's mode line."
-  (unless (and (consp mode-line-format)
-               (equal (car mode-line-format) tuned-spinner--mode-line-construct))
+  "Put the loader slot at the left edge of this buffer's mode line.
+Do nothing when the mode line draws the slot already."
+  (unless (or (and tuned-spinner-mode-line-native
+                   (equal mode-line-format tuned-spinner-mode-line-native))
+              (and (consp mode-line-format)
+                   (equal (car mode-line-format)
+                          tuned-spinner--mode-line-construct)))
     (setq-local mode-line-format
                 (list tuned-spinner--mode-line-construct
                       (if (local-variable-p 'mode-line-format)

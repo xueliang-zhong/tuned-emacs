@@ -6,6 +6,7 @@ import Tuned.StartupRecent
 import Tuned.TermSession
 import Tuned.TmuxNav
 import Tuned.TmuxSync
+import Tuned.Modeline
 
 /-!
 # Executable checks for the pure models
@@ -22,6 +23,12 @@ per line and compare the output with the real Lisp function.  Commands:
 * `move`     — `<window>\t<in-tmux>\t<save>` → the actions, in order
 * `paste`    — `<ok>\t<text>\t<last, or ->` → `some:<text>` or `none`
 * `stale`    — `<file>\t<modified>\t<remote>\t<readable>\t<current>` → `<0/1>`
+* `head`     — `<first line of HEAD>` → `some:<branch>` or `none`
+* `escape`   — `<text>` → `<mode line string>`
+* `typename` — `<major mode>` → `<type>`
+* `fit`      — `<width>\t<branch>` → `<section>|<encoding 0/1>|<type 0/1>`
+* `state`    — `<evil state>\t<selection>` → `<kind>\t<label>`
+* `slot`     — `<op>,<op>,...` → `<local><wrapped><base>` after each op
 -/
 
 namespace Tuned.Check
@@ -121,6 +128,79 @@ def renderStale (line : String) : String :=
   | [a, b, c, d, e] => renderBit (Tuned.TmuxSync.stale ⟨a, b, c, d, e⟩)
   | _ => "?"
 
+def renderHead (line : String) : String :=
+  match Tuned.Modeline.parseHead line.toList with
+  | some branch => "some:" ++ String.ofList branch
+  | none => "none"
+
+def renderFit (line : String) : String :=
+  match splitTabs line with
+  | [width, branch] =>
+      match parseNat width with
+      | some w =>
+          let section_ := Tuned.Modeline.branchSection w branch.toList
+          let enc := renderBit (Tuned.Modeline.showsEncoding w)
+          let type := renderBit (Tuned.Modeline.showsType w)
+          s!"{String.ofList section_}|{enc}|{type}"
+      | none => "?"
+  | _ => "?"
+
+def parseEvil : String → Tuned.Modeline.Evil
+  | "normal" => .normal
+  | "insert" => .insert
+  | "visual" => .visual
+  | "replace" => .replace
+  | "operator" => .operator
+  | "motion" => .motion
+  | "emacs" => .emacs
+  | _ => .off
+
+def parseSelection : String → Tuned.Modeline.Selection
+  | "line" => .line
+  | "block" => .block
+  | _ => .char
+
+def kindName : Tuned.Modeline.Kind → String
+  | .normal => "normal"
+  | .insert => "insert"
+  | .visual => "visual"
+  | .replace => "replace"
+  | .other => "other"
+
+def renderState (line : String) : String :=
+  match splitTabs line with
+  | [evil, selection] =>
+      let out := Tuned.Modeline.state (parseEvil evil) (parseSelection selection)
+      s!"{kindName out.1}\t{out.2}"
+  | _ => "?"
+
+def parseOp : String → Option Tuned.Modeline.Op
+  | "toggle" => some .toggle
+  | "start" => some .start
+  | "stop" => some .stop
+  | "install" => some .install
+  | "copy" => some .copy
+  | "major" => some (.major false)
+  | "own" => some (.major true)
+  | _ => none
+
+def renderLine (l : Tuned.Modeline.Line) : String :=
+  let shown := Tuned.Modeline.shown l
+  let base := match shown.2 with
+    | .old => "old"
+    | .native => "native"
+    | .own => "own"
+  renderBit l.loc.isSome ++ renderBit shown.1 ++ base
+
+def renderSlot (line : String) : String :=
+  let ops := (line.splitOn ",").filterMap parseOp
+  let trace := ops.foldl
+    (fun (acc : Tuned.Modeline.Line × List String) op =>
+      let next := Tuned.Modeline.step op acc.1
+      (next, renderLine next :: acc.2))
+    (⟨false, none, false⟩, [])
+  " ".intercalate trace.2.reverse
+
 def readInput (args : List String) : IO String :=
   match args with
   | f :: _ => IO.FS.readFile f
@@ -172,4 +252,14 @@ def main (args : List String) : IO Unit := do
   | "move" => runLines text fun line => IO.println (renderMove line)
   | "paste" => runLines text fun line => IO.println (renderPaste line)
   | "stale" => runLines text fun line => IO.println (renderStale line)
+  | "head" => runLines text fun line => IO.println (renderHead line)
+  | "escape" =>
+      runLines text fun line =>
+        IO.println (String.ofList (Tuned.Modeline.escape line.toList))
+  | "typename" =>
+      runLines text fun line =>
+        IO.println (String.ofList (Tuned.Modeline.typeName line.toList))
+  | "fit" => runLines text fun line => IO.println (renderFit line)
+  | "state" => runLines text fun line => IO.println (renderState line)
+  | "slot" => runLines text fun line => IO.println (renderSlot line)
   | _ => IO.println "unknown command"

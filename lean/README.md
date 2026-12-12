@@ -28,8 +28,8 @@ lake exe tuned-check truncate cases.txt
 Each line of `traces.txt` is one queue operation trace (`pN` push, `qN` a
 synchronous push, `f` finish, `c` clear, `k` polite clear, `s` the stopped
 process has gone); `async-queue-check` prints the observed queue state for
-each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste` or `stale` and
-one case per line.  The ERT tests write random traces/cases, run both the
+each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
+`typename`, `fit`, `state` or `slot` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -64,6 +64,15 @@ equivalent -- the differential tests are for that.
 | `tuned-tmux--foreign-text` | `Tuned.TmuxSync.foreign` | `foreign_iff` | diff |
 | `tuned-tmux--stale-p` | `Tuned.TmuxSync.stale` | `edits_are_kept` | diff |
 
+| `tuned-modeline--parse-head` | `Tuned.Modeline.parseHead` | `parse_ref` | diff |
+| `tuned-modeline--text` | `Tuned.Modeline.escape` | `escape_is_drawn_literally` | diff |
+| `tuned-modeline--type-name` | `Tuned.Modeline.typeName` | `typeName_ts` | diff |
+| `tuned-modeline--branch-section` | `Tuned.Modeline.branchSection` | `wider_shows_no_less` | diff |
+| `tuned-modeline--state` | `Tuned.Modeline.state` | `state_is_told_apart` | diff |
+| `tuned-modeline--adopt` | `Tuned.Modeline.adopt` | `at_most_one_slot` | diff |
+| `tuned-modeline--render` | `Tuned.Modeline.draw` | `all_drawn` | spec |
+| `tuned-modeline--blend` | `Tuned.Modeline.blend` | `blend_between` | spec |
+
 The fingerprints themselves are in `model-manifest.el`; the table is the
 human-readable view.  The completion entries also pin their callers:
 `tuned-completion--move` is in the wrap-index `:deps`, and
@@ -82,10 +91,11 @@ confirms that every Lean constant and theorem named by the manifest exists.
 `verify-axioms.sh` runs `#print axioms` on the spec theorems and accepts only
 `propext`, `Classical.choice` and `Quot.sound`; `sorryAx` fails.
 
-`mutation-check.sh` breaks a source-only copy of `lisp/` in six places (the
+`mutation-check.sh` breaks a source-only copy of `lisp/` in eight places (the
 truncate zero guard, the binary NUL clause, the dead-file filter of the home
 screen, the polite-stop guard, the unsaved-edits guard of the tmux file
-check, the save before leaving for a tmux pane) and fails
+check, the save before leaving for a tmux pane, the loader slot of the
+mode line, the branch cut from a HEAD line) and fails
 if the differential tests stay green.  The differential tests require Lean in
 CI (`TUNED_REQUIRE_LEAN=1`) and refuse to run from `.elc`.  The truncate test
 uses the widths the jobs view actually passes (38 and 82) and a batch of
@@ -138,6 +148,7 @@ mutation check.
 | `Tuned.TermSession` | `tuned-term-session-p` | The terminal editor is chosen exactly for an interactive text terminal of the author's profile with `TUNED_TERM` not `0`. |
 | `Tuned.TmuxNav` | `tuned-tmux--move`, `tuned-tmux-next` | An Emacs window always comes first; tmux is asked only inside tmux and only at the edge; with saving on, the save always precedes the pane change. |
 | `Tuned.TmuxSync` | `tuned-tmux--foreign-text`, `tuned-tmux--stale-p` | A paste is never empty, our own copy or a failed command's output, and is unaltered; a buffer with unsaved edits is never read again from disk. |
+| `Tuned.Modeline` | `tuned-modeline.el`, `tuned-spinner-mode-line-install` | A HEAD line gives back the branch that was written, or seven characters of a detached head; a name with `%` is drawn as it is; a wider window never shows less; through any order of the mode going on and off, loaders, major modes and Evil's copies, a buffer has at most one loader slot and a running loader is drawn (turning the mode off used to lose it, pinned by a theorem); the right part's list draws every element; a blended colour stays between its two colours. |
 
 ## Modeling notes
 

@@ -78,6 +78,10 @@ Each item links to the report that describes the measurement and the change.
   opening speed: e.g. buffers over 1 MB open unfolded instead of
   folding every heading, and `org-indent` works in short idle slices
   with a visible spinner. See [org-perf-tuning](reports/org-perf-tuning.md).
+- **Light mode line (`tuned-modeline`).** Flat lualine-style blocks in the
+  theme's colours, with the Git branch read ahead of redisplay and the
+  `tuned-spinner` loader built in. `(tuned-modeline-mode -1)` in your
+  `config.el` turns it off.
 - **Less garbage collection while typing.** The allocation budget is raised
   after startup, and collections run when Emacs is idle.
 - **Background Org shell blocks.** Org code blocks with `:async yes`

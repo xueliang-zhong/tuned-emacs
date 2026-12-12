@@ -22,6 +22,7 @@ import Tuned.LazyLanguages
 import Tuned.TermSession
 import Tuned.TmuxNav
 import Tuned.TmuxSync
+import Tuned.Modeline
 
 namespace Tuned.Spec
 
@@ -186,5 +187,76 @@ theorem tmux_paste_is_foreign (ok : Bool) (text out : List Char)
 theorem tmux_edits_are_kept (b : Tuned.TmuxSync.Buffer)
     (h : b.modified = true) : Tuned.TmuxSync.stale b = false :=
   Tuned.TmuxSync.edits_are_kept b h
+
+/-! ## Mode line -/
+
+theorem modeline_parse_ref (branch : List Char) :
+    Tuned.Modeline.parseHead (Tuned.Modeline.refPrefix ++ branch) = some branch :=
+  Tuned.Modeline.parse_ref branch
+
+theorem modeline_parse_detached (head : List Char)
+    (href : Tuned.Modeline.refPrefix.isPrefixOf head = false)
+    (hlen : 7 ≤ head.length) :
+    Tuned.Modeline.parseHead head = some (head.take 7) ∧
+      (head.take 7).length = 7 :=
+  Tuned.Modeline.parse_detached head href hlen
+
+theorem modeline_escape_is_drawn_literally (s : List Char) :
+    Tuned.Modeline.display (Tuned.Modeline.escape s) = some s :=
+  Tuned.Modeline.escape_is_drawn_literally s
+
+theorem modeline_type_name_ts (base : List Char) :
+    Tuned.Modeline.typeName (base ++ Tuned.Modeline.tsSuffix) = base :=
+  Tuned.Modeline.typeName_ts base
+
+theorem modeline_wider_shows_no_less {a b : Nat} (h : a ≤ b) :
+    Tuned.Modeline.branchRoom a ≤ Tuned.Modeline.branchRoom b ∧
+      (Tuned.Modeline.showsEncoding a = true →
+        Tuned.Modeline.showsEncoding b = true) ∧
+      (Tuned.Modeline.showsType a = true → Tuned.Modeline.showsType b = true) :=
+  Tuned.Modeline.wider_shows_no_less h
+
+theorem modeline_branch_fits (room : Nat) (branch : List Char) (h : 0 < room) :
+    (Tuned.Modeline.cut room branch).length ≤ room ∧
+      (branch.length ≤ room → Tuned.Modeline.cut room branch = branch) :=
+  Tuned.Modeline.branch_fits room branch h
+
+theorem modeline_state_is_told_apart (e : Tuned.Modeline.Evil)
+    (s : Tuned.Modeline.Selection) :
+    (Tuned.Modeline.state e s).2 ≠ "" ∧
+      ((Tuned.Modeline.state e s).1 = .normal ↔ e = .normal) :=
+  Tuned.Modeline.state_is_told_apart e s
+
+theorem modeline_at_most_one_slot {l : Tuned.Modeline.Line}
+    (h : Tuned.Modeline.Reachable l) : Tuned.Modeline.slots l ≤ 1 :=
+  Tuned.Modeline.at_most_one_slot h
+
+theorem modeline_busy_is_drawn {l : Tuned.Modeline.Line}
+    (h : Tuned.Modeline.Reachable l) (busy : l.busy = true) :
+    Tuned.Modeline.slots l = 1 :=
+  Tuned.Modeline.busy_is_drawn h busy
+
+theorem modeline_own_line_is_kept (l : Tuned.Modeline.Line) (w : Bool)
+    (h : l.loc = some (w, .own)) :
+    (Tuned.Modeline.shown (Tuned.Modeline.step .toggle l)).2 = .own :=
+  Tuned.Modeline.own_line_is_kept l w h
+
+theorem modeline_toggle_twice_restores (l : Tuned.Modeline.Line)
+    (hoff : l.on = false) (hidle : l.busy = false)
+    (hloc : l.loc = none ∨ l.loc = some (false, .old)) :
+    Tuned.Modeline.shown
+        (Tuned.Modeline.step .toggle (Tuned.Modeline.step .toggle l)) =
+      Tuned.Modeline.shown l :=
+  Tuned.Modeline.toggle_twice_restores l hoff hidle hloc
+
+theorem modeline_all_drawn (rest : List Tuned.Modeline.Item) :
+    Tuned.Modeline.draw (.str "" :: rest) =
+      String.join (rest.map Tuned.Modeline.text) :=
+  Tuned.Modeline.all_drawn rest
+
+theorem modeline_blend_between (a b n d : Nat) (hd : 0 < d) (hn : n ≤ d) :
+    min a b ≤ Tuned.Modeline.blend a b n d ∧
+      Tuned.Modeline.blend a b n d ≤ max a b :=
+  Tuned.Modeline.blend_between a b n d hd hn
 
 end Tuned.Spec

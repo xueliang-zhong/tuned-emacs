@@ -22,3 +22,16 @@ Tuned.Spec.tmux_pane_iff
 Tuned.Spec.tmux_saved_before_leaving
 Tuned.Spec.tmux_paste_is_foreign
 Tuned.Spec.tmux_edits_are_kept
+Tuned.Spec.modeline_parse_ref
+Tuned.Spec.modeline_parse_detached
+Tuned.Spec.modeline_escape_is_drawn_literally
+Tuned.Spec.modeline_type_name_ts
+Tuned.Spec.modeline_wider_shows_no_less
+Tuned.Spec.modeline_branch_fits
+Tuned.Spec.modeline_state_is_told_apart
+Tuned.Spec.modeline_at_most_one_slot
+Tuned.Spec.modeline_busy_is_drawn
+Tuned.Spec.modeline_own_line_is_kept
+Tuned.Spec.modeline_toggle_twice_restores
+Tuned.Spec.modeline_all_drawn
+Tuned.Spec.modeline_blend_between

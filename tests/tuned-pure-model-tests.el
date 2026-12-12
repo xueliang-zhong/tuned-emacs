@@ -18,6 +18,7 @@
 (require 'tuned-completion)
 (require 'tuned-dired)
 (require 'tuned-core)
+(require 'tuned-modeline)
 (require 'tuned-tmux-terminal)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
 ;; file.  Point it at a temporary file so the tests never touch the real list.
@@ -366,6 +367,153 @@ The caller must delete the file."
               cases))
       (setq buffer-file-name nil))
     (tuned-pure-model--compare "stale" (nreverse cases) (nreverse expected))))
+
+;; ------------------------------------------------------------
+;; The mode line
+;; ------------------------------------------------------------
+
+(defvar evil-local-mode)
+(defvar evil-state)
+(defvar evil-visual-selection)
+
+(defun tuned-pure-model--strings (alphabet count)
+  "Return COUNT non-empty random strings over ALPHABET."
+  (let ((state tuned-pure-model--seed)
+        (strings nil))
+    (dotimes (index count)
+      (let ((made (tuned-pure-model--string alphabet (1+ (mod index 45)) state)))
+        (push (car made) strings)
+        (setq state (cdr made))))
+    (nreverse strings)))
+
+(ert-deftest tuned-pure-model-modeline-head-agrees ()
+  "A HEAD line names the branch the model reads from it."
+  (tuned-pure-model--assert-source 'tuned-modeline)
+  (let ((cases (append
+                '("ref: refs/heads/main" "ref: refs/heads/a/b-c"
+                  "ref: refs/heads/x" "0123456789abcdef" "012345" "0123456")
+                (tuned-pure-model--strings '("r" "e" "f" ":" " " "/" "a" "0") 60)
+                (mapcar (lambda (name) (concat "ref: refs/heads/" name))
+                        (tuned-pure-model--strings '("a" "/" "-" "." "%") 60)))))
+    (tuned-pure-model--compare
+     "head" cases
+     (mapcar (lambda (head)
+               (let ((branch (tuned-modeline--parse-head head)))
+                 (if branch (concat "some:" branch) "none")))
+             cases))))
+
+(ert-deftest tuned-pure-model-modeline-escape-agrees ()
+  "`%' is doubled as the model doubles it."
+  (tuned-pure-model--assert-source 'tuned-modeline)
+  (let ((cases (tuned-pure-model--strings '("%" "%" "a" " " "-" "中") 120)))
+    (tuned-pure-model--compare
+     "escape" cases (mapcar #'tuned-modeline--text cases))))
+
+(ert-deftest tuned-pure-model-modeline-type-name-agrees ()
+  "The suffix is taken off a major mode's name as the model takes it."
+  (tuned-pure-model--assert-source 'tuned-modeline)
+  (let ((cases (append
+                '("emacs-lisp-mode" "c-ts-mode" "x-ts" "mode" "a-mode-b")
+                (tuned-pure-model--strings '("a" "-ts" "-mode" "-" "t") 100))))
+    (tuned-pure-model--compare
+     "typename" cases
+     ;; An empty result is an empty line on both sides.
+     (mapcar #'tuned-modeline--type-name cases))))
+
+(ert-deftest tuned-pure-model-modeline-width-agrees ()
+  "A window of each width shows what the model shows."
+  (tuned-pure-model--assert-source 'tuned-modeline)
+  (let ((branches (tuned-pure-model--strings '("a" "/" "%" "-") 45))
+        (tuned-modeline-icons nil)
+        ;; A terminal that cannot show `…' would use three dots.
+        (truncate-string-ellipsis "…")
+        cases expected)
+    (with-temp-buffer
+      (setq buffer-file-coding-system 'utf-8-unix)
+      (dolist (width '(10 49 50 59 60 79 80 99 100 200))
+        (dolist (branch branches)
+          (setq tuned-modeline--branch branch)
+          (let ((info (tuned-modeline--file-info width)))
+            (push (format "%d\t%s" width branch) cases)
+            (push (format "%s|%s|%s"
+                          (tuned-modeline--branch-section nil width)
+                          (if (string-search "utf-8" info) "1" "0")
+                          (if (string-search "fundamental" info) "1" "0"))
+                  expected)))))
+    (tuned-pure-model--compare "fit" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-modeline-state-agrees ()
+  "Every Evil state has the block the model gives it."
+  (tuned-pure-model--assert-source 'tuned-modeline)
+  (let (cases expected)
+    (dolist (state '(nil normal insert visual replace operator motion emacs))
+      (dolist (selection '(char line block))
+        (let ((evil-local-mode (and state t))
+              (evil-state state)
+              (evil-visual-selection selection))
+          (pcase-let ((`(,kind . ,label) (tuned-modeline--state)))
+            (push (format "%s\t%s" (or state "off") selection) cases)
+            (push (format "%s\t%s" kind label) expected)))))
+    (tuned-pure-model--compare "state" (nreverse cases) (nreverse expected))))
+
+(defun tuned-pure-model--slot-observe (old)
+  "The current buffer's mode line as the model prints it; OLD is the default."
+  (let* ((wrapped (equal (car-safe mode-line-format)
+                         tuned-spinner--mode-line-construct))
+         (base (if wrapped (cadr mode-line-format) mode-line-format)))
+    (concat (if (local-variable-p 'mode-line-format) "1" "0")
+            (if wrapped "1" "0")
+            (cond ((equal base tuned-modeline-format) "native")
+                  ((equal base '("own")) "own")
+                  ((equal base old) "old")
+                  (t "?")))))
+
+(defun tuned-pure-model--slot-run (ops)
+  "Run OPS on a new buffer and return what it shows after each."
+  (let ((old (default-value 'mode-line-format))
+        (tuned-spinner-show-delay 1000)
+        (seen nil))
+    (unwind-protect
+        (with-temp-buffer
+          (dolist (op ops)
+            (pcase op
+              ("toggle" (tuned-modeline-mode (if tuned-modeline-mode -1 1)))
+              ("start" (tuned-spinner-mode-line-start "x"))
+              ("stop" (tuned-spinner-mode-line-stop))
+              ("install" (tuned-spinner-mode-line-install))
+              ("copy" (unless (local-variable-p 'mode-line-format)
+                        (setq-local mode-line-format mode-line-format)))
+              ((or "major" "own")
+               (tuned-spinner-mode-line-stop)
+               (kill-all-local-variables)
+               (when (equal op "own")
+                 (setq-local mode-line-format '("own")))))
+            (push (tuned-pure-model--slot-observe old) seen))
+          (tuned-spinner-mode-line-stop))
+      (tuned-modeline-mode -1))
+    (string-join (nreverse seen) " ")))
+
+(ert-deftest tuned-pure-model-modeline-slot-agrees ()
+  "Every order of the mode, loaders and major modes ends as in the model."
+  (tuned-pure-model--assert-source 'tuned-modeline)
+  (let ((ops '("toggle" "toggle" "toggle" "start" "stop" "install" "copy"
+               "major" "own"))
+        (state tuned-pure-model--seed)
+        cases expected)
+    (dotimes (index 400)
+      (let (trace)
+        (dotimes (_ (1+ (mod index 8)))
+          (let ((step (tuned-pure-model--pick ops state)))
+            ;; The LCG's low bits cycle quickly: draw twice.
+            (push (car step) trace)
+            (setq state (cdr (tuned-pure-model--next (cdr step))))))
+        (push (string-join trace ",") cases)
+        (push (tuned-pure-model--slot-run trace) expected)))
+    ;; The loader that was lost when the mode went off.
+    (let ((trace '("toggle" "start" "toggle")))
+      (push (string-join trace ",") cases)
+      (push (tuned-pure-model--slot-run trace) expected))
+    (tuned-pure-model--compare "slot" (nreverse cases) (nreverse expected))))
 
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

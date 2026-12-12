@@ -100,6 +100,10 @@
   (tuned-load-module 'tuned-ivy)          ; ivy lists, counsel commands, swiper search
   (tuned-load-module 'tuned-quickfix)     ; one quickfix list and window, as in Vim
   (tuned-load-module 'tuned-key-bindings)
+  ;; After the key bindings: winum, on there, edits the mode line it finds.
+  (tuned-load-module 'tuned-modeline)   ; a light mode line in the lualine style
+  (when (featurep 'tuned-modeline)
+    (tuned-protect "tuned-modeline-mode" (lambda () (tuned-modeline-mode 1))))
   (tuned-load-module 'tuned-languages)  ; tree-sitter modes, no language server
   (tuned-load-module 'tuned-lean)       ; Lean 4 highlighting only, no Lean process
   (tuned-load-module 'tuned-windows) ; source and special buffers keep their windows
