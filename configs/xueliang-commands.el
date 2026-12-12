@@ -1,4 +1,4 @@
-;;; xueliang-commands.el --- my SPC keys and their commands -*- lexical-binding: t; -*-
+;;; xueliang-commands.el --- my SPC and function keys, and their commands -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -14,7 +14,30 @@
 (defvar xueliang-personal-el-pattern "~/workspace/life-notes/*.el"
   "Wildcard for my personal Emacs Lisp files, loaded after this file.")
 
+(defvar xueliang-links-file "~/workspace/xzhong-links.txt")
+
 (defvar tuned-leader-map)
+(defvar evil-insert-state-local-map)
+(declare-function counsel-imenu "counsel")
+(declare-function swiper "swiper")
+(declare-function org-link-open-from-string "ol")
+(declare-function org-sort-entries "org")
+(declare-function outline-up-heading "outline")
+(declare-function evil-next-line "evil-commands")
+(declare-function evil-insert-state "evil-states")
+(declare-function evil-window-delete "evil-commands")
+(declare-function eshell-send-input "esh-mode")
+(declare-function eshell-bol "esh-mode")
+(declare-function tuned-dired "tuned-dired")
+(declare-function tuned-dired-noselect "tuned-dired")
+(declare-function tuned-tagbar-toggle "tuned-tagbar")
+(declare-function tuned-scratch-buffer "tuned-scratch-buffer")
+(declare-function tuned-panel--role-side "tuned-panel")
+(declare-function tuned-panel--role "tuned-panel")
+(declare-function tuned-panel--buffers "tuned-panel")
+(declare-function tuned-panel-window "tuned-panel")
+(declare-function tuned-panel-show "tuned-panel")
+(declare-function tuned-panel-toggle-side "tuned-panel")
 (declare-function counsel-rg "counsel")
 (declare-function counsel-git-grep "counsel")
 (declare-function yas-minor-mode "yasnippet")
@@ -119,6 +142,202 @@ window when it has one and never replaces Git status, Dired or the tagbar."
   "Bind KEY LABEL COMMAND triples from SPECS under the SPC leader."
   (while specs
     (keymap-set tuned-leader-map (pop specs) (cons (pop specs) (pop specs)))))
+
+;; F6: file tree, in the side panel or as a narrow far-left window
+(defconst xueliang-dired-sidebar--parameter 'xueliang-dired-sidebar
+  "Window parameter that marks the window F6 opened.")
+
+;; Completion in file order: ivy or any sorter would otherwise re-sort lists
+;; such as a links file or the lines of the buffer
+(defun xueliang-read-in-order (prompt candidates &optional initial)
+  "Pick one of CANDIDATES with PROMPT, keeping their order (the UI may re-sort)."
+  (completing-read prompt
+                   (lambda (str pred action)
+                     (if (eq action 'metadata)
+                         '(metadata (display-sort-function . identity)
+                                    (cycle-sort-function . identity))
+                       (complete-with-action action candidates str pred)))
+                   nil nil initial))
+
+(defun xueliang-eshell-quit ()
+  "C-d: close this eshell.
+In the side panel only its tab closes: the buffer goes and the panel
+shows another tab, or closes after its last one.  Elsewhere the eshell
+window goes with the buffer, as `kill-buffer-and-window' does."
+  (interactive)
+  (if (window-parameter nil 'tuned-panel)
+      (kill-buffer)
+    (kill-buffer-and-window)))
+
+(defun xueliang-eshell-setup ()
+  "Insert-state keys for eshell, then start ready to type a command."
+  (define-keymap :keymap evil-insert-state-local-map
+    ;; RET submits the command. Newer evil-collection binds it to `newline'
+    ;; (repl-newline theme), which silently swallows the command.
+    "RET"        #'eshell-send-input
+    "<return>"   #'eshell-send-input
+    "s-<return>" #'eshell-send-input
+    ;; Readline-style keys: C-a line start, C-k kill, C-r history, C-d quit
+    "C-a"        #'eshell-bol
+    "C-k"        #'kill-line
+    "C-r"        #'counsel-esh-history
+    "TAB"        #'completion-at-point
+    "C-d"        #'xueliang-eshell-quit
+    "<f1>"       #'evil-force-normal-state) ; F1 acts like ESC, just like tmux
+  (evil-insert-state))
+
+(defun xueliang-dired-sidebar--window ()
+  "Return the window F6 opened, or nil."
+  (seq-find (lambda (window)
+              (window-parameter window xueliang-dired-sidebar--parameter))
+            (window-list)))
+
+(defun xueliang-dired-sidebar--dired-p (window)
+  "Non-nil when WINDOW shows a `tuned-dired' buffer."
+  (with-current-buffer (window-buffer window)
+    (derived-mode-p 'tuned-dired-mode)))
+
+(defun xueliang-dired-sidebar--width ()
+  "Return the sidebar width in columns, a fifth of the frame."
+  (max 20 (round (* 0.2 (frame-width)))))
+
+(defun xueliang-dired-panel ()
+  "Toggle the panel's Dired, or show the current directory in it.
+When Dired's panel is showing Dired, F6 hides that panel, whichever panel
+or source window is selected; otherwise it shows the current file's
+directory in the panel's Dired tab.  An open Dired tab is reused: it moves
+to the directory, so the panel keeps one Dired.  The panel shows the file
+names only, as the far-left sidebar did, and the line at point is
+highlighted, as it was there."
+  (let* ((side (tuned-panel--role-side 'dired))
+         (panel (tuned-panel-window side)))
+    (if (and panel (xueliang-dired-sidebar--dired-p panel))
+        (tuned-panel-toggle-side side)
+      (xueliang-cd-current-dir)
+      (let ((directory default-directory)
+            (dired (seq-find (lambda (buffer)
+                               (with-current-buffer buffer
+                                 (derived-mode-p 'tuned-dired-mode)))
+                             (tuned-panel--buffers))))
+        (if dired
+            (progn
+              ;; Select the open Dired, so `tuned-dired' moves it to the
+              ;; directory instead of opening another one.
+              (tuned-panel-show dired t)
+              (tuned-dired directory))
+          (tuned-dired directory))
+        (when-let* ((window (tuned-panel-window side)))
+          (with-current-buffer (window-buffer window)
+            (when (derived-mode-p 'dired-mode)
+              (hl-line-mode 1))))))))
+
+(defun xueliang-dired-sidebar ()
+  "Toggle Dired on the far left, or in the side panel.
+Without the panel, the sidebar is its own window split off the frame root,
+so opening it never deletes, reuses or replaces another window; closing it
+deletes only the sidebar.  With `tuned-panel-mode' on, Dired is a tab of
+the side panel: F6 hides the panel when it shows Dired, and otherwise
+shows the current directory there; see `xueliang-dired-panel'."
+  (interactive)
+  (if (bound-and-true-p tuned-panel-mode)
+      (xueliang-dired-panel)
+    (xueliang-dired-sidebar--toggle)))
+
+(defun xueliang-dired-sidebar--toggle ()
+  "Open the far-left Dired sidebar, or close it; see `xueliang-dired-sidebar'."
+  (if-let* ((sidebar (xueliang-dired-sidebar--window)))
+      (if (xueliang-dired-sidebar--dired-p sidebar)
+          ;; A sole window cannot be deleted; replacing its buffer closes the view.
+          (if (one-window-p)
+              (kill-buffer (window-buffer sidebar))
+            (delete-window sidebar))
+        ;; The window was turned into something else; give it back to Dired.
+        (select-window sidebar)
+        (tuned-dired default-directory)
+        (dired-hide-details-mode 1))
+    (xueliang-cd-current-dir)
+    (let ((buffer (tuned-dired-noselect default-directory))
+          (window (split-window (frame-root-window)
+                                (- (xueliang-dired-sidebar--width)) 'left)))
+      (set-window-parameter window xueliang-dired-sidebar--parameter t)
+      (set-window-buffer window buffer)
+      (select-window window)
+      (dired-hide-details-mode 1)
+      (hl-line-mode 1))))
+
+(defun xueliang-tagbar ()
+  "Toggle the tagbar, in the side panel or as its own sidebar.
+With `tuned-panel-mode' on, F7 hides the tagbar's panel when it shows the
+tagbar, whichever panel or source window is selected; otherwise it shows
+the tagbar there, bringing a hidden tab to the front.  Without the panel,
+`tuned-tagbar-toggle' keeps its own toggle."
+  (interactive)
+  (if (bound-and-true-p tuned-panel-mode)
+      (let* ((side (tuned-panel--role-side 'tagbar))
+             (panel (tuned-panel-window side)))
+        (if (and panel
+                 (with-current-buffer (window-buffer panel)
+                   (derived-mode-p 'tuned-tagbar-mode)))
+            (tuned-panel-toggle-side side)
+          (tuned-tagbar-toggle)))
+    (tuned-tagbar-toggle)))
+
+(defun xueliang-imenu-or-org-today ()
+  "In Org jump to today's timestamp, elsewhere imenu." (interactive)
+  (if (derived-mode-p 'org-mode)
+      (swiper (format-time-string "<%Y-%m-%d"))
+    (counsel-imenu)))
+
+;; F12: fast search in a pre-compiled URL list
+(defun xueliang-open-knowledge-links ()
+  "Pick a line from my links file and open its URL or file link." (interactive)
+  (let ((line (xueliang-read-in-order
+               "Knowledge Link: "
+               (with-temp-buffer (insert-file-contents xueliang-links-file)
+                                 (split-string (buffer-string) "\n" t)))))
+    (when (string-match "\\(\\(?:https?://\\|file:\\)[^ \t]+\\)" line)
+      (require 'org) (org-link-open-from-string (match-string 1 line)))))
+
+(defun xueliang-org-upheading-sort-by-priority ()
+  "Move up one Org heading and sort its child entries by priority."
+  (interactive)
+  (when (derived-mode-p 'org-mode)
+    (evil-next-line 1)
+    (outline-up-heading 1 t) (org-sort-entries nil ?o)))
+
+(defun xueliang-eshell-popup ()
+  "Open eshell in the current file's directory, or toggle its panel.
+With `tuned-panel-mode' on, eshell is a tab of the side panel: when that
+panel is showing a shell, F5 hides the panel, whichever panel or source
+window is selected; otherwise it shows the shell for the current folder.
+The + page opens the shell even when its panel is showing one; see
+`xueliang-eshell-open'."
+  (interactive)
+  (if (not (bound-and-true-p tuned-panel-mode))
+      (xueliang-eshell-open)
+    (let* ((side (tuned-panel--role-side 'eshell))
+           (panel (tuned-panel-window side)))
+      (if (and (not (bound-and-true-p tuned-panel--opening-tool))
+               panel
+               (eq (tuned-panel--role (window-buffer panel)) 'eshell))
+          (tuned-panel-toggle-side side)
+        (xueliang-eshell-open)))))
+
+(add-hook 'eshell-mode-hook #'xueliang-eshell-setup)
+
+(defun xueliang-function-keys-setup ()
+  "Bind the function keys, F2 (the input method) excepted."
+  (define-keymap :keymap global-map
+    "<f3>"   #'counsel-imenu
+    "<f4>"   #'evil-window-delete
+    "<f5>"   #'xueliang-eshell-popup ; eshell panel on/off
+    "<f6>"   #'xueliang-dired-sidebar ; Dired panel on/off
+    "<f7>"   #'xueliang-tagbar          ; Tagbar-like imenu sidebar
+    "<f8>"   #'tuned-home
+    "<f10>"  #'xueliang-imenu-or-org-today
+    "<f11>"  #'xueliang-org-upheading-sort-by-priority ; sort Org subtree
+    "<f12>"  #'xueliang-open-knowledge-links
+    "C-<f4>" #'kill-buffer-and-window))
 
 (defun xueliang-leader-setup ()
   "Bind the SPC keys of the commands above."

@@ -60,6 +60,11 @@
                       :keys (length (tuned-leader--collect tuned-leader-map "SPC"))
                       :status (eq (keymap-lookup tuned-leader-map "g g")
                                   'xueliang-git-status-window)
+                      :keys-f
+                      (seq-remove
+                       (lambda (key) (commandp (keymap-lookup global-map key)))
+                       '("<f3>" "<f4>" "<f5>" "<f6>" "<f7>" "<f8>" "<f10>"
+                         "<f11>" "<f12>" "C-<f4>"))
                       :unbound
                       (seq-remove
                        (lambda (row) (commandp (nth 2 row)))
@@ -87,6 +92,7 @@
               (should-not (plist-get result :commands))
               (should (> (plist-get result :keys) 100))
               (should-not (plist-get result :unbound))
+              (should-not (plist-get result :keys-f))
               (should-not (plist-get result :heavy))))
         (delete-directory home t)))))
 

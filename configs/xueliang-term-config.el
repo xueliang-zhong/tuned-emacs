@@ -138,6 +138,10 @@
           (load (expand-file-name (concat name "-autoloads") directory)
                 t t))))))
 
+;; Eshell (F5, SPC ') gets the full profile's defaults when it loads.
+(with-eval-after-load 'eshell
+  (tuned-load-module 'tuned-eshell))
+
 ;; Generated from the `;;;###autoload' cookies: the Git status, blame and
 ;; Dired load on first use.
 (tuned-load-file (expand-file-name "tuned-autoloads" tuned-lisp-dir)
@@ -261,6 +265,9 @@
     (tuned-load-file (expand-file-name "configs/xueliang-commands" tuned-root)
                      "xueliang-commands.el")
     (tuned-protect "leader keys" #'xueliang-leader-setup)
+    ;; F3 to F12 and C-F4, as in the full profile.  F5 and F12 reach Emacs
+    ;; through tmux only when tmux.conf passes them on.
+    (tuned-protect "function keys" #'xueliang-function-keys-setup)
     (keymap-set evil-insert-state-map "C-v" #'yank)
     ;; C-w on into tmux panes, the system clipboard, changed files.
     (when (tuned-load-module 'tuned-tmux-terminal)
@@ -292,6 +299,7 @@
     ;; Personal files add their own SPC keys (SPC y).
     (run-with-idle-timer 0.5 nil #'xueliang-term-load-personal)))
 (declare-function xueliang-leader-setup "xueliang-commands")
+(declare-function xueliang-function-keys-setup "xueliang-commands")
 (declare-function tuned-panel-mode "tuned-panel")
 (declare-function evil-collection-init "evil-collection")
 (declare-function tuned-tmux-terminal-mode "tuned-tmux-terminal")
@@ -313,10 +321,6 @@
 (if noninteractive
     (xueliang-term-keys)
   (add-hook 'window-setup-hook #'xueliang-term-after-first-screen))
-
-(keymap-global-set "<f3>" #'imenu)
-(keymap-global-set "<f4>" #'delete-window)
-(keymap-global-set "<f6>" #'tuned-dired-jump)
 
 (provide 'xueliang-term-config)
 ;;; xueliang-term-config.el ends here
