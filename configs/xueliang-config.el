@@ -235,15 +235,6 @@ would be whole sentences, and in buffers larger than
                                      #'cape-file)
                     t)))
 
-;; Layout stays  | sidebar | code window |  : open the file in the code
-;; window, never in Git status, eshell, the tagbar or another special
-;; window.  `tuned-dired-find-file-other-window' picks the window, and
-;; splits only when there is no editing window to reuse.
-(defun xueliang-dired-open ()
-  "Open the file at point in a source window, reusing it if there is one."
-  (interactive)
-  (tuned-dired-find-file-other-window))
-
 ;; ============================================================
 ;; Eshell Settings - Shell keys like in a terminal
 ;; ============================================================
@@ -796,19 +787,7 @@ ARGS are the arguments of `ivy-read'; other callers' are left as they are."
 ;; ============================================================
 ;; Dired Settings
 ;; ============================================================
-(setq dired-use-ls-dired nil)           ; BSD ls on macOS has no --dired
-(setq-default dired-listing-switches "-alh") ; List file details in human-readable format
-(with-eval-after-load 'dired
-  (require 'dired-x)                    ; Enable dired-x for extra features
-  ;; h goes up a folder; l and RET open the file in the code window.
-  ;; Bound in normal state: evil-collection binds RET there too, and a
-  ;; normal-state binding beats one in plain `dired-mode-map'.
-  (evil-define-key 'normal dired-mode-map
-    "h"              #'dired-up-directory
-    "l"              #'xueliang-dired-open
-    (kbd "RET")      #'xueliang-dired-open
-    (kbd "<return>") #'xueliang-dired-open)
-  (keymap-set dired-mode-map "TAB" #'dired-display-file)) ; preview, stay in dired
+(xueliang-dired-setup)
 
 ;; Shell words that open files the vim way
 (defalias 'eshell/e   #'find-file-other-window)

@@ -75,6 +75,14 @@
                                                      "C-x C-f"))
                             (commandp (keymap-lookup evil-insert-state-map
                                                      "C-x C-l")))
+                      :dired
+                      (progn
+                        (require 'dired)
+                        (mapcar (lambda (key)
+                                  (keymap-lookup (evil-get-auxiliary-keymap
+                                                  dired-mode-map 'normal)
+                                                 key))
+                                '("h" "l" "RET" "SPC")))
                       :unbound
                       (seq-remove
                        (lambda (row) (commandp (nth 2 row)))
@@ -103,6 +111,10 @@
               (should (> (plist-get result :keys) 100))
               (should (equal (plist-get result :completion)
                              '(t prefix tuned-completion-tab t t)))
+              (should (equal (plist-get result :dired)
+                             ;; SPC stays the leader key.
+                             '(dired-up-directory xueliang-dired-open
+                                                  xueliang-dired-open nil)))
               (should-not (plist-get result :unbound))
               (should-not (plist-get result :keys-f))
               (should (plist-get result :truncate))

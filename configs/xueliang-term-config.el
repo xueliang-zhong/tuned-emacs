@@ -299,6 +299,7 @@ in it.  C-x C-f completes a file name and C-x C-l a whole line."
 (defvar tuned-completion-style)
 (defvar tuned-completion-auto-prefix)
 (defvar evil-normal-state-map)
+(defvar evil-collection-key-blacklist)
 (declare-function tuned-completion-mode "tuned-completion")
 
 (defun xueliang-term-keys ()
@@ -320,10 +321,18 @@ in it.  C-x C-f completes a file name and C-x C-l a whole line."
     (when (tuned-load-module 'tuned-tmux-terminal)
       (tuned-protect "tuned-tmux-terminal-mode"
                      (lambda () (tuned-tmux-terminal-mode 1))))
+    ;; SPC and , stay the leader keys where `evil-collection' has its own.
+    (setq evil-collection-key-blacklist '("SPC" ","))
     ;; Magit's keys under Evil, as in the full profile, when Magit loads.
     (with-eval-after-load 'magit
       (when (require 'evil-collection nil t)
         (evil-collection-init 'magit)))
+    ;; Built-in Dired (`emacs -nw DIRECTORY'): the full profile's keys, h, l
+    ;; and RET among them.  `evil-collection' first, so ours win.
+    (with-eval-after-load 'dired
+      (when (require 'evil-collection nil t)
+        (evil-collection-init 'dired)))
+    (tuned-protect "dired keys" #'xueliang-dired-setup)
     ;; Commands without an autoload of their own: SPC ; and SPC w u/U.
     (autoload 'evilnc-comment-operator "evil-nerd-commenter-operator" nil t)
     (tuned-protect "winner-mode" (lambda () (winner-mode 1)))
@@ -351,6 +360,7 @@ in it.  C-x C-f completes a file name and C-x C-l a whole line."
     (run-with-idle-timer 0.5 nil #'xueliang-term-load-personal)))
 (declare-function xueliang-leader-setup "xueliang-commands")
 (declare-function xueliang-function-keys-setup "xueliang-commands")
+(declare-function xueliang-dired-setup "xueliang-commands")
 (declare-function tuned-panel-mode "tuned-panel")
 (declare-function evil-collection-init "evil-collection")
 (declare-function tuned-tmux-terminal-mode "tuned-tmux-terminal")

@@ -17,6 +17,9 @@
 (defvar xueliang-links-file "~/workspace/xzhong-links.txt")
 
 (defvar tuned-leader-map)
+(declare-function evil-define-key* "evil-core")
+(declare-function dired-up-directory "dired")
+(declare-function tuned-dired-find-file-other-window "tuned-dired")
 (defvar evil-insert-state-local-map)
 (declare-function counsel-imenu "counsel")
 (declare-function swiper "swiper")
@@ -58,6 +61,32 @@
     (delete-region (line-beginning-position) (line-end-position))
     ;; Drop font-lock's face properties; redisplay adds them back where needed.
     (insert (substring-no-properties line))))
+
+;; Layout stays  | sidebar | code window |  : open the file in the code
+;; window, never in Git status, eshell, the tagbar or another special
+;; window.  `tuned-dired-find-file-other-window' picks the window, and
+;; splits only when there is no editing window to reuse.
+(defun xueliang-dired-open ()
+  "Open the file at point in a source window, reusing it if there is one."
+  (interactive)
+  (tuned-dired-find-file-other-window))
+
+(defun xueliang-dired-setup ()
+  "Set up built-in Dired, which `emacs DIRECTORY' and project commands open."
+  (setq dired-use-ls-dired nil)           ; BSD ls on macOS has no --dired
+  (setq-default dired-listing-switches "-alh") ; List file details in human-readable format
+  (with-eval-after-load 'dired
+    (require 'dired-x)                    ; Enable dired-x for extra features
+    ;; h goes up a folder; l and RET open the file in the code window.
+    ;; Bound in normal state: evil-collection binds RET there too, and a
+    ;; normal-state binding beats one in plain `dired-mode-map'.
+    (evil-define-key 'normal dired-mode-map
+      "h"              #'dired-up-directory
+      "l"              #'xueliang-dired-open
+      (kbd "RET")      #'xueliang-dired-open
+      (kbd "<return>") #'xueliang-dired-open)
+    (keymap-set dired-mode-map "TAB" #'dired-display-file)) ; preview, stay in dired
+  )
 
 (defun xueliang-cd-current-dir ()
   "cd to directory of current buffer/file." (interactive)
