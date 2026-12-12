@@ -22,6 +22,7 @@
 (require 'tuned-tmux-terminal)
 (require 'tuned-parity)
 (require 'tuned-windows)
+(require 'tuned-panel)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
 ;; file.  Point it at a temporary file so the tests never touch the real list.
 (defvar recentf-save-file)
@@ -677,6 +678,163 @@ BUFFERS maps a role to a buffer.  Return (LINE . RESULT), or nil."
       (tuned-pure-model--one-window))
     (should (> (length cases) 800))
     (tuned-pure-model--compare "open" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-panel-adopt-agrees ()
+  "Over every small layout the panels show what the proven model says."
+  (tuned-pure-model--assert-source 'tuned-panel)
+  (let* ((buffers
+          (list (cons "file" (tuned-pure-model--window-buffer
+                              "model-file.el" 'emacs-lisp-mode))
+                (cons "dired" (tuned-pure-model--window-buffer
+                               "*tuned-dired: stray*" 'special-mode))
+                (cons "status" (tuned-pure-model--window-buffer
+                                "*git-status: stray*" 'special-mode))
+                (cons "shown-dired" (tuned-pure-model--window-buffer
+                                     "*tuned-dired: shown*" 'special-mode))
+                (cons "shown-status" (tuned-pure-model--window-buffer
+                                      "*git-status: shown*" 'special-mode))))
+         (ids '(("*tuned-dired: shown*" . "1") ("*tuned-dired: stray*" . "2")
+                ("*git-status: stray*" . "3") ("*git-status: shown*" . "4")))
+         (was-on tuned-panel-mode)
+         (kinds '("file" "dired" "status"))
+         cases expected)
+    (unwind-protect
+        (progn
+          (tuned-panel-mode 1)
+          (dolist (left '(nil t))
+            (dolist (right '(nil t))
+              (dolist (first kinds)
+                (dolist (second (cons nil kinds))
+                  ;; Point in the first window, the second, or a panel.
+                  (dolist (selected '(0 1 nil))
+                    (unless (or (and (eql selected 1) (null second))
+                                (and (null selected) (not left) (not right)))
+                      (tuned-pure-model--one-window)
+                      (set-window-buffer nil (cdr (assoc "file" buffers)))
+                      (let ((windows (list (selected-window)))
+                            (names (delq nil (list first second))))
+                        (when second
+                          (setq windows
+                                (append windows
+                                        (list (split-window nil nil 'right)))))
+                        (cl-mapc (lambda (window name)
+                                   (set-window-buffer window
+                                                      (cdr (assoc name buffers)))
+                                   (set-window-prev-buffers window nil)
+                                   (set-window-next-buffers window nil))
+                                 windows names)
+                        (let ((panels
+                               (delq nil
+                                     (list
+                                      (and left (tuned-panel-show
+                                                 (cdr (assoc "shown-dired"
+                                                             buffers))))
+                                      (and right (tuned-panel-show
+                                                  (cdr (assoc "shown-status"
+                                                              buffers))))))))
+                          (select-window (if selected
+                                             (nth selected windows)
+                                           (car panels)))
+                          (push (format
+                                 "%d\t%d\t%s" (if left 1 0) (if right 1 0)
+                                 (mapconcat
+                                  (lambda (i)
+                                    (format "%s,%d" (nth i names)
+                                            (if (eql i selected) 1 0)))
+                                  (number-sequence 0 (1- (length names))) ";"))
+                                cases)
+                          (tuned-panel--fix-source-windows)
+                          (push (mapconcat
+                                 (lambda (side)
+                                   (if-let* ((window (tuned-panel-window side)))
+                                       (cdr (assoc (buffer-name
+                                                    (window-buffer window))
+                                                   ids))
+                                     "-"))
+                                 '(left right) " ")
+                                expected))))))))))
+      (tuned-pure-model--one-window)
+      (unless was-on (tuned-panel-mode -1))
+      (dolist (entry buffers)
+        (kill-buffer (cdr entry))))
+    (should (> (length cases) 80))
+    (tuned-pure-model--compare "adopt" (nreverse cases) (nreverse expected))))
+
+;; A window holds what the user had there when it shows its own earlier
+;; buffer; anything else was put in to fill the hole.  The history `scratch'
+;; is the untouched *scratch* of a new session: the model counts it as none.
+(ert-deftest tuned-pure-model-panel-leftover-agrees ()
+  "What is left of the editing windows is what the proven model says."
+  (tuned-pure-model--assert-source 'tuned-panel)
+  (let ((file (tuned-pure-model--window-buffer "model-file.el"
+                                               'emacs-lisp-mode))
+        (other (tuned-pure-model--window-buffer "model-before.el"
+                                                'emacs-lisp-mode))
+        (stray (tuned-pure-model--window-buffer "*tuned-dired: stray*"
+                                                'special-mode))
+        (was-on tuned-panel-mode)
+        (scratch (get-scratch-buffer-create))
+        ;; (tool . history)
+        (kinds '((nil . t) (t . nil) (t . t) (t . scratch)))
+        layouts cases expected)
+    (dolist (a kinds)
+      (push (list a) layouts)
+      (dolist (b kinds)
+        (push (list a b) layouts)
+        (dolist (c kinds)
+          (push (list a b c) layouts))))
+    (unwind-protect
+        (progn
+          (tuned-panel-mode 1)
+          (with-current-buffer scratch (erase-buffer))
+          (dolist (layout (nreverse layouts))
+            (tuned-pure-model--one-window)
+            (let ((windows (list (selected-window))))
+              (dotimes (_ (1- (length layout)))
+                (setq windows
+                      (append windows (list (split-window (car (last windows))
+                                                          nil 'right)))))
+              (cl-mapc (lambda (window spec)
+                         (set-window-buffer window (if (car spec) stray file))
+                         (set-window-prev-buffers
+                          window
+                          (and (car spec) (cdr spec)
+                               (list (list (if (eq (cdr spec) 'scratch)
+                                               scratch
+                                             other)
+                                           (copy-marker 1)
+                                           (copy-marker 1)))))
+                         (set-window-next-buffers window nil))
+                       windows layout)
+              (tuned-panel--fix-source-windows)
+              (push (mapconcat (lambda (spec)
+                                 (format "%d,%d" (if (car spec) 1 0)
+                                         (if (memq (cdr spec) '(nil scratch))
+                                             0
+                                           1)))
+                               layout ";")
+                    cases)
+              ;; Judged by each window's own history: a buffer Emacs picked
+              ;; from its list to fill a hole is a placeholder, file or not.
+              (push (mapconcat
+                     (lambda (pair)
+                       (let ((shown (window-buffer (car pair)))
+                             (history (cddr pair)))
+                         (cond ((eq shown stray) "stray")
+                               ((not (cadr pair))
+                                (if (eq shown file) "file" "WRONG"))
+                               ((eq history t)
+                                (if (eq shown other) "file" "WRONG"))
+                               (t "placeholder"))))
+                     (seq-filter (lambda (pair) (window-live-p (car pair)))
+                                 (cl-mapcar #'cons windows layout))
+                     ",")
+                    expected))))
+      (tuned-pure-model--one-window)
+      (unless was-on (tuned-panel-mode -1))
+      (mapc #'kill-buffer (list file other stray)))
+    (should (> (length cases) 80))
+    (tuned-pure-model--compare "left" (nreverse cases) (nreverse expected))))
 
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

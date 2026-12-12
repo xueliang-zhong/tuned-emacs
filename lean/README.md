@@ -60,6 +60,7 @@ equivalent -- the differential tests are for that.
 | `tuned-install-missing-packages` | `Tuned.StartupPackages.new` | `same_installs` | spec |
 | `tuned-languages-enable-on-first-file` | `Tuned.LazyLanguages.step` | `files_see_the_same_mapping` | spec |
 | `tuned-dired--target-window` | `Tuned.OpenWindow.choose` | `never_into_a_panel` | diff |
+| `tuned-panel--fix-source-windows` | `Tuned.PanelAdopt.adopt` | `panels_keep_what_you_see` | diff |
 | `tuned-parity-check` | `Tuned.Parity.unexplained` | `unexplained_nil_iff` | diff |
 | `tuned-term-session-p` | `Tuned.TermSession.terminal` | `terminal_iff` | diff |
 | `tuned-tmux--move` | `Tuned.TmuxNav.move` | `saved_before_leaving` | diff |
@@ -148,6 +149,8 @@ mutation check.
 | `Tuned.StartupPackages` | `tuned-install-missing-packages` | With nothing missing `package.el` stays unloaded; the same packages are installed as before, provided the guard never calls present what `package-installed-p` would not (a counterexample shows the condition is needed). |
 | `Tuned.LazyLanguages` | `tuned-languages-enable-on-first-file` | Whatever mix of enable, disable and toggle comes first, every file sees the mapping it got when the grammars were looked up at start. |
 | `Tuned.OpenWindow` | `tuned-dired--target-window`, `tuned-windows-new-window` | A file opened from Dired never goes into a panel or a dedicated window and never splits the whole frame while an editing window exists; the window point is in keeps its buffer; a tool's window is taken only when there is nothing else. The old fallbacks are kept as `before`, with two counterexamples. |
+| `Tuned.PanelAdopt` | `tuned-panel--fix-source-windows` | With point outside the editing windows, moving stray tools into the panels changes no panel that shows something; no editing window keeps a tool; a placeholder is only ever the one editing window there is, and no window with something of its own to show is closed. The old rule replaced the listing F6 had just opened (`before_loses_the_listing`). |
+| `Tuned.Parity` | `tuned-parity-check` | An empty result means every place, listed or not, agrees or is an allowed difference; with nothing allowed it is exactly equality of the two tables; no stale entry means every allowed difference really occurs. |
 | `Tuned.TermSession` | `tuned-term-session-p` | The terminal editor is chosen exactly for an interactive text terminal of the author's profile with `TUNED_TERM` not `0`. |
 | `Tuned.TmuxNav` | `tuned-tmux--move`, `tuned-tmux-next` | An Emacs window always comes first; tmux is asked only inside tmux and only at the edge; with saving on, the save always precedes the pane change. |
 | `Tuned.TmuxSync` | `tuned-tmux--foreign-text`, `tuned-tmux--stale-p` | A paste is never empty, our own copy or a failed command's output, and is unaltered; a buffer with unsaved edits is never read again from disk. |

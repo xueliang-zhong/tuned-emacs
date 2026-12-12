@@ -31,5 +31,6 @@ import Tuned.TmuxSync
 import Tuned.Modeline
 import Tuned.Parity
 import Tuned.OpenWindow
+import Tuned.PanelAdopt
 
 import Tuned.Spec

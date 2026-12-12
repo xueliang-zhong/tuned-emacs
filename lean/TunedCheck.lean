@@ -1,4 +1,5 @@
 import Tuned.OpenWindow
+import Tuned.PanelAdopt
 import Tuned.Parity
 import Tuned.TextWidth
 import Tuned.WrapIndex
@@ -253,6 +254,40 @@ def renderOpen (line : String) : String :=
       | .besideRoot => "root"
   | _ => "?"
 
+def parseSrc (text : String) : Option Tuned.PanelAdopt.Src :=
+  match text.splitOn "," with
+  | [kind, sel] =>
+      let buf := match kind with
+        | "file" => .file
+        | "dired" => .tool true 2
+        | _ => .tool false 3
+      some ⟨buf, sel == "1"⟩
+  | _ => none
+
+/-- `<left 0/1>\t<right 0/1>\t<kind,selected>;…` → what the panels show:
+1 is the Dired already there, 4 the status already there, 2 and 3 strays. -/
+def renderAdopt (line : String) : String :=
+  match splitTabs line with
+  | [l, r, wins] =>
+      let f : Tuned.PanelAdopt.Frame :=
+        ⟨if l == "1" then some 1 else none, if r == "1" then some 4 else none,
+          (wins.splitOn ";").filterMap parseSrc⟩
+      let g := Tuned.PanelAdopt.adopt f
+      let name : Option Nat → String := fun o => o.elim "-" toString
+      s!"{name g.left} {name g.right}"
+  | _ => "?"
+
+/-- `<tool>,<history>;…` → what is left of the editing windows. -/
+def renderLeft (line : String) : String :=
+  let ws : List Tuned.PanelAdopt.Editing :=
+    (line.splitOn ";").filterMap fun w =>
+      match w.splitOn "," with
+      | [t, h] => some ⟨t == "1", h == "1"⟩
+      | _ => none
+  ",".intercalate ((Tuned.PanelAdopt.leftAfter ws).map fun
+    | .file => "file"
+    | .placeholder => "placeholder")
+
 def readInput (args : List String) : IO String :=
   match args with
   | f :: _ => IO.FS.readFile f
@@ -320,4 +355,6 @@ def main (args : List String) : IO Unit := do
           IO.println line
         IO.println "end"
   | "open" => runLines text fun line => IO.println (renderOpen line)
+  | "adopt" => runLines text fun line => IO.println (renderAdopt line)
+  | "left" => runLines text fun line => IO.println (renderLeft line)
   | _ => IO.println "unknown command"

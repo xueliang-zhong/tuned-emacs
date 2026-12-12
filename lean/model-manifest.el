@@ -196,4 +196,18 @@
 	 "tuned-windows--last-resort" "tuned-windows--ordinary-p"
 	 "tuned-windows-reusable-window" "tuned-windows--reusable-p")
 	:fingerprint
-	"12139ff2f212380477374a445777806221a3110acae0688006fa8e8df67f4454"))
+	"12139ff2f212380477374a445777806221a3110acae0688006fa8e8df67f4454")
+ (:lisp "tuned-panel--fix-source-windows" :lean
+	"Tuned.PanelAdopt.adopt" :theorem
+	"Tuned.PanelAdopt.panels_keep_what_you_see" :spec
+	("Tuned.Spec.panel_keeps_what_you_see"
+	 "Tuned.Spec.panel_no_tool_stays"
+	 "Tuned.Spec.panel_placeholder_only_alone"
+	 "Tuned.Spec.panel_an_editing_window_stays"
+	 "Tuned.Spec.panel_nothing_you_had_is_closed")
+	:level "diff" :deps
+	("tuned-panel--fix-source-windows" "tuned-panel--leave"
+	 "tuned-panel--own-previous" "tuned-panel--placeholder-p"
+	 "tuned-panel--editing-window-besides")
+	:fingerprint
+	"5643994de1420aeb8a9d31ec3c8e42714d16a0751e66b98d2fe889acf21a61da"))

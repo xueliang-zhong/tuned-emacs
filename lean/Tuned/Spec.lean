@@ -25,6 +25,7 @@ import Tuned.TmuxSync
 import Tuned.Modeline
 import Tuned.Parity
 import Tuned.OpenWindow
+import Tuned.PanelAdopt
 
 namespace Tuned.Spec
 
@@ -315,5 +316,33 @@ theorem window_tools_keep_their_windows (roles : List Tuned.OpenWindow.Role)
         w.role.respected = true :=
   Tuned.OpenWindow.tools_keep_their_windows roles room ws none_shows
     roles_plain h tool editing
+
+/-! ## Splits: a tool left in an editing window -/
+
+theorem panel_keeps_what_you_see (f : Tuned.PanelAdopt.Frame) (l : Bool)
+    (x : Nat) (h : Tuned.PanelAdopt.view f l = some x)
+    (point_elsewhere : ∀ w ∈ f.sources, w.selected = false) :
+    Tuned.PanelAdopt.view (Tuned.PanelAdopt.adopt f) l = some x :=
+  Tuned.PanelAdopt.panels_keep_what_you_see f l x h point_elsewhere
+
+theorem panel_no_tool_stays (take : Bool → Option Nat → Bool)
+    (f : Tuned.PanelAdopt.Frame) :
+    ∀ w ∈ (Tuned.PanelAdopt.run take f).sources, w.buf = .file :=
+  Tuned.PanelAdopt.no_tool_stays take f
+
+theorem panel_placeholder_only_alone (ws : List Tuned.PanelAdopt.Editing)
+    (h : Tuned.PanelAdopt.Left.placeholder ∈ Tuned.PanelAdopt.leftAfter ws) :
+    Tuned.PanelAdopt.leftAfter ws = [.placeholder] :=
+  Tuned.PanelAdopt.placeholder_only_alone ws h
+
+theorem panel_an_editing_window_stays (ws : List Tuned.PanelAdopt.Editing)
+    (h : ws ≠ []) : Tuned.PanelAdopt.leftAfter ws ≠ [] :=
+  Tuned.PanelAdopt.an_editing_window_stays ws h
+
+theorem panel_nothing_you_had_is_closed (ws : List Tuned.PanelAdopt.Editing)
+    (h : ∃ w ∈ ws, w.hole = false) :
+    (Tuned.PanelAdopt.leftAfter ws).length =
+      (ws.filter fun w => !w.hole).length :=
+  Tuned.PanelAdopt.nothing_you_had_is_closed ws h
 
 end Tuned.Spec

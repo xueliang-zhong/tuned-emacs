@@ -184,4 +184,29 @@ PY
 expect_caught "a new window is split off the whole frame" tuned-pure-model-tests.el
 reset_lisp
 
+# A tool left behind in an editing window must not replace a panel's view.
+python3 - "$tmp/lisp/tuned-panel.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "(when (or selected\n"
+new = "(when (or t selected\n"
+assert old in text, "adoption rule not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "a stray tool replaces what a panel shows" tuned-pure-model-tests.el
+reset_lisp
+
+# A window left with nothing to show must close, not hold a placeholder.
+python3 - "$tmp/lisp/tuned-panel.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "(if (tuned-panel--editing-window-besides window)"
+new = "(if nil"
+assert old in text, "hole closing not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "a placeholder window is left behind" tuned-pure-model-tests.el
+
 echo "all mutations caught"

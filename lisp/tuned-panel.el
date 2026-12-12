@@ -1325,21 +1325,71 @@ another buffer, the panel shows another tab, or closes when there is none."
       (tuned-panel-show (car (tuned-panel--buffers side))))
      (t (ignore-errors (delete-window window))))))
 
+(defun tuned-panel--placeholder-p (buffer)
+  "Non-nil when BUFFER is the *scratch* Emacs starts with, never written in."
+  (and (equal (buffer-name buffer) "*scratch*")
+       (with-current-buffer buffer
+         (save-restriction
+           (widen)
+           (let ((text (buffer-string)))
+             (or (string-empty-p text)
+                 (equal text initial-scratch-message)))))))
+
+(defun tuned-panel--own-previous (window buffer)
+  "The entry of the buffer WINDOW showed before BUFFER, or nil.
+Only its own history counts: with none, `switch-to-prev-buffer' would put
+in some buffer the window never showed.  The untouched *scratch* every
+window of a new session showed first does not count either."
+  (seq-find (lambda (entry)
+              (let ((previous (car entry)))
+                (and (buffer-live-p previous)
+                     (not (eq previous buffer))
+                     (not (tuned-panel-buffer-p previous))
+                     (not (tuned-panel--placeholder-p previous)))))
+            (window-prev-buffers window)))
+
+(defun tuned-panel--editing-window-besides (window)
+  "Return a window of the editing area other than WINDOW, or nil."
+  (seq-find (lambda (other)
+              (and (not (eq other window))
+                   (not (window-parameter other 'window-side))
+                   (not (window-parameter other 'tuned-panel))))
+            (window-list nil 'nomini)))
+
+(defun tuned-panel--leave (window buffer)
+  "Take the tool BUFFER out of the source window WINDOW.
+The window goes back to what it showed before.  A window with nothing to go
+back to is closed, so no placeholder is left beside the other windows; the
+only editing window stays, with another buffer."
+  (if-let* ((entry (tuned-panel--own-previous window buffer)))
+      (progn
+        (set-window-buffer window (nth 0 entry))
+        (set-window-start window (nth 1 entry) t)
+        (set-window-point window (nth 2 entry)))
+    (if (tuned-panel--editing-window-besides window)
+        (delete-window window)
+      (switch-to-prev-buffer window)
+      (when (eq (window-buffer window) buffer)
+        ;; No other buffer at all: keep the window, empty.
+        (set-window-buffer window (get-scratch-buffer-create))))))
+
 (defun tuned-panel--fix-source-windows ()
   "Move tool buffers shown in source windows into their panels.
-The source window goes back to the buffer it showed before."
+The source window goes back to what it showed before, or closes when it has
+nothing to go back to and is not the only one.  The tool becomes a tab; the
+panel shows it only when point was on it or the panel was closed, so a tool
+left behind in an editing window never replaces what a panel is showing."
   (dolist (window (window-list nil 'nomini))
-    (let ((buffer (window-buffer window)))
-      (when (and (window-live-p window)
-                 (not (window-parameter window 'tuned-panel))
-                 (not (window-parameter window 'window-side))
-                 (tuned-panel-buffer-p buffer))
-        (let ((selected (eq (selected-window) window)))
-          (switch-to-prev-buffer window)
-          (when (eq (window-buffer window) buffer)
-            ;; No other buffer to go back to: keep the window, empty.
-            (set-window-buffer window (get-scratch-buffer-create)))
-          (tuned-panel-show buffer selected))))))
+    (when (window-live-p window)
+      (let ((buffer (window-buffer window)))
+        (when (and (not (window-parameter window 'tuned-panel))
+                   (not (window-parameter window 'window-side))
+                   (tuned-panel-buffer-p buffer))
+          (let ((selected (eq (selected-window) window)))
+            (tuned-panel--leave window buffer)
+            (when (or selected
+                      (not (tuned-panel-window (tuned-panel--side-of buffer))))
+              (tuned-panel-show buffer selected))))))))
 
 (defun tuned-panel--fix ()
   "Keep tool buffers in their panels and every other buffer out of them."

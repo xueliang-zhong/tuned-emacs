@@ -861,5 +861,74 @@ shows the shell again and keeps the list."
           (should (eq shell (window-buffer bottom)))
           (should (buffer-live-p list)))))))
 
+(ert-deftest tuned-panel-stray-tool-does-not-replace-the-panel ()
+  "A tool left in an editing window becomes a tab, not the panel's view.
+This is F6 after `emacs -nw .': the built-in Dired was still in the editing
+window when the panel opened with tuned-dired."
+  (let ((shown (get-buffer-create "*tuned-dired: panel-shown*"))
+        (stray (get-buffer-create "*tuned-dired: panel-stray*"))
+        (was-on tuned-panel-mode))
+    (unwind-protect
+        (save-window-excursion
+          (tuned-panel-mode 1)
+          (dolist (buffer (list shown stray))
+            (with-current-buffer buffer (special-mode)))
+          (delete-other-windows)
+          (switch-to-buffer stray t)
+          (set-window-buffer nil stray)
+          (let ((main (selected-window))
+                (panel (tuned-panel-show shown t)))
+            (tuned-panel--fix-source-windows)
+            (should (eq (window-buffer panel) shown))
+            (should-not (eq (window-buffer main) stray))
+            (should (memq stray (tuned-panel--buffers 'left)))
+            ;; Point on the stray does show it: the user just opened it.
+            (select-window main)
+            (set-window-buffer main stray)
+            (tuned-panel--fix-source-windows)
+            (should (eq (window-buffer panel) stray))))
+      (unless was-on (tuned-panel-mode -1))
+      (kill-buffer shown)
+      (kill-buffer stray))))
+
+(ert-deftest tuned-panel-opening-a-file-from-dired-leaves-two-windows ()
+  "`emacs -nw DIRECTORY', then l on a file: the panel and the file, no more.
+The file went into a new window beside the Dired one, which then had nothing
+to go back to."
+  (let ((dired (get-buffer-create "*tuned-dired: two-windows*"))
+        (file (get-buffer-create "two-windows.el"))
+        (was-on tuned-panel-mode))
+    (unwind-protect
+        (save-window-excursion
+          (tuned-panel-mode 1)
+          (with-current-buffer dired (special-mode))
+          (with-current-buffer file (emacs-lisp-mode))
+          (let ((ignore-window-parameters t))
+            (delete-other-windows))
+          ;; As a session starts: *scratch* first, then the directory.
+          (with-current-buffer (get-scratch-buffer-create) (erase-buffer))
+          (set-window-buffer nil (get-scratch-buffer-create))
+          (set-window-prev-buffers nil nil)
+          (set-window-buffer nil dired)
+          (set-window-prev-buffers
+           nil (list (list (get-scratch-buffer-create)
+                           (copy-marker 1) (copy-marker 1))))
+          (let ((main (selected-window))
+                (new (split-window nil nil 'right)))
+            (set-window-buffer new file)
+            (select-window new)
+            (tuned-panel--fix-source-windows)
+            (should-not (window-live-p main))
+            (should (equal (sort (mapcar (lambda (window)
+                                           (buffer-name (window-buffer window)))
+                                         (window-list nil 'nomini))
+                                 #'string<)
+                           (sort (list (buffer-name dired) (buffer-name file))
+                                 #'string<)))
+            (should (eq (window-buffer (selected-window)) file))))
+      (unless was-on (tuned-panel-mode -1))
+      (kill-buffer dired)
+      (kill-buffer file))))
+
 (provide 'tuned-panel-tests)
 ;;; tuned-panel-tests.el ends here

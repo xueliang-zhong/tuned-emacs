@@ -41,3 +41,8 @@ Tuned.Spec.parity_stale_nil_iff
 Tuned.Spec.window_never_into_a_panel
 Tuned.Spec.window_point_keeps_its_window
 Tuned.Spec.window_tools_keep_their_windows
+Tuned.Spec.panel_keeps_what_you_see
+Tuned.Spec.panel_no_tool_stays
+Tuned.Spec.panel_placeholder_only_alone
+Tuned.Spec.panel_an_editing_window_stays
+Tuned.Spec.panel_nothing_you_had_is_closed
