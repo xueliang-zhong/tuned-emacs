@@ -64,6 +64,9 @@
       scroll-margin 3
       scroll-conservatively 101)
 (electric-pair-mode 1)
+;; Long lines are cut at the window's edge, as in the full profile.
+;; `SPC t l' wraps them.
+(setq-default truncate-lines t)
 (column-number-mode 1)
 
 ;; Point places and recent files are shared with the full profile.  The first

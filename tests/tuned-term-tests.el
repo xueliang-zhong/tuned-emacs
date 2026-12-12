@@ -65,6 +65,7 @@
                        (lambda (key) (commandp (keymap-lookup global-map key)))
                        '("<f3>" "<f4>" "<f5>" "<f6>" "<f7>" "<f8>" "<f10>"
                          "<f11>" "<f12>" "C-<f4>"))
+                      :truncate (default-value 'truncate-lines)
                       :unbound
                       (seq-remove
                        (lambda (row) (commandp (nth 2 row)))
@@ -93,6 +94,7 @@
               (should (> (plist-get result :keys) 100))
               (should-not (plist-get result :unbound))
               (should-not (plist-get result :keys-f))
+              (should (plist-get result :truncate))
               (should-not (plist-get result :heavy))))
         (delete-directory home t)))))
 
