@@ -172,12 +172,17 @@ Safe to call again, after something else has bound the same keys."
   ;; * and # take the whole symbol: foo-bar is one word, not foo
   (setq-default evil-symbol-word-search t)
 
+  ;; It has no autoload of its own.
+  (autoload 'comint-dynamic-complete-filename "comint" nil t)
   (define-keymap :keymap evil-insert-state-map
     "C-v"     #'yank                    ; modern style 'paste' in insert mode
     "C-g"     #'evil-normal-state
     "TAB"     #'tuned-completion-tab   ; cycle the menu, else two spaces
-    "C-x C-f" #'cape-file               ; vim style completions: file names,
-    "C-x C-l" #'xueliang-complete-line) ; and whole lines
+    ;; Vim style completions: file names, and whole lines.  `cape' is one of
+    ;; my packages; without it, Emacs's own file name completion.
+    "C-x C-f" (if (fboundp 'cape-file) #'cape-file
+                #'comint-dynamic-complete-filename)
+    "C-x C-l" #'xueliang-complete-line)
   (define-keymap :keymap evil-normal-state-map
     "C-x C-l" #'xueliang-complete-line
     ;; Vim-style: C-u scrolls up half a page (C-d already scrolls down).

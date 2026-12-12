@@ -3,8 +3,8 @@
 ;; The last test loads configs/xueliang-config.el and
 ;; configs/xueliang-term-config.el in two child Emacs, writes down what each
 ;; does (tests/tuned-parity-kit.el) and fails on any difference that is not
-;; listed below with its reason.  It needs the installed packages and Crafted,
-;; and is skipped without them.
+;; listed below with its reason.  They are the author's configurations, so it
+;; needs the author's packages and Crafted, and is skipped without them.
 
 ;;; Code:
 
@@ -67,14 +67,18 @@
   (seq-find #'file-directory-p (mapcar #'expand-file-name candidates)))
 
 (defun tuned-config-parity-test--packages ()
-  "The installed package directory, or nil."
+  "The package directory the two configurations can load from, or nil.
+They are the author's, so Evil is not enough: xueliang-config.el requires
+`persistent-scratch' outright, which only an author's install has."
   (let ((name (format "elpa-%d.%d" emacs-major-version emacs-minor-version)))
-    (seq-find (lambda (directory)
-                (and (file-directory-p directory)
-                     (directory-files directory nil "\\`evil-[0-9]")))
-              (list (expand-file-name name user-emacs-directory)
-                    (expand-file-name
-                     (concat "~/.emacs-profiles/tuned-emacs/" name))))))
+    (seq-find
+     (lambda (directory)
+       (and (file-directory-p directory)
+            (directory-files directory nil "\\`evil-[0-9]")
+            (directory-files directory nil "\\`persistent-scratch-[0-9]")))
+     (list (expand-file-name name user-emacs-directory)
+           (expand-file-name
+            (concat "~/.emacs-profiles/tuned-emacs/" name))))))
 
 (defun tuned-config-parity-test--dump (which packages crafted out)
   "Write what the WHICH configuration does to OUT, with PACKAGES and CRAFTED."
