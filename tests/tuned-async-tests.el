@@ -300,6 +300,50 @@
     (should (tuned-async-test--late-p (lambda () (= finals 1))))
     (should (= finals 1))))
 
+(ert-deftest tuned-async-queue-push-waits-for-a-polite-stop ()
+  "A pushed job must not start while the politely stopped process is alive.
+The old code removed the queue entry at once and a push recreated it and
+started a second process for the same key.  The interrupt is stubbed so the
+stopping window stays open; the real path is exercised by the polite clear
+above."
+  (let* ((key (cons (current-buffer) 'polite-wait))
+         (first nil)
+         (second-started nil)
+         (drains 0))
+    (cl-letf (((symbol-function 'tuned-async-interrupt)
+               (lambda (proc)
+                 ;; Ask to stop without killing the child: the test keeps
+                 ;; the stopping window deterministic and platform-neutral.
+                 (process-put proc 'tuned-async-status 'cancelled)
+                 proc)))
+      (tuned-async-queue-push
+       key
+       (tuned-async-job
+        (lambda () (setq first (tuned-async-start '("sleep" "5")))))
+       (lambda () (cl-incf drains)))
+      (should (tuned-async-test--wait
+               (lambda () (and first (process-live-p first)))))
+      (tuned-async-queue-clear key t)
+      (should (assoc key tuned-async--queue-stopping))
+      (tuned-async-queue-push
+       key
+       (tuned-async-job
+        (lambda ()
+          (setq second-started t)
+          (tuned-async-start '("true"))))
+       (lambda () (cl-incf drains)))
+      ;; The old process is still live, so the new job must stay queued.
+      (should (process-live-p first))
+      (should-not second-started)
+      (should-not (tuned-async-queue-running key))
+      (should (tuned-async-queue-busy-p key))
+      ;; The old process goes; the queue drains and then starts the new job.
+      (delete-process first)
+      (should (tuned-async-test--wait
+               (lambda () (and second-started
+                               (not (tuned-async-queue-busy-p key))))))
+      (should (= drains 2)))))
+
 (ert-deftest tuned-async-enqueue-key-is-shared-across-buffers ()
   "One explicit key serializes jobs enqueued from different buffers."
   (let* ((key (cons "shared-repository" 'git-writes))

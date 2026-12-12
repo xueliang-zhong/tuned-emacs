@@ -1,0 +1,60 @@
+name: tuned-emacs (Lean models)
+
+# The Lean 4 models are part of the repository, so a change to the Lisp that
+# invalidates a model must not pass CI.  This job builds every model and runs
+# the differential queue check: the Lean executable and the real Lisp queue
+# process the same random traces and must observe the same states.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Show the Lean version
+        run: |
+          lean --version
+          lake --version
+
+      - name: Build the models and the differential checker
+        working-directory: lean
+        run: lake build
+
+      # A `sorry` would make the build green while proving nothing.
+      - name: Reject sorry
+        run: |
+          if grep -rnE '\bsorry\b' --include='*.lean' --exclude-dir=.lake lean; then
+            echo "sorry found in the Lean sources" >&2
+            exit 1
+          fi
+
+      - name: Install GNU Emacs 31
+        uses: purcell/setup-emacs@master
+        with:
+          version: '31.1'
+
+      - name: Differential queue check
+        run: |
+          emacs -Q --batch --eval '(setq load-prefer-newer t)' \
+            -L lisp -L tests \
+            -l tests/tuned-async-queue-model-tests.el \
+            -f ert-run-tests-batch-and-exit

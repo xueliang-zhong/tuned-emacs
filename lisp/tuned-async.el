@@ -62,7 +62,8 @@ or t while a job that did not return a process runs.")
 (defvar tuned-async--queue-stopping nil
   "Alist of (KEY . PROCESS) for queues whose running job is stopping.
 A polite clear removes the queue entry at once, but the queue stays
-busy until the process has gone and ON-DRAIN has run.")
+busy until the process has gone and ON-DRAIN has run.  A push during that
+window is queued and starts only after the stop finishes.")
 
 (defconst tuned-async--stdin-chunk-size 65536
   "Largest piece of :stdin written to a child in one event-loop turn.")
@@ -632,7 +633,9 @@ JOB is called with one argument, DONE, and calls (funcall DONE) when it
 finishes; jobs of one KEY run strictly in order.  When the queue empties
 ON-DRAIN is called once; a new ON-DRAIN replaces the old one.  OWNER, a
 buffer, ties JOB to that buffer: killing it drops the job before it
-starts.  Jobs with no OWNER are never dropped this way."
+starts.  Jobs with no OWNER are never dropped this way.  While a polite
+clear is still stopping the previous process, JOB is queued but does not
+start; it starts when that process has gone."
   (let ((entry (assoc key tuned-async--queue-table))
         (buffer (and (consp key) (car key))))
     (when (buffer-live-p buffer)
@@ -688,6 +691,11 @@ with the number of jobs."
             (let ((entry (assoc key tuned-async--queue-table)))
               (cond
                ((null entry) nil)
+               ;; A polite clear removed the entry but its process is still
+               ;; alive.  A push during that window created this new entry;
+               ;; it must wait until the old process is gone, so one key
+               ;; never has two live processes.
+               ((assoc key tuned-async--queue-stopping) nil)
                ((nth 3 entry) nil)
                (t
                 (let ((cell (pop (nth 1 entry))))
@@ -842,13 +850,17 @@ the grace period.  The queue stays busy until that process has gone."
                 (tuned-async-finally
                  running
                  (lambda (_proc)
-                   (tuned-async--run-drain drain)
-                   (setq tuned-async--queue-stopping
-                         (seq-remove
-                          (lambda (cell)
-                            (and (equal (car cell) key)
-                                 (eq (cdr cell) running)))
-                          tuned-async--queue-stopping))))
+                   (unwind-protect
+                       (tuned-async--run-drain drain)
+                     (setq tuned-async--queue-stopping
+                           (seq-remove
+                            (lambda (cell)
+                              (and (equal (car cell) key)
+                                   (eq (cdr cell) running)))
+                            tuned-async--queue-stopping))
+                     ;; A push may have queued a job while this process was
+                     ;; stopping.  Now that it is gone, that queue may start.
+                     (tuned-async--queue-request-start key))))
                 (tuned-async-interrupt running))
             (tuned-async-abort running)
             (tuned-async--run-drain drain)))

@@ -82,10 +82,11 @@ The models also cover, without finding a counterexample:
 * the async fallback chain calls `on-done` exactly once and never invokes
   more thunks than it was given (`Tuned.AsyncAttempts.finishCount_eq_one`,
   `attemptsTried_le_length`);
-* the async queue runs FIFO, never starts two jobs at once, drains only when
-  empty, and drains at most once (`Tuned.AsyncQueue.served_is_prefix`,
-  `drained_queue_is_empty`, `drain_count_at_most_once`,
-  `clear_is_terminal`);
+* the async queue runs FIFO, never has two live processes for one key, and a
+  push during a polite stop waits for the old process
+  (`Tuned.AsyncQueue.served_sublist`, `at_most_one_live_process`,
+  `start_impossible_while_stopping`, `no_drain_twice`); the synchronous
+  reference queue observes the same order (`ref_observation`);
 * completion/panel wrapping stays in range for negative deltas and wraps at
   both ends (`Tuned.WrapIndex.wrap_bounds`, `previous_from_zero`,
   `next_from_last`);
@@ -358,3 +359,96 @@ change the answer now.
 ERT: `tests/tuned-ivy-tests.el` covers the builder, the negations, the
 dispatchers, the highlighting and the swiper line filter.  The suite is run by
 `emacs -Q`, so it activates the profile's `elpa-MAJOR.MINOR` directory first.
+
+## 15. A push during a polite stop started a second process
+
+`Tuned.AsyncQueue.start_impossible_while_stopping` and
+`push_after_polite_clear_waits`:
+
+```lean
+theorem start_impossible_while_stopping {s s' : State α} {j : α}
+    (hstopping : s.stopping = some j) (h : Step .start s s') : False
+```
+
+A polite clear (`tuned-async-queue-clear KEY t`) removes the queue entry at
+once, so `tuned-async--queue-busy-p` still reports the key busy through
+`tuned-async--queue-stopping`, but `tuned-async-queue-push` did not consult
+that list: it recreated the entry and `tuned-async--queue-start` started the
+new job while the old process was still alive.  The window is small but real;
+it is exactly the state in which a `git` command has been asked to stop but
+has not removed its `index.lock` yet.  The failure is independent of the
+Emacs version: the code path did not check the stopping state (reported on
+29.3, reproduced on 31.1 with a child that ignores `SIGTERM`, so the stopping
+window stays open; a plain `sleep` exits before the next form, which hides the
+race).
+
+The old model could not see it: it had no `stopping` state, `enqueue` was a
+pure function outside `Step`, and `start_requires_idle` concluded the
+tautology `running = none ∨ ∃ j, running = some j`.  The model now has:
+
+* `waiting`, `running`, `stopping`, `completed`, `dropped`, `enqueued` and
+  the `entry` flag;
+* `Step` with `push`, `start`, `complete`, `drain`, `clear`, `clearPolite`
+  and `stop`, so enqueue and the stopping path take part in every proof;
+* `at_most_one_live_process`: `running` and `stopping` are never both set, so
+  one key has at most one live process;
+* `start_requires_idle`: a start requires **both** slots empty, and
+  `start_impossible_while_stopping` says no start transition exists during a
+  polite stop;
+* `push_after_polite_clear_waits`: a push in that window is queued, not
+  started;
+* `no_drain_twice`: a drain removes the entry, so a second drain needs a new
+  push.  The old `drain_count_at_most_once` put `drained = 0` in the premise;
+  the new statement has no such premise.
+* `stop` and `clearPolite` do not take the idle slot (`running = none` /
+  `stopping = none`) as a transition premise.  `WF` includes `Exclusive`
+  (`running = none ∨ stopping = none`), and the proofs derive the slot from
+  it, so the safety property is not assumed where it is used.
+
+The Lisp fix is in `lisp/tuned-async.el`: `tuned-async--queue-start` refuses
+to start while `(assoc key tuned-async--queue-stopping)` is non-nil, and the
+polite clear's finally handler removes the stopping entry and calls
+`tuned-async--queue-request-start`, so a job queued during the stop runs after
+the old process is gone.  ERT test
+`tuned-async-queue-push-waits-for-a-polite-stop` keeps the stopping window
+open with a stubbed interrupt and checks both halves (the new job does not
+start; it starts once the old process goes).
+
+### The mutation check
+
+`Tuned.AsyncQueue.blind_breaks_the_bound` is the counterexample for a model
+with the guard removed:
+
+```lean
+theorem blind_breaks_the_bound :
+    ¬ (∀ s : State Nat, BlindReachable s → s.live.length ≤ 1)
+```
+
+`BlindStep` is `Step` without the `stopping = none` premise on `start`; its
+trace starts job 1, politely clears it, pushes job 2 and starts it anyway.
+The resulting state has `running = some 2` and `stopping = some 1`.  This is
+the check that the theorem is not vacuous: deleting the guard makes it fail.
+
+### The reference queue (class 5)
+
+`Tuned.AsyncQueue.ref_observation` compares the async state with a plain
+synchronous FIFO queue: the non-dropped enqueue order is exactly
+`served ++ waiting`, `start_matches_reference` says a start is the reference
+start, and `clear_matches_reference` / `polite_clear_matches_reference` say a
+clear only drops the waiting suffix.  `push_matches_reference` is the
+reference push; `complete_matches_reference`, `stop_matches_reference` and
+`drain_matches_reference` show that completion, stopping and draining are
+stutters, so the process, timer and stopping machinery does not change what
+the synchronous queue would have done.
+
+### Differential check
+
+`tests/tuned-async-queue-model-tests.el` runs the same 60 random operation
+traces through `lake exe async-queue-check` and through the real
+`tuned-async` queue, and compares the started order, the waiting order, the
+running and stopping jobs, the busy flag and the drain count.  `lake build`
+and this test run in `.github/workflows/tuned-lean.yml`, so a Lisp change that
+moves away from the model now fails CI instead of passing silently.  The
+check is not vacuous: with the `--queue-stopping` guard disabled, trace 2
+(`p1 p2 k p3 p4 p5 p6 f`) fails, because the Lisp starts jobs 3 and 4 while
+job 1 is still stopping, where the model starts only job 1.
