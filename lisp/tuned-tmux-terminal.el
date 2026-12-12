@@ -175,6 +175,19 @@ A buffer with edits of its own never is."
                   (frame-list))
     (tuned-tmux-revert-changed-files)))
 
+;;; Keys
+
+(defconst tuned-tmux--keys '(("\e[1;5P" . [C-f1]) ("\e[1;5Q" . [C-f2])
+                             ("\e[1;5R" . [C-f3]) ("\e[1;5S" . [C-f4]))
+  "What tmux sends for Control with F1 to F4.
+Emacs does not decode these under a screen or tmux TERM.")
+
+(defun tuned-tmux--decode-keys ()
+  "Teach this terminal `tuned-tmux--keys'."
+  (when (tuned-tmux-p)
+    (dolist (key tuned-tmux--keys)
+      (define-key input-decode-map (car key) (cdr key)))))
+
 ;;; Mode
 
 (defvar tuned-tmux--saved-clipboard nil
@@ -204,7 +217,8 @@ A buffer with edits of its own never is."
         (when (tuned-tmux-paste-command)
           (setq interprogram-paste-function #'tuned-tmux--paste))
         (add-function :after after-focus-change-function
-                      #'tuned-tmux--focus-changed))
+                      #'tuned-tmux--focus-changed)
+        (tuned-tmux--decode-keys))
     (when tuned-tmux--saved-clipboard
       (setq interprogram-cut-function (car tuned-tmux--saved-clipboard)
             interprogram-paste-function (cdr tuned-tmux--saved-clipboard)

@@ -184,5 +184,15 @@
     (should (eq interprogram-cut-function cut))
     (should (eq interprogram-paste-function paste))))
 
+(ert-deftest tuned-tmux-decodes-control-function-keys ()
+  "Inside tmux C-<f4> arrives as a key; outside nothing is defined."
+  (let ((input-decode-map (make-sparse-keymap)))
+    (cl-letf (((symbol-function 'tuned-tmux-p) #'ignore))
+      (tuned-tmux--decode-keys)
+      (should-not (vectorp (lookup-key input-decode-map "\e[1;5S"))))
+    (cl-letf (((symbol-function 'tuned-tmux-p) (lambda () t)))
+      (tuned-tmux--decode-keys)
+      (should (equal (lookup-key input-decode-map "\e[1;5S") [C-f4])))))
+
 (provide 'tuned-tmux-terminal-tests)
 ;;; tuned-tmux-terminal-tests.el ends here
