@@ -229,6 +229,21 @@
   (run-with-idle-timer 0.5 nil #'xueliang-term-ivy))
 
 ;; ============================================================
+;; The mode line: the full profile's, loaded once idle
+;; ============================================================
+;; It brings `tuned-spinner' along, about 30 ms in all: not on the way to the
+;; first screen, nor before the keys typed meanwhile.
+(defvar tuned-modeline-icons)
+(declare-function tuned-modeline-mode "tuned-modeline")
+
+(defun xueliang-term-modeline ()
+  "Turn on `tuned-modeline-mode'."
+  ;; A terminal cannot say what its font has; this one has a Nerd Font.
+  (setq tuned-modeline-icons t)
+  (when (tuned-load-module 'tuned-modeline)
+    (tuned-protect "tuned-modeline-mode" (lambda () (tuned-modeline-mode 1)))))
+
+;; ============================================================
 ;; Evil and the keys
 ;; ============================================================
 (setq evil-want-keybinding nil
@@ -299,6 +314,10 @@
     (evil-ex-define-cmd "Gblame" #'tuned-gblame)
     (dolist (cmd '("vs" "vsplit")) (evil-ex-define-cmd cmd #'xueliang-split-right))
     (dolist (cmd '("sp" "split")) (evil-ex-define-cmd cmd #'xueliang-split-below))
+    ;; After the key bindings: winum, on there, edits the mode line it finds.
+    (if noninteractive
+        (xueliang-term-modeline)
+      (run-with-idle-timer 0.1 nil #'xueliang-term-modeline))
     ;; Personal files add their own SPC keys (SPC y).
     (run-with-idle-timer 0.5 nil #'xueliang-term-load-personal)))
 (declare-function xueliang-leader-setup "xueliang-commands")
