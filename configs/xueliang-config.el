@@ -9,11 +9,11 @@
 ;; The same font weight looks different per platform: `semi-bold' is right on
 ;; macOS, while Windows needs `medium' to get the same visual weight.
 (defconst xueliang-font-weight (if xueliang-win-p 'medium 'medium))
-(defvar xueliang-dotfiles-dir "~/workspace/dotfiles/"
-  "The author's own dotfiles checkout, where the justfile recipes live.")
+;; The leader keys and their commands, shared with the terminal editor.
+(load (expand-file-name "xueliang-commands"
+                        (file-name-directory (or load-file-name buffer-file-name)))
+      nil t)
 (defvar xueliang-links-file "~/workspace/xzhong-links.txt")
-(defvar xueliang-personal-el-pattern "~/workspace/life-notes/*.el"
-  "Wildcard for my personal Emacs Lisp files, loaded after this file.")
 ;; ============================================================
 ;; Util functions
 ;; ============================================================
@@ -89,11 +89,6 @@ line can be switched off without deleting it."
 (defun xueliang-flash-yanked-text (beg end &rest _)
   (when (called-interactively-p 'any)
     (pulse-momentary-highlight-region beg end 'xueliang-yank-flash)))
-
-;; Split and move into the new window, like vim's :vs / :sp
-(defun xueliang-split-right () (interactive) (select-window (split-window-right)))
-
-(defun xueliang-split-below () (interactive) (select-window (split-window-below)))
 
 ;; Vim's `x' on an empty line does nothing.  Evil's operator motion instead
 ;; signals `end-of-line', and `evil-motion-range' logs it as a message for
@@ -206,23 +201,6 @@ Not in a posframe: its size is fixed in `tuned-ivy', so `ivy-height' stays."
   (unless (bound-and-true-p ivy-posframe-mode)
     (setq ivy-height (max 5 (round (* 0.382 (frame-height)))))))
 
-;; Project search: ripgrep where it is installed, git grep where it is not
-;; (git is on Windows too).  `SPC p s', `SPC s p' and `SPC *' all go through it.
-(defun xueliang-search-project (&optional initial)
-  "Search the project with ripgrep, or with git grep where ripgrep is not installed.
-INITIAL is the text the search starts with."
-  (interactive)
-  (if (executable-find "rg")
-      (counsel-rg initial)
-    (counsel-git-grep initial)))
-
-;; `SPC *': like Vim's <leader>*, search the project for the symbol
-;; under the cursor.  No symbol under point just opens an empty prompt.
-(defun xueliang-search-project-at-point ()
-  "Search the project for the symbol at point."
-  (interactive)
-  (xueliang-search-project (thing-at-point 'symbol t)))
-
 ;; ============================================================
 ;; Dabbrev for CJK and large buffers
 ;; ============================================================
@@ -269,19 +247,6 @@ would be whole sentences, and in buffers larger than
                                      #'xueliang-cape-dabbrev
                                      #'cape-file)
                     t)))
-
-(defun xueliang-insert-snippet ()
-  "Insert a yasnippet for the current mode (Spacemacs SPC i s)."
-  (interactive)
-  (require 'yasnippet)
-  (yas-minor-mode 1)
-  (yas-insert-snippet))
-
-(defun xueliang-new-snippet ()
-  "Create a new yasnippet for the current mode."
-  (interactive)
-  (require 'yasnippet)
-  (yas-new-snippet))
 
 ;; Layout stays  | sidebar | code window |  : open the file in the code
 ;; window, never in Git status, eshell, the tagbar or another special
@@ -352,11 +317,6 @@ window goes with the buffer, as `kill-buffer-and-window' does."
 ;; ============================================================
 ;; Helper functions
 ;; ============================================================
-(defun xueliang-cd-current-dir ()
-  "cd to directory of current buffer/file." (interactive)
-  (when buffer-file-name
-    (cd (file-name-directory buffer-file-name))
-    (message "pwd: %s" default-directory)))
 
 (defun xueliang-complete-line ()
   "Like vim's Blines completion." (interactive)
@@ -499,34 +459,6 @@ the tagbar there, bringing a hidden tab to the front.  Without the panel,
                                         (split-string (buffer-substring start end))))))
 
 (declare-function tuned-scratch-buffer "tuned-scratch-buffer" ())
-
-(defun xueliang-open-scratch-buffer-window ()
-  "Show the persistent scratch buffer on the right, or jump to it.
-With `tuned-panel-mode' on, `tuned-scratch-buffer' shows its own
-*tuned-scratch* as a tab of the side panel instead; *scratch* is unchanged."
-  (interactive)
-  (if (bound-and-true-p tuned-panel-mode)
-      (tuned-scratch-buffer)
-    (let ((buffer (get-scratch-buffer-create)))
-      (if-let* ((window (get-buffer-window buffer t)))
-          (select-window window)
-        (xueliang-split-right)
-        (switch-to-buffer buffer)))))
-
-(defun xueliang-git-status-window ()
-  "Open my Git status, preferring a right split." (interactive)
-  (setq-local split-width-threshold 10) ; prefer vsplit
-  (xueliang-cd-current-dir)
-  (tuned-git-status))
-
-(defun xueliang-just-run (&rest args)
-  "Run `just' with ARGS in the dotfiles, asynchronously.
-ARGS are the recipe and its arguments.  Output streams into
-`*compilation*', so `next-error' jumps to the failing file:line, the
-buffer keeps the log, and a failed recipe stays visible instead of
-disappearing with the shell command's temporary buffer."
-  (let ((default-directory (expand-file-name xueliang-dotfiles-dir)))
-    (compile (mapconcat #'identity (cons "just" args) " "))))
 
 ;; ============================================================
 ;; org-indent spinner - a single dot after org-indent's lighter while it works
@@ -1141,18 +1073,6 @@ ARGS are the arguments of `ivy-read'; other callers' are left as they are."
 (declare-function tuned-panel--role "tuned-panel" (buffer))
 (defvar tuned-panel--opening-tool)
 
-(defun xueliang-eshell-open ()
-  "Open eshell in the current file's directory, ready to type.
-With `tuned-panel-mode' on, eshell is a tab of the side panel.
-Otherwise `tuned-windows-mode' splits the window: eshell reuses its own
-window when it has one and never replaces Git status, Dired or the tagbar."
-  (interactive)
-  (xueliang-cd-current-dir)
-  (if (bound-and-true-p tuned-panel-mode)
-      (tuned-eshell)
-    (eshell))
-  (evil-append-line 1))
-
 (defun xueliang-eshell-popup ()
   "Open eshell in the current file's directory, or toggle its panel.
 With `tuned-panel-mode' on, eshell is a tab of the side panel: when that
@@ -1218,17 +1138,10 @@ built-in mode such as `text-mode' costs nothing and is kept."
   (with-current-buffer (get-scratch-buffer-create)
     (persistent-scratch-mode 1)))
 
-;; One-line commands
-(defun xueliang-find-file-in-dotfiles () (interactive)
-  (let ((default-directory xueliang-dotfiles-dir)) (call-interactively #'find-file)))
 (defun xueliang-replace-tab-trailing-spaces () (interactive)
   (untabify (point-min) (point-max)) (delete-trailing-whitespace))
 (defun xueliang-dired-jump () (interactive)
   (tuned-dired default-directory) (dired-hide-details-mode -1) (hl-line-mode 1))
-(defun xueliang-just-make ()
-  "Run `just all' in the dotfiles, asynchronously."
-  (interactive)
-  (xueliang-just-run "all"))
 
 (defun xueliang-daily-websites ()
   "Run the `daily-websites' recipe, asynchronously."
@@ -1296,19 +1209,8 @@ built-in mode such as `text-mode' costs nothing and is kept."
 ;; ============================================================
 ;; Leader keys on top of the Spacemacs defaults
 ;; ============================================================
-;; Only the commands defined here; Spacemacs-position keys are in
-;; tuned-key-bindings.el
-(defun xueliang-leader (&rest specs)
-  "Bind KEY LABEL COMMAND triples from SPECS under the SPC leader."
-  (while specs
-    (keymap-set tuned-leader-map (pop specs) (cons (pop specs) (pop specs)))))
 
-(xueliang-leader "'"   "eshell"         #'xueliang-eshell-open ; here, ready to type
-           "b s" "scratch window" #'xueliang-open-scratch-buffer-window
-           "c c" "just all"       #'xueliang-just-make
-           "f p" "dotfiles"       #'xueliang-find-file-in-dotfiles
-           "g b" "blame"          #'tuned-gblame
-           "g g" "git status"     #'xueliang-git-status-window)
+(xueliang-leader-setup)
 
 ;; ============================================================
 ;; Opening files without waiting for git
