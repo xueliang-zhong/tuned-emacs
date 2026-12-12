@@ -509,7 +509,7 @@ showing it."
 
 ;; Gstatus is the one command here that opens the status view.  Its autoload
 ;; keeps this file usable without loading the status buffer's rendering code.
-(autoload 'tuned-git-status "tuned-git-status")
+(autoload 'tuned-git-status "tuned-git-status" nil t)
 (defalias 'Gstatus 'tuned-git-status)
 
 (with-eval-after-load 'evil
