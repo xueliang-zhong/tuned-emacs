@@ -38,3 +38,6 @@ Tuned.Spec.modeline_blend_between
 Tuned.Spec.parity_unexplained_nil_iff
 Tuned.Spec.parity_equivalent_iff
 Tuned.Spec.parity_stale_nil_iff
+Tuned.Spec.window_never_into_a_panel
+Tuned.Spec.window_point_keeps_its_window
+Tuned.Spec.window_tools_keep_their_windows

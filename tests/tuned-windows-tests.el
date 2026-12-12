@@ -5,6 +5,7 @@
 ;; window configuration and kills the buffers it made.
 
 (require 'ert)
+(require 'cl-lib)
 (require 'tuned-windows)
 
 (defun tuned-windows-test--kill (buffers)
@@ -571,6 +572,31 @@ override that request."
                        (buffer-name other))))
       (kill-buffer other)))
   (should-not (tuned-windows--coordinated-buffer-p "no such buffer")))
+
+(ert-deftest tuned-windows-new-window-stays-out-of-the-panels ()
+  "With point in a side window and no source window, split the editing area."
+  (let ((dired (get-buffer-create "*tuned-dired: windows-test*"))
+        (other (get-buffer-create "*windows-test-other*")))
+    (unwind-protect
+        (save-window-excursion
+          (with-current-buffer dired (special-mode))
+          (with-current-buffer other (special-mode))
+          (let ((ignore-window-parameters t))
+            (delete-other-windows))
+          (set-window-buffer nil other)
+          (let ((main (selected-window))
+                (side (display-buffer-in-side-window
+                       dired '((side . left) (window-width . 16)))))
+            (select-window side)
+            (let ((new (tuned-windows-new-window 'right)))
+              (should-not (window-parameter new 'window-side))
+              (should (eq (window-parent new) (window-parent main)))
+              (delete-window new))
+            ;; No room to split: an editing window, still not the panel.
+            (cl-letf (((symbol-function 'tuned-windows--split) #'ignore))
+              (should (eq (tuned-windows-new-window 'right) main)))))
+      (kill-buffer dired)
+      (kill-buffer other))))
 
 (provide 'tuned-windows-tests)
 ;;; tuned-windows-tests.el ends here

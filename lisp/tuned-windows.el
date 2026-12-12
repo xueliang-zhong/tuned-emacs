@@ -321,21 +321,40 @@ taking an unrelated one."
            (lambda (window)
              (tuned-windows--reusable-p window role roles)))))))
 
+(defun tuned-windows--ordinary-p (window)
+  "Non-nil when WINDOW is one of the editing area's: no side, not dedicated."
+  (and (not (window-parameter window 'window-side))
+       (not (window-dedicated-p window))))
+
 (defun tuned-windows--split-parent ()
   "Return the window to split for a new window.
-Prefer the selected source window, then the most recently used
-source window, then a non-side non-dedicated window, and finally
-the frame root.  A special window is never chosen in place of a
-source window."
+Prefer the selected source window, then the most recently used source
+window, then the selected window or the most recently used one that is
+ordinary.  The frame root is for a frame with no ordinary window at all:
+splitting it would put the new window outside the side windows."
   (let ((selected (selected-window)))
     (or (and (tuned-windows-source-window-p selected) selected)
-        (car (sort (seq-filter #'tuned-windows-source-window-p
-                               (window-list nil 'nomini))
-                   (lambda (a b) (> (window-use-time a) (window-use-time b)))))
-        (and (not (window-parameter selected 'window-side))
-             (not (window-dedicated-p selected))
-             selected)
+        (tuned-windows--most-recent-window #'tuned-windows-source-window-p)
+        (and (tuned-windows--ordinary-p selected) selected)
+        (tuned-windows--most-recent-window #'tuned-windows--ordinary-p)
         (frame-root-window))))
+
+(defun tuned-windows--last-resort ()
+  "The window to use when no split is possible.
+An ordinary window: not the selected one and not a tool's when there is
+such a window, else not the selected one, else any; the selected window
+only when the frame has no ordinary window."
+  (let* ((other (lambda (window)
+                  (and (not (eq window (selected-window)))
+                       (tuned-windows--ordinary-p window))))
+         (spare (lambda (window)
+                  (and (funcall other window)
+                       (not (memq (tuned-windows-window-role window)
+                                  tuned-windows-respected-roles))))))
+    (or (tuned-windows--most-recent-window spare)
+        (tuned-windows--most-recent-window other)
+        (tuned-windows--most-recent-window #'tuned-windows--ordinary-p)
+        (selected-window))))
 
 (defun tuned-windows--split (parent direction)
   "Split PARENT in DIRECTION and return the new window, or nil.
@@ -363,10 +382,10 @@ can close it again."
          (window (tuned-windows--split parent direction))
          (created (window-live-p window)))
     (unless created
-      ;; A frame too small for a split: use the selected window as the last
-      ;; resort rather than failing to display anything.  It was not created
-      ;; here, so it is not marked as ours.
-      (setq window (selected-window)))
+      ;; A frame too small for a split: use a window there is rather than
+      ;; failing to display anything.  It was not created here, so it is not
+      ;; marked as ours.
+      (setq window (tuned-windows--last-resort)))
     (when created
       (set-window-parameter window 'tuned-windows--created t))
     window))

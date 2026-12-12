@@ -1,3 +1,4 @@
+import Tuned.OpenWindow
 import Tuned.Parity
 import Tuned.TextWidth
 import Tuned.WrapIndex
@@ -219,6 +220,39 @@ def parityReport (text : String) : List String :=
       fun p => "U\t" ++ p.1 ++ "\t" ++ p.2) ++
     ((Tuned.Parity.stale a b allowed).map fun d => "S\t" ++ d.1 ++ "\t" ++ d.2)
 
+def parseRole : String → Tuned.OpenWindow.Role
+  | "source" => .source
+  | "preview" => .preview
+  | "dired" => .dired
+  | "git-status" => .gitStatus
+  | "tagbar" => .tagbar
+  | "eshell" => .eshell
+  | "home" => .home
+  | _ => .other
+
+/-- A window as `role,side,dedicated,selected,shows,splits`. -/
+def parseWin (text : String) : Option Tuned.OpenWindow.Win :=
+  match text.splitOn "," with
+  | [r, a, d, s, h, p] =>
+      some ⟨parseRole r, a == "1", d == "1", s == "1", h == "1", p == "1"⟩
+  | _ => none
+
+/-- `before|after\t<roles>\t<win>;<win>…\t<room>`, most recently used first. -/
+def renderOpen (line : String) : String :=
+  match splitTabs line with
+  | [which, roles, wins, room] =>
+      let ws := (wins.splitOn ";").filterMap parseWin
+      let rs := (roles.splitOn ",").map parseRole
+      let free := room == "1"
+      let choice := if which == "before"
+        then Tuned.OpenWindow.before rs free ws
+        else Tuned.OpenWindow.choose rs free ws
+      match choice with
+      | .show w => s!"show {ws.idxOf w}"
+      | .beside w => s!"beside {ws.idxOf w}"
+      | .besideRoot => "root"
+  | _ => "?"
+
 def readInput (args : List String) : IO String :=
   match args with
   | f :: _ => IO.FS.readFile f
@@ -285,4 +319,5 @@ def main (args : List String) : IO Unit := do
         for line in parityReport block do
           IO.println line
         IO.println "end"
+  | "open" => runLines text fun line => IO.println (renderOpen line)
   | _ => IO.println "unknown command"

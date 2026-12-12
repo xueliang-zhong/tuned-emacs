@@ -184,4 +184,16 @@
 	 "Tuned.Spec.parity_stale_nil_iff")
 	:level "diff" :deps
 	("tuned-parity-check" "tuned-parity--table") :fingerprint
-	"32900cd0a68c7127a82c0e5dd4e5af9010ab40c6b11577c9af0536f3276c1f76"))
+	"32900cd0a68c7127a82c0e5dd4e5af9010ab40c6b11577c9af0536f3276c1f76")
+ (:lisp "tuned-dired--target-window" :lean "Tuned.OpenWindow.choose"
+	:theorem "Tuned.OpenWindow.never_into_a_panel" :spec
+	("Tuned.Spec.window_never_into_a_panel"
+	 "Tuned.Spec.window_point_keeps_its_window"
+	 "Tuned.Spec.window_tools_keep_their_windows")
+	:level "diff" :deps
+	("tuned-dired--target-window" "tuned-dired--new-window"
+	 "tuned-windows-new-window" "tuned-windows--split-parent"
+	 "tuned-windows--last-resort" "tuned-windows--ordinary-p"
+	 "tuned-windows-reusable-window" "tuned-windows--reusable-p")
+	:fingerprint
+	"12139ff2f212380477374a445777806221a3110acae0688006fa8e8df67f4454"))

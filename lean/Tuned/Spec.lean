@@ -24,6 +24,7 @@ import Tuned.TmuxNav
 import Tuned.TmuxSync
 import Tuned.Modeline
 import Tuned.Parity
+import Tuned.OpenWindow
 
 namespace Tuned.Spec
 
@@ -280,5 +281,39 @@ theorem parity_stale_nil_iff (a b : Tuned.Parity.Table)
       ∀ d ∈ allowed, ∃ p, Tuned.Parity.look a p ≠ Tuned.Parity.look b p ∧
         (Tuned.Parity.look a p, Tuned.Parity.look b p) = d :=
   Tuned.Parity.stale_nil_iff a b allowed
+
+/-! ## Splits: where a file from Dired goes -/
+
+theorem window_never_into_a_panel (roles : List Tuned.OpenWindow.Role)
+    (room : Bool) (ws : List Tuned.OpenWindow.Win)
+    (none_shows : ∀ x ∈ ws, x.shows = false)
+    (editing : ∃ w ∈ ws, w.ordinary = true) :
+    (∃ w, w.ordinary = true ∧
+        Tuned.OpenWindow.choose roles room ws = .show w) ∨
+      (∃ p, p.ordinary = true ∧
+        Tuned.OpenWindow.choose roles room ws = .beside p) :=
+  Tuned.OpenWindow.never_into_a_panel roles room ws none_shows editing
+
+theorem window_point_keeps_its_window (roles : List Tuned.OpenWindow.Role)
+    (room : Bool) (ws : List Tuned.OpenWindow.Win)
+    (none_shows : ∀ x ∈ ws, x.shows = false)
+    (other : ∃ w ∈ ws, w.ordinary = true ∧ w.selected = false)
+    {t : Tuned.OpenWindow.Win}
+    (h : Tuned.OpenWindow.choose roles room ws = .show t) :
+    t.selected = false :=
+  Tuned.OpenWindow.point_keeps_its_window roles room ws none_shows other h
+
+theorem window_tools_keep_their_windows (roles : List Tuned.OpenWindow.Role)
+    (room : Bool) (ws : List Tuned.OpenWindow.Win)
+    (none_shows : ∀ x ∈ ws, x.shows = false)
+    (roles_plain : ∀ r ∈ roles, r.respected = false)
+    {t : Tuned.OpenWindow.Win}
+    (h : Tuned.OpenWindow.choose roles room ws = .show t)
+    (tool : t.role.respected = true) (editing : ∃ w ∈ ws, w.ordinary = true) :
+    (∀ p, Tuned.OpenWindow.parent ws = some p → p.splits = false) ∧
+      ∀ w ∈ ws, w.ordinary = true → w.selected = false →
+        w.role.respected = true :=
+  Tuned.OpenWindow.tools_keep_their_windows roles room ws none_shows
+    roles_plain h tool editing
 
 end Tuned.Spec

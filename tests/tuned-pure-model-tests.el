@@ -21,6 +21,7 @@
 (require 'tuned-modeline)
 (require 'tuned-tmux-terminal)
 (require 'tuned-parity)
+(require 'tuned-windows)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
 ;; file.  Point it at a temporary file so the tests never touch the real list.
 (defvar recentf-save-file)
@@ -557,6 +558,125 @@ The caller must delete the file."
     (should (equal (tuned-pure-model--run
                     "parity" (list (mapconcat #'identity cases "\n===\n")))
                    (nreverse expected)))))
+
+;;; Window choice: real layouts against the proven models
+
+(defun tuned-pure-model--window-buffer (name mode)
+  "A buffer called NAME in MODE."
+  (let ((buffer (get-buffer-create name)))
+    (with-current-buffer buffer
+      (unless (derived-mode-p mode)
+        (funcall mode)))
+    buffer))
+
+(defun tuned-pure-model--one-window ()
+  "Leave the frame with one ordinary, undedicated window."
+  (let ((ignore-window-parameters t))
+    (select-window (seq-find (lambda (window)
+                               (not (window-parameter window 'window-side)))
+                             (window-list)))
+    (dolist (window (window-list))
+      (unless (eq window (selected-window))
+        (delete-window window))))
+  (set-window-dedicated-p (selected-window) nil)
+  (set-window-parameter nil 'tuned-panel nil))
+
+(defun tuned-pure-model--open-case (roles buffers main second panel selected room)
+  "Build a layout and ask `tuned-dired--target-window' where a file goes.
+MAIN is (ROLE . DEDICATED), SECOND a role or nil, PANEL non-nil for a Dired
+side window, SELECTED the index of the selected window and ROOM whether a
+split can succeed.  ROLES is what the model is told the caller accepts, and
+BUFFERS maps a role to a buffer.  Return (LINE . RESULT), or nil."
+  (tuned-pure-model--one-window)
+  (set-window-buffer nil (cdr (assoc (car main) buffers)))
+  (let ((windows (list (list (selected-window) (car main) (cdr main)))))
+    (when second
+      (let ((window (split-window (selected-window) nil 'right)))
+        (set-window-buffer window (cdr (assoc second buffers)))
+        (setq windows (append windows (list (list window second nil))))))
+    (when panel
+      (let ((window (display-buffer-in-side-window
+                     (cdr (assoc "dired" buffers))
+                     '((side . left) (window-width . 16)))))
+        (set-window-dedicated-p window nil)
+        (setq windows (append windows (list (list window "dired" nil))))))
+    (when (< selected (length windows))
+      (set-window-dedicated-p (car (car windows)) (cdr main))
+      ;; Use order, which the model's list follows: the selected window first.
+      (let* ((current (nth selected windows))
+             (order (cons current (remq current windows)))
+             (file (tuned-pure-model--window-buffer "model-file.el"
+                                                    'emacs-lisp-mode))
+             (before (window-list nil 'nomini))
+             (split (symbol-function 'tuned-windows--split))
+             (parent nil))
+        (dolist (entry (reverse order))
+          (select-window (car entry)))
+        (let* ((target
+                (cl-letf (((symbol-function 'tuned-windows--split)
+                           (lambda (from direction)
+                             (setq parent from)
+                             (and room (funcall split from direction)))))
+                  (if (memq 'preview roles)
+                      (tuned-dired--target-window file t)
+                    (tuned-dired--target-window file))))
+               (index (lambda (window)
+                        (seq-position order window
+                                      (lambda (entry w) (eq (car entry) w))))))
+          (cons (format
+                 "choose\t%s\t%s\t%d"
+                 (mapconcat #'symbol-name roles ",")
+                 (mapconcat
+                  (lambda (entry)
+                    (format "%s,%d,%d,%d,0,%d"
+                            (nth 1 entry)
+                            (if (window-parameter (car entry) 'window-side) 1 0)
+                            (if (nth 2 entry) 1 0)
+                            (if (eq (car entry) (car current)) 1 0)
+                            (if room 1 0)))
+                  order ";")
+                 (if room 1 0))
+                (cond ((memq target before)
+                       (format "show %d" (funcall index target)))
+                      ;; A lone dedicated window is the frame's root too:
+                      ;; splitting it is the model's split of the root.
+                      ((and (funcall index parent)
+                            (tuned-windows--ordinary-p parent))
+                       (format "beside %d" (funcall index parent)))
+                      (t "root"))))))))
+
+(ert-deftest tuned-pure-model-open-window-agrees ()
+  "Over every small layout a file goes where the proven model says."
+  (tuned-pure-model--assert-source 'tuned-windows)
+  (let ((buffers
+         (list (cons "source" (tuned-pure-model--window-buffer
+                               "model-source.el" 'emacs-lisp-mode))
+               (cons "preview" (tuned-pure-model--window-buffer
+                                "*tuned-dired-preview-model*" 'special-mode))
+               (cons "dired" (tuned-pure-model--window-buffer
+                              "*tuned-dired: model*" 'special-mode))
+               (cons "git-status" (tuned-pure-model--window-buffer
+                                   "*git-status: model*" 'special-mode))
+               (cons "other" (tuned-pure-model--window-buffer
+                              "*model-other*" 'special-mode))))
+        (names '("source" "preview" "dired" "git-status" "other"))
+        cases expected)
+    (unwind-protect
+        (dolist (roles '((source) (source preview)))
+          (dolist (main names)
+            (dolist (dedicated '(nil t))
+              (dolist (second (cons nil names))
+                (dolist (panel '(nil t))
+                  (dotimes (selected 3)
+                    (dolist (room '(t nil))
+                      (when-let* ((case (tuned-pure-model--open-case
+                                         roles buffers (cons main dedicated)
+                                         second panel selected room)))
+                        (push (car case) cases)
+                        (push (cdr case) expected)))))))))
+      (tuned-pure-model--one-window))
+    (should (> (length cases) 800))
+    (tuned-pure-model--compare "open" (nreverse cases) (nreverse expected))))
 
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

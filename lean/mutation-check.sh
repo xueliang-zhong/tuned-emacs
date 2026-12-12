@@ -168,5 +168,20 @@ assert old in text, "parity allowance test not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
 expect_caught "an unlisted configuration difference passes" tuned-pure-model-tests.el
+reset_lisp
+
+# A new window must not be split off the frame root while an editing window
+# exists.
+python3 - "$tmp/lisp/tuned-windows.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "(tuned-windows--most-recent-window #'tuned-windows--ordinary-p)\n        (frame-root-window))))"
+new = "(frame-root-window))))"
+assert old in text, "split parent fallback not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "a new window is split off the whole frame" tuned-pure-model-tests.el
+reset_lisp
 
 echo "all mutations caught"
