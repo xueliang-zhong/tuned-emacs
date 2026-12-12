@@ -42,7 +42,11 @@ unused modules are already left out (`tuned-eshell-unused-modules').  Its time i
 still measured and logged.")
     (tuned-dired . "the first call loads dired, about 30 ms; the idle preload that hid
 this was removed on purpose, as it stuttered while idle.  Its time is still
-measured and logged."))
+measured and logged.")
+    (tuned-sk-insert-snippet . "the first call loads yasnippet and the snippets of the current
+mode, about 100 ms on the Linux CI runner; the library alone is over the
+budget, and nothing prepares it while idle.  Its time is still measured and
+logged."))
   "Commands measured and logged but not held to the budget, each with the reason.
 The reason is a decision, not a bug to fix silently: change it on purpose.")
 
