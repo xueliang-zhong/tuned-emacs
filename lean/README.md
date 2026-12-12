@@ -15,6 +15,21 @@ lake build
 The project uses Lean 4.36 (`lean/lean-toolchain`) and has no external
 dependencies.
 
+`lake build` also builds `async-queue-check`, the executable used by the
+differential test in `../tests/tuned-async-queue-model-tests.el`:
+
+```sh
+cd lean
+lake exe async-queue-check traces.txt
+```
+
+Each line of `traces.txt` is one operation trace (`pN` push, `f` finish,
+`c` clear, `k` polite clear, `s` the stopped process has gone); the program
+prints the observed queue state for each line.  The ERT test writes random
+traces, runs both the executable and the real Lisp queue, and compares the
+observations.  The CI job `.github/workflows/tuned-lean.yml` runs `lake build`
+and that test.
+
 ## Modules
 
 | Module | Lisp feature | What is proved |
@@ -24,7 +39,7 @@ dependencies.
 | `Tuned.SpinnerModeLine` | `tuned-spinner--slot-draw`, `--pad-frame` | The label area never shrinks across labels; padding makes every frame the width of the widest frame; `%` escaping produces only `%%` pairs. |
 | `Tuned.RingBuffer` | `tuned-perf--record`, `--events`, `--dropped` | Capacity is never exceeded; event count is `min(total, capacity)`; the oldest-first order; the write index stays in `[0, capacity)`; the index after `n` writes is `n % capacity`; overwrite count. |
 | `Tuned.AsyncAttempts` | `tuned-async-attempts` | First zero exit short-circuits, non-zero exits and failed starts fall through, the last attempt always finishes, `on-done` runs exactly once (including no thunks), and at most one attempt is invoked per offered thunk. |
-| `Tuned.AsyncQueue` | `tuned-async--queue-start/push/clear` | FIFO service order (`served` is a prefix of the enqueue order); no duplicate service with distinct jobs; at most one running job; a drain only when empty; at most one drain; a cleared queue has nothing left to start. |
+| `Tuned.AsyncQueue` | `tuned-async--queue-start/push/clear` | Enqueue, start, complete, drain, abortive clear, polite clear and stop are all transitions.  FIFO: `served` is a subsequence of the enqueue log and a start takes the head; no job is served twice.  One key has at most one live process: `running` and `stopping` are mutually exclusive, a start requires both empty, and a push during a polite stop stays queued (`at_most_one_live_process`, `start_impossible_while_stopping`).  A drain needs an empty entry and removes it, so a second drain without a push is impossible.  The synchronous reference queue gives the same observation (`ref_observation`); a mutation that drops the stop guard is refuted by `blind_breaks_the_bound`. |
 | `Tuned.TextWidth` | `tuned-jobs--truncate`, `tuned-completion--pad-right`, `tuned-gblame--pad` | A positive target is respected; the zero-width counterexample; padding never truncates and is a lower bound; the original text is a prefix. |
 | `Tuned.WrapIndex` | `tuned-completion--move`, `tuned-panel--step` | The wrapped index is in `[0, count)`; previous/next wrap boundaries; repeated moves compose; one-element and full-turn boundaries. |
 | `Tuned.DiredPreview` | `tuned-dired-preview--clip` | At most `limit` lines survive; short text is unchanged; long text keeps exactly `limit` lines; only the last kept line gets the ellipsis; the first `limit - 1` lines are untouched. |
@@ -55,6 +70,36 @@ dependencies.
 * A few Lean arithmetic operations are total where Emacs Lisp signals:
   `Nat`/`Int` `% 0` does not divide by zero.  The relevant callers guard the
   zero case; the module headers say where that matters.
+
+## Principles
+
+The part most worth getting right is deciding *what* to prove.  Good
+properties fall into roughly five classes, and any function can be checked
+against each of them:
+
+* Round-trip: printing and then parsing returns the original value, as with
+  the log fields in `Tuned.GitPorcelain`.
+* Preservation: nothing is lost, duplicated, or reordered, as in
+  `Tuned.OrgIndentRuns` and the tagbar flattening.
+* Bounds: indices stay in range, widths stay within the limit, buffers stay
+  within capacity.
+* Idempotence: cleaning twice is the same as cleaning once.
+* Equivalence: the fast implementation agrees with the slow, direct one.
+  This covers caches, early exits, and asynchronous rewrites.
+
+The fifth class suits tuned-emacs in particular.  The project's main line is
+replacing synchronous code with faster or asynchronous code, so the original
+is a ready-made specification: whatever the synchronous version produces,
+the asynchronous version should eventually produce under any interleaving of
+events, and on cancellation it should leave the state unchanged or report
+the outcome explicitly.  This is closer to the correctness a user
+experiences than proving internal invariants one at a time.
+
+Two checks are worth making routine when writing theorems.  First, break the
+model on purpose and see whether the theorem fails; if a broken model still
+passes, the theorem constrains nothing.  Second, check whether the
+hypotheses quietly contain the conclusion, as the earlier drain-count
+argument did: it assumed the bound it was meant to prove.
 
 ## Findings
 
