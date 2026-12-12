@@ -33,7 +33,10 @@ jobs:
             | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
+      # In lean/, where lean-toolchain names the version to fetch.  elan has
+      # no default toolchain, so at the repository root both commands fail.
       - name: Show the Lean version
+        working-directory: lean
         run: |
           lean --version
           lake --version
