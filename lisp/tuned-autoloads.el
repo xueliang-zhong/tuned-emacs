@@ -43,9 +43,10 @@ or call the function `tuned-completion-mode'.")
 (autoload 'tuned-completion-mode "tuned-completion"
 "Vim-like in-buffer completion with a small menu.
 
-The manual commands are `tuned-completion-next' and
-`tuned-completion-previous'; in Evil they are already on C-n and C-p.
-The mode controls the automatic preview and the Evil keys.
+`tuned-completion-style' decides which gesture starts it: C-n/C-p (vim),
+also TAB (tab), or an automatic preview after a prefix (prefix).  In Evil
+C-n and C-p are already the completion keys.  While the menu is open, the
+mode's hooks narrow it as you type.
 
 This is a global minor mode.  If called interactively, toggle the
 `Tuned-Completion mode' mode.  If the prefix argument is positive,
@@ -79,12 +80,13 @@ disabled.
 
 (autoload 'tuned-dired-noselect "tuned-dired"
 "Return an `tuned-dired-mode' buffer for DIRECTORY without selecting it.
-The listing starts asynchronously.  An existing `tuned-dired' buffer for
-the same directory is reused.
+A small folder is listed before this returns; a big one starts an
+asynchronous listing.  An existing `tuned-dired' buffer for the same
+directory is reused.
 
 (fn DIRECTORY)")
 (autoload 'tuned-dired "tuned-dired"
-"Visit DIRECTORY in this window with asynchronous Dired listings.
+"Visit DIRECTORY in this window with a fast Dired listing.
 
 (fn DIRECTORY)" t)
 (autoload 'tuned-dired-jump "tuned-dired"
@@ -109,9 +111,11 @@ This is the TAB command.  A file shows its first lines in the preview
 buffer, with the GBlame loader while it loads.  A folder, `.' and `..'
 have no preview; TAB says so and leaves the windows alone." t)
 (autoload 'tuned-dired-mode "tuned-dired"
-"Dired with asynchronous listings and asynchronous previews.
-The buffer uses Dired's own insertion, faces and file operations; only
-reading a directory and refreshing it happen in a subprocess.
+"Dired with fast in-process listings and asynchronous previews.
+The buffer uses Dired's own insertion, faces and file operations.  The
+first listing of a session is asynchronous; afterwards a small local
+folder on macOS or Linux is listed inside Emacs, and a big one in a
+subprocess.
 
 In addition to any hooks its parent mode `dired-mode' might have run,
 this mode runs the hook `tuned-dired-mode-hook', as the final or
@@ -203,9 +207,14 @@ command of the entry picked.  C-g leaves the list." t)
 (register-definition-prefixes "tuned-home" '("tuned-"))
 
 
+;;; Generated autoloads from tuned-idle-preload.el
+
+(register-definition-prefixes "tuned-idle-preload" '("tuned-idle-preload-"))
+
+
 ;;; Generated autoloads from tuned-ivy.el
 
-(register-definition-prefixes "tuned-ivy" '("tuned-ivy--"))
+(register-definition-prefixes "tuned-ivy" '("tuned-ivy-"))
 
 
 ;;; Generated autoloads from tuned-ivy-spinner.el
@@ -317,7 +326,7 @@ penultimate step during initialization.
 
 \\{tuned-lean-mode-map}" t)
 (add-to-list 'auto-mode-alist '("\\.lean\\'" . tuned-lean-mode) t)
-(register-definition-prefixes "tuned-lean" '("tuned-lean--"))
+(register-definition-prefixes "tuned-lean" '("tuned-lean-"))
 
 
 ;;; Generated autoloads from tuned-lookup.el
@@ -382,6 +391,40 @@ works on every Emacs, with or without native compilation.
 ;;; Generated autoloads from tuned-org-babel-async.el
 
 (register-definition-prefixes "tuned-org-babel-async" '("tuned-org-babel-"))
+
+
+;;; Generated autoloads from tuned-org-indent.el
+
+(defvar tuned-org-indent-mode nil
+"Non-nil if Tuned-Org-Indent mode is enabled.
+See the `tuned-org-indent-mode' command
+for a description of this minor mode.
+Setting this variable directly does not take effect;
+either customize it (see the info node `Easy Customization')
+or call the function `tuned-org-indent-mode'.")
+(custom-autoload 'tuned-org-indent-mode "tuned-org-indent" nil)
+(autoload 'tuned-org-indent-mode "tuned-org-indent"
+"Make `org-indent-mode' indent buffers much faster.
+
+Replaces the line pass of org-indent with `tuned-org-indent-add-properties'
+and indents the windows first.
+
+This is a global minor mode.  If called interactively, toggle the
+`Tuned-Org-Indent mode' mode.  If the prefix argument is positive,
+enable the mode, and if it is zero or negative, disable the mode.
+
+If called from Lisp, toggle the mode if ARG is `toggle'.  Enable the
+mode if ARG is nil, omitted, or is a positive number.  Disable the mode
+if ARG is a negative number.
+
+To check whether the minor mode is enabled in the current buffer,
+evaluate `(default-value \\='tuned-org-indent-mode)'.
+
+The mode's hook is called both when the mode is enabled and when it is
+disabled.
+
+(fn &optional ARG)" t)
+(register-definition-prefixes "tuned-org-indent" '("tuned-org-indent-"))
 
 
 ;;; Generated autoloads from tuned-package-fetch.el
@@ -457,11 +500,11 @@ or call the function `tuned-panel-mode'.")
 (autoload 'tuned-panel-mode "tuned-panel"
 "Show the tool buffers in panels at the edges of the frame, with tabs.
 
-Dired and the tagbar are on the left, the quickfix list and the shell of
-`tuned-eshell' at the bottom, and the other tools on the right; see
-`tuned-panel-layout' and the commentary of `tuned-panel'.  The left and
-right panels take the full height of the frame.  With the mode off,
-windows follow `tuned-windows' alone.
+Dired is on the left, the quickfix list, the shell of `tuned-eshell' and
+the async compile at the bottom, and the other tools, the tagbar among
+them, on the right; see `tuned-panel-layout' and the commentary of
+`tuned-panel'.  The left and right panels take the full height of the
+frame.  With the mode off, windows follow `tuned-windows' alone.
 
 This is a global minor mode.  If called interactively, toggle the
 `Tuned-Panel mode' mode.  If the prefix argument is positive, enable the
@@ -641,6 +684,11 @@ disabled.
 
 (fn &optional ARG)" t)
 (register-definition-prefixes "tuned-windows" '("tuned-windows-"))
+
+
+;;; Generated autoloads from tuned-worker.el
+
+(register-definition-prefixes "tuned-worker" '("tuned-worker-"))
 
 ;;; End of scraped data
 
