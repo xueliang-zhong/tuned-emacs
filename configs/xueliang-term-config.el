@@ -289,6 +289,7 @@ in it.  C-x C-f completes a file name and C-x C-l a whole line."
   (tuned-completion-mode 1)
   (keymap-set evil-insert-state-map "TAB" #'tuned-completion-tab)
   ;; `cape' is one of the author's packages; without it, Emacs's own.
+  (autoload 'comint-dynamic-complete-filename "comint" nil t)
   (keymap-set evil-insert-state-map "C-x C-f"
               (if (fboundp 'cape-file) #'cape-file
                 #'comint-dynamic-complete-filename))
