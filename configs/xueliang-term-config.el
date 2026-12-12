@@ -127,7 +127,7 @@
     "ivy" "swiper" "counsel" "orderless" "avy" "winum" "golden-ratio"
     "yasnippet" "yasnippet-snippets" "spacemacs-theme"
     "evil-collection" "magit" "magit-section" "dash" "transient" "with-editor" "llama"
-    "cond-let" "compat")
+    "cond-let" "compat" "cape")
   "The packages the keys call, activated after the first screen.")
 
 (defun xueliang-term-activate-packages ()
@@ -273,6 +273,30 @@
 (keymap-global-set "<remap> <execute-extended-command>" #'xueliang-term-M-x)
 (keymap-global-set "<remap> <swiper>" #'xueliang-term-swiper)
 
+(defun xueliang-term-tab ()
+  "Indent by two spaces: TAB with no completion menu."
+  (interactive)
+  (insert "  "))
+
+(defun xueliang-term-completion ()
+  "The completion menu and keys of the full profile.
+The menu opens by itself two characters into a word; C-n, C-p and TAB move
+in it.  C-x C-f completes a file name and C-x C-l a whole line."
+  (require 'tuned-completion)
+  (setq tuned-completion-tab-fallback #'xueliang-term-tab)
+  (setopt tuned-completion-style 'prefix
+          tuned-completion-auto-prefix 2)
+  (tuned-completion-mode 1)
+  (keymap-set evil-insert-state-map "TAB" #'tuned-completion-tab)
+  (keymap-set evil-insert-state-map "C-x C-f" #'cape-file)
+  (keymap-set evil-insert-state-map "C-x C-l" #'xueliang-complete-line)
+  (keymap-set evil-normal-state-map "C-x C-l" #'xueliang-complete-line))
+(defvar tuned-completion-tab-fallback)
+(defvar tuned-completion-style)
+(defvar tuned-completion-auto-prefix)
+(defvar evil-normal-state-map)
+(declare-function tuned-completion-mode "tuned-completion")
+
 (defun xueliang-term-keys ()
   "Load Evil and every SPC key of the full profile."
   (xueliang-term-activate-packages)
@@ -287,6 +311,7 @@
     ;; through tmux only when tmux.conf passes them on.
     (tuned-protect "function keys" #'xueliang-function-keys-setup)
     (keymap-set evil-insert-state-map "C-v" #'yank)
+    (tuned-protect "completion" #'xueliang-term-completion)
     ;; C-w on into tmux panes, the system clipboard, changed files.
     (when (tuned-load-module 'tuned-tmux-terminal)
       (tuned-protect "tuned-tmux-terminal-mode"

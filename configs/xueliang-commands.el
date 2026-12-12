@@ -50,6 +50,15 @@
 (defalias 'xueliang-insert-snippet #'tuned-sk-insert-snippet)
 (defalias 'xueliang-new-snippet #'tuned-sk-new-snippet)
 
+(defun xueliang-complete-line ()
+  "Like vim's Blines completion." (interactive)
+  (let ((line (xueliang-read-in-order "Complete Line > "
+                                      (split-string (buffer-string) "\n" t)
+                                      (string-trim-right (or (thing-at-point 'line) "")))))
+    (delete-region (line-beginning-position) (line-end-position))
+    ;; Drop font-lock's face properties; redisplay adds them back where needed.
+    (insert (substring-no-properties line))))
+
 (defun xueliang-cd-current-dir ()
   "cd to directory of current buffer/file." (interactive)
   (when buffer-file-name

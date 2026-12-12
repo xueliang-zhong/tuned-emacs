@@ -272,15 +272,6 @@ would be whole sentences, and in buffers larger than
 ;; Helper functions
 ;; ============================================================
 
-(defun xueliang-complete-line ()
-  "Like vim's Blines completion." (interactive)
-  (let ((line (xueliang-read-in-order "Complete Line > "
-                                      (split-string (buffer-string) "\n" t)
-                                      (string-trim-right (or (thing-at-point 'line) "")))))
-    (delete-region (line-beginning-position) (line-end-position))
-    ;; Drop font-lock's face properties; redisplay adds them back where needed.
-    (insert (substring-no-properties line))))
-
 (declare-function tuned-panel-window "tuned-panel" (&optional side frame))
 (declare-function tuned-panel-toggle "tuned-panel" ())
 (declare-function tuned-panel-toggle-side "tuned-panel" (side))

@@ -67,6 +67,14 @@
                          "<f11>" "<f12>" "C-<f4>"))
                       :truncate (default-value 'truncate-lines)
                       :modeline (bound-and-true-p tuned-modeline-mode)
+                      :completion
+                      (list (bound-and-true-p tuned-completion-mode)
+                            (bound-and-true-p tuned-completion-style)
+                            (keymap-lookup evil-insert-state-map "TAB")
+                            (commandp (keymap-lookup evil-insert-state-map
+                                                     "C-x C-f"))
+                            (commandp (keymap-lookup evil-insert-state-map
+                                                     "C-x C-l")))
                       :unbound
                       (seq-remove
                        (lambda (row) (commandp (nth 2 row)))
@@ -93,6 +101,8 @@
               (should (plist-get result :status))
               (should-not (plist-get result :commands))
               (should (> (plist-get result :keys) 100))
+              (should (equal (plist-get result :completion)
+                             '(t prefix tuned-completion-tab t t)))
               (should-not (plist-get result :unbound))
               (should-not (plist-get result :keys-f))
               (should (plist-get result :truncate))
