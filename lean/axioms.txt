@@ -145,3 +145,4 @@ Tuned.Spec.async_eshell_only_offered_run
 Tuned.Spec.async_eshell_no_ghost_calls
 Tuned.Spec.async_eshell_stop_drops_calls
 Tuned.Spec.async_eshell_fire_keeps_calls
+Tuned.Spec.load_path_filter_finishes

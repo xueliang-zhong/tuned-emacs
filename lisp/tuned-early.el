@@ -125,7 +125,10 @@ Returns the file written, or nil."
 (defun tuned-early--filter-load-path (path file suffixes)
   "The directories of PATH that `load' should try for FILE with SUFFIXES.
 For `load-path-filter-function'."
-  (let ((listed (load-path-filter-cache-directory-files path file suffixes))
+  ;; Listing may load a library itself, `regexp-opt' where it is not preloaded:
+  ;; unfiltered, or that load asks this function again, without end.
+  (let ((listed (let ((load-path-filter-function nil))
+                  (load-path-filter-cache-directory-files path file suffixes)))
         kept)
     (dolist (directory path)
       (when (or (memq directory listed)

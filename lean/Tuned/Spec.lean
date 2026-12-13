@@ -956,4 +956,8 @@ theorem async_eshell_fire_keeps_calls (offered : String → Bool)
       s.ran ++ s.pending :=
   Tuned.AsyncEshellCall.fire_keeps_all offered s
 
+theorem load_path_filter_finishes (loaded : Bool) (fuel : Nat) :
+    Tuned.LoadPathFilter.depth true loaded (fuel + 2) true = some 1 :=
+  Tuned.LoadPathFilter.guarded_finishes loaded fuel
+
 end Tuned.Spec

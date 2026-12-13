@@ -78,6 +78,25 @@
       (delete-directory directory t))))
 
 ;; `load' is told to skip only unchanging directories that lack the file.
+;; Where `regexp-opt' is not preloaded, listing the directories loads it, and
+;; that load must not ask the filter again.
+(ert-deftest tuned-early-load-path-filter-loads-its-own-library ()
+  (skip-unless (fboundp 'load-path-filter-cache-directory-files))
+  (let ((lisp (file-name-directory (locate-library "tuned-early")))
+        (form '(progn
+                 (setq load-prefer-newer t)
+                 (setq features (delq 'regexp-opt features))
+                 (fmakunbound 'regexp-opt)
+                 (autoload 'regexp-opt "regexp-opt")
+                 (require 'tuned-early)
+                 (require 'thingatpt)
+                 (require 'ring)
+                 (require 'bytecomp))))
+    (should (zerop (call-process
+                    (expand-file-name invocation-name invocation-directory)
+                    nil nil nil "-Q" "--batch" "-L" lisp
+                    "--eval" (prin1-to-string form))))))
+
 (ert-deftest tuned-early-load-path-filter-keeps-what-load-needs ()
   (skip-unless (fboundp 'load-path-filter-cache-directory-files))
   (let* ((root (file-name-as-directory (make-temp-file "tuned-early-path-" t)))

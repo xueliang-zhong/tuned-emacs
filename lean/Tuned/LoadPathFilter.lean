@@ -8,6 +8,9 @@ package) and its cached listing lacks the file; every other directory stays.
 
 The property: the first directory holding the file is the same with and
 without the filter.
+
+And `load` must finish: listing the directories loads a library of its own
+(`regexp-opt`, where it is not preloaded), and that load asks the filter.
 -/
 
 namespace Tuned.LoadPathFilter
@@ -53,5 +56,33 @@ theorem keeps_changing_directories (stable listed : Dir → Bool)
     (path : List Dir) (d : Dir) (hd : d ∈ path) (changes : stable d = false) :
     d ∈ filter stable listed path := by
   simp [filter, hd, changes]
+
+/-! ## Re-entry
+
+One `load` while the filter is installed.  The filter needs a library; when
+that is not loaded yet, listing loads it, and that `load` runs the filter
+again if it is still installed.  `fuel` is `max-lisp-eval-depth`: the answer
+is how deep the filter nested, or `none` when the depth ran out.
+
+`guarded` is the filter removing itself while it lists. -/
+
+def depth (guarded loaded : Bool) : Nat → Bool → Option Nat
+  | 0, _ => none
+  | fuel + 1, installed =>
+      if !installed then some 0
+      else if loaded then some 1
+      else (depth guarded loaded fuel (!guarded)).map (· + 1)
+
+/-- The first filter did not finish, whatever the depth allowed. -/
+theorem unguarded_never_finishes (fuel : Nat) :
+    depth false false fuel true = none := by
+  induction fuel with
+  | zero => rfl
+  | succ n ih => simp [depth, ih]
+
+/-- Guarded, the filter runs once, loaded or not. -/
+theorem guarded_finishes (loaded : Bool) (fuel : Nat) :
+    depth true loaded (fuel + 2) true = some 1 := by
+  cases loaded <;> simp [depth]
 
 end Tuned.LoadPathFilter

@@ -491,12 +491,13 @@
  (:lisp "tuned-early--filter-load-path" :lean
 	"Tuned.LoadPathFilter.filter" :theorem
 	"Tuned.LoadPathFilter.finds_the_same" :spec
-	("Tuned.Spec.load_path_filter_finds_the_same") :level "diff"
-	:deps
+	("Tuned.Spec.load_path_filter_finds_the_same"
+	 "Tuned.Spec.load_path_filter_finishes")
+	:level "diff" :deps
 	("tuned-early--filter-load-path"
 	 "tuned-early--stable-directory-p")
 	:fingerprint
-	"1d7e33b835c7167c9edd6690f1b22a49f3b028b987c1dcf364ecd774a0369c91")
+	"e9ae7e79df80687609303c474cc0da6bc9218962449ae18fe328473ede13f497")
  (:lisp "tuned-key-bindings--warm-docs" :lean
 	"Tuned.PrebuildSlices.run" :theorem
 	"Tuned.PrebuildSlices.run_partitions" :spec
