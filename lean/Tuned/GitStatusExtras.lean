@@ -230,4 +230,59 @@ theorem naive_drops_a_section :
     before.shown 0 = some 1 ∧ after.shown 0 = none := by
   decide
 
+/-! ## No commit is listed twice
+
+`Unpushed commits` and `Recent commits` both read from `HEAD`.  Recent leaves
+out what Unpushed lists, and reads far enough to still fill itself. -/
+
+def recent (n : Nat) (log unpushed : List Nat) : List Nat :=
+  (log.filter fun c => !unpushed.contains c).take n
+
+theorem never_listed_twice (n c : Nat) (log unpushed : List Nat)
+    (h : c ∈ recent n log unpushed) : c ∉ unpushed := by
+  have := (List.mem_filter.mp (List.mem_of_mem_take h)).2
+  simpa using this
+
+theorem mem_take_succ (c : Nat) :
+    ∀ (l : List Nat) (n : Nat), c ∈ l.take n → c ∈ l.take (n + 1) := by
+  intro l
+  induction l with
+  | nil => intro n h; simp at h
+  | cons a rest ih =>
+      intro n h
+      cases n with
+      | zero => simp at h
+      | succ n =>
+          rw [List.take_succ_cons] at h ⊢
+          rcases List.mem_cons.mp h with h | h
+          · exact List.mem_cons.mpr (.inl h)
+          · exact List.mem_cons.mpr (.inr (ih n h))
+
+theorem kept_by_filter (p : Nat → Bool) (c : Nat) (hp : p c = true) :
+    ∀ (l : List Nat) (n : Nat), c ∈ l.take n → c ∈ (l.filter p).take n := by
+  intro l
+  induction l with
+  | nil => intro n h; simp at h
+  | cons a rest ih =>
+      intro n h
+      cases n with
+      | zero => simp at h
+      | succ n =>
+          rw [List.take_succ_cons] at h
+          rcases List.mem_cons.mp h with rfl | h
+          · simp [hp]
+          · cases ha : p a with
+            | true => simp [ha, ih n h]
+            | false =>
+                have := ih n h
+                simp only [List.filter_cons, ha]
+                exact mem_take_succ c _ n this
+
+/-- Every commit that was among the newest `n` is still in one of the two. -/
+theorem nothing_is_lost (n c : Nat) (log unpushed : List Nat)
+    (h : c ∈ log.take n) : c ∈ unpushed ∨ c ∈ recent n log unpushed := by
+  by_cases hc : c ∈ unpushed
+  · exact .inl hc
+  · exact .inr (kept_by_filter _ c (by simpa using hc) log n h)
+
 end Tuned.GitStatusExtras

@@ -96,6 +96,12 @@ commit.  The others appear in this order, just before the recent commits.")
 A render paints these at once, so a refresh takes no section away while
 its read runs again.  See lean/Tuned/GitStatusExtras.lean.")
 
+(defvar-local tuned-git-status--log ""
+  "The log output of the last render, for redrawing the recent commits.")
+
+(defconst tuned-git-status--recent 10
+  "How many recent commits the status lists.")
+
 (defvar-local tuned-git-status--head-branch nil
   "Branch of the last render, or nil for a detached HEAD.")
 
@@ -271,10 +277,41 @@ diff text."
             tuned-git-status--sections))))
 
 (defun tuned-git-status--insert-extra (kind)
-  "Insert the extra section KIND at point, if its last read listed anything."
-  (if (eq kind 'merge)
-      (tuned-git-status--insert-merge)
-    (tuned-git-status--insert-list kind)))
+  "Insert the section KIND at point: an extra one, or the recent commits."
+  (pcase kind
+    ('merge (tuned-git-status--insert-merge))
+    ('log (tuned-git-status--insert-log))
+    (_ (tuned-git-status--insert-list kind))))
+
+(defun tuned-git-status--recent-lines ()
+  "Return the lines of the log to list as recent commits.
+A commit listed as unpushed is not listed again.  See `never_listed_twice'
+and `nothing_is_lost' in lean/Tuned/GitStatusExtras.lean."
+  (let ((unpushed (mapcar (lambda (line)
+                            (car (tuned-git-core-log-fields line)))
+                          (split-string
+                           (or (alist-get 'unpushed tuned-git-status--extra-output)
+                               "")
+                           "\n" t))))
+    (seq-take (seq-remove (lambda (line)
+                            (member (car (tuned-git-core-log-fields line))
+                                    unpushed))
+                          (split-string tuned-git-status--log "\n" t))
+              tuned-git-status--recent)))
+
+(defun tuned-git-status--insert-log ()
+  "Insert the recent commits at point."
+  (let ((section (list :key "section:log"
+                       :kind 'section
+                       :status 'log
+                       :heading-start (point))))
+    (insert (propertize "Recent commits" 'face 'tuned-git-status-heading) "\n")
+    (plist-put section :content-start (point))
+    (if (string= tuned-git-status--log "")
+        (insert (propertize "No commits yet\n" 'face 'tuned-git-status-comment))
+      (mapc #'tuned-git-show-insert-commit (tuned-git-status--recent-lines)))
+    (plist-put section :content-end (point))
+    (push section tuned-git-status--sections)))
 
 (defun tuned-git-status--insert-list (kind)
   "Insert the titled list of extra section KIND at point, unless it is empty."
@@ -302,7 +339,7 @@ diff text."
             tuned-git-status--sections))
 
 (defun tuned-git-status--redraw-extra (kind)
-  "Replace the extra section KIND on screen, leaving every view in place.
+  "Replace the section KIND, an extra one or `log', on screen, leaving every view in place.
 Point, each window's point and its first line keep their text; one that was
 inside the section keeps its distance into it, as far as that still exists."
   (let* ((old (tuned-git-status--whole-section kind))
@@ -323,7 +360,8 @@ inside the section keeps its distance into it, as far as that still exists."
                      :heading-start))))
          ;; A list is followed by one blank line.
          (end (cond ((not old) start)
-                    (merge (plist-get old :content-end))
+                    ;; No blank line belongs to these two.
+                    ((memq kind '(merge log)) (plist-get old :content-end))
                     (t (1+ (plist-get old :content-end)))))
          (windows (get-buffer-window-list (current-buffer) nil t))
          (point (point))
@@ -368,7 +406,10 @@ without an upstream.  Before the first render the answer is only kept."
         (unless (equal text (or (alist-get kind tuned-git-status--extra-output) ""))
           (setf (alist-get kind tuned-git-status--extra-output) text)
           (when tuned-git-status--sections
-            (tuned-git-status--redraw-extra kind)))))))
+            (tuned-git-status--redraw-extra kind)
+            ;; What is unpushed decides which commits are listed as recent.
+            (when (eq kind 'unpushed)
+              (tuned-git-status--redraw-extra 'log))))))))
 
 (defun tuned-git-status--expanded-p (section)
   "Return non-nil when SECTION is unfolded."
@@ -1188,20 +1229,8 @@ LOG-CODE and STATUS-CODE are the exit codes of the git commands."
                               'face 'tuned-git-status-comment)))
         (dolist (kind '(stash unpushed unpulled))
           (tuned-git-status--insert-extra kind))
-        (let ((section (list :key "section:log"
-                             :kind 'section
-                             :status 'log
-                             :heading-start (point))))
-          (insert (propertize "Recent commits" 'face 'tuned-git-status-heading)
-                  "\n")
-          (plist-put section :content-start (point))
-          (if (string= log "")
-              (insert (propertize "No commits yet\n"
-                                  'face 'tuned-git-status-comment))
-            (dolist (line (split-string (string-trim-right log) "\n" t))
-              (tuned-git-show-insert-commit line)))
-          (plist-put section :content-end (point))
-          (push section tuned-git-status--sections))
+        (setq tuned-git-status--log log)
+        (tuned-git-status--insert-extra 'log)
         (unless (and (zerop status-code) (zerop log-code))
           (insert (propertize
                    (format "\nGit exited with %d (status) / %d (log)\n"
@@ -1235,7 +1264,9 @@ starts four processes instead of over fifty."
   (let ((results (make-hash-table :test #'eq))
         (pending 4))
     (with-current-buffer buffer
-      (dolist (spec `((log "log" "--no-color" "--decorate=full" "-n" "10"
+      ;; Up to 256 of these may be listed as unpushed instead: read past them.
+      (dolist (spec `((log "log" "--no-color" "--decorate=full" "-n"
+                           ,(number-to-string (+ 256 tuned-git-status--recent))
                            ,tuned-git-core-log-format)
                       (status "status" "--porcelain=v1" "--branch" "-z")
                       (unstaged "diff" "--no-color" "--no-ext-diff")

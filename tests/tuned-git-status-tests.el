@@ -374,10 +374,38 @@ core, nothing leaves the screen or goes back, and it ends on the newest load."
           (with-current-buffer buffer
             (dolist (expected '("Merge:    origin/" "Stashes (1)" "stash@{0}" "Unpushed commits (1)"
                                 "Unpulled commits (1)" "from the peer"))
-              (should (string-search expected (buffer-string))))))
+              (should (string-search expected (buffer-string))))
+            ;; The head line repeats the subject: count commit lines.
+            (should (= 1 (how-many "^[0-9a-f]+ .*mine$"
+                                   (point-min) (point-max))))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (dolist (key '(:repo :peer :remote))
         (delete-directory (plist-get fixture key) t)))))
+
+;;; A commit is listed once
+
+(defun tuned-git-status-tests--count (text)
+  "Return how often TEXT appears in this buffer."
+  (how-many (regexp-quote text) (point-min) (point-max)))
+
+(ert-deftest tuned-git-status-lists-an-unpushed-commit-once ()
+  "Recent commits leave out the unpushed ones, and take them back after."
+  (with-temp-buffer
+    (tuned-git-status-mode)
+    (let ((inhibit-message t)
+          (log "a1\t\tnewest\nb2\t\tpushed\n")
+          (diffs (make-hash-table :test #'equal)))
+      (tuned-git-status--render (current-buffer) log "## main\0" 0 0 diffs)
+      (tuned-git-status--extra-answer (current-buffer) 'unpushed
+                                      "a1\t\tnewest\n" 0)
+      (should (= 1 (tuned-git-status-tests--count "a1 newest")))
+      (should (string-match-p "Recent commits\nb2 pushed\n\\'" (buffer-string)))
+      (let ((late (buffer-string)))
+        (tuned-git-status--render (current-buffer) log "## main\0" 0 0 diffs)
+        (should (equal late (buffer-string))))
+      (tuned-git-status--extra-answer (current-buffer) 'unpushed "" 0)
+      (should (string-match-p "Recent commits\na1 newest\nb2 pushed\n\\'"
+                              (buffer-string))))))
 
 ;;; The current section
 
