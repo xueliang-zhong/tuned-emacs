@@ -248,5 +248,15 @@ The commands offered are \"a\" and \"b\"."
     (should-not (member "cd" names))
     (should-not (member "cp" names))))
 
+;; A shell, like eshell, gets no completion menu while a command is typed.
+(ert-deftest tuned-async-eshell-has-no-completion-menu ()
+  (require 'tuned-completion)
+  (tuned-async-eshell-test--with-shell
+    (goto-char (point-max))
+    (insert "packages pack")
+    (should (tuned-completion--excluded-mode-p))
+    (tuned-completion--start 'next t)
+    (should-not tuned-completion--session)))
+
 (provide 'tuned-async-eshell-tests)
 ;;; tuned-async-eshell-tests.el ends here
