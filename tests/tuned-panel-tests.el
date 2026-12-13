@@ -930,5 +930,37 @@ to go back to."
       (kill-buffer dired)
       (kill-buffer file))))
 
+(ert-deftest tuned-panel-keeps-a-file-switched-to-in-a-filled-frame ()
+  "Putting the panels back keeps the file visited while one filled the frame."
+  (tuned-panel-tests--with-panels
+    (tuned-panel-show (tuned-panel-tests--buffer "*git-status: repo*") t)
+    (tuned-panel-maximize)
+    (let ((other (tuned-panel-tests--buffer "panel-other.el" #'emacs-lisp-mode)))
+      (switch-to-buffer other)
+      (tuned-panel-toggle)
+      (should (get-buffer-window other)))))
+
+(ert-deftest tuned-panel-recovers-when-the-filled-window-is-deleted ()
+  "A toggle brings back both panels and the source buffer."
+  (let (filled)
+    (tuned-panel-tests--with-panels
+      (let ((source (window-buffer))
+            (dired (tuned-panel-tests--buffer "*dired-x*" #'dired-mode))
+            (git (tuned-panel-tests--buffer "*git-status: repo*")))
+        (tuned-panel-show dired)
+        (tuned-panel-show git t)
+        (tuned-panel-maximize)
+        (setq filled (selected-window))
+        (split-window filled nil 'below)
+        (delete-window filled)
+        (tuned-panel-toggle)
+        (should (get-buffer-window source))
+        (should (get-buffer-window dired))
+        (should (get-buffer-window git))))
+    ;; Restoring the configuration brought the deleted window back, mark and
+    ;; all; the next test must not find it.
+    (when (window-live-p filled)
+      (set-window-parameter filled 'tuned-panel nil))))
+
 (provide 'tuned-panel-tests)
 ;;; tuned-panel-tests.el ends here

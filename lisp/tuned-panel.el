@@ -353,6 +353,9 @@ It is the frame's only window then, and it shows that panel's tabs; its
 (defvar tuned-panel--maximized-others nil
   "The sides of the other panels that were open when a panel filled the frame.")
 
+(defvar tuned-panel--maximized-side nil
+  "The side of the panel that filled the frame.")
+
 (defvar tuned-panel--reopen nil
   "Sides of panels to show again once a panel no longer fills the frame.")
 
@@ -1148,13 +1151,15 @@ back."
         (set-window-parameter source 'tuned-panel side)
         (setq tuned-panel--maximized source
               tuned-panel--maximized-previous previous
-              tuned-panel--maximized-others other-sides)
+              tuned-panel--maximized-others other-sides
+              tuned-panel--maximized-side side)
         (select-window source)))))
 
 (defun tuned-panel--unmaximize ()
   "Give the frame back to the source window, and return the panel's tab.
 The window goes back to the source buffer it showed before the panel filled
-the frame.  The other panels are due to be shown again, by
+the frame, or keeps the one switched to in it since.  The other panels are
+due to be shown again, by
 `tuned-panel--reopen-others'; the caller shows the panel's tab."
   (let* ((window tuned-panel--maximized)
          (side (tuned-panel--window-side window))
@@ -1164,16 +1169,45 @@ the frame.  The other panels are due to be shown again, by
                                       tuned-panel--reopen)
           tuned-panel--maximized nil
           tuned-panel--maximized-previous nil
-          tuned-panel--maximized-others nil)
+          tuned-panel--maximized-others nil
+          tuned-panel--maximized-side nil)
     (set-window-parameter window 'tuned-panel nil)
     (set-window-buffer window
-                       (if (and previous (buffer-live-p previous)
-                                (not (tuned-panel--tab-p previous)))
-                           previous
-                         (get-scratch-buffer-create)))
+                       (cond ((not (tuned-panel--tab-p buffer)) buffer)
+                             (t (tuned-panel--source-buffer previous))))
     (if (and (tuned-panel--tab-p buffer) (eq side (tuned-panel--side-of buffer)))
         buffer
       (tuned-panel--side-buffer side))))
+
+(defun tuned-panel--source-buffer (previous)
+  "PREVIOUS when the source window can show it again, else *scratch*."
+  (if (and previous (buffer-live-p previous)
+           (not (tuned-panel--tab-p previous)))
+      previous
+    (get-scratch-buffer-create)))
+
+(defun tuned-panel--recover ()
+  "Leave the filled frame properly after its window was deleted.
+A split of it may be left showing the tool: it gets the source buffer back,
+and the panels are shown at their sides again.  Return non-nil when there
+was such a frame to leave."
+  (when (and tuned-panel--maximized
+             (not (window-live-p tuned-panel--maximized)))
+    (let ((previous tuned-panel--maximized-previous))
+      (setq tuned-panel--reopen (append tuned-panel--maximized-others
+                                        (list tuned-panel--maximized-side)
+                                        tuned-panel--reopen)
+            tuned-panel--maximized nil
+            tuned-panel--maximized-previous nil
+            tuned-panel--maximized-others nil
+            tuned-panel--maximized-side nil)
+      (dolist (window (window-list nil 'nomini))
+        (when (and (not (window-parameter window 'window-side))
+                   (tuned-panel--tab-p (window-buffer window)))
+          (set-window-parameter window 'tuned-panel nil)
+          (set-window-buffer window (tuned-panel--source-buffer previous))))
+      (tuned-panel--reopen-others)
+      t)))
 
 (defun tuned-panel--restore ()
   "Put the side panels back, the one that filled the frame with its tab."
@@ -1203,6 +1237,7 @@ again, the panel of the last tab opens, or the launcher page."
   (interactive)
   (let ((open (tuned-panel--windows)))
     (cond
+     ((tuned-panel--recover))
      ((tuned-panel--maximized-p) (tuned-panel--restore))
      (open
       (setq tuned-panel--hidden (mapcar #'tuned-panel--window-side open))
