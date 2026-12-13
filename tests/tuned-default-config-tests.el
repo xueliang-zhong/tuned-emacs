@@ -77,5 +77,40 @@
           (push (list (file-name-nondirectory file) (match-string 0)) found))))
     (should-not found)))
 
+;; The author's config does not ask git about an ordinary file when it opens.
+(ert-deftest tuned-author-config-refreshes-vc-only-for-links ()
+  (let ((file (expand-file-name
+               "../configs/xueliang-config.el"
+               (file-name-directory (symbol-file
+                                     'tuned-author-config-refreshes-vc-only-for-links
+                                     'ert--test))))
+        (scheduled 0)
+        (dir (make-temp-file "tuned-vc-" t)))
+    (unwind-protect
+        (progn
+          (with-temp-buffer
+            (insert-file-contents file)
+            (search-forward "(defvar xueliang-vc-idle-delay")
+            (goto-char (match-beginning 0))
+            (eval (read (current-buffer)) t)
+            (eval (read (current-buffer)) t))
+          (cl-letf (((symbol-function 'run-with-idle-timer)
+                     (lambda (&rest _) (setq scheduled (1+ scheduled)))))
+            (with-temp-buffer
+              (setq buffer-file-name (expand-file-name "plain" dir))
+              (write-region "" nil buffer-file-name nil 'silent)
+              (xueliang-vc-refresh-when-idle)
+              (should (= 0 scheduled))
+              (let ((link (expand-file-name "link" dir)))
+                ;; Windows may refuse to make links: then only the plain
+                ;; file is checked.
+                (when (ignore-errors (make-symbolic-link buffer-file-name link)
+                                     t)
+                  (setq buffer-file-name link)
+                  (xueliang-vc-refresh-when-idle)
+                  (should (= 1 scheduled))))
+              (setq buffer-file-name nil))))
+      (delete-directory dir t))))
+
 (provide 'tuned-default-config-tests)
 ;;; tuned-default-config-tests.el ends here

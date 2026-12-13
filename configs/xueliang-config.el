@@ -804,17 +804,18 @@ built-in mode such as `text-mode' costs nothing and is kept."
 ;; Opening files without waiting for git
 ;; ============================================================
 ;; `vc-refresh-state' is on `find-file-hook'.  It asks git for the file's state
-;; and branch name and waits for the answer: about 37 ms on this profile, on
-;; every file opened, and the whole of find-file's time.  The refresh now waits
-;; until Emacs has been idle for a moment.  The file opens at once, and its
-;; branch shows in the mode line a moment later, while nothing is typed.
-;; Every way of opening a file gets this, not only the commands we wrote.
+;; and waits for the answer: about 33 ms on every file opened, even when run
+;; from an idle timer, where a key typed meanwhile waits for it.  Nothing here
+;; needs that answer: the mode line reads the branch from .git/HEAD itself, and
+;; the C-x v commands ask git when they are used.  What would be lost is
+;; following a symbolic link into a repository (`vc-follow-symlinks'), which
+;; `vc-refresh-state' does, so it still runs for links, once Emacs is idle.
 (defvar xueliang-vc-idle-delay 0
-  "Seconds of idle time before a newly opened file's VC state is refreshed.")
+  "Seconds of idle time before a newly opened link's VC state is refreshed.")
 
 (defun xueliang-vc-refresh-when-idle ()
-  "Refresh this file buffer's VC state once Emacs has been idle a moment."
-  (when buffer-file-name
+  "Refresh VC once Emacs is idle, when the file visited is a symbolic link."
+  (when (and buffer-file-name (file-symlink-p buffer-file-name))
     (let ((buffer (current-buffer)))
       (run-with-idle-timer
        xueliang-vc-idle-delay nil
