@@ -403,6 +403,17 @@ The caller must delete the file."
         (pool '("/a" "/a/b" "a" "" "x y" 0 1 -2))
         (cases nil)
         (expected nil))
+    ;; A valid row and the same row with a relative path; the random draws
+    ;; below may not reach a five-field row with the right types.
+    (dolist (row '(( "/a" "doc" "/a/b" 1 2)
+                   ("a" "doc" "a/b" 1 2)
+                   ("a" "doc" "/a/b" 1)
+                   ("a" 1 "/a/b" 1 2)
+                   ("a" "doc" "/a/b" 1 2 3)))
+      (push (format "%d\t%s" (length row)
+                    (mapconcat #'tuned-pure-model--worker-token row "\t"))
+            cases)
+      (push (if (tuned-worker--valid-row-p row) "1" "0") expected))
     (dotimes (_ 360)
       (let (row)
         (dotimes (_ (mod (car (tuned-pure-model--next state)) 7))

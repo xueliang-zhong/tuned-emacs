@@ -234,5 +234,70 @@ assert old in text, "panel restore not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
 expect_caught ":cclose leaves a maximized list" tuned-pure-model-tests.el
+reset_lisp
+
+# The padding must reach the requested width, not one column less.
+python3 - "$tmp/lisp/tuned-git-commands.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(max 0 (- width (string-width text)))'
+new = '(max 0 (- (1- width) (string-width text)))'
+assert old in text, "blame padding not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "blame padding stops one column short" tuned-pure-model-tests.el
+reset_lisp
+
+# A content line with no header must not become a record.
+python3 - "$tmp/lisp/tuned-git-commands.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '((and hash (string-prefix-p "\\t" text))'
+new = '((string-prefix-p "\\t" text)'
+assert old in text, "blame content guard not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "blame invents a record without a header" tuned-pure-model-tests.el
+reset_lisp
+
+# A trailing newline is not an extra result line.
+python3 - "$tmp/lisp/tuned-org-babel-async.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(when (and (> end (point-min)) (eq (char-before end) ?\\n))'
+new = '(when nil'
+assert old in text, "org tail newline trim not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "org tail counts the trailing newline" tuned-pure-model-tests.el
+reset_lisp
+
+# A row with a relative path must not enter the cache.
+python3 - "$tmp/lisp/tuned-worker.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(file-name-absolute-p (nth 2 row))'
+new = 't'
+assert old in text, "worker absolute-path check not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "worker accepts a relative path" tuned-pure-model-tests.el
+reset_lisp
+
+# A space is not a printable help key.
+python3 - "$tmp/lisp/tuned-help.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(and (integerp event) (<= 33 event 126))'
+new = '(and (integerp event) (<= 32 event 126))'
+assert old in text, "help printable range not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "help shows a non-printable key" tuned-pure-model-tests.el
 
 echo "all mutations caught"

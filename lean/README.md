@@ -106,11 +106,13 @@ confirms that every Lean constant and theorem named by the manifest exists.
 `verify-axioms.sh` runs `#print axioms` on the spec theorems and accepts only
 `propext`, `Classical.choice` and `Quot.sound`; `sorryAx` fails.
 
-`mutation-check.sh` breaks a source-only copy of `lisp/` in eight places (the
+`mutation-check.sh` breaks a source-only copy of `lisp/` in twenty places (the
 truncate zero guard, the binary NUL clause, the dead-file filter of the home
 screen, the polite-stop guard, the unsaved-edits guard of the tmux file
 check, the save before leaving for a tmux pane, the loader slot of the
-mode line, the branch cut from a HEAD line) and fails
+mode line, the branch cut from a HEAD line, the blame padding and content
+guard, the Org tail newline, the worker's absolute path, the help printable
+range) and fails
 if the differential tests stay green.  The differential tests require Lean in
 CI (`TUNED_REQUIRE_LEAN=1`) and refuse to run from `.elc`.  The truncate test
 uses the widths the jobs view actually passes (38 and 82) and a batch of
