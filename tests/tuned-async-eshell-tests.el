@@ -258,5 +258,179 @@ The commands offered are \"a\" and \"b\"."
     (tuned-completion--start 'next t)
     (should-not tuned-completion--session)))
 
+;; Eshell's commands that open a window must open it here, not in the worker.
+(ert-deftest tuned-async-eshell-window-commands-run-here ()
+  (tuned-async-eshell-test--with-shell
+    (let (calls)
+      (cl-letf (((symbol-function 'tuned-async-eshell--man)
+                 (lambda (&rest args) (push (cons 'man args) calls)))
+                ((symbol-function 'tuned-async-eshell--compile)
+                 (lambda (&rest args) (push (cons 'compile args) calls))))
+        (tuned-async-eshell-test--type "man ls" "compile echo hi")
+        (let ((limit (+ (float-time) 15)))
+          (while (and (< (length calls) 2) (< (float-time) limit))
+            (accept-process-output nil 0.02)))
+        (should (equal (nreverse calls)
+                       '((man "ls") (compile "echo" "hi"))))
+        (should-not (string-match-p "#<buffer"
+                                    (tuned-async-eshell-test--wait)))))))
+
+;; Every command eshell has that opens a window is one of those.
+(ert-deftest tuned-async-eshell-no-builtin-prints-a-buffer ()
+  (skip-unless (not (eq system-type 'windows-nt)))
+  (tuned-async-eshell-test--with-shell
+    (write-region "needle\n" nil "a.txt" nil 'silent)
+    (tuned-async-eshell-test--type
+     "cat a.txt" "du a.txt" "date" "time ls" "which ls" "history" "jobs"
+     "grep needle a.txt")
+    (should-not (string-match-p "#<buffer" (tuned-async-eshell-test--wait)))))
+
+;;; Where a line goes, and how its answer comes back
+
+(ert-deftest tuned-async-eshell-route-agrees-with-the-model ()
+  "Every line of up to two commands, over every fact about a word."
+  (skip-unless (executable-find "lake"))
+  (let* ((words (cl-loop for n below 32
+                         collect (cl-loop for bit below 5
+                                          collect (= 1 (logand 1 (ash n (- bit)))))))
+         (lines (append '(nil) (mapcar #'list words)
+                        (cl-loop for a in words
+                                 append (cl-loop for b in words collect (list a b)))))
+         cases expected)
+    (dolist (line lines)
+      (dolist (lisp '(nil t))
+        (dolist (pipe '(nil t))
+          (push (string-join
+                 (append (list (if lisp "1" "0") (if pipe "1" "0"))
+                         (mapcar (lambda (word)
+                                   (mapconcat (lambda (bit) (if bit "1" "0")) word ""))
+                                 line))
+                 "\t")
+                cases)
+          (push (symbol-name (tuned-async-eshell--route line lisp pipe))
+                expected))))
+    (let ((file (make-temp-file "tuned-route-" nil ".txt"
+                                (concat (string-join cases "\n") "\n")))
+          (default-directory (expand-file-name "lean" tuned-async-eshell-test--root)))
+      (unwind-protect
+          (with-temp-buffer
+            (should (zerop (call-process "lake" nil (list t nil) nil
+                                         "-q" "exe" "tuned-check" "route" file)))
+            (should (equal (split-string (buffer-string) "\n" t) expected)))
+        (delete-file file)))))
+
+(ert-deftest tuned-async-eshell-parses-every-command-of-a-line ()
+  (should (equal (tuned-async-eshell--parse "git log; vim notes")
+                 '(("git" "vim") nil nil)))
+  (should (equal (tuned-async-eshell--parse "git log && compile make")
+                 '(("git" "compile") nil nil)))
+  (should (equal (tuned-async-eshell--parse "ls 2>&1 | grep 'a; b'")
+                 '(("ls" "grep") nil t)))
+  (should (equal (tuned-async-eshell--parse "FOO=1 make -j4 &")
+                 '(("make") nil nil)))
+  (should (equal (tuned-async-eshell--parse "echo $(date) || (+ 1 2)")
+                 '(("echo") t nil))))
+
+;; A command nobody listed may answer with a buffer: its text is shown.
+(ert-deftest tuned-async-eshell-any-buffer-answer-is-shown ()
+  (tuned-async-eshell-test--with-shell
+    (tuned-async-eshell-test--type
+     "(with-current-buffer (get-buffer-create \"made\") (insert \"returned-text\") (current-buffer))"
+     "(progn (pop-to-buffer \"shown\") (insert \"shown-text\") nil)"
+     "(get-buffer-create \"empty\")")
+    (let ((text (tuned-async-eshell-test--wait)))
+      (should (string-match-p "\nreturned-text\n" text))
+      (should (string-match-p "\nshown-text\n" text))
+      (should (string-match-p "opened an empty buffer" text))
+      (should-not (string-match-p "#<buffer" text)))))
+
+;; Every command eshell has, a new one included: it ends, and never answers
+;; with the name of an object.  Left out: what leaves the shell or the folder,
+;; asks for a password, or walks a whole tree.
+(ert-deftest tuned-async-eshell-every-builtin-answers-readably ()
+  (skip-unless (not (eq system-type 'windows-nt)))
+  (tuned-async-eshell-test--with-shell
+    (let ((limit (+ (float-time) 15)) (ran 0) bad)
+      (while (and (not tuned-async-eshell--names) (< (float-time) limit))
+        (accept-process-output nil 0.02))
+      (dolist (name (sort (copy-sequence tuned-async-eshell--names) #'string<))
+        (unless (or (member name '("cd" "pushd" "popd" "du" "exit" "su" "sudo"
+                                   "doas" "clear" "clear-scrollback"
+                                   "eshell-debug"))
+                    (assoc name tuned-async-eshell--editor-commands)
+                    (not (tuned-async-eshell--worker-line-p name)))
+          (let ((from (marker-position tuned-async-eshell--transcript-end)))
+            (tuned-async-eshell-test--type name)
+            (tuned-async-eshell-test--wait)
+            (setq ran (1+ ran))
+            (when (string-match-p
+                   "#<" (buffer-substring-no-properties
+                         from tuned-async-eshell--transcript-end))
+              (push name bad)))))
+      (should (> ran 20))
+      (should-not bad))))
+
+;; A program in a line that goes to the worker must not stop in a pager.
+(ert-deftest tuned-async-eshell-worker-programs-have-no-pager ()
+  (skip-unless (and (not (eq system-type 'windows-nt))
+                    (executable-find "printenv")))
+  (let ((process-environment (append '("PAGER=less" "GIT_PAGER=less")
+                                     process-environment)))
+    (tuned-async-eshell-test--with-shell
+      (tuned-async-eshell-test--type "printenv PAGER; printenv GIT_PAGER")
+      (let ((text (tuned-async-eshell-test--wait)))
+        (should (string-match-p "\ncat\ncat\n" text))))))
+
+;;; This Emacs never stands still: lean/Tuned/AsyncEshellStall.lean
+
+;; U3: however many commands a line holds.
+(ert-deftest tuned-async-eshell-a-line-is-one-look-through-the-symbols ()
+  (tuned-async-eshell-test--with-shell
+    (let* ((scans 0)
+           (real (symbol-function 'tuned-async-eshell--user-commands)))
+      (cl-letf (((symbol-function 'tuned-async-eshell--user-commands)
+                 (lambda () (cl-incf scans) (funcall real))))
+        (tuned-async-eshell-test--type "echo a; pwd; date; echo b | cat"))
+      (should (= scans 1))
+      (tuned-async-eshell-test--wait))))
+
+;; U1 and U4, by a heartbeat: the longest gap between its ticks is how long
+;; the screen stood still.  The first command of a kind loads its library.
+;; The budget is wide, for a freeze takes seconds.  Not on macOS CI, whose
+;; timing is not to be trusted.
+(ert-deftest tuned-async-eshell-no-command-stops-the-screen ()
+  (skip-unless (not (eq system-type 'windows-nt)))
+  (skip-unless (not (and (eq system-type 'darwin) (getenv "CI"))))
+  (tuned-async-eshell-test--with-shell
+    (let* ((last nil) (worst 0)
+           (beat (run-with-timer
+                  0 0.01 (lambda ()
+                           (let ((now (float-time)))
+                             (when last (setq worst (max worst (- now last))))
+                             (setq last now)))))
+           (compilation-ask-about-save nil))
+      (unwind-protect
+          (dolist (line '("echo hi" "man ls" "compile echo hi" "rgrep nothing"
+                          "info" "sleep 1" "(sleep-for 1)" "seq 1 100000"))
+            (when (executable-find (car (split-string (string-trim line "(") " ")))
+              (setq last (float-time) worst 0)
+              (let ((from (current-buffer)))
+                (with-current-buffer from
+                  (tuned-async-eshell-test--type line)
+                  (tuned-async-eshell-test--wait)
+                  ;; A window command runs from a timer after `done'.
+                  (dotimes (_ 30) (accept-process-output nil 0.01))))
+              (should (< worst 1.0))))
+        (cancel-timer beat)))))
+
+;; An alias named like a program is eshell's from the next line on.
+(ert-deftest tuned-async-eshell-a-new-alias-wins-over-a-program ()
+  (skip-unless (executable-find "git"))
+  (tuned-async-eshell-test--with-shell
+    (tuned-async-eshell-test--type "alias git echo my-git" "git --version")
+    (let ((text (tuned-async-eshell-test--wait)))
+      (should (string-match-p "\nmy-git" text))
+      (should-not (string-match-p "git version" text)))))
+
 (provide 'tuned-async-eshell-tests)
 ;;; tuned-async-eshell-tests.el ends here

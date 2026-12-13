@@ -538,4 +538,28 @@
 	("tuned-async-eshell--step" "tuned-async-eshell--dispatch"
 	 "tuned-async-eshell--current-p")
 	:fingerprint
-	"55dac5b5575a9d3a9fa03263f0bf6439ef49c0181d7fb1defa7aedc1df1f5cd6"))
+	"55dac5b5575a9d3a9fa03263f0bf6439ef49c0181d7fb1defa7aedc1df1f5cd6")
+ (:lisp "tuned-async-eshell--route" :lean
+	"Tuned.AsyncEshellRoute.route" :theorem
+	"Tuned.AsyncEshellRoute.needed_reaches_eshell" :spec
+	("Tuned.Spec.async_eshell_needed_reaches_eshell"
+	 "Tuned.Spec.async_eshell_spawn_only_programs"
+	 "Tuned.Spec.async_eshell_nothing_silent")
+	:level "diff" :deps
+	("tuned-async-eshell--route"
+	 "tuned-async-eshell--needs-eshell-p")
+	:fingerprint
+	"31c30cab3703a6bf32fcf9b54311f83aebd3c4e8c38f1614371641a70e6fda82")
+ (:lisp "tuned-async-eshell--execute" :lean
+	"Tuned.AsyncEshellStall.handle" :theorem
+	"Tuned.AsyncEshellStall.one_scan" :spec
+	("Tuned.Spec.async_eshell_never_waits"
+	 "Tuned.Spec.async_eshell_output_bounded"
+	 "Tuned.Spec.async_eshell_one_scan"
+	 "Tuned.Spec.async_eshell_first_man_never_waits")
+	:level "spec" :deps
+	("tuned-async-eshell--execute"
+	 "tuned-async-eshell--worker-line-p"
+	 "tuned-async-eshell--word" "tuned-async-eshell--offered")
+	:fingerprint
+	"df7ea2e3d2b427caf64ba1715f9456e835fbd688a34731209f27337b047d246e"))

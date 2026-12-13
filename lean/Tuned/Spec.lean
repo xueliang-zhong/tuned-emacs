@@ -49,6 +49,8 @@ import Tuned.PanelFill
 import Tuned.FunctionKeys
 import Tuned.AsyncEshell
 import Tuned.AsyncEshellCall
+import Tuned.AsyncEshellRoute
+import Tuned.AsyncEshellStall
 
 namespace Tuned.Spec
 
@@ -959,5 +961,36 @@ theorem async_eshell_fire_keeps_calls (offered : String → Bool)
 theorem load_path_filter_finishes (loaded : Bool) (fuel : Nat) :
     Tuned.LoadPathFilter.depth true loaded (fuel + 2) true = some 1 :=
   Tuned.LoadPathFilter.guarded_finishes loaded fuel
+
+theorem async_eshell_needed_reaches_eshell (l : Tuned.AsyncEshellRoute.Line) (w : Tuned.AsyncEshellRoute.Word)
+    (mem : w ∈ l.words) (needs : w.needsEshell l.pipe = true) :
+    Tuned.AsyncEshellRoute.route l = .worker :=
+  Tuned.AsyncEshellRoute.needed_reaches_eshell l w mem needs
+
+theorem async_eshell_spawn_only_programs (l : Tuned.AsyncEshellRoute.Line)
+    (spawned : Tuned.AsyncEshellRoute.route l = .spawn) :
+    ∀ w ∈ l.words, w.program = true ∧ w.user = false :=
+  Tuned.AsyncEshellRoute.spawn_only_programs l spawned
+
+theorem async_eshell_nothing_silent (a : Tuned.AsyncEshellRoute.Answer) :
+    Tuned.AsyncEshellRoute.deliver a ≠ .objectName ∧
+      (Tuned.AsyncEshellRoute.deliver a = .nothing ↔ a = .nothing) :=
+  Tuned.AsyncEshellRoute.nothing_silent a
+
+theorem async_eshell_never_waits (chunk : Nat) (e : Tuned.AsyncEshellStall.Event) :
+    Tuned.AsyncEshellStall.Work.wait ∉ Tuned.AsyncEshellStall.handle chunk e :=
+  Tuned.AsyncEshellStall.never_waits chunk e
+
+theorem async_eshell_output_bounded (chunk size n : Nat)
+    (h : Tuned.AsyncEshellStall.Work.insert n ∈ Tuned.AsyncEshellStall.handle chunk (.output size)) : n ≤ chunk :=
+  Tuned.AsyncEshellStall.output_bounded chunk size n h
+
+theorem async_eshell_one_scan (chunk commands : Nat) :
+    Tuned.AsyncEshellStall.scans (Tuned.AsyncEshellStall.handle chunk (.submit commands)) = 1 :=
+  Tuned.AsyncEshellStall.one_scan chunk commands
+
+theorem async_eshell_first_man_never_waits :
+    Tuned.AsyncEshellStall.Work.wait ∉ Tuned.AsyncEshellStall.loadMan true :=
+  Tuned.AsyncEshellStall.preset_never_waits
 
 end Tuned.Spec

@@ -51,6 +51,8 @@ equivalent -- the differential tests are for that.
 | --- | --- | --- | --- |
 | `tuned-panel-toggle-tool` (F5 – F8 of both configurations) | `Tuned.FunctionKeys.press` | `press_toggles` | diff |
 | `tuned-async-eshell--step` | `Tuned.AsyncEshell.step` | `inv_run` | diff |
+| `tuned-async-eshell--route` | `Tuned.AsyncEshellRoute.route` | `needed_reaches_eshell` | diff |
+| `tuned-async-eshell--execute` | `Tuned.AsyncEshellStall.handle` | `one_scan` | spec |
 | `tuned-jobs--truncate` | `Tuned.TextWidth.truncate` | `truncate_width_le` | diff |
 | `tuned-completion--pad-right` | `Tuned.TextWidth.padRight` | `padRight_at_least_target` | diff |
 | `tuned-dired-preview--binary-text-p` | `Tuned.DiredBinary.binaryText` | `binary_text_iff` | diff |

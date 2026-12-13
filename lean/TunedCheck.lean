@@ -32,6 +32,7 @@ import Tuned.PanelFill
 import Tuned.FunctionKeys
 import Tuned.AsyncEshell
 import Tuned.AsyncEshellCall
+import Tuned.AsyncEshellRoute
 
 /-!
 # Executable checks for the pure models
@@ -66,6 +67,7 @@ per line and compare the output with the real Lisp function.  Commands:
 * `helpcollect`— `<reserved>\t<maps>` → `<key>:<command>,...`
 * `eshell`   — tab-separated events →
   `<blocks>|<running>|<queue>|<epoch>|<cwd>|<calls waiting>|<calls run>`
+* `route`    — `<lisp 0/1>\t<pipe 0/1>\t<user window builtin program text>...` → `worker` or `spawn`
 * `fkeys`    — `<crowded 0/1>\t<tool>\t<windows>` → the windows after the press
 -/
 
@@ -842,6 +844,21 @@ def eshellRun (line : String) : String :=
   let ran := String.intercalate "," shell.ran
   s!"{blocks}|{running}|{queue}|{s.epoch}|{s.cwd}|{waiting}|{ran}"
 
+open Tuned.AsyncEshellRoute in
+def routeWord (bits : String) : Option Word :=
+  match bits.toList.map (· == '1') with
+  | [u, w, b, p, t] => some ⟨u, w, b, p, t⟩
+  | _ => none
+
+open Tuned.AsyncEshellRoute in
+def routeRun (line : String) : String :=
+  match splitTabs line with
+  | lisp :: pipe :: words =>
+      match route ⟨words.filterMap routeWord, lisp == "1", pipe == "1"⟩ with
+      | .worker => "worker"
+      | .spawn => "spawn"
+  | _ => "bad case"
+
 def main (args : List String) : IO Unit := do
   let (command, rest) := match args with
     | c :: r => (c, r)
@@ -850,6 +867,8 @@ def main (args : List String) : IO Unit := do
   match command with
   | "eshell" =>
       runLines text fun line => IO.println (eshellRun line)
+  | "route" =>
+      runLines text fun line => IO.println (routeRun line)
   | "fkeys" =>
       runLines text fun line => IO.println (fkeyRun line)
   | "truncate" =>

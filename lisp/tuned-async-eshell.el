@@ -29,6 +29,12 @@
 (require 'subr-x)
 (require 'tuned-help) ; the ? key
 
+;; Loading man.el runs `man -k apropos' and waits for it, to choose this
+;; value; on macOS that first indexes every manual, and the screen stands
+;; still for seconds.  A variable that has a value is not computed again.
+(when (eq system-type 'darwin)
+  (defvar Man-man-k-flags '("-k")))
+
 (defgroup tuned-async-eshell nil
   "A shell whose eshell commands run in a child Emacs."
   :group 'processes
@@ -266,31 +272,154 @@ can run them."
                (push (substring name 7) names)))))))
     (sort names #'string<)))
 
+(defconst tuned-async-eshell--editor-commands
+  '(("man" . tuned-async-eshell--man)
+    ("info" . tuned-async-eshell--info)
+    ("compile" . tuned-async-eshell--compile)
+    ("rgrep" . tuned-async-eshell--rgrep)
+    ("occur" . tuned-async-eshell--occur))
+  "Eshell's commands that answer in a window, as (NAME . FUNCTION).
+In the worker that window could not be seen, so they run here.  A command
+you define as `eshell/NAME' wins over these.")
+
+(declare-function man "man" (man-args))
+(declare-function info "info" (&optional file-or-node buffer))
+(defvar compile-command)
+
+(defun tuned-async-eshell--man (&rest args)
+  (man (string-join args " ")))
+
+(defun tuned-async-eshell--info (&rest args)
+  (if args (info (car args)) (info)))
+
+(defun tuned-async-eshell--compile (&rest args)
+  (compile (if args (string-join args " ") compile-command)))
+
+(defun tuned-async-eshell--rgrep (&rest args)
+  (grep (concat "grep -rn " (mapconcat #'shell-quote-argument args " ") " .")))
+
+(defun tuned-async-eshell--occur (&rest args)
+  "Search the shell's own text, as eshell's `occur' does."
+  (occur (string-join args " ")))
+
+(defun tuned-async-eshell--offered (&rest known)
+  "Return the names of the commands this Emacs runs for the worker.
+KNOWN, when given, is what `tuned-async-eshell--user-commands' returned,
+nil included."
+  (delete-dups (append (copy-sequence
+                        (if known
+                            (car known)
+                          (tuned-async-eshell--user-commands)))
+                       (mapcar #'car tuned-async-eshell--editor-commands))))
+
 (defun tuned-async-eshell--call (name args directory)
-  "Run your command NAME with ARGS from DIRECTORY, as eshell would."
+  "Run the command NAME with ARGS from DIRECTORY, as eshell would."
   (let* ((default-directory (file-name-as-directory directory))
-         (result (apply (intern (concat "eshell/" name)) args)))
+         (function (if (member name (tuned-async-eshell--user-commands))
+                       (intern (concat "eshell/" name))
+                     (cdr (assoc name tuned-async-eshell--editor-commands))))
+         (result (apply function args)))
     (when (stringp result)
       (message "%s" result))))
 
-(defun tuned-async-eshell--worker-line-p (line)
-  "Non-nil when LINE is for the worker rather than a program of its own."
-  (let ((word (car (split-string line "[ \t|;&<>]+" t))))
-    (or (null word)
-        (string-prefix-p "(" word)
-        (string-prefix-p "{" word)
-        ;; `vim' may be a command of yours and a program too.
-        (member word (tuned-async-eshell--user-commands))
-        (and (member word (or tuned-async-eshell--names
-                              tuned-async-eshell--builtins))
-             (not (member word tuned-async-eshell--programs)))
-        (string-match-p "\\$[({]" line)
-        (not (executable-find word)))))
+(defun tuned-async-eshell--needs-eshell-p (word pipe)
+  "Non-nil when WORD, facts about a command word, is eshell's to run.
+WORD is (USER WINDOW BUILTIN PROGRAM TEXT); PIPE says the line has a pipe or
+a redirection.  Otherwise `sh' would run something else than you meant, or
+forget what it did, as with `cd' in a child."
+  (pcase-let ((`(,user ,window ,builtin ,program ,text) word))
+    (or user
+        (and window (not pipe))
+        (and builtin (not text))
+        (not program))))
+
+(defun tuned-async-eshell--route (words lisp pipe)
+  "Where a line goes: `worker' or `spawn'.
+WORDS are the facts of each command word; LISP says the line holds a Lisp
+form.  This is `route' of lean/Tuned/AsyncEshellRoute.lean."
+  (if (or lisp
+          (seq-some (lambda (word)
+                      (tuned-async-eshell--needs-eshell-p word pipe))
+                    words))
+      'worker
+    'spawn))
+
+(defun tuned-async-eshell--parse (line)
+  "Return (NAMES LISP PIPE) for LINE.
+NAMES are the command words, one for each command that `;', `&&', `||', `&'
+or `|' separates, quoted text aside."
+  (let ((segment "") segments quote pipe (i 0) (end (length line)))
+    (while (< i end)
+      (let ((char (aref line i))
+            (next (and (< (1+ i) end) (aref line (1+ i))))
+            (previous (and (> i 0) (aref line (1- i)))))
+        (cond
+         (quote
+          (when (eq char quote) (setq quote nil))
+          (setq segment (concat segment (string char))))
+         ((memq char '(?\" ?\'))
+          (setq quote char segment (concat segment (string char))))
+         ((or (eq char ?\;) (eq char ?\n)
+              ;; Not the `&' of `2>&1'.
+              (and (eq char ?&) (not (eq previous ?>)) (not (eq next ?>))))
+          (push segment segments)
+          (setq segment ""))
+         ((eq char ?|)
+          (push segment segments)
+          (setq segment "")
+          (if (eq next ?|) (setq i (1+ i)) (setq pipe t)))
+         (t (when (memq char '(?< ?>)) (setq pipe t))
+            (setq segment (concat segment (string char))))))
+      (setq i (1+ i)))
+    (push segment segments)
+    (let ((lisp (and (string-match-p "\\$[({]" line) t))
+          names)
+      (dolist (text (nreverse segments))
+        (let ((words (split-string text "[ \t<>]+" t)))
+          ;; `VAR=x make': the command is `make'.
+          (while (and words (string-match-p "\\`[[:alpha:]_][[:alnum:]_]*=" (car words)))
+            (pop words))
+          (when words
+            (if (string-match-p "\\`[({]" (car words))
+                (setq lisp t)
+              (push (car words) names)))))
+      (list (nreverse names) lisp pipe))))
+
+(defun tuned-async-eshell--word (name users)
+  "Return the facts (USER WINDOW BUILTIN PROGRAM TEXT) about NAME.
+USERS are the names of your own commands."
+  (let ((window (and (assoc name tuned-async-eshell--editor-commands) t)))
+    (list (and (member name users) t)
+          window
+          (and (not window)
+               (member name (or tuned-async-eshell--names
+                                tuned-async-eshell--builtins))
+               t)
+          (and (executable-find name) t)
+          (and (member name tuned-async-eshell--programs) t))))
+
+(defun tuned-async-eshell--worker-line-p (line &rest known)
+  "Non-nil when LINE is for the worker rather than a program of its own.
+KNOWN, when given, is what `tuned-async-eshell--user-commands' returned:
+that looks through every symbol, so a caller that has it passes it."
+  (pcase-let* ((users (if known
+                          (car known)
+                        (tuned-async-eshell--user-commands)))
+               (`(,names ,lisp ,pipe) (tuned-async-eshell--parse line)))
+    ;; Nothing to run, a comment say, is eshell's too.
+    (or (and (not names) (not lisp))
+        (eq 'worker (tuned-async-eshell--route
+                     (mapcar (lambda (name)
+                               (tuned-async-eshell--word name users))
+                             names)
+                     lisp pipe)))))
 
 (defun tuned-async-eshell--execute (id directory line)
   "Run command ID, LINE, from DIRECTORY."
   (let ((epoch (tuned-async-eshell--state-epoch tuned-async-eshell--state))
-        (words (split-string line "[ \t]+" t)))
+        (words (split-string line "[ \t]+" t))
+        ;; One look through the symbols for the whole line.
+        (users (tuned-async-eshell--user-commands)))
     (cond
      ;; These act on this buffer.
      ((equal words '("clear"))
@@ -299,10 +428,10 @@ can run them."
       (tuned-async-eshell--later `(done ,epoch ,id ,directory)))
      ((equal words '("exit"))
       (tuned-async-eshell--later 'exit))
-     ((tuned-async-eshell--worker-line-p line)
+     ((tuned-async-eshell--worker-line-p line users)
       (tuned-async-eshell--send
        `(run ,epoch ,id ,directory ,line
-             ,(tuned-async-eshell--user-commands))))
+             ,(tuned-async-eshell--offered users))))
      (t (tuned-async-eshell--spawn epoch id directory line)))))
 
 (defun tuned-async-eshell--later (event)
@@ -430,7 +559,7 @@ can run them."
          ('directory (dired-other-window path)))))
     (`(call ,epoch ,id ,name ,args ,directory)
      (tuned-async-eshell--event
-      `(call ,epoch ,id ,name ,(tuned-async-eshell--user-commands)
+      `(call ,epoch ,id ,name ,(tuned-async-eshell--offered)
              ,args ,directory)))))
 
 (defun tuned-async-eshell--stop-processes ()

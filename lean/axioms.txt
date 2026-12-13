@@ -146,3 +146,10 @@ Tuned.Spec.async_eshell_no_ghost_calls
 Tuned.Spec.async_eshell_stop_drops_calls
 Tuned.Spec.async_eshell_fire_keeps_calls
 Tuned.Spec.load_path_filter_finishes
+Tuned.Spec.async_eshell_needed_reaches_eshell
+Tuned.Spec.async_eshell_spawn_only_programs
+Tuned.Spec.async_eshell_nothing_silent
+Tuned.Spec.async_eshell_never_waits
+Tuned.Spec.async_eshell_output_bounded
+Tuned.Spec.async_eshell_one_scan
+Tuned.Spec.async_eshell_first_man_never_waits
