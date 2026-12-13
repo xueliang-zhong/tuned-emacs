@@ -377,6 +377,19 @@ temporary: a restart from it goes to the home buffer."
                                 (max (point-min)
                                      (min (point-max) start))))))))))
 
+(defun tuned-sk-restore-restart ()
+  "Show the place saved by `tuned-sk-restart-emacs', if there is one.
+For a session that loads these keys after it has started, when
+`initial-buffer-choice' and `emacs-startup-hook' are past.  Return the
+buffer shown, or nil."
+  (when-let* ((place (tuned-sk--take-restart-place))
+              (buffer (and (consp place) (tuned-sk--restart-buffer place))))
+    (switch-to-buffer buffer)
+    (setq tuned-sk-restart--pending place
+          tuned-sk-restart--buffer buffer)
+    (tuned-sk--restore-restart-place)
+    buffer))
+
 (defun tuned-sk--save-restart-place ()
   "Write this buffer's place for the next start, or drop a stale one.
 Return the place that was saved, or nil for a temporary buffer."

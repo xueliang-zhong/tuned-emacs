@@ -403,6 +403,7 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
 (declare-function xueliang-tab-indent "xueliang-editing")
 (declare-function xueliang-function-keys-setup "xueliang-commands")
 (declare-function xueliang-dired-setup "xueliang-commands")
+(declare-function tuned-sk-restore-restart "tuned-key-bindings")
 (declare-function tuned-panel-mode "tuned-panel")
 (declare-function evil-collection-init "evil-collection")
 (declare-function tuned-tmux-terminal-mode "tuned-tmux-terminal")
@@ -420,7 +421,11 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
   ;; Now that the terminal has its colours.
   (xueliang-term-modeline)
   (redisplay t)
-  (xueliang-term-keys))
+  (xueliang-term-keys)
+  ;; SPC q r comes back to its file.  The keys load too late for the hooks
+  ;; that do this in the full profile.
+  (when (fboundp 'tuned-sk-restore-restart)
+    (tuned-protect "restart place" #'tuned-sk-restore-restart)))
 
 ;; Batch Emacs has no first screen.
 (if noninteractive

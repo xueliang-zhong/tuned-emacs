@@ -120,6 +120,49 @@
               (should-not (plist-get result :heavy))))
         (delete-directory home t)))))
 
+;; `restart-emacs' keeps the command line, so the file being edited comes back
+;; only if the config reads the place `SPC q r' saved.
+(ert-deftest tuned-term-restart-comes-back-to-the-file ()
+  "After the first screen the saved file and point are shown, once."
+  (let ((packages (tuned-term-test--package-dir)))
+    (skip-unless packages)
+    (let* ((home (make-temp-file "tuned-term-test-" t))
+           (file (expand-file-name "work.txt" home))
+           (form
+            `(progn
+               (setq tuned-root ,tuned-term-test--root
+                     user-emacs-directory ,(file-name-as-directory home)
+                     package-user-dir ,packages)
+               (require 'tuned-core)
+               (load (expand-file-name "configs/xueliang-term-config" tuned-root)
+                     nil t)
+               (find-file ,file)
+               (goto-char 9)
+               (tuned-sk--save-restart-place)
+               (kill-buffer)
+               (switch-to-buffer "*scratch*")
+               ;; The keys are loaded already; run only what follows them.
+               (fset 'xueliang-term-keys #'ignore)
+               (xueliang-term-after-first-screen)
+               (prin1 (list (buffer-file-name (window-buffer))
+                            (window-point)
+                            (file-exists-p tuned-sk-restart-file)
+                            (tuned-sk-restore-restart))))))
+      (unwind-protect
+          (with-temp-buffer
+            (with-temp-file file (insert "one\ntwo\nthree\n"))
+            (should (zerop (call-process
+                            (expand-file-name invocation-name
+                                              invocation-directory)
+                            nil (list t nil) nil "-Q" "--batch"
+                            "-L" (expand-file-name "lisp" tuned-term-test--root)
+                            "--eval" (prin1-to-string form))))
+            (goto-char (point-min))
+            (let ((result (read (current-buffer))))
+              (should (file-equal-p file (nth 0 result)))
+              (should (equal (cdr result) '(9 nil nil)))))
+        (delete-directory home t)))))
+
 ;; A compile without Evil must not leave a call to one of its macros.
 (ert-deftest tuned-term-commands-compiled-without-evil-bind-dired-keys ()
   (let* ((dir (make-temp-file "tuned-commands-test-" t))
