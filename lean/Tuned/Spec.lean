@@ -29,6 +29,7 @@ import Tuned.PanelAdopt
 import Tuned.Quickfix
 import Tuned.Gblame
 import Tuned.TagbarRefresh
+import Tuned.PrebuildSlices
 import Tuned.LoadPathFilter
 import Tuned.GitStatusLazy
 import Tuned.OrgBabelOutput
@@ -853,5 +854,16 @@ theorem load_path_filter_finds_the_same {Dir : Type}
     (Tuned.LoadPathFilter.filter stable listed path).find? present =
       path.find? present :=
   Tuned.LoadPathFilter.finds_the_same stable listed present path honest
+
+theorem prebuild_slices_lose_nothing {α : Type} (extras : List Nat)
+    (pending : List α) :
+    (Tuned.PrebuildSlices.run extras pending).1 ++
+      (Tuned.PrebuildSlices.run extras pending).2 = pending :=
+  Tuned.PrebuildSlices.run_partitions extras pending
+
+theorem prebuild_slices_finish {α : Type} (extras : List Nat)
+    (pending : List α) (enough : pending.length ≤ extras.length) :
+    (Tuned.PrebuildSlices.run extras pending).2 = [] :=
+  Tuned.PrebuildSlices.run_finishes extras pending enough
 
 end Tuned.Spec

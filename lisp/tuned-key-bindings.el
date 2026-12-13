@@ -557,14 +557,48 @@ this, and the next use, or an idle moment, builds it again.")
                     (tuned-key-bindings--entries
                      (tuned-key-bindings--all-sources))))))
 
+(defvar tuned-key-bindings-slice-seconds 0.008
+  "Most seconds one idle slice of `tuned-key-bindings--prebuild' takes.")
+
+(defvar tuned-key-bindings--unread nil
+  "Commands whose documentation the pending rebuild has not read yet.")
+
+(defun tuned-key-bindings--warm-docs (commands)
+  "Read the documentation lines of the first of COMMANDS; return the rest.
+One is always read.  More follow until a key is waiting or
+`tuned-key-bindings-slice-seconds' is up."
+  (let ((deadline (time-add nil tuned-key-bindings-slice-seconds)))
+    (while (progn (when commands
+                    (tuned-leader--doc-line (pop commands)))
+                  (and commands
+                       (not (input-pending-p))
+                       (time-less-p nil deadline))))
+    commands))
+
 (defun tuned-key-bindings--prebuild ()
-  "Build the candidates now, in an idle moment, so the next use is at once."
+  "Build the candidates in idle moments, so the next use is at once.
+Reading every command's documentation in one go held Emacs for over 50 ms
+the first time, so it is read a slice per idle tick; the list is made once
+all of it is read."
   (setq tuned-key-bindings--candidates-timer nil)
-  (tuned-key-bindings--candidate-alist))
+  (unless tuned-key-bindings--candidates
+    (setq tuned-key-bindings--unread
+          (tuned-key-bindings--warm-docs
+           (or tuned-key-bindings--unread
+               (mapcar (lambda (row) (nth 2 row))
+                       (tuned-key-bindings--entries
+                        (tuned-key-bindings--all-sources))))))
+    (if tuned-key-bindings--unread
+        (setq tuned-key-bindings--candidates-timer
+              (run-with-idle-timer
+               (time-add (or (current-idle-time) 0) 0.02)
+               nil #'tuned-key-bindings--prebuild))
+      (tuned-key-bindings--candidate-alist))))
 
 (defun tuned-key-bindings--after-load (&rest _)
   "Forget the candidates after a file loads, and rebuild them when idle."
-  (setq tuned-key-bindings--candidates nil)
+  (setq tuned-key-bindings--candidates nil
+        tuned-key-bindings--unread nil)
   (when (and (not tuned-key-bindings--candidates-timer)
              (not noninteractive))
     (setq tuned-key-bindings--candidates-timer

@@ -129,3 +129,5 @@ Tuned.Spec.git_status_lazy_shows_as_eager
 Tuned.Spec.git_status_lazy_skips_folded
 Tuned.Spec.git_status_line_walk
 Tuned.Spec.load_path_filter_finds_the_same
+Tuned.Spec.prebuild_slices_lose_nothing
+Tuned.Spec.prebuild_slices_finish

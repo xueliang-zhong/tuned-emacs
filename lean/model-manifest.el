@@ -496,4 +496,14 @@
 	("tuned-early--filter-load-path"
 	 "tuned-early--stable-directory-p")
 	:fingerprint
-	"1d7e33b835c7167c9edd6690f1b22a49f3b028b987c1dcf364ecd774a0369c91"))
+	"1d7e33b835c7167c9edd6690f1b22a49f3b028b987c1dcf364ecd774a0369c91")
+ (:lisp "tuned-key-bindings--warm-docs" :lean
+	"Tuned.PrebuildSlices.run" :theorem
+	"Tuned.PrebuildSlices.run_partitions" :spec
+	("Tuned.Spec.prebuild_slices_lose_nothing"
+	 "Tuned.Spec.prebuild_slices_finish")
+	:level "spec" :deps
+	("tuned-key-bindings--warm-docs"
+	 "tuned-key-bindings--prebuild")
+	:fingerprint
+	"c56a8ee9f83d4edd36310030dbd2abdd8031349c685c1f11fd2e8e9e315c2c32"))

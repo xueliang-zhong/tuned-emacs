@@ -106,7 +106,8 @@ here, so a user's call after the idle moment is timed, not the loading."
   (when (require 'tuned-idle-preload nil t)
     (tuned-idle-preload-now))
   (when (require 'tuned-key-bindings nil t)
-    (tuned-key-bindings--prebuild)))
+    ;; The idle timer builds these over several ticks; here, all at once.
+    (tuned-key-bindings--candidate-alist)))
 
 (defun tuned-command-latency--time-ms (command root)
   "Call COMMAND interactively in a sandbox of ROOT; return milliseconds.

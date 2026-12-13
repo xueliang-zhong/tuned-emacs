@@ -22,6 +22,7 @@ import Tuned.LookupClean
 import Tuned.DoctorVersion
 import Tuned.TagbarFlatten
 import Tuned.TagbarRefresh
+import Tuned.PrebuildSlices
 import Tuned.LoadPathFilter
 import Tuned.GitStatusLazy
 import Tuned.IvyOrderless

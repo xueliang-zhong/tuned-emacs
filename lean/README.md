@@ -30,7 +30,8 @@ synchronous push, `f` finish, `c` clear, `k` polite clear, `s` the stopped
 process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
-`workerrow`, `helpprintable` or `helpitems` and one case per line.  The ERT tests write random traces/cases, run both the
+`workerrow`, `helpprintable`, `helpitems`, `tagbarrefresh`, `blamecomplete` or
+`statuslazy`, `loadpath` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code

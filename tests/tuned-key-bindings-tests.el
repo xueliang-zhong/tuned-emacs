@@ -123,5 +123,33 @@
       (tuned-sk-warm-themes))
     (should (equal '((gamma-theme t t) (beta-theme t t)) calls))))
 
+;; The idle rebuild reads documentation in slices.
+(ert-deftest tuned-key-bindings-prebuild-slices-read-each-command-once ()
+  "Slices of one command each end with the list a single build makes."
+  (let ((commands '(forward-char backward-char next-line previous-line))
+        (tuned-leader--doc-cache (make-hash-table :test 'eq))
+        (tuned-key-bindings--candidates nil)
+        (tuned-key-bindings--candidates-timer nil)
+        (tuned-key-bindings--unread nil)
+        (tuned-key-bindings-slice-seconds 0)
+        (read nil)
+        (ticks 0))
+    (cl-letf (((symbol-function 'tuned-key-bindings--entries)
+               (lambda (_)
+                 (mapcar (lambda (command) (list "k" "" command)) commands)))
+              ((symbol-function 'documentation)
+               (lambda (command &rest _) (push command read) "Doc."))
+              ((symbol-function 'run-with-idle-timer)
+               (lambda (&rest _) (setq ticks (1+ ticks)) 'timer)))
+      (dotimes (_ (length commands))
+        (should-not tuned-key-bindings--candidates)
+        (setq tuned-key-bindings--candidates-timer nil)
+        (tuned-key-bindings--prebuild))
+      (should (equal commands (reverse read)))
+      (should (= (1- (length commands)) ticks))
+      (let ((sliced tuned-key-bindings--candidates))
+        (setq tuned-key-bindings--candidates nil)
+        (should (equal sliced (tuned-key-bindings--candidate-alist)))))))
+
 (provide 'tuned-key-bindings-tests)
 ;;; tuned-key-bindings-tests.el ends here
