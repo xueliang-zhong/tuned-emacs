@@ -323,7 +323,7 @@
 	 "Tuned.Spec.comp_ops_unguarded_drops")
 	:level "spec" :deps ("tuned-git-status--stop-spinner")
 	:fingerprint
-	"7cf4e3bca35f64058a3e7f90a64a6ca14f231023207fed6b34f72c9f814f7382")
+	"0aa068a1cbca5e4adc7f270ca15b121489cd97cec3e8fb8a24ab067b00bfa6d1")
  (:lisp "tuned-org-babel--forget" :lean
 	"Tuned.Composition.SharedClock.Now.step" :theorem
 	"Tuned.Composition.SharedClock.Now.each_animates_while_busy"
@@ -406,4 +406,36 @@
 	("Tuned.Spec.spell_search_sound"
 	 "Tuned.Spec.spell_fixed_keeps_symbol_matches")
 	:level "diff" :deps ("tuned-spell--locate-words") :fingerprint
-	"5ccfaa80279b0ff3a0d77861d43bfe7119567c49bbd9b7c216d9f0be4f27309e"))
+	"5ccfaa80279b0ff3a0d77861d43bfe7119567c49bbd9b7c216d9f0be4f27309e")
+ (:lisp "tuned-git-status--load" :lean "Tuned.GitStatusFlow.Load.step"
+	:theorem "Tuned.GitStatusFlow.Load.renders_only_move_forward"
+	:spec ("Tuned.Spec.git_load_renders_only_move_forward") :level
+	"spec" :deps ("tuned-git-status--load") :fingerprint
+	"6583fc441c91e5a7505444b3a9e15405c344c5d65e36476d3034bc6596fbf32b")
+ (:lisp "tuned-git-status--queue-drained" :lean
+	"Tuned.GitStatusFlow.Label.step" :theorem
+	"Tuned.GitStatusFlow.Label.quiet_means_current" :spec
+	("Tuned.Spec.git_quiet_means_current"
+	 "Tuned.Spec.git_busy_queue_keeps_its_label"
+	 "Tuned.Spec.git_old_refresh_keeps_the_wrong_label")
+	:level "diff" :deps
+	("tuned-git-status--queue-drained" "tuned-git-status--enqueue"
+	 "tuned-git-status--stop-spinner"
+	 "tuned-git-status--queue-label")
+	:fingerprint
+	"ca206201074a9eba7d88e46fa8a807232bd3a079db434ed71cec3880a4b1a43e")
+ (:lisp "tuned-git-status" :lean
+	"Tuned.GitStatusFlow.Buffers.openRepo" :theorem
+	"Tuned.GitStatusFlow.Buffers.every_buffer_watches_its_own"
+	:spec
+	("Tuned.Spec.git_every_buffer_watches_its_own"
+	 "Tuned.Spec.git_old_buffer_watches_the_other")
+	:level "spec" :deps ("tuned-git-status") :fingerprint
+	"f7b3b83deb000cf4675049eee116ac6039ac7e7b94260f5cd61f09fd7c491475")
+ (:lisp "tuned-panel--unmaximize" :lean "Tuned.PanelFill.step"
+	:theorem "Tuned.PanelFill.keeps_the_last_file" :spec
+	("Tuned.Spec.panel_fill_keeps_the_last_file"
+	 "Tuned.Spec.panel_fill_one_toggle_back"
+	 "Tuned.Spec.panel_fill_old_drops_the_file")
+	:level "diff" :deps ("tuned-panel--unmaximize" "tuned-panel--recover" "tuned-panel--source-buffer" "tuned-panel-maximize" "tuned-panel-toggle" "tuned-panel--restore") :fingerprint
+	"261c9e996bf22dc7212c030677694b2b2bb6770bd7a8bd798c6653802a1c87b1"))

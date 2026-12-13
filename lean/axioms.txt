@@ -28,6 +28,15 @@ Tuned.Spec.git_show_splitDiff_partition
 Tuned.Spec.git_show_splitDiff_header_has_no_hunk
 Tuned.Spec.spell_search_sound
 Tuned.Spec.spell_fixed_keeps_symbol_matches
+Tuned.Spec.git_load_renders_only_move_forward
+Tuned.Spec.git_quiet_means_current
+Tuned.Spec.git_busy_queue_keeps_its_label
+Tuned.Spec.git_old_refresh_keeps_the_wrong_label
+Tuned.Spec.git_every_buffer_watches_its_own
+Tuned.Spec.git_old_buffer_watches_the_other
+Tuned.Spec.panel_fill_keeps_the_last_file
+Tuned.Spec.panel_fill_one_toggle_back
+Tuned.Spec.panel_fill_old_drops_the_file
 Tuned.Spec.async_at_most_one_live_process
 Tuned.Spec.async_start_impossible_while_stopping
 Tuned.Spec.async_push_after_polite_clear_waits

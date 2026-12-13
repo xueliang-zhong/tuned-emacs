@@ -24,6 +24,8 @@ import Tuned.GitPorcelain
 import Tuned.GitShow
 import Tuned.SpellLocate
 import Tuned.Composition
+import Tuned.GitStatusFlow
+import Tuned.PanelFill
 
 /-!
 # Executable checks for the pure models
@@ -522,6 +524,58 @@ def renderResults (line : String) : String :=
         (Tuned.Composition.Results.start, ([] : List String))
       ";".intercalate out
 
+/-- Events `write`, `done`, `refresh` and `render`; after each,
+`<writes>,<label>`. -/
+def renderGitLabel (line : String) : String :=
+  let parse : String → Option Tuned.GitStatusFlow.Label.Event
+    | "write" => some .write
+    | "done" => some .writeDone
+    | "refresh" => some .refresh
+    | "render" => some .render
+    | _ => none
+  match (line.splitOn ",").mapM parse with
+  | none => "?"
+  | some events =>
+      let render (s : Tuned.GitStatusFlow.Label.State) : String :=
+        let label := match s.label with
+          | .off => "off"
+          | .queue => "queue"
+          | .refreshing => "refreshing"
+        s!"{s.writes},{label}"
+      let (_, out) := events.foldl
+        (fun (state, out) event =>
+          let next := Tuned.GitStatusFlow.Label.step true state event
+          (next, out ++ [render next]))
+        (Tuned.GitStatusFlow.Label.start, ([] : List String))
+      ";".intercalate out
+
+/-- Events `maximize`, `close`, `toggle` and a file number to visit; after
+each, `<mode>,<file in the editing window, or tool>`. -/
+def renderPanelFill (line : String) : String :=
+  let parse : String → Option Tuned.PanelFill.Event
+    | "maximize" => some .maximize
+    | "close" => some .closeFull
+    | "toggle" => some .toggle
+    | n => n.toNat?.map .visit
+  match (line.splitOn ",").mapM parse with
+  | none => "?"
+  | some events =>
+      let render (s : Tuned.PanelFill.State) : String :=
+        let inside (sh : Option Nat) := match sh with
+          | some n => toString n
+          | none => "tool"
+        match s.mode with
+        | .open' => s!"open,{s.file}"
+        | .hidden => s!"hidden,{s.file}"
+        | .filled sh _ => s!"filled,{inside sh}"
+        | .lost sh _ => s!"lost,{inside sh}"
+      let (_, out) := events.foldl
+        (fun (state, out) event =>
+          let next := Tuned.PanelFill.step true state event
+          (next, out ++ [render next]))
+        (Tuned.PanelFill.start, ([] : List String))
+      ";".intercalate out
+
 def parsePad (line : String) : Option (Nat × String) :=
   match splitTabs line with
   | [width, text] => (parseNat width).map fun n => (n, text)
@@ -700,6 +754,8 @@ def main (args : List String) : IO Unit := do
   | "splitdiff" => runLines text fun line => IO.println (renderSplit line)
   | "spell" => runLines text fun line => IO.println (renderSpell line)
   | "results" => runLines text fun line => IO.println (renderResults line)
+  | "gitlabel" => runLines text fun line => IO.println (renderGitLabel line)
+  | "panelfill" => runLines text fun line => IO.println (renderPanelFill line)
   | "open" => runLines text fun line => IO.println (renderOpen line)
   | "adopt" => runLines text fun line => IO.println (renderAdopt line)
   | "left" => runLines text fun line => IO.println (renderLeft line)

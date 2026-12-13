@@ -68,6 +68,10 @@ clock.
 | A long branch or name pushed the loader out of the window | M1 | fixed: the name is cut, then the branch dropped |
 | The help list showed a command the key did not run | | fixed |
 | `tuned-worker--stamp` without a table returned nil | | fixed |
+| A refresh during a commit or push left "Refreshing" on the busy queue | | fixed |
+| Two repositories of one directory name shared a status buffer, watching only the first | | fixed: a buffer each |
+| A file switched to in a filled frame left the screen when the panels came back | W2 | fixed |
+| Deleting the window that filled the frame lost a panel and the source buffer | W2 | fixed: the next toggle recovers |
 | Two operations in one buffer, the first to end stopping the slot | S1 | open; no feature was found to reach it |
 
 Checked and not a gap, and replayed against real processes in
@@ -108,7 +112,7 @@ Properties: A1, A2, A3, S1 to S4.
 | `tuned-async` | processes, queues, timers | every end flow runs once; cancel, timeout and queue in any order | seq (slot, queue); more fn* |
 | `tuned-async-evaluate` | child Emacs, request ids | a reply reaches its own request; a dead child fails each once | none |
 | `tuned-git-core` | Git processes, queue key | reads never overwrite newer reads; one writer per repository | fn (more open) |
-| `tuned-git-status` | queue, slot, windows | refresh during a write queue; point and folds survive a redraw | seq (stop rule) |
+| `tuned-git-status` | queue, slot, windows | refresh during a write queue; point and folds survive a redraw | seq |
 | `tuned-git-commands` | async, slot, windows | blame buffer killed or re-run while loading | fn |
 | `tuned-git-show` | async slot, own clock | a newer commit cancels the older; loader ends | fn |
 | `tuned-spinner` | one clock per buffer | S2 to S4 | seq (slot); more fn* |
@@ -129,7 +133,7 @@ Properties: W1, W2.
 | File | Shares | To prove together | Status |
 |---|---|---|---|
 | `tuned-windows` | display policy | every opener keeps panels out of editing | fn |
-| `tuned-panel` | side windows, tabs, maximize | any order of toggle, tab switch, maximize and kill restores the layout | fn |
+| `tuned-panel` | side windows, tabs, maximize | any order of toggle, tab switch, maximize and kill restores the layout | seq (filled frame); fn |
 | `tuned-quickfix` | a panel, result buffer | next and previous after the list changes | fn |
 | `tuned-dired` | listing, preview, timers, two loaders | a preview never shows an entry point has left | fn; more fn* |
 | `tuned-tagbar` | side window, timers, hooks | follows the current buffer across switches and kills | fn |

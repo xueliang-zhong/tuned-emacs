@@ -40,6 +40,8 @@ import Tuned.GitPorcelain
 import Tuned.GitShow
 import Tuned.SpellLocate
 import Tuned.Composition
+import Tuned.GitStatusFlow
+import Tuned.PanelFill
 
 namespace Tuned.Spec
 
@@ -382,6 +384,58 @@ theorem spell_fixed_keeps_symbol_matches (text w : Str) (start stop p : Nat)
     (h : search (boundedAt isSym text w) w start stop = some p) :
     locateFixed text w start stop = some p :=
   Tuned.SpellLocate.fixed_keeps_symbol_matches text w start stop p h
+
+/-! ## The Git status buffer -/
+
+theorem git_load_renders_only_move_forward (events : List Tuned.GitStatusFlow.Load.Event) :
+    (events.foldl Tuned.GitStatusFlow.Load.step
+      Tuned.GitStatusFlow.Load.start).rendered.Pairwise (· > ·) :=
+  Tuned.GitStatusFlow.Load.renders_only_move_forward events
+
+theorem git_quiet_means_current (events : List Tuned.GitStatusFlow.Label.Event)
+    (hw : (Tuned.GitStatusFlow.Label.run true events).writes = 0)
+    (hl : (Tuned.GitStatusFlow.Label.run true events).loading = none) :
+    (Tuned.GitStatusFlow.Label.run true events).view =
+        (Tuned.GitStatusFlow.Label.run true events).done ∧
+      (Tuned.GitStatusFlow.Label.run true events).label = .off :=
+  Tuned.GitStatusFlow.Label.quiet_means_current events hw hl
+
+theorem git_busy_queue_keeps_its_label (events : List Tuned.GitStatusFlow.Label.Event)
+    (hw : 0 < (Tuned.GitStatusFlow.Label.run true events).writes)
+    (hl : (Tuned.GitStatusFlow.Label.run true events).loading = none) :
+    (Tuned.GitStatusFlow.Label.run true events).label = .queue :=
+  Tuned.GitStatusFlow.Label.busy_queue_keeps_its_label events hw hl
+
+theorem git_old_refresh_keeps_the_wrong_label :
+    let s := Tuned.GitStatusFlow.Label.run false [.write, .refresh, .render]
+    s.writes = 1 ∧ s.loading = none ∧ s.label = .refreshing :=
+  Tuned.GitStatusFlow.Label.old_refresh_keeps_the_wrong_label
+
+theorem git_every_buffer_watches_its_own (roots : List Nat) :
+    (∀ b ∈ roots.foldl Tuned.GitStatusFlow.Buffers.openRepo [], b.watch = b.root) ∧
+      ((roots.foldl Tuned.GitStatusFlow.Buffers.openRepo []).map (·.root)).Nodup :=
+  Tuned.GitStatusFlow.Buffers.every_buffer_watches_its_own roots
+
+theorem git_old_buffer_watches_the_other :
+    [1, 2].foldl Tuned.GitStatusFlow.Buffers.oldOpen none = some ⟨2, 1⟩ :=
+  Tuned.GitStatusFlow.Buffers.old_watches_the_other_repository
+
+/-! ## A panel that fills the frame -/
+
+theorem panel_fill_keeps_the_last_file (events : List Tuned.PanelFill.Event) :
+    Tuned.PanelFill.target
+        (events.foldl (Tuned.PanelFill.step true) Tuned.PanelFill.start) =
+      Tuned.PanelFill.lastVisit 0 events :=
+  Tuned.PanelFill.keeps_the_last_file events
+
+theorem panel_fill_one_toggle_back (s : Tuned.PanelFill.State) (h : s.mode ≠ .open') :
+    (Tuned.PanelFill.step true s .toggle).mode = .open' :=
+  Tuned.PanelFill.one_toggle_brings_the_panels_back s h
+
+theorem panel_fill_old_drops_the_file :
+    ([.maximize, .visit 1, .toggle].foldl (Tuned.PanelFill.step false)
+      Tuned.PanelFill.start).file = 0 :=
+  Tuned.PanelFill.old_drops_the_visited_file
 
 /-! ## Async queue -/
 

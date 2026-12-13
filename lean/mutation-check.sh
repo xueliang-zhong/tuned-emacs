@@ -411,5 +411,31 @@ open(path, "w", encoding="utf-8").write(text.replace(old, '  (process-live-p pro
 PY
 expect_caught "an exited task is taken for finished" tuned-pure-model-tests.el \
     tuned-pure-model-results-agree
+reset_lisp
+
+# A render during a write must name the queue again.
+python3 - "$tmp/lisp/tuned-git-status.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "(tuned-spinner-mode-line-label (tuned-git-status--queue-label))"
+assert old in text, "relabel not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "(ignore)", 1))
+PY
+expect_caught "a refresh leaves the wrong label on a busy queue" tuned-pure-model-tests.el \
+    tuned-pure-model-git-label-flow-agrees
+reset_lisp
+
+# Leaving a filled frame keeps the file visited in it.
+python3 - "$tmp/lisp/tuned-panel.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "(cond ((not (tuned-panel--tab-p buffer)) buffer)"
+assert old in text, "visited buffer not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "(cond (nil buffer)", 1))
+PY
+expect_caught "leaving a filled frame drops the visited file" tuned-pure-model-tests.el \
+    tuned-pure-model-panel-fill-agrees
 
 echo "all mutations caught"

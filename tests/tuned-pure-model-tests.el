@@ -30,6 +30,7 @@
 (require 'tuned-help)
 (require 'tuned-async)
 (require 'tuned-git-core)
+(require 'tuned-git-status)
 (require 'tuned-git-show)
 (require 'tuned-lookup)
 (require 'tuned-spell)
@@ -721,6 +722,173 @@ The caller must delete the file."
             (push (if found (number-to-string (plist-get (car found) :pos)) "none")
                   expected)))))
     (tuned-pure-model--compare "spell" (nreverse cases) (nreverse expected))))
+
+;;; A panel that fills the frame
+
+(defun tuned-pure-model--panel-state (files)
+  "The layout as the model prints it; FILES are the numbered file buffers."
+  (let* ((windows (window-list nil 'nomini))
+         (edit (seq-find (lambda (w) (not (window-parameter w 'window-side)))
+                         windows))
+         (sides (seq-count (lambda (w) (window-parameter w 'window-side)) windows))
+         (number (seq-position files (window-buffer edit))))
+    (format "%s,%s"
+            (cond ((and tuned-panel--maximized
+                        (not (window-live-p tuned-panel--maximized)))
+                   "lost")
+                  ((tuned-panel--maximized-p) "filled")
+                  ((= sides 2) "open")
+                  ((= sides 0) "hidden")
+                  (t (format "%d-sides" sides)))
+            (if number number "tool"))))
+
+(ert-deftest tuned-pure-model-panel-fill-agrees ()
+  "Maximize, visit, delete and toggle leave the layout the model leaves."
+  (tuned-pure-model--assert-source 'tuned-panel)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 120)
+      (let ((files (mapcar (lambda (n)
+                             (generate-new-buffer (format "panel-fill-%d" n)))
+                           '(0 1 2)))
+            (dired (generate-new-buffer "*dired-fill*"))
+            (git (generate-new-buffer "*git-status: fill*"))
+            (tuned-panel--hidden nil) (tuned-panel--reopen nil)
+            (tuned-panel--maximized nil) (tuned-panel--maximized-previous nil)
+            (tuned-panel--maximized-others nil) (tuned-panel--pins nil)
+            (tuned-panel--last nil) (tuned-panel--last-side nil)
+            (tuned-panel--moved nil)
+            events states)
+        (with-current-buffer dired (setq major-mode 'dired-mode))
+        (unwind-protect
+            (save-window-excursion
+              (delete-other-windows)
+              ;; The last round may have ended with a panel filling this
+              ;; window, which leaves its mark on it.
+              (set-window-parameter (selected-window) 'tuned-panel nil)
+              (set-window-buffer (selected-window) (car files))
+              (tuned-panel-mode 1)
+              (unwind-protect
+                  (progn
+                    (tuned-panel-show dired)
+                    (tuned-panel-show git t)
+                    (setq state (cdr (tuned-pure-model--next state)))
+                    (dotimes (_ (+ 2 (mod (/ state 7) 7)))
+                      (setq state (cdr (tuned-pure-model--next state)))
+                      (let* ((kind (mod (/ state 11) 7))
+                             (event (pcase kind
+                                      ((or 0 1) "maximize")
+                                      ((or 2 3) "toggle")
+                                      (4 "close")
+                                      (_ (number-to-string (mod (/ state 101) 3))))))
+                        (push event events)
+                        (pcase event
+                          ("maximize"
+                           (when (and (not (and tuned-panel--maximized
+                                                (not (window-live-p
+                                                      tuned-panel--maximized))))
+                                      (tuned-panel-window 'right))
+                             (select-window (tuned-panel-window 'right))
+                             (tuned-panel-maximize)))
+                          ("toggle" (tuned-panel-toggle))
+                          ("close"
+                           (when (tuned-panel--maximized-p)
+                             (let ((full tuned-panel--maximized))
+                               (select-window full)
+                               (split-window full nil 'below)
+                               (delete-window full))))
+                          (_
+                           (select-window
+                            (seq-find (lambda (w)
+                                        (not (window-parameter w 'window-side)))
+                                      (window-list nil 'nomini)))
+                           (switch-to-buffer (nth (string-to-number event) files))))
+                        (push (tuned-pure-model--panel-state files) states))))
+                (dolist (w (window-list nil 'nomini))
+                  (when (and (window-live-p w) (window-parameter w 'window-side))
+                    (ignore-errors (delete-window w))))
+                (tuned-panel-mode -1)
+                (when (timerp tuned-panel--fix-timer)
+                  (cancel-timer tuned-panel--fix-timer)
+                  (setq tuned-panel--fix-timer nil))))
+          (mapc #'kill-buffer (append files (list dired git))))
+        (push (string-join (nreverse events) ",") cases)
+        (push (string-join (nreverse states) ";") expected)))
+    (tuned-pure-model--compare "panelfill" (nreverse cases) (nreverse expected))))
+
+;;; The status buffer's loader label under any order
+
+(ert-deftest tuned-pure-model-git-label-flow-agrees ()
+  "Writes, refreshes and renders leave the label the model leaves.
+The status buffer, the label and the drain are the real code; Git and its
+queue are counted here."
+  (tuned-pure-model--assert-source 'tuned-git-status)
+  (let* ((root (file-truename (file-name-as-directory
+                               (make-temp-file "tuned-git-label-" t))))
+         (tuned-spinner-show-delay 1000)
+         (tuned-spinner-min-duration 0)
+         (tuned-git-status-auto-refresh nil)
+         (state tuned-pure-model--seed)
+         (writes 0)
+         (loading nil)
+         (cases nil)
+         (expected nil))
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-git-core-enqueue)
+                   (lambda (&rest _) (setq writes (1+ writes))))
+                  ((symbol-function 'tuned-async-queue-busy-p)
+                   (lambda (&rest _) (> writes 0)))
+                  ((symbol-function 'tuned-async-queue-length)
+                   (lambda (&rest _) (max 0 (1- writes))))
+                  ((symbol-function 'tuned-git-status--load)
+                   (lambda (&rest _) (setq loading t)))
+                  ((symbol-function 'tuned-git-status--root)
+                   (lambda (&rest _) root))
+                  ((symbol-function 'executable-find)
+                   (lambda (&rest _) "git"))
+                  ((symbol-function 'display-buffer) #'ignore)
+                  ((symbol-function 'get-buffer-window)
+                   (lambda (&rest _) t)))
+          (dotimes (_ 200)
+            (let ((buffer (generate-new-buffer "*git-status: label*"))
+                  events states)
+              (setq writes 0 loading nil)
+              (unwind-protect
+                  (with-current-buffer buffer
+                    (setq default-directory root)
+                    (tuned-git-status-mode)
+                    (setq state (cdr (tuned-pure-model--next state)))
+                    (dotimes (_ (1+ (mod (/ state 7) 10)))
+                      (setq state (cdr (tuned-pure-model--next state)))
+                      (let ((event (nth (mod (/ state 11) 4)
+                                        '("write" "done" "refresh" "render"))))
+                        (push event events)
+                        (pcase event
+                          ("write" (tuned-git-status--enqueue
+                                    (list :root root :action "git")))
+                          ("done" (when (> writes 0)
+                                    (setq writes (1- writes))
+                                    (when (= writes 0)
+                                      (tuned-git-status--queue-drained root))))
+                          ("refresh" (tuned-git-status t))
+                          ("render" (when loading
+                                      (setq loading nil)
+                                      (tuned-git-status--stop-spinner))))
+                        (push (format "%d,%s" writes
+                                      (let ((label (plist-get tuned-spinner--slot
+                                                              :label)))
+                                        (cond
+                                         ((null tuned-spinner--slot) "off")
+                                         ((member label '("Refreshing" "git status"))
+                                          "refreshing")
+                                         (t "queue"))))
+                              states))))
+                (kill-buffer buffer))
+              (push (string-join (nreverse events) ",") cases)
+              (push (string-join (nreverse states) ";") expected))))
+      (delete-directory root t))
+    (tuned-pure-model--compare "gitlabel" (nreverse cases) (nreverse expected))))
 
 ;;; Results of one `:slot', against real processes
 

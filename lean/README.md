@@ -83,6 +83,10 @@ equivalent -- the differential tests are for that.
 | `tuned-git-status--stop-spinner` | `Tuned.Composition.Loader.guardedStep` | `guarded_busy` | spec |
 | `tuned-org-babel--forget` | `Tuned.Composition.SharedClock.Now.step` | `each_animates_while_busy` | spec |
 | `tuned-async-slot` | `Tuned.Composition.Results.step` | `results_never_go_back` | diff |
+| `tuned-git-status--load` | `Tuned.GitStatusFlow.Load.step` | `renders_only_move_forward` | spec |
+| `tuned-git-status--queue-drained` | `Tuned.GitStatusFlow.Label.step` | `quiet_means_current` | diff |
+| `tuned-git-status` | `Tuned.GitStatusFlow.Buffers.openRepo` | `every_buffer_watches_its_own` | spec |
+| `tuned-panel--unmaximize` | `Tuned.PanelFill.step` | `keeps_the_last_file` | diff |
 | `tuned-modeline--name` | `Tuned.Composition.Width.Design.loaderEnd` | `loader_seen` | diff |
 | `tuned-jobs--format-age` | `Tuned.JobsAge.ageShownFixed` | `fixed_seconds_below_sixty` | diff |
 | `tuned-git-show--diff-path` | `Tuned.GitDiffPath.diffPath` | `diffPath_header` | diff |
@@ -120,7 +124,7 @@ confirms that every Lean constant and theorem named by the manifest exists.
 `verify-axioms.sh` runs `#print axioms` on the spec theorems and accepts only
 `propext`, `Classical.choice` and `Quot.sound`; `sorryAx` fails.
 
-`mutation-check.sh` breaks a source-only copy of `lisp/` in twenty-six places (the
+`mutation-check.sh` breaks a source-only copy of `lisp/` in twenty-eight places (the
 truncate zero guard, the binary NUL clause, the dead-file filter of the home
 screen, the polite-stop guard, the unsaved-edits guard of the tmux file
 check, the save before leaving for a tmux pane, the loader slot of the
@@ -128,7 +132,8 @@ mode line, the branch cut from a HEAD line, the blame padding and content
 guard, the Org tail newline, the worker's absolute path, the help printable
 range, padding by characters, overwriting a cached doc, listing a key
 twice, a hidden loader's clock, the buffer name's cut, a newer run leaving the
-older one, an exited task taken for finished) and fails
+older one, an exited task taken for finished, a busy queue's label left
+behind, a visited file dropped with a filled frame) and fails
 unless the
 one test written for that place fails.  The differential tests require Lean in
 CI (`TUNED_REQUIRE_LEAN=1`) and refuse to run from `.elc`.  The truncate test
@@ -190,6 +195,8 @@ mutation check.
 | `Tuned.OrgBabelOutput` | `tuned-org-babel--tail`, `--format-lines` | For finished output and for output with a half-written last line, the tail is exactly the last `count` lines printed.  A fixed-width block made by `--format-lines` parses back to exactly the lines it was written from. |
 | `Tuned.WorkerSeed` | `tuned-worker--valid-row-p`, `tuned-worker-seed` | After seeding, every name looks up to the entry it had, or else to the doc of the first valid, current row for it; the count returned is the growth of the cache, and seeding twice adds nothing. |
 | `Tuned.HelpEntries` | `tuned-help--printable-p`, `--written-items`, `--collect` | The automatic list shows each key once, in order, and shows a command for a key exactly when pressing it runs that command and the key may be shown. |
+| `Tuned.GitStatusFlow` | status loads, write queue, buffers | A render is never of an older load; once writes and loads are over the screen has seen every write; a busy queue keeps its label; each repository has its own status buffer. |
+| `Tuned.PanelFill` | `tuned-panel-maximize` and leaving it | The editing area keeps the file visited last, after any order of maximizing, toggling and deleting windows. |
 | `Tuned.Composition` | loader slot, shared clock, async `:slot`, mode-line columns | Event sequences, not single calls: what holds in every order is proved, what does not is a shortest sequence that breaks it.  See [COMPOSITION.md](COMPOSITION.md). |
 | `Tuned.Modeline` | `tuned-modeline.el`, `tuned-spinner-mode-line-install` | A HEAD line gives back the branch that was written, or seven characters of a detached head; a name with `%` is drawn as it is; a wider window never shows less; through any order of the mode going on and off, loaders, major modes and Evil's copies, a buffer has at most one loader slot and a running loader is drawn (turning the mode off used to lose it, pinned by a theorem); the right part's list draws every element; a blended colour stays between its two colours. |
 
