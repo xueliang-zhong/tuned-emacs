@@ -83,7 +83,7 @@
 (defun tuned-worker--stamp (path &optional stamps)
   "Return (MTIME SIZE) of PATH, or nil when it does not exist.
 STAMPS, a hash table, remembers each file so it is looked up once."
-  (let ((known (and stamps (gethash path stamps 'unknown))))
+  (let ((known (if stamps (gethash path stamps 'unknown) 'unknown)))
     (if (not (eq known 'unknown))
         known
       (let* ((attrs (and (file-exists-p path) (file-attributes path)))

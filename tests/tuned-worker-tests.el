@@ -150,5 +150,16 @@
         (tuned-worker--idle)))
     (should (= 0 starts))))
 
+(ert-deftest tuned-worker-stamp-works-without-a-table ()
+  "The table of stamps is optional."
+  (let ((file (make-temp-file "tuned-worker-stamp-")))
+    (unwind-protect
+        (progn
+          (should (tuned-worker--stamp file))
+          (should (equal (tuned-worker--stamp file)
+                         (tuned-worker--stamp
+                          file (make-hash-table :test 'equal)))))
+      (delete-file file))))
+
 (provide 'tuned-worker-tests)
 ;;; tuned-worker-tests.el ends here
