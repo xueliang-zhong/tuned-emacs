@@ -275,6 +275,20 @@ would be whole sentences, and in buffers larger than
 (setq tuned-completion-tab-fallback #'xueliang-tab-indent
       tuned-completion-tab-before #'xueliang-org-tempo-expand)
 
+;; Symbols and icons the main font lacks.  Without a font named for them
+;; macOS searches every installed font the first time one appears, about
+;; 300 ms: the window number ❶ does it on the first split of a session, an
+;; icon on the first eshell.  Naming fonts for some characters only moves the
+;; search to the next one, so whole blocks are mapped, each to the fonts that
+;; cover it, tried in turn.
+(defvar xueliang-mac-symbol-fonts
+  '(((#x2000 . #x2bff)                  ; punctuation, arrows, maths, shapes
+     "Apple Symbols" "Zapf Dingbats" "Apple Braille" "Menlo" "STIX Two Math"
+     "Arial Unicode MS")
+    ((#x1d400 . #x1d7ff) "STIX Two Math")        ; 𝑥
+    ((#xe000 . #xf8ff) "Symbols Nerd Font Mono")) ; icons, when installed
+  "Entries (RANGE FAMILY...): the macOS fonts for the characters in RANGE.")
+
 ;; First installed font wins, so the same file works on macOS, Windows, Linux.
 ;; Every text face uses it: `fixed-pitch', `fixed-pitch-serif' and
 ;; `variable-pitch' carry families of their own ("Monospace", "Sans Serif"),
@@ -294,7 +308,15 @@ would be whole sentences, and in buffers larger than
   (when xueliang-mac-p
     (set-fontset-font t 'han (font-spec :family "PingFang SC"))
     (set-fontset-font t 'cjk-misc (font-spec :family "PingFang SC"))
-    (set-fontset-font t '(#x4dc0 . #x4dff) (font-spec :family "Apple Symbols")))
+    (set-fontset-font t '(#x4dc0 . #x4dff) (font-spec :family "Apple Symbols"))
+    (pcase-dolist (`(,range . ,families) xueliang-mac-symbol-fonts)
+      ;; The first replaces Emacs's own choices for the block, which end in
+      ;; the search of every font; the others follow it.
+      (let ((add nil))
+        (dolist (family families)
+          (when (find-font (font-spec :family family))
+            (set-fontset-font t range (font-spec :family family) nil add)
+            (setq add 'append))))))
   (set-frame-parameter nil 'fullscreen 'maximized))
 
 (add-to-list 'default-frame-alist '(fullscreen . maximized)) ; new frames too

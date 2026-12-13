@@ -112,5 +112,32 @@
               (setq buffer-file-name nil))))
       (delete-directory dir t))))
 
+;; A character without a font of its own makes macOS search all of them.
+(ert-deftest tuned-author-config-maps-the-slow-characters-to-fonts ()
+  (require 'tuned-modeline)
+  (require 'tuned-tagbar)
+  (let ((file (expand-file-name
+               "../configs/xueliang-config.el"
+               (file-name-directory
+                (symbol-file 'tuned-author-config-maps-the-slow-characters-to-fonts
+                             'ert--test))))
+        ranges)
+    (with-temp-buffer
+      (let ((coding-system-for-read 'utf-8))
+        (insert-file-contents file))
+      (search-forward "(defvar xueliang-mac-symbol-fonts")
+      (goto-char (match-beginning 0))
+      (setq ranges (mapcar #'car (eval (nth 2 (read (current-buffer))) t))))
+    (cl-flet ((mapped (char)
+                (seq-some (lambda (range)
+                            (<= (car range) char (cdr range)))
+                          ranges)))
+      ;; The window numbers, and every Nerd Font icon of the tagbar.
+      (mapc (lambda (char) (should (mapped char)))
+            (string-to-list tuned-modeline-window-digits))
+      (dolist (entry tuned-tagbar-icons)
+        (mapc (lambda (char) (should (mapped char)))
+              (string-to-list (nth 1 entry)))))))
+
 (provide 'tuned-default-config-tests)
 ;;; tuned-default-config-tests.el ends here
