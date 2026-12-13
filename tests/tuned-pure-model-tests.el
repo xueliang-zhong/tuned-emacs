@@ -119,7 +119,10 @@ The caller must delete the file."
                              command (process-exit-status proc)
                              (with-current-buffer errors (buffer-string)))))
                   (split-string (buffer-string) "\n" t)))
-            (kill-buffer errors)))
+            ;; The pipe that fills ERRORS can outlive the checker by a moment:
+            ;; do not ask whether to kill it.
+            (let ((kill-buffer-query-functions nil))
+              (kill-buffer errors))))
       (delete-file file))))
 
 (defun tuned-pure-model--compare (command cases expected)
