@@ -106,7 +106,7 @@ confirms that every Lean constant and theorem named by the manifest exists.
 `verify-axioms.sh` runs `#print axioms` on the spec theorems and accepts only
 `propext`, `Classical.choice` and `Quot.sound`; `sorryAx` fails.
 
-`mutation-check.sh` breaks a source-only copy of `lisp/` in twenty places (the
+`mutation-check.sh` breaks a source-only copy of `lisp/` in nineteen places (the
 truncate zero guard, the binary NUL clause, the dead-file filter of the home
 screen, the polite-stop guard, the unsaved-edits guard of the tmux file
 check, the save before leaving for a tmux pane, the loader slot of the

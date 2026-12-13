@@ -7,8 +7,8 @@ its exact shape before `tuned-worker-seed` puts it into the hash table.  The
 model keeps the two parts that decide the answer: the row shape (three
 strings, two integers, an absolute path) and the cache membership test.  The
 theorems say that an invalid row adds nothing, that seeding never drops a
-name already in the cache, and that the number added is bounded by the rows
-offered, so a corrupt file cannot grow the cache without limit.
+name already in the cache, and that the number added is at most the
+number of rows offered.  The model does not limit the size of the file itself.
 -/
 
 namespace Tuned.WorkerSeed
