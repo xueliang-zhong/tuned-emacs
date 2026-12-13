@@ -102,6 +102,40 @@ Returns the file written, or nil."
 (add-hook 'emacs-startup-hook
           (lambda () (setq gc-cons-threshold (* 128 1024 1024))))
 
+;; `load' tries each directory of `load-path' for a file, with every suffix.
+;; With the packages on it the path has some 90 entries, Emacs's own libraries
+;; at its end: a small one took 4 ms to find, and a first use that loads thirty
+;; of them waits for all that.  Emacs 31 can ask which directories to try.
+;; Its cached directory listings are never read again, so they are used only
+;; for the directories that stay as they are during a session: Emacs's own
+;; Lisp, and installed packages, whose folder name carries the version.  Every
+;; other directory is always tried, so a file added to lisp/ is found.
+(defvar load-path-filter-function)
+(defvar lisp-directory)
+
+(defun tuned-early--stable-directory-p (directory)
+  "Non-nil when the files of DIRECTORY do not change during a session."
+  (let ((directory (file-name-as-directory directory)))
+    (or (and (bound-and-true-p lisp-directory)
+             (string-prefix-p lisp-directory directory))
+        (and (bound-and-true-p package-user-dir)
+             (string-prefix-p (file-name-as-directory package-user-dir)
+                              directory)))))
+
+(defun tuned-early--filter-load-path (path file suffixes)
+  "The directories of PATH that `load' should try for FILE with SUFFIXES.
+For `load-path-filter-function'."
+  (let ((listed (load-path-filter-cache-directory-files path file suffixes))
+        kept)
+    (dolist (directory path)
+      (when (or (memq directory listed)
+                (not (tuned-early--stable-directory-p directory)))
+        (push directory kept)))
+    (nreverse kept)))
+
+(when (fboundp 'load-path-filter-cache-directory-files)
+  (setq load-path-filter-function #'tuned-early--filter-load-path))
+
 ;; Disable window chrome before the first frame is drawn.
 (push '(menu-bar-lines . 0) default-frame-alist)
 (push '(tool-bar-lines . 0) default-frame-alist)

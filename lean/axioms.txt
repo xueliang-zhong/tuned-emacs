@@ -128,3 +128,4 @@ Tuned.Spec.blame_cache_changes_nothing
 Tuned.Spec.git_status_lazy_shows_as_eager
 Tuned.Spec.git_status_lazy_skips_folded
 Tuned.Spec.git_status_line_walk
+Tuned.Spec.load_path_filter_finds_the_same

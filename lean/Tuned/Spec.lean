@@ -29,6 +29,7 @@ import Tuned.PanelAdopt
 import Tuned.Quickfix
 import Tuned.Gblame
 import Tuned.TagbarRefresh
+import Tuned.LoadPathFilter
 import Tuned.GitStatusLazy
 import Tuned.OrgBabelOutput
 import Tuned.WorkerSeed
@@ -845,5 +846,12 @@ theorem git_status_line_walk (text : List Char) (prev : Nat)
     Tuned.GitStatusLazy.walk text prev (Tuned.GitStatusLazy.lineOf text prev)
         positions = positions.map (Tuned.GitStatusLazy.lineOf text) :=
   Tuned.GitStatusLazy.walk_lineOf text prev positions h
+
+theorem load_path_filter_finds_the_same {Dir : Type}
+    (stable listed present : Dir → Bool) (path : List Dir)
+    (honest : ∀ d ∈ path, stable d = true → present d = true → listed d = true) :
+    (Tuned.LoadPathFilter.filter stable listed path).find? present =
+      path.find? present :=
+  Tuned.LoadPathFilter.finds_the_same stable listed present path honest
 
 end Tuned.Spec

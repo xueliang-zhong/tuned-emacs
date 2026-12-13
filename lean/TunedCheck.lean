@@ -13,6 +13,7 @@ import Tuned.TmuxSync
 import Tuned.Modeline
 import Tuned.Gblame
 import Tuned.TagbarRefresh
+import Tuned.LoadPathFilter
 import Tuned.GitStatusLazy
 import Tuned.OrgBabelOutput
 import Tuned.WorkerSeed
@@ -663,6 +664,13 @@ def renderStatusLazy (line : String) : String :=
       | _, _ => "?"
   | _ => "?"
 
+/-- One `stable listed` pair of bits per directory; the numbers kept. -/
+def renderLoadPath (line : String) : String :=
+  let dirs := (line.splitOn ",").zipIdx
+  let stable (d : String × Nat) : Bool := d.1.startsWith "1"
+  let listed (d : String × Nat) : Bool := d.1.endsWith "1"
+  ",".intercalate ((Tuned.LoadPathFilter.filter stable listed dirs).map fun d => toString d.2)
+
 def decodeNewlines (text : String) : String := text.replace "\\n" "\n"
 
 def renderOrgTail (line : String) : String :=
@@ -814,6 +822,7 @@ def main (args : List String) : IO Unit := do
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)
   | "statuslazy" =>
       runLines text fun line => IO.println (renderStatusLazy line)
+  | "loadpath" => runLines text fun line => IO.println (renderLoadPath line)
   | "tagbarrefresh" =>
       runLines text fun line => IO.println (renderTagbarRefresh line)
   | "blamecomplete" =>

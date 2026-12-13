@@ -77,5 +77,34 @@
           (should-not (memq #'tuned--note-load after-load-functions)))
       (delete-directory directory t))))
 
+;; `load' is told to skip only unchanging directories that lack the file.
+(ert-deftest tuned-early-load-path-filter-keeps-what-load-needs ()
+  (skip-unless (fboundp 'load-path-filter-cache-directory-files))
+  (let* ((root (file-name-as-directory (make-temp-file "tuned-early-path-" t)))
+         (builtin (expand-file-name "emacs/" root))
+         (with (expand-file-name "has" builtin))
+         (without (expand-file-name "lacks" builtin))
+         (own (expand-file-name "own" root))
+         (lisp-directory builtin)
+         (load-path-filter--cache nil))
+    (defvar load-path-filter--cache)
+    (unwind-protect
+        (progn
+          (mapc (lambda (dir) (make-directory dir t)) (list with without own))
+          (write-region "" nil (expand-file-name "tuned-x.el" with) nil 'silent)
+          (let ((path (list own without with))
+                (suffixes '(".elc" ".el")))
+            (should (equal (list own with)
+                           (tuned-early--filter-load-path path "tuned-x" suffixes)))
+            ;; A file written later into a directory of one's own is found:
+            ;; that directory is never skipped.
+            (should (equal (list own)
+                           (tuned-early--filter-load-path path "tuned-y" suffixes)))
+            (write-region "" nil (expand-file-name "tuned-y.el" own) nil 'silent)
+            (let ((load-path path)
+                  (load-path-filter-function #'tuned-early--filter-load-path))
+              (should (load "tuned-y" t t)))))
+      (delete-directory root t))))
+
 (provide 'tuned-early-tests)
 ;;; tuned-early-tests.el ends here

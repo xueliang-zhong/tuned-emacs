@@ -487,4 +487,13 @@
 	("tuned-git-status--heading-lines"
 	 "tuned-git-status--nearest-section")
 	:fingerprint
-	"c9eb610bd52a10906313f5bf3081fe9c76c9d4b1dff87643fb255564ee6b27f0"))
+	"c9eb610bd52a10906313f5bf3081fe9c76c9d4b1dff87643fb255564ee6b27f0")
+ (:lisp "tuned-early--filter-load-path" :lean
+	"Tuned.LoadPathFilter.filter" :theorem
+	"Tuned.LoadPathFilter.finds_the_same" :spec
+	("Tuned.Spec.load_path_filter_finds_the_same") :level "diff"
+	:deps
+	("tuned-early--filter-load-path"
+	 "tuned-early--stable-directory-p")
+	:fingerprint
+	"1d7e33b835c7167c9edd6690f1b22a49f3b028b987c1dcf364ecd774a0369c91"))

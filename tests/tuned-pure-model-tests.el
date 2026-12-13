@@ -35,6 +35,7 @@
 (require 'tuned-lookup)
 (require 'tuned-spell)
 (require 'tuned-tagbar)
+(require 'tuned-early)
 (require 'imenu)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
 ;; file.  Point it at a temporary file so the tests never touch the real list.
@@ -457,6 +458,40 @@ and reads the same as one drawn from nothing."
                (tuned-gblame--parse (string-join lines "\n")))
               expected)))
     (tuned-pure-model--compare "blame" (nreverse cases) (nreverse expected))))
+
+;;; The load path filter
+
+(ert-deftest tuned-pure-model-load-path-filter-agrees ()
+  "The directories kept are the ones the model keeps."
+  (tuned-pure-model--assert-source 'tuned-early)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 200)
+      (let (path listed bits)
+        (dotimes (index (1+ (mod (car (tuned-pure-model--next state)) 6)))
+          (let* ((pick (tuned-pure-model--pick '("00" "01" "10" "11") state))
+                 (dir (format "/d%d" index)))
+            (setq state (cdr pick))
+            (push (car pick) bits)
+            (push dir path)
+            (when (string-suffix-p "1" (car pick))
+              (push dir listed))))
+        (setq path (nreverse path)
+              bits (nreverse bits))
+        (push (string-join bits ",") cases)
+        (cl-letf (((symbol-function 'load-path-filter-cache-directory-files)
+                   (lambda (dirs &rest _)
+                     (seq-filter (lambda (d) (member d listed)) dirs)))
+                  ((symbol-function 'tuned-early--stable-directory-p)
+                   (lambda (d)
+                     (string-prefix-p "1" (nth (string-to-number (substring d 2))
+                                               bits)))))
+          (push (mapconcat (lambda (d) (substring d 2))
+                           (tuned-early--filter-load-path path "x" nil) ",")
+                expected))))
+    (tuned-pure-model--compare "loadpath" (nreverse cases) (nreverse expected))))
+
 ;;; Git status: diffs inserted only when wanted
 
 (defun tuned-pure-model--status-diff (path lines)
