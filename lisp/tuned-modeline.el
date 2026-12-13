@@ -267,15 +267,27 @@ Empty too when there is only one window: there is nothing to tell apart."
   (let ((string (string-replace "%" "%%" string)))
     (if face (propertize string 'face face) string)))
 
-(defun tuned-modeline--name (width)
-  "The buffer name, cut to fit a window of WIDTH, and its state marks."
-  (let ((name (truncate-string-to-width (buffer-name) (max 12 (/ width 2))
-                                        nil nil t)))
-    (concat " " (tuned-modeline--text name)
-            (cond (buffer-read-only
-                   (if (buffer-file-name) " [RO]" ""))
-                  ((and (buffer-file-name) (buffer-modified-p)) " [+]")
-                  (t "")))))
+(defun tuned-modeline--columns (construct)
+  "The columns the string CONSTRUCT takes in the mode line."
+  (if (stringp construct)
+      (string-width (string-replace "%%" "%" construct))
+    0))
+
+(defun tuned-modeline--name (width &optional room)
+  "The buffer name, cut to fit a window of WIDTH, and its state marks.
+ROOM, the columns this part may take, cuts the name further."
+  (let* ((marks (cond (buffer-read-only
+                       (if (buffer-file-name) " [RO]" ""))
+                      ((and (buffer-file-name) (buffer-modified-p)) " [+]")
+                      (t "")))
+         (cut (max 12 (/ width 2)))
+         (cut (if room
+                  (max 0 (min cut (- room 1 (string-width marks))))
+                cut))
+         (name (if (> cut 0)
+                   (truncate-string-to-width (buffer-name) cut nil nil t)
+                 "")))
+    (concat " " (tuned-modeline--text name) marks)))
 
 (defun tuned-modeline--branch-section (face width)
   "The branch in FACE for a window of WIDTH, or an empty string."
@@ -338,22 +350,37 @@ Empty too when there is only one window: there is nothing to tell apart."
           right)))
 
 (defun tuned-modeline--render ()
-  "The mode line of the window being drawn."
-  (let ((width (window-total-width)))
+  "The mode line of the window being drawn.
+The loader keeps its place in a narrow window: the name is cut to leave it
+room, and the branch goes when it no longer fits beside them."
+  (let ((width (window-total-width))
+        (loader (tuned-modeline--columns tuned-spinner-mode-line)))
     (if (not (mode-line-window-selected-p))
         ;; The name brings its own space: none is left without a number.
-        (list (string-trim-right (concat " " (tuned-modeline--number)))
-              (tuned-modeline--name width)
-              tuned-spinner-mode-line
-              (tuned-modeline--align (list " %l:%C ")))
+        (let ((number (string-trim-right (concat " " (tuned-modeline--number)))))
+          (list number
+                (tuned-modeline--name
+                 width (and (> loader 0)
+                            (- width (string-width number) loader)))
+                tuned-spinner-mode-line
+                (tuned-modeline--align (list " %l:%C "))))
       (pcase-let* ((`(,kind . ,label) (tuned-modeline--state))
                    (block (intern-soft (format "tuned-modeline-%s" kind)))
-                   (section (intern-soft (format "tuned-modeline-%s-section" kind))))
+                   (section (intern-soft (format "tuned-modeline-%s-section" kind)))
+                   (state (propertize
+                           (concat " " (tuned-modeline--number) label " ")
+                           'face block))
+                   (room (and (> loader 0)
+                              (- width (string-width state) loader)))
+                   (name (tuned-modeline--name width room))
+                   (branch (tuned-modeline--branch-section section width)))
         (list
-         (propertize (concat " " (tuned-modeline--number) label " ")
-                     'face block)
-         (tuned-modeline--branch-section section width)
-         (tuned-modeline--name width)
+         state
+         (if (and room (> (tuned-modeline--columns branch)
+                          (- room (tuned-modeline--columns name))))
+             ""
+           branch)
+         name
          ;; The loader goes early, where a narrow window keeps it.
          tuned-spinner-mode-line
          (tuned-modeline--lighters)

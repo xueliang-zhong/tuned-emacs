@@ -186,4 +186,22 @@ show one element of the list and lose the rest."
       (should-not (tuned-modeline--lighters)))))
 
 (provide 'tuned-modeline-tests)
+(ert-deftest tuned-modeline-loader-stays-in-a-narrow-window ()
+  "A long branch and name never push the loader past the window's edge."
+  (with-temp-buffer
+    (rename-buffer (make-string 60 ?n) t)
+    (let ((tuned-modeline--branch (make-string 40 ?b))
+          (tuned-spinner-mode-line " [=  ] Refreshing "))
+      (dolist (width '(40 60 80 120))
+        (dolist (selected '(t nil))
+          (cl-letf (((symbol-function 'window-total-width)
+                     (lambda (&rest _) width))
+                    ((symbol-function 'mode-line-window-selected-p)
+                     (lambda () selected)))
+            (let* ((parts (tuned-modeline--render))
+                   (end (apply #'+ (mapcar #'tuned-modeline--columns
+                                           (seq-take parts
+                                                     (if selected 4 3))))))
+              (should (<= end width)))))))))
+
 ;;; tuned-modeline-tests.el ends here
