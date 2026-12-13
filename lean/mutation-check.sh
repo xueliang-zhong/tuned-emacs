@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Mutation check: break the Lisp in a way the model should notice, and fail
-# if the differential test stays green.
+# unless the differential test written for it fails.  Each mutation runs that
+# one test, not the whole file.
 #
 # The Lisp under test is a source-only copy of lisp/ (no .elc), so the check
 # also exercises the "load source" rule.  Run from anywhere; the Lean
@@ -20,19 +21,27 @@ reset_lisp() {
     cp "$repo/VERSION" "$tmp/"
 }
 
+# run_test FILE [NAME]: all the tests of FILE, or only the test NAME.
 run_test() {
-    local test=$1
+    local file=$1 selector=t
+    if [ $# -gt 1 ]; then selector="\"^$2\$\""; fi
     TUNED_REQUIRE_LEAN=1 "$emacs" -Q --batch \
         -L "$tmp/lisp" -L "$repo/tests" \
-        -l "$repo/tests/$test" \
-        -f ert-run-tests-batch-and-exit
+        -l "$repo/tests/$file" \
+        --eval "(ert-run-tests-batch-and-exit $selector)"
 }
 
+# expect_caught DESCRIPTION FILE NAME
 expect_caught() {
-    local description=$1
-    shift
-    if run_test "$@" >"$tmp/log" 2>&1; then
+    local description=$1 file=$2 name=$3
+    if run_test "$file" "$name" >"$tmp/log" 2>&1; then
         echo "mutation survived: $description" >&2
+        cat "$tmp/log" >&2
+        exit 1
+    fi
+    # A load error or a misspelt name also fails: ask for this test's failure.
+    if ! grep -q "FAILED .* $name " "$tmp/log"; then
+        echo "$name did not fail: $description" >&2
         cat "$tmp/log" >&2
         exit 1
     fi
@@ -63,7 +72,8 @@ new = '((< width 0) "")'
 assert old in text, "truncate guard not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "truncate loses its zero-width guard" tuned-pure-model-tests.el
+expect_caught "truncate loses its zero-width guard" tuned-pure-model-tests.el \
+    tuned-pure-model-truncate-agrees
 reset_lisp
 
 # 2. The NUL clause in tuned-dired-preview--binary-text-p.
@@ -76,7 +86,8 @@ new = '(or (and nil t)'
 assert old in text, "binary NUL clause not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "binary loses its NUL clause" tuned-pure-model-tests.el
+expect_caught "binary loses its NUL clause" tuned-pure-model-tests.el \
+    tuned-pure-model-binary-agrees
 reset_lisp
 
 # 3. The skipping of dead files in tuned-home--recent-files.
@@ -89,7 +100,8 @@ new = '(when full'
 assert old in text, "recent files filter not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "home lists dead files" tuned-pure-model-tests.el
+expect_caught "home lists dead files" tuned-pure-model-tests.el \
+    tuned-pure-model-recent-agrees
 reset_lisp
 
 # 4. The polite-stop guard in tuned-async--queue-start.
@@ -102,7 +114,8 @@ new = '((and nil (assoc key tuned-async--queue-stopping)) nil)'
 assert old in text, "queue stopping guard not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "queue starts during a polite stop" tuned-async-queue-model-tests.el
+expect_caught "queue starts during a polite stop" tuned-async-queue-model-tests.el \
+    tuned-async-queue-model-agrees-with-the-lisp
 reset_lisp
 
 # 5. The guard that keeps unsaved edits in tuned-tmux--stale-p.
@@ -115,7 +128,8 @@ new = 't'
 assert old in text, "modified-buffer guard not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "a changed file overwrites unsaved edits" tuned-pure-model-tests.el
+expect_caught "a changed file overwrites unsaved edits" tuned-pure-model-tests.el \
+    tuned-pure-model-tmux-stale-agrees
 reset_lisp
 
 # 6. The save before leaving for a tmux pane.
@@ -128,7 +142,8 @@ new = 'nil'
 assert old in text, "save on switch not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "leaving for tmux no longer saves" tuned-pure-model-tests.el
+expect_caught "leaving for tmux no longer saves" tuned-pure-model-tests.el \
+    tuned-pure-model-tmux-move-agrees
 reset_lisp
 
 # 7. The slot given back to a running loader when the mode line changes.
@@ -141,7 +156,8 @@ new = '(when nil'
 assert old in text, "loader reinstall not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "turning the mode line off loses a loader" tuned-pure-model-tests.el
+expect_caught "turning the mode line off loses a loader" tuned-pure-model-tests.el \
+    tuned-pure-model-modeline-slot-agrees
 reset_lisp
 
 # 8. The length of the prefix cut from a HEAD line.
@@ -154,7 +170,8 @@ new = '(substring head 15)'
 assert old in text, "branch prefix cut not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "the branch keeps a slash" tuned-pure-model-tests.el
+expect_caught "the branch keeps a slash" tuned-pure-model-tests.el \
+    tuned-pure-model-modeline-head-agrees
 reset_lisp
 
 # The configuration parity check: a difference must not pass unlisted.
@@ -167,7 +184,8 @@ new = '(if t'
 assert old in text, "parity allowance test not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "an unlisted configuration difference passes" tuned-pure-model-tests.el
+expect_caught "an unlisted configuration difference passes" tuned-pure-model-tests.el \
+    tuned-pure-model-parity-agrees
 reset_lisp
 
 # A new window must not be split off the frame root while an editing window
@@ -181,7 +199,8 @@ new = "(frame-root-window))))"
 assert old in text, "split parent fallback not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "a new window is split off the whole frame" tuned-pure-model-tests.el
+expect_caught "a new window is split off the whole frame" tuned-pure-model-tests.el \
+    tuned-pure-model-open-window-agrees
 reset_lisp
 
 # A tool left behind in an editing window must not replace a panel's view.
@@ -194,7 +213,8 @@ new = "(when (or t selected\n"
 assert old in text, "adoption rule not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "a stray tool replaces what a panel shows" tuned-pure-model-tests.el
+expect_caught "a stray tool replaces what a panel shows" tuned-pure-model-tests.el \
+    tuned-pure-model-panel-adopt-agrees
 reset_lisp
 
 # A window left with nothing to show must close, not hold a placeholder.
@@ -207,7 +227,8 @@ new = "(if nil"
 assert old in text, "hole closing not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "a placeholder window is left behind" tuned-pure-model-tests.el
+expect_caught "a placeholder window is left behind" tuned-pure-model-tests.el \
+    tuned-pure-model-panel-leftover-agrees
 reset_lisp
 
 # The quoted search in the quickfix buffer's name, which swiper reads back.
@@ -220,7 +241,8 @@ new = '(format "*quickfix %s*" search)'
 assert old in text, "quickfix name format not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "the quickfix name loses its quotes" tuned-pure-model-tests.el
+expect_caught "the quickfix name loses its quotes" tuned-pure-model-tests.el \
+    tuned-pure-model-quickfix-name-agrees
 reset_lisp
 
 # :cclose on a maximized panel must put the panels back first.
@@ -233,7 +255,8 @@ new = "nil)"
 assert old in text, "panel restore not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught ":cclose leaves a maximized list" tuned-pure-model-tests.el
+expect_caught ":cclose leaves a maximized list" tuned-pure-model-tests.el \
+    tuned-pure-model-quickfix-windows-agree
 reset_lisp
 
 # The padding must reach the requested width, not one column less.
@@ -246,7 +269,8 @@ new = '(max 0 (- (1- width) (string-width text)))'
 assert old in text, "blame padding not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "blame padding stops one column short" tuned-pure-model-tests.el
+expect_caught "blame padding stops one column short" tuned-pure-model-tests.el \
+    tuned-pure-model-gblame-pad-agrees
 reset_lisp
 
 # A content line with no header must not become a record.
@@ -259,7 +283,8 @@ new = '((string-prefix-p "\\t" text)'
 assert old in text, "blame content guard not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "blame invents a record without a header" tuned-pure-model-tests.el
+expect_caught "blame invents a record without a header" tuned-pure-model-tests.el \
+    tuned-pure-model-gblame-parse-agrees
 reset_lisp
 
 # A trailing newline is not an extra result line.
@@ -272,7 +297,8 @@ new = '(when nil'
 assert old in text, "org tail newline trim not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "org tail counts the trailing newline" tuned-pure-model-tests.el
+expect_caught "org tail counts the trailing newline" tuned-pure-model-tests.el \
+    tuned-pure-model-org-tail-agrees
 reset_lisp
 
 # A row with a relative path must not enter the cache.
@@ -285,7 +311,8 @@ new = 't'
 assert old in text, "worker absolute-path check not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "worker accepts a relative path" tuned-pure-model-tests.el
+expect_caught "worker accepts a relative path" tuned-pure-model-tests.el \
+    tuned-pure-model-worker-row-agrees
 reset_lisp
 
 # A space is not a printable help key.
@@ -298,7 +325,8 @@ new = '(and (integerp event) (<= 32 event 126))'
 assert old in text, "help printable range not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
-expect_caught "help shows a non-printable key" tuned-pure-model-tests.el
+expect_caught "help shows a non-printable key" tuned-pure-model-tests.el \
+    tuned-pure-model-help-printable-agrees
 reset_lisp
 
 python3 - "$tmp/lisp/tuned-git-commands.el" <<'PY'
@@ -309,7 +337,8 @@ old = '(max 0 (- width (string-width text)))'
 assert old in text, "mutation site not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, '(max 0 (- width (length text)))', 1))
 PY
-expect_caught "blame padding counts characters, not columns" tuned-pure-model-tests.el
+expect_caught "blame padding counts characters, not columns" tuned-pure-model-tests.el \
+    tuned-pure-model-gblame-pad-agrees
 reset_lisp
 
 python3 - "$tmp/lisp/tuned-worker.el" <<'PY'
@@ -320,7 +349,8 @@ old = '(not (gethash symbol cache))'
 assert old in text, "mutation site not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, 't', 1))
 PY
-expect_caught "seeding overwrites a cached doc" tuned-pure-model-tests.el
+expect_caught "seeding overwrites a cached doc" tuned-pure-model-tests.el \
+    tuned-pure-model-worker-seed-agrees
 reset_lisp
 
 python3 - "$tmp/lisp/tuned-help.el" <<'PY'
@@ -331,7 +361,8 @@ old = '(gethash key seen)'
 assert old in text, "mutation site not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, 'nil', 1))
 PY
-expect_caught "help lists a key twice" tuned-pure-model-tests.el
+expect_caught "help lists a key twice" tuned-pure-model-tests.el \
+    tuned-pure-model-help-collect-agrees
 reset_lisp
 
 python3 - "$tmp/lisp/tuned-spinner.el" <<'PY'
@@ -342,7 +373,8 @@ old = "(when shown (tuned-spinner-stop nil #'tuned-spinner--slot-draw))"
 assert old in text, "mutation site not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, '(ignore shown)', 1))
 PY
-expect_caught "a hidden loader keeps its clock" tuned-pure-model-tests.el
+expect_caught "a hidden loader keeps its clock" tuned-pure-model-tests.el \
+    tuned-pure-model-loader-agrees
 reset_lisp
 
 python3 - "$tmp/lisp/tuned-modeline.el" <<'PY'
@@ -353,7 +385,8 @@ old = '(max 12 (/ width 2))'
 assert old in text, "mutation site not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, '(max 12 (/ width 3))', 1))
 PY
-expect_caught "the buffer name is cut shorter" tuned-pure-model-tests.el
+expect_caught "the buffer name is cut shorter" tuned-pure-model-tests.el \
+    tuned-pure-model-modeline-columns-agree
 reset_lisp
 
 python3 - "$tmp/lisp/tuned-async.el" <<'PY'
@@ -364,7 +397,8 @@ old = '      (tuned-async-abort old))'
 assert old in text, "mutation site not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, '      (ignore old))', 1))
 PY
-expect_caught "a newer run leaves the older one running" tuned-pure-model-tests.el
+expect_caught "a newer run leaves the older one running" tuned-pure-model-tests.el \
+    tuned-pure-model-results-agree
 reset_lisp
 
 python3 - "$tmp/lisp/tuned-async.el" <<'PY'
@@ -375,6 +409,7 @@ old = "  (eq (tuned-async-status proc) 'running))"
 assert old in text, "mutation site not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, '  (process-live-p proc))', 1))
 PY
-expect_caught "an exited task is taken for finished" tuned-pure-model-tests.el
+expect_caught "an exited task is taken for finished" tuned-pure-model-tests.el \
+    tuned-pure-model-results-agree
 
 echo "all mutations caught"

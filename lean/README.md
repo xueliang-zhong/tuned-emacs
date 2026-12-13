@@ -129,7 +129,8 @@ guard, the Org tail newline, the worker's absolute path, the help printable
 range, padding by characters, overwriting a cached doc, listing a key
 twice, a hidden loader's clock, the buffer name's cut, a newer run leaving the
 older one, an exited task taken for finished) and fails
-if the differential tests stay green.  The differential tests require Lean in
+unless the
+one test written for that place fails.  The differential tests require Lean in
 CI (`TUNED_REQUIRE_LEAN=1`) and refuse to run from `.elc`.  The truncate test
 uses the widths the jobs view actually passes (38 and 82) and a batch of
 large random widths, besides the small boundary sweep.
