@@ -53,7 +53,7 @@
       (with-current-buffer (tuned-home)
         (should (= (length tuned-home--files) 9))
         (should (equal tuned-home--files (delete-dups (copy-sequence tuned-home--files))))
-        (should (string-match-p "\\[9\\]  /tmp/tuned-home-09.txt" (buffer-string)))
+        (should (string-match-p "\\[9\\] /tmp/tuned-home-09.txt" (buffer-string)))
         (should-not (string-match-p "tuned-home-10.txt" (buffer-string)))
         (cl-letf (((symbol-function 'find-file) (lambda (f) (setq opened f))))
           (call-interactively (local-key-binding (kbd "3"))))
@@ -279,8 +279,8 @@
 (defvar tuned-panel-mode)
 
 (ert-deftest tuned-home-lists-the-side-panel-keys-while-it-is-on ()
-  "With the panel on, the panel keys are listed under \"Side Panels:\" after
-a separator, and nothing is bound for them here; with the panel off, none
+  "With the panel on, the panel keys are listed under \"Side Panels:\", each
+as [KEY] and what it does, and nothing is bound for them here; with the panel off, none
 of it shows."
   (tuned-home-test--with-recent nil
     (let ((tuned-panel-mode nil))
@@ -291,11 +291,11 @@ of it shows."
       (with-current-buffer (tuned-home)
         (should (string-match-p
                  (concat "To start:\n\\[O\\] Open a File\n\\[P\\] Personal Configs"
-                         "\n\\[\\?\\] Universal Key Bindings Help\n-+\n"
-                         "Side Panels:\nSPC o h    show or hide the left panel\n"
-                         "SPC o j    show or hide the bottom panel\n"
-                         "SPC o l    show or hide the right panel\n"
-                         "SPC o o    go to the source window\n\nQuick Links:")
+                         "\n\\[\\?\\] Universal Key Bindings Help\n\n"
+                         "Side Panels:\n\\[SPC o h\\] show or hide the left panel\n"
+                         "\\[SPC o j\\] show or hide the bottom panel\n"
+                         "\\[SPC o l\\] show or hide the right panel\n"
+                         "\\[SPC o o\\] go to the source window\n\nQuick Links:")
                  (buffer-string)))
         (should-not (string-match-p "SPC \\." (buffer-string)))
         (should-not (keymap-lookup (current-local-map) "S"))))))

@@ -84,13 +84,15 @@
                        '("<f5>" "<f6>" "<f7>" "<f8>" "<f9>")))
                (princ " ")
                (with-current-buffer (tuned-home)
-                 (prin1 (and (string-match-p "F8    show or hide Git status"
+                 (prin1 (and (string-match-p "\\[F8\\] show or hide Git status"
                                              (buffer-string))
                              t)))))))
     (with-temp-buffer
       (should (zerop (call-process
                       (expand-file-name invocation-name invocation-directory)
                       nil (list t nil) nil "-Q" "--batch"
+                      ;; A compiled file older than its source is not it.
+                      "--eval" "(setq load-prefer-newer t)"
                       "-L" (expand-file-name "lisp" root)
                       "--eval" (prin1-to-string form))))
       (goto-char (point-min))

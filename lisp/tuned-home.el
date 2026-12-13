@@ -45,6 +45,15 @@
 
 (defvar-local tuned-home--files nil "The recent files listed, in key order.")
 
+(defvar tuned-home-panel-help)
+
+(defun tuned-home--split-help (line)
+  "LINE of `tuned-home-panel-help' as (KEY . TEXT), or (nil . LINE).
+Two or more spaces, or a tab, separate the key from what it does."
+  (if (string-match "\\`\\(.*?\\)\\(?:  +\\|\t\\)\\(.*\\)\\'" line)
+      (cons (match-string 1 line) (match-string 2 line))
+    (cons nil line)))
+
 (defun tuned-home--insert-centered (text face)
   "Insert TEXT in FACE, centred in the window, then a newline.
 Centred by pixel width, so a variable-pitch or larger face is centred too."
@@ -101,11 +110,11 @@ setting is left as it is."
   (setq tuned-home--files (tuned-home--recent-files))
   (when tuned-home--files
     (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
-                         "\n\nRecent Files:\n")
+                         "\nRecent Files:\n")
     (seq-do-indexed
      (lambda (file i)
        (fancy-splash-insert
-        :face 'default (if (< i 9) (format "[%d]  " (1+ i)) "     ")
+        :face 'default (if (< i 9) (format "[%d] " (1+ i)) " ")
         :link (list file (lambda (_button) (find-file file)))
         "\n"))
      tuned-home--files)))
@@ -139,7 +148,7 @@ are the tool's initial, not an order.  The compile links are in
 (defconst tuned-home--compile-actions
   '(("B" "Byte Compilation Selection" tuned-byte-compile-selection
      "Choose which packages to byte-compile, one line each"))
-  "The compile links, shown below the quick links, as (KEY LABEL COMMAND HELP).
+  "The compile links, listed after the quick links, as (KEY LABEL COMMAND HELP).
 The native compilation selection has no link here; M-x runs it.")
 
 (defcustom tuned-home-panel-help
@@ -154,9 +163,6 @@ They are text only: the home screen binds none of them."
 
 (defvar tuned-panel-mode)
 
-(defconst tuned-home--separator "--------------------------------"
-  "The line that separates the compile links from the other quick links.")
-
 (defun tuned-home--quick-actions ()
   "The quick links in order: `tuned-home--actions', then the compile links."
   (append tuned-home--actions tuned-home--compile-actions))
@@ -167,7 +173,7 @@ They are text only: the home screen binds none of them."
     ("?" "Universal Key Bindings Help" tuned-describe-all-key-bindings))
   "Links under \"To start\", one per line, as (KEY LABEL COMMAND).
 The side-panel keys are not among them: they are listed below them, under
-a separator, while the panel is on (see `tuned-home--insert-tail').")
+their own heading, while the panel is on (see `tuned-home--insert-tail').")
 
 (defconst tuned-home--native-compile-major-modes
   '(("Emacs Lisp" . "elisp-mode.el")
@@ -462,7 +468,7 @@ otherwise it is popped up as before."
   (let ((command (nth 2 action)))
     (fancy-splash-insert
      :face 'variable-pitch
-     (format "\n[%s] " key)
+     (concat "\n[" key "] ")
      :link (append (list (nth 1 action)
                          (lambda (_button) (call-interactively command)))
                    (and (nth 3 action) (list (nth 3 action)))))))
@@ -474,30 +480,26 @@ otherwise it is popped up as before."
   (dolist (action tuned-home--start-actions)
     (tuned-home--insert-start-link action (nth 0 action)))
   (when (bound-and-true-p tuned-panel-mode)
-    (fancy-splash-insert :face 'variable-pitch
-                         (format "\n%s" tuned-home--separator))
+    (insert "\n")
     (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                          "\nSide Panels:")
     (dolist (line tuned-home-panel-help)
-      (fancy-splash-insert :face 'variable-pitch (format "\n%s" line))))
+      (pcase-let ((`(,key . ,text) (tuned-home--split-help line)))
+        (fancy-splash-insert
+         :face 'variable-pitch
+         (concat "\n" (if key (concat "[" key "] ") "")
+                 text)))))
   (insert "\n")
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "\nQuick Links:")
-  (dolist (action (append tuned-home--actions
-                          (list nil)
-                          tuned-home--compile-actions))
-    (cond
-     ((null action)
-      (fancy-splash-insert :face 'variable-pitch
-                           (format "\n%s" tuned-home--separator)))
-     (t
-      (let ((command (nth 2 action)))
-        (fancy-splash-insert
-         :face 'variable-pitch
-         (format "\n[%s] " (nth 0 action))
-         :link (list (nth 1 action)
-                     (lambda (_button) (funcall command))
-                     (nth 3 action)))))))
+  (dolist (action (tuned-home--quick-actions))
+    (let ((command (nth 2 action)))
+      (fancy-splash-insert
+       :face 'variable-pitch
+       (concat "\n[" (nth 0 action) "] ")
+       :link (list (nth 1 action)
+                   (lambda (_button) (funcall command))
+                   (nth 3 action)))))
   (insert "\n")
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                        "\nStartup Time:")
