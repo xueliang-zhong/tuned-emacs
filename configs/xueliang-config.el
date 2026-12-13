@@ -223,7 +223,7 @@ would be whole sentences, and in buffers larger than
   "Run ORIGINAL on BUFFER for DELAY, with a spinner while org-indent is busy."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
-      (unless (tuned-spinner-running-p)
+      (unless (tuned-spinner-running-p nil #'xueliang-org-indent--draw)
         (tuned-spinner-start #'xueliang-org-indent--draw
                           :frames tuned-spinner-one-dot-frames
                           :interval tuned-spinner-one-dot-interval))))
@@ -232,7 +232,7 @@ would be whole sentences, and in buffers larger than
     (when (buffer-live-p buffer)
       (with-current-buffer buffer
         (unless (memq buffer org-indent-agentized-buffers)
-          (tuned-spinner-stop))))))
+          (tuned-spinner-stop nil #'xueliang-org-indent--draw))))))
 
 (defun xueliang-org-indent-spinner-install ()
   "Advise org-indent's buffer initialization and extend its lighter with the spinner."

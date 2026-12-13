@@ -46,7 +46,7 @@ process's sentinel can run after the new one has started.")
 
 (defun tuned-ivy-spinner--start-here ()
   "Animate the frame in this minibuffer, unless it already runs."
-  (unless (tuned-spinner-running-p)
+  (unless (tuned-spinner-running-p nil #'tuned-ivy-spinner--draw)
     (tuned-spinner-start #'tuned-ivy-spinner--draw
                          :frames tuned-spinner-one-dot-frames
                          :interval tuned-spinner-one-dot-interval)))
@@ -72,8 +72,8 @@ Return PROCESS, as `counsel--async-command-1' does."
   "Stop the frame in BUFFER and clear it."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
-      (when (tuned-spinner-running-p)
-        (tuned-spinner-stop))
+      (when (tuned-spinner-running-p nil #'tuned-ivy-spinner--draw)
+        (tuned-spinner-stop nil #'tuned-ivy-spinner--draw))
       (tuned-ivy-spinner--draw nil))))
 
 (defun tuned-ivy-spinner--stop (process _message)
@@ -96,8 +96,9 @@ drawing in it."
 
 (defun tuned-ivy-spinner--redraw (&rest _)
   "Draw the running frame again when the candidates change, so both stay in step."
-  (when (tuned-spinner-running-p)
-    (tuned-ivy-spinner--draw (tuned-spinner-current-frame))))
+  (when (tuned-spinner-running-p nil #'tuned-ivy-spinner--draw)
+    (tuned-ivy-spinner--draw
+     (tuned-spinner-current-frame nil #'tuned-ivy-spinner--draw))))
 
 (with-eval-after-load 'counsel
   (advice-add 'counsel--async-command-1 :filter-return #'tuned-ivy-spinner--start)

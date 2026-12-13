@@ -202,7 +202,7 @@ The buffer's spinner stops with its last running block."
     (when (overlayp overlay) (delete-overlay overlay)))
   (setq tuned-org-babel--runs (delq run tuned-org-babel--runs))
   (unless tuned-org-babel--runs
-    (tuned-spinner-stop (current-buffer))))
+    (tuned-spinner-stop (current-buffer) #'tuned-org-babel--spinner-frame)))
 
 (defun tuned-org-babel--finish (run note)
   "End RUN: write its final results, with NOTE if given, and forget it."
@@ -322,11 +322,12 @@ so the block sees the same shell as the rest of this config."
              (header-end (save-excursion (goto-char header) (line-end-position))))
         (setf (tuned-org-babel-run-overlay run) (make-overlay header header-end)))
       (push run tuned-org-babel--runs)
-      ;; One clock draws both the overlays and the mode line: a second
-      ;; `tuned-spinner' in this buffer would stop the first.
+      ;; One clock draws both the overlays and the mode line, for every
+      ;; running block.
       (tuned-spinner-mode-line-install)
-      (if (tuned-spinner-running-p)
-          (tuned-org-babel--spinner-frame (tuned-spinner-current-frame))
+      (if (tuned-spinner-running-p nil #'tuned-org-babel--spinner-frame)
+          (tuned-org-babel--spinner-frame
+           (tuned-spinner-current-frame nil #'tuned-org-babel--spinner-frame))
         (tuned-spinner-start #'tuned-org-babel--spinner-frame))
       (let ((process
              (condition-case err

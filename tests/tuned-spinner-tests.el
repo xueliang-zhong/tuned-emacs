@@ -343,3 +343,48 @@ LIVE is a list of the fake processes that still run; others have exited."
         (tuned-ivy-spinner--exit)
         (should-not (tuned-spinner-running-p))
         (should-not minibuffer-setup-hook)))))
+(ert-deftest tuned-spinner-loaders-of-one-buffer-are-independent ()
+  "Starting or stopping one feature's loader leaves the others running."
+  (with-temp-buffer
+    (let (first second)
+      (cl-flet ((one (frame) (setq first frame))
+                (two (frame) (setq second frame)))
+        (let ((one #'one) (two #'two))
+          (unwind-protect
+              (progn
+                (tuned-spinner-start one)
+                (tuned-spinner-start two)
+                (tuned-spinner-stop nil two)
+                (should (tuned-spinner-running-p nil one))
+                (should-not (tuned-spinner-running-p nil two))
+                (should first)
+                (should-not second))
+            (tuned-spinner-stop)))))))
+
+(ert-deftest tuned-spinner-slot-survives-another-loader ()
+  "Another loader of the buffer neither blanks nor stops the slot."
+  (with-temp-buffer
+    (let ((tuned-spinner-show-delay 0)
+          (tuned-spinner-min-duration 0))
+      (unwind-protect
+          (progn
+            (tuned-spinner-mode-line-start "git")
+            (tuned-spinner-start #'ignore)
+            (tuned-spinner-stop nil #'ignore)
+            (should tuned-spinner-mode-line)
+            (should (tuned-spinner-running-p)))
+        (tuned-spinner-mode-line-stop)))))
+
+(ert-deftest tuned-spinner-slot-ends-at-its-limit ()
+  "A slot past its frame limit is not left busy and blank."
+  (with-temp-buffer
+    (let ((tuned-spinner-show-delay 0))
+      (unwind-protect
+          (progn
+            (tuned-spinner-mode-line-start "work" :limit 1)
+            (tuned-spinner-tick)
+            (tuned-spinner-tick)
+            (should-not (tuned-spinner-mode-line-busy-p))
+            (should-not tuned-spinner-mode-line))
+        (tuned-spinner-stop)))))
+

@@ -274,15 +274,26 @@ Dots when the font draws them, ASCII otherwise.  Every frame is one cell.")
 ;; Core: clock and frame counter
 ;; ============================================================
 
-(defvar-local tuned-spinner--state nil
-  "Loader state of this buffer, a plist, or nil when no loader runs.")
+(defvar-local tuned-spinner--loaders nil
+  "The running loaders of this buffer, plists, newest first.
+A loader is known by its render function.  Features that animate in the same
+buffer, such as Org Babel and `org-indent', each have their own, so one
+starting or stopping leaves the others alone.")
 
-(defun tuned-spinner-running-p (&optional buffer)
-  "Return non-nil when a loader runs in BUFFER, defaulting to this buffer."
+(defun tuned-spinner--find (render)
+  "This buffer's loader drawn by RENDER, or the newest when RENDER is nil."
+  (if render
+      (seq-find (lambda (state) (eq (plist-get state :render) render))
+                tuned-spinner--loaders)
+    (car tuned-spinner--loaders)))
+
+(defun tuned-spinner-running-p (&optional buffer render)
+  "Return non-nil when a loader runs in BUFFER, defaulting to this buffer.
+With RENDER, ask only about the loader it draws."
   (let ((buffer (or buffer (current-buffer))))
     (and (buffer-live-p buffer)
          (with-current-buffer buffer
-           (timerp (plist-get tuned-spinner--state :timer))))))
+           (timerp (plist-get (tuned-spinner--find render) :timer))))))
 
 (defun tuned-spinner-start (render &rest args)
   "Animate a loader in this buffer, drawing it with RENDER.
@@ -294,10 +305,14 @@ loader stops, so it can both draw and clear the loader.  ARGS is a plist:
   :limit     stop after this many ticks; nil runs until stopped.  The first
              frame is drawn before the first tick, so :limit 0 still draws
              one frame and :limit 1 draws two.
+  :done      a function called when the limit has stopped the loader
+
+A loader that RENDER already draws in this buffer is replaced; the loaders
+of other render functions go on.
 
 Frames are drawn in the `tuned-spinner' face.  The first frame is drawn
 before this function returns.  Return the state."
-  (tuned-spinner-stop)
+  (tuned-spinner-stop nil render)
   (let* ((style (tuned-spinner--resolve-style))
          (frames (mapcar (lambda (frame)
                            ;; A frame with its own faces keeps them.
@@ -316,58 +331,66 @@ before this function returns.  Return the state."
                         :interval interval
                         :frame 0
                         :ticks 0
-                        :limit (plist-get args :limit)))
+                        :limit (plist-get args :limit)
+                        :done (plist-get args :done)))
            timer)
-      (setq tuned-spinner--state state)
+      (push state tuned-spinner--loaders)
       (funcall render (nth 0 frames))
       ;; The timer holds the buffer, and cancels itself if the buffer dies
       ;; with no one stopping the loader first.
       (setq timer (run-with-timer interval interval
                                   (lambda ()
-                                    (if (buffer-live-p buffer)
-                                        (tuned-spinner-tick buffer)
+                                    (if (tuned-spinner-running-p buffer render)
+                                        (tuned-spinner-tick buffer render)
                                       (cancel-timer timer)))))
       (plist-put state :timer timer)
       state)))
 
-(defun tuned-spinner-stop (&optional buffer)
-  "Stop the loader in BUFFER, defaulting to this buffer, and clear it.
-RENDER is called with nil so the caller removes whatever it drew."
+(defun tuned-spinner-stop (&optional buffer render)
+  "Stop the loaders in BUFFER, defaulting to this buffer, and clear them.
+With RENDER, stop only the loader it draws.  Each stopped loader's render
+function is called with nil so the caller removes whatever it drew."
   (let ((buffer (or buffer (current-buffer))))
     (when (buffer-live-p buffer)
       (with-current-buffer buffer
-        (let ((state tuned-spinner--state))
-          (when state
+        (dolist (state (copy-sequence tuned-spinner--loaders))
+          (when (or (null render) (eq (plist-get state :render) render))
             (let ((timer (plist-get state :timer)))
               (when (timerp timer) (cancel-timer timer)))
-            (setq tuned-spinner--state nil)
+            (setq tuned-spinner--loaders (delq state tuned-spinner--loaders))
             (funcall (plist-get state :render) nil)))))))
 
-(defun tuned-spinner-current-frame (&optional buffer)
-  "Return the frame BUFFER's loader shows now, or nil."
+(defun tuned-spinner-current-frame (&optional buffer render)
+  "Return the frame BUFFER's loader shows now, or nil.
+With RENDER, the frame of the loader it draws."
   (with-current-buffer (or buffer (current-buffer))
-    (when-let* ((state tuned-spinner--state))
+    (when-let* ((state (tuned-spinner--find render)))
       (nth (plist-get state :frame) (plist-get state :frames)))))
 
-(defun tuned-spinner-tick (&optional buffer)
-  "Advance the loader in BUFFER, defaulting to this buffer, by one frame.
-Its timer calls this; tests call it directly to avoid waiting."
+(defun tuned-spinner-tick (&optional buffer render)
+  "Advance the loaders in BUFFER, defaulting to this buffer, by one frame.
+With RENDER, only the loader it draws.  Their timers call this; tests call
+it directly to avoid waiting."
   (let ((buffer (or buffer (current-buffer))))
     (when (buffer-live-p buffer)
       (with-current-buffer buffer
-        (let* ((state tuned-spinner--state)
-               (timer (plist-get state :timer)))
-          (when (timerp timer)
-            (let ((ticks (1+ (plist-get state :ticks)))
-                  (limit (plist-get state :limit)))
-              (plist-put state :ticks ticks)
-              (if (and limit (> ticks limit))
-                  (tuned-spinner-stop)
-                (let* ((frames (plist-get state :frames))
-                       (frame (mod (1+ (plist-get state :frame))
-                                   (length frames))))
-                  (plist-put state :frame frame)
-                  (funcall (plist-get state :render) (nth frame frames)))))))))))
+        (dolist (state (copy-sequence tuned-spinner--loaders))
+          (let ((own (plist-get state :render)))
+            (when (and (or (null render) (eq own render))
+                       (timerp (plist-get state :timer)))
+              (let ((ticks (1+ (plist-get state :ticks)))
+                    (limit (plist-get state :limit)))
+                (plist-put state :ticks ticks)
+                (if (and limit (> ticks limit))
+                    (progn
+                      (tuned-spinner-stop buffer own)
+                      (when-let* ((done (plist-get state :done)))
+                        (funcall done)))
+                  (let* ((frames (plist-get state :frames))
+                         (frame (mod (1+ (plist-get state :frame))
+                                     (length frames))))
+                    (plist-put state :frame frame)
+                    (funcall own (nth frame frames))))))))))))
 
 ;; ============================================================
 ;; Mode-line slot
@@ -504,7 +527,10 @@ it; so must any code that writes `tuned-spinner-mode-line' itself."
         (setq tuned-spinner--slot (plist-put tuned-spinner--slot :shown-at (float-time)))
         (tuned-spinner--tint-on)
         (tuned-spinner-start #'tuned-spinner--slot-draw
-                          :limit (plist-get tuned-spinner--slot :limit))))))
+                          :limit (plist-get tuned-spinner--slot :limit)
+                          ;; Past the limit the slot goes, tint and all.
+                          :done (lambda ()
+                                  (tuned-spinner--slot-hide buffer)))))))
 
 (defun tuned-spinner--slot-hide (buffer)
   "Remove BUFFER's mode-line loader and its tint."
@@ -523,7 +549,7 @@ it; so must any code that writes `tuned-spinner-mode-line' itself."
         ;; must not stop another loader of this buffer.
         (let ((shown (plist-get tuned-spinner--slot :shown-at)))
           (setq tuned-spinner--slot nil)
-          (when shown (tuned-spinner-stop)))
+          (when shown (tuned-spinner-stop nil #'tuned-spinner--slot-draw)))
         (setq tuned-spinner-mode-line nil)
         (force-mode-line-update)))))
 
@@ -564,7 +590,8 @@ this buffer would stop the first."
   (when tuned-spinner--slot
     (setq tuned-spinner--slot (plist-put tuned-spinner--slot :label label))
     (when-let* ((frame (and (plist-get tuned-spinner--slot :shown-at)
-                            (tuned-spinner-current-frame))))
+                            (tuned-spinner-current-frame
+                             nil #'tuned-spinner--slot-draw))))
       (tuned-spinner--slot-draw frame))))
 
 (defun tuned-spinner-mode-line-stop (&optional text)
