@@ -634,12 +634,6 @@ A collection in the minibuffer is skipped: the next focus loss does it."
 ;; ============================================================
 (xueliang-dired-setup)
 
-;; Shell words that open files the vim way
-(defalias 'eshell/e   #'find-file-other-window)
-(defalias 'eshell/vi  #'eshell/e)
-(defalias 'eshell/vim #'eshell/e)
-(defalias 'eshell/fzf (if (executable-find "fzf") #'counsel-fzf #'counsel-file-jump))
-
 ;; ============================================================
 ;; Org Mode Settings - Enhanced appearance
 ;; ============================================================

@@ -310,6 +310,12 @@ eshell itself."
 
 (add-hook 'eshell-mode-hook #'xueliang-eshell-setup)
 
+;; Shell words that open files the vim way, in `emacs -nw' too
+(defalias 'eshell/e   #'find-file-other-window)
+(defalias 'eshell/vi  #'eshell/e)
+(defalias 'eshell/vim #'eshell/e)
+(defalias 'eshell/fzf (if (executable-find "fzf") #'counsel-fzf #'counsel-file-jump))
+
 (defun xueliang-panel-layout-setup ()
   "Put the tagbar on the left: in Dired's panel, or as its own sidebar."
   (setq tuned-tagbar-side 'left

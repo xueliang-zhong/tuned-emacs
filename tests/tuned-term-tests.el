@@ -90,7 +90,9 @@
                       :commands (seq-remove
                                  #'commandp
                                  '(tuned-git-status tuned-gblame
-                                   tuned-dired-jump xueliang-term-find-file))
+                                   tuned-dired-jump xueliang-term-find-file
+                                   ;; The shell's own words, as in a window.
+                                   eshell/e eshell/vi eshell/vim eshell/fzf))
                       :heavy (seq-filter #'featurep '(org magit)))))))
       (unwind-protect
           (with-temp-buffer
