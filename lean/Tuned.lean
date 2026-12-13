@@ -50,3 +50,4 @@ import Tuned.FunctionKeys
 import Tuned.GitStatusExtras
 import Tuned.GitPullTarget
 import Tuned.AsyncEshell
+import Tuned.AsyncEshellCall

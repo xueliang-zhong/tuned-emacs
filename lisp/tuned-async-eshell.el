@@ -16,6 +16,9 @@
 ;; worker's generation.  `tuned-async-eshell--step' is that model's `step';
 ;; it changes nothing but the state and returns what to do.
 ;;
+;; A command you define as `eshell/NAME' in this Emacs works here too: the
+;; worker hands it back, and it runs in this Emacs from the shell's folder.
+;;
 ;; C-c C-c stops the running command and drops what was typed ahead.  A
 ;; restarted worker has lost its variables and aliases.
 
@@ -59,7 +62,7 @@
 (cl-defstruct (tuned-async-eshell--state
                (:constructor tuned-async-eshell--state-make)
                (:copier tuned-async-eshell--state-copy))
-  (next 0) (epoch 0) (directory "") (queue nil) (running nil))
+  (next 0) (epoch 0) (directory "") (queue nil) (running nil) (calls nil))
 
 (defun tuned-async-eshell--dispatch (state)
   "Start the oldest waiting command of STATE when nothing runs.
@@ -77,9 +80,12 @@ Return what to do."
 
 (defun tuned-async-eshell--step (state event)
   "Change STATE by EVENT and return the list of things to do.
-EVENT is (submit LINE), (output EPOCH ID TEXT), (done EPOCH ID DIRECTORY)
-or (stop WHY), WHY being `interrupted' or `died'.  The things to do are
-(start ID DIRECTORY LINE), (append ID TEXT) and (mark ID STATUS)."
+EVENT is (submit LINE), (output EPOCH ID TEXT), (done EPOCH ID DIRECTORY),
+\(call EPOCH ID NAME OFFERED ARGS DIRECTORY), (fire) or (stop WHY), WHY being
+`interrupted' or `died'.  The things to do are (start ID DIRECTORY LINE),
+\(append ID TEXT), (mark ID STATUS), (defer) for a (fire) later, and
+\(run NAME ARGS DIRECTORY).  A call and its run are two events, so a stop
+between them drops it: lean/Tuned/AsyncEshellCall.lean."
   (pcase event
     (`(submit ,line)
      (let ((id (tuned-async-eshell--state-next state)))
@@ -96,10 +102,21 @@ or (stop WHY), WHY being `interrupted' or `died'.  The things to do are
        (setf (tuned-async-eshell--state-directory state) directory
              (tuned-async-eshell--state-running state) nil)
        (cons `(mark ,id ok) (tuned-async-eshell--dispatch state))))
+    (`(call ,epoch ,id ,name ,offered ,args ,directory)
+     (when (and (tuned-async-eshell--current-p state epoch id)
+                (member name offered))
+       (setf (tuned-async-eshell--state-calls state)
+             (append (tuned-async-eshell--state-calls state)
+                     (list (list name args directory))))
+       '((defer))))
+    ('(fire)
+     (when (tuned-async-eshell--state-calls state)
+       (list (cons 'run (pop (tuned-async-eshell--state-calls state))))))
     (`(stop ,why)
      (let ((id (tuned-async-eshell--state-running state)))
        (cl-incf (tuned-async-eshell--state-epoch state))
        (setf (tuned-async-eshell--state-queue state) nil
+             (tuned-async-eshell--state-calls state) nil
              (tuned-async-eshell--state-running state) nil)
        (and id `((mark ,id ,why)))))))
 
@@ -199,6 +216,13 @@ In the worker that buffer could not be seen, so the program runs instead.")
        (tuned-async-eshell--execute id directory line))
       (`(append ,_ ,text)
        (tuned-async-eshell--insert-transcript text))
+      ;; After the process filter returns: the command may read from the
+      ;; minibuffer, as `fzf' does.
+      (`(defer) (tuned-async-eshell--later '(fire)))
+      (`(run ,name ,args ,directory)
+       (condition-case err
+           (tuned-async-eshell--call name args directory)
+         (error (message "%s: %s" name (error-message-string err)))))
       (`(mark ,_ ,status)
        (save-excursion
          (goto-char tuned-async-eshell--transcript-end)
@@ -226,12 +250,37 @@ In the worker that buffer could not be seen, so the program runs instead.")
 ;;; Running a command
 ;;; ------------------------------------------------------------
 
+(defun tuned-async-eshell--user-commands ()
+  "Return the names of the `eshell/' commands defined here, not by eshell.
+They may edit, open windows or read from the minibuffer, so only this Emacs
+can run them."
+  (let (names)
+    (mapatoms
+     (lambda (symbol)
+       (let ((name (symbol-name symbol)))
+         (when (and (string-prefix-p "eshell/" name) (fboundp symbol))
+           (let ((file (symbol-file symbol 'defun)))
+             ;; Eshell's own, once loaded, or not yet.
+             (unless (or (autoloadp (symbol-function symbol))
+                         (and file (string-match-p "/eshell/[^/]*\\'" file)))
+               (push (substring name 7) names)))))))
+    (sort names #'string<)))
+
+(defun tuned-async-eshell--call (name args directory)
+  "Run your command NAME with ARGS from DIRECTORY, as eshell would."
+  (let* ((default-directory (file-name-as-directory directory))
+         (result (apply (intern (concat "eshell/" name)) args)))
+    (when (stringp result)
+      (message "%s" result))))
+
 (defun tuned-async-eshell--worker-line-p (line)
   "Non-nil when LINE is for the worker rather than a program of its own."
   (let ((word (car (split-string line "[ \t|;&<>]+" t))))
     (or (null word)
         (string-prefix-p "(" word)
         (string-prefix-p "{" word)
+        ;; `vim' may be a command of yours and a program too.
+        (member word (tuned-async-eshell--user-commands))
         (and (member word (or tuned-async-eshell--names
                               tuned-async-eshell--builtins))
              (not (member word tuned-async-eshell--programs)))
@@ -251,7 +300,9 @@ In the worker that buffer could not be seen, so the program runs instead.")
      ((equal words '("exit"))
       (tuned-async-eshell--later 'exit))
      ((tuned-async-eshell--worker-line-p line)
-      (tuned-async-eshell--send `(run ,epoch ,id ,directory ,line)))
+      (tuned-async-eshell--send
+       `(run ,epoch ,id ,directory ,line
+             ,(tuned-async-eshell--user-commands))))
      (t (tuned-async-eshell--spawn epoch id directory line)))))
 
 (defun tuned-async-eshell--later (event)
@@ -317,6 +368,8 @@ In the worker that buffer could not be seen, so the program runs instead.")
            :command
            (list (expand-file-name invocation-name invocation-directory)
                  "-Q" "--batch"
+                 ;; Never a stale .elc: the two sides must speak alike.
+                 "--eval" "(setq load-prefer-newer t)"
                  "-L" tuned-async-eshell--lisp-directory
                  "--eval" (format "(setq eshell-directory-name %S)"
                                   (file-name-as-directory
@@ -372,10 +425,13 @@ In the worker that buffer could not be seen, so the program runs instead.")
     (`(visit ,epoch ,id ,kind ,path)
      ;; Only for the command that runs now, and only these two things.
      (when (tuned-async-eshell--current-p tuned-async-eshell--state epoch id)
-       (save-selected-window
-         (pcase kind
-           ('file (find-file-other-window path))
-           ('directory (dired-other-window path))))))))
+       (pcase kind
+         ('file (find-file-other-window path))
+         ('directory (dired-other-window path)))))
+    (`(call ,epoch ,id ,name ,args ,directory)
+     (tuned-async-eshell--event
+      `(call ,epoch ,id ,name ,(tuned-async-eshell--user-commands)
+             ,args ,directory)))))
 
 (defun tuned-async-eshell--stop-processes ()
   "Kill the worker and the program of this shell."
@@ -582,6 +638,7 @@ In the worker that buffer could not be seen, so the program runs instead.")
   (evil-define-key* '(insert normal) tuned-async-eshell-mode-map
     (kbd "RET") #'tuned-async-eshell-send
     (kbd "<return>") #'tuned-async-eshell-send
+    (kbd "s-<return>") #'tuned-async-eshell-send
     (kbd "C-c C-c") #'tuned-async-eshell-interrupt
     (kbd "C-r") #'tuned-async-eshell-history-search)
   (evil-define-key* 'insert tuned-async-eshell-mode-map

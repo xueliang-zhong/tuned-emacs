@@ -528,9 +528,13 @@
 	("Tuned.Spec.async_eshell_invariant"
 	 "Tuned.Spec.async_eshell_no_ghosts"
 	 "Tuned.Spec.async_eshell_stop_recovers"
-	 "Tuned.Spec.async_eshell_output_appends")
+	 "Tuned.Spec.async_eshell_output_appends"
+	 "Tuned.Spec.async_eshell_only_offered_run"
+	 "Tuned.Spec.async_eshell_no_ghost_calls"
+	 "Tuned.Spec.async_eshell_stop_drops_calls"
+	 "Tuned.Spec.async_eshell_fire_keeps_calls")
 	:level "diff" :deps
 	("tuned-async-eshell--step" "tuned-async-eshell--dispatch"
 	 "tuned-async-eshell--current-p")
 	:fingerprint
-	"f71e2bf395e2d22fab974e46651bac15b58519b9afbb5ac74ff5f044c0d8085a"))
+	"55dac5b5575a9d3a9fa03263f0bf6439ef49c0181d7fb1defa7aedc1df1f5cd6"))

@@ -31,6 +31,7 @@ import Tuned.GitStatusFlow
 import Tuned.PanelFill
 import Tuned.FunctionKeys
 import Tuned.AsyncEshell
+import Tuned.AsyncEshellCall
 
 /-!
 # Executable checks for the pure models
@@ -63,7 +64,8 @@ per line and compare the output with the real Lisp function.  Commands:
 * `helpitems`— `<n>\t<titles and specs>` → `<n>|` and the flattened items
 * `workerseed`— `<known>\t<stamps>\t<cache>\t<rows>\t<names>` → `<added>|` and each name's doc
 * `helpcollect`— `<reserved>\t<maps>` → `<key>:<command>,...`
-* `eshell`   — tab-separated events → `<blocks>|<running>|<queue>|<epoch>|<cwd>`
+* `eshell`   — tab-separated events →
+  `<blocks>|<running>|<queue>|<epoch>|<cwd>|<calls waiting>|<calls run>`
 * `fkeys`    — `<crowded 0/1>\t<tool>\t<windows>` → the windows after the press
 -/
 
@@ -809,18 +811,26 @@ def fkeyRun (line : String) : String :=
       | none => "bad case"
   | _ => "bad case"
 
-open Tuned.AsyncEshell in
-def eshellEvent (text : String) : Option Event :=
+open Tuned.AsyncEshell Tuned.AsyncEshellCall in
+def eshellEvent (text : String) : Option Tuned.AsyncEshellCall.Event :=
   match text.splitOn ":" with
-  | ["s", c] => some (.submit c)
-  | ["o", e, i, t] => some (.output (e.toNat?.getD 0) (i.toNat?.getD 0) t)
-  | ["d", e, i, d] => some (.done (e.toNat?.getD 0) (i.toNat?.getD 0) d)
-  | ["k", w] => some (.stop (if w == "died" then .died else .interrupted))
+  | ["s", c] => some (.core (.submit c))
+  | ["o", e, i, t] =>
+      some (.core (.output (e.toNat?.getD 0) (i.toNat?.getD 0) t))
+  | ["d", e, i, d] =>
+      some (.core (.done (e.toNat?.getD 0) (i.toNat?.getD 0) d))
+  | ["c", e, i, n] => some (.call (e.toNat?.getD 0) (i.toNat?.getD 0) n)
+  | ["f"] => some .fire
+  | ["k", w] =>
+      some (.core (.stop (if w == "died" then .died else .interrupted)))
   | _ => none
 
-open Tuned.AsyncEshell in
+open Tuned.AsyncEshell Tuned.AsyncEshellCall in
 def eshellRun (line : String) : String :=
-  let s := run (init "/") ((splitTabs line).filterMap eshellEvent)
+  -- The test offers `a` and `b`.
+  let shell := Tuned.AsyncEshellCall.run (fun n => n == "a" || n == "b")
+    (Tuned.AsyncEshellCall.init "/") ((splitTabs line).filterMap eshellEvent)
+  let s := shell.core
   let status : Status → String
     | .running => "running" | .ok => "ok" | .interrupted => "interrupted"
     | .died => "died"
@@ -828,7 +838,9 @@ def eshellRun (line : String) : String :=
     s!"{b.id},{String.join b.out},{status b.status}")
   let running := match s.running with | some i => toString i | none => "-"
   let queue := String.intercalate "," (s.queue.map fun q => toString q.1)
-  s!"{blocks}|{running}|{queue}|{s.epoch}|{s.cwd}"
+  let waiting := String.intercalate "," shell.pending
+  let ran := String.intercalate "," shell.ran
+  s!"{blocks}|{running}|{queue}|{s.epoch}|{s.cwd}|{waiting}|{ran}"
 
 def main (args : List String) : IO Unit := do
   let (command, rest) := match args with

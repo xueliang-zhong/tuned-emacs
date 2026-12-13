@@ -48,6 +48,7 @@ import Tuned.GitStatusFlow
 import Tuned.PanelFill
 import Tuned.FunctionKeys
 import Tuned.AsyncEshell
+import Tuned.AsyncEshellCall
 
 namespace Tuned.Spec
 
@@ -931,5 +932,28 @@ theorem async_eshell_output_appends (s : Tuned.AsyncEshell.State) (e i : Nat)
     (mem : b ∈ s.blocks) (mine : b.id = i) :
     { b with out := b.out ++ [piece] } ∈ (Tuned.AsyncEshell.step s (.output e i piece)).blocks :=
   Tuned.AsyncEshell.output_appends s e i piece b now mem mine
+
+theorem async_eshell_only_offered_run (offered : String → Bool) (dir : String)
+    (es : List Tuned.AsyncEshellCall.Event) :
+    ∀ n ∈ (Tuned.AsyncEshellCall.run offered (Tuned.AsyncEshellCall.init dir) es).ran, offered n = true :=
+  Tuned.AsyncEshellCall.only_offered_run offered dir es
+
+theorem async_eshell_no_ghost_calls (offered : String → Bool)
+    (s : Tuned.AsyncEshellCall.Shell) (why : Tuned.AsyncEshell.Why) (es : List Tuned.AsyncEshellCall.Event)
+    (i : Nat) (name : String) :
+    let later := Tuned.AsyncEshellCall.run offered (Tuned.AsyncEshellCall.step offered s (.core (.stop why))) es
+    Tuned.AsyncEshellCall.step offered later (.call s.core.epoch i name) = later :=
+  Tuned.AsyncEshellCall.no_ghost_calls offered s why es i name
+
+theorem async_eshell_stop_drops_calls (offered : String → Bool)
+    (s : Tuned.AsyncEshellCall.Shell) (why : Tuned.AsyncEshell.Why) :
+    (Tuned.AsyncEshellCall.step offered s (.core (.stop why))).pending = [] :=
+  Tuned.AsyncEshellCall.stop_drops offered s why
+
+theorem async_eshell_fire_keeps_calls (offered : String → Bool)
+    (s : Tuned.AsyncEshellCall.Shell) :
+    (Tuned.AsyncEshellCall.step offered s .fire).ran ++ (Tuned.AsyncEshellCall.step offered s .fire).pending =
+      s.ran ++ s.pending :=
+  Tuned.AsyncEshellCall.fire_keeps_all offered s
 
 end Tuned.Spec

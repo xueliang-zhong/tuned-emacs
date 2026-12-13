@@ -11,8 +11,10 @@
 ;; always a whole message; a reply line starts with `tuned-async-eshell-worker-mark'
 ;; to set it apart from anything a command prints by itself.
 ;;
-;; Requests: (run EPOCH ID DIRECTORY LINE)
+;; Requests: (run EPOCH ID DIRECTORY LINE COMMANDS), COMMANDS being the names
+;; the parent runs itself
 ;; Replies:  (hello NAMES), (output EPOCH ID TEXT), (visit EPOCH ID KIND PATH),
+;;           (call EPOCH ID NAME ARGS DIRECTORY),
 ;;           (done EPOCH ID DIRECTORY STATUS)
 ;;
 ;; Nothing here may prompt: a prompt would read the next request from stdin.
@@ -44,6 +46,19 @@
     (tuned-async-eshell-worker--send
      `(visit ,@tuned-async-eshell-worker--job ,kind
              ,(expand-file-name (format "%s" path))))))
+
+(defun tuned-async-eshell-worker--forward (names)
+  "Make each of NAMES an eshell command that the parent runs."
+  (dolist (name names)
+    (defalias (intern (concat "eshell/" name))
+      (lambda (&rest args)
+        (tuned-async-eshell-worker--send
+         `(call ,@tuned-async-eshell-worker--job ,name
+                ;; Eshell reads numbers as numbers; the command gets words.
+                ,(mapcar (lambda (arg) (format "%s" arg))
+                         (flatten-tree args))
+                ,default-directory))
+        nil))))
 
 (defun tuned-async-eshell-worker--no-input (&rest _)
   "Refuse to prompt."
@@ -113,8 +128,9 @@
     (while (setq request (ignore-errors (read-from-minibuffer "")))
       (pcase (car (read-from-string
                    (decode-coding-string (base64-decode-string request) 'utf-8)))
-        (`(run ,epoch ,id ,directory ,line)
+        (`(run ,epoch ,id ,directory ,line ,commands)
          (setq tuned-async-eshell-worker--job (list epoch id))
+         (tuned-async-eshell-worker--forward commands)
          (let ((status (condition-case err
                            (tuned-async-eshell-worker--run buffer directory line)
                          (error (tuned-async-eshell-worker--send
@@ -124,7 +140,9 @@
            (tuned-async-eshell-worker--send
             `(done ,epoch ,id
                    ,(buffer-local-value 'default-directory buffer)
-                   ,status))))))))
+                   ,status))))
+        ;; A parent of another version: stop, so that it says so.
+        (_ (kill-emacs 1))))))
 
 (provide 'tuned-async-eshell-worker)
 ;;; tuned-async-eshell-worker.el ends here

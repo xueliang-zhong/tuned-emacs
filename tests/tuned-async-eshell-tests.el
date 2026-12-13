@@ -19,10 +19,11 @@
 ;;; Against the model
 
 (defun tuned-async-eshell-test--random-case (random)
-  "Run random events; return (ENCODED-EVENTS . OUTCOME) as the model writes them."
+  "Run random events; return (ENCODED-EVENTS . OUTCOME) as the model writes them.
+The commands offered are \"a\" and \"b\"."
   (let ((state (tuned-async-eshell--state-make :directory "/"))
-        blocks events)
-    (dotimes (_ (+ 1 (funcall random 14)))
+        blocks events ran)
+    (dotimes (_ (+ 1 (funcall random 16)))
       (let* ((epoch (max 0 (- (tuned-async-eshell--state-epoch state)
                               (if (= 0 (funcall random 4)) 1 0))))
              (id (if (and (tuned-async-eshell--state-running state)
@@ -30,16 +31,20 @@
                      (tuned-async-eshell--state-running state)
                    (funcall random 5)))
              (word (nth (funcall random 3) '("a" "b" "c")))
-             (event (pcase (funcall random 8)
+             (event (pcase (funcall random 11)
                       ((or 0 1) `(submit ,word))
-                      ((or 2 3) `(output ,epoch ,id ,word))
-                      ((or 4 5) `(done ,epoch ,id ,(concat "/" word)))
-                      (6 '(stop interrupted))
+                      (2 `(output ,epoch ,id ,word))
+                      ((or 3 4) `(done ,epoch ,id ,(concat "/" word)))
+                      ((or 5 6) `(call ,epoch ,id ,word ("a" "b") nil "/"))
+                      ((or 7 8) '(fire))
+                      (9 '(stop interrupted))
                       (_ '(stop died)))))
         (push (pcase event
                 (`(submit ,line) (format "s:%s" line))
                 (`(output ,e ,i ,text) (format "o:%d:%d:%s" e i text))
                 (`(done ,e ,i ,dir) (format "d:%d:%d:%s" e i dir))
+                (`(call ,e ,i ,name . ,_) (format "c:%d:%d:%s" e i name))
+                ('(fire) "f")
                 (`(stop ,why) (format "k:%s" why)))
               events)
         (dolist (action (tuned-async-eshell--step state event))
@@ -49,9 +54,10 @@
             (`(append ,i ,text)
              (let ((block (assq i blocks)))
                (setf (nth 1 block) (concat (nth 1 block) text))))
-            (`(mark ,i ,status) (setf (nth 2 (assq i blocks)) status))))))
+            (`(mark ,i ,status) (setf (nth 2 (assq i blocks)) status))
+            (`(run ,name ,_ ,_) (setq ran (append ran (list name))))))))
     (cons (string-join (nreverse events) "\t")
-          (format "%s|%s|%s|%d|%s"
+          (format "%s|%s|%s|%d|%s|%s|%s"
                   (mapconcat (lambda (b) (format "%d,%s,%s" (nth 0 b) (nth 1 b)
                                                  (nth 2 b)))
                              blocks ";")
@@ -59,7 +65,9 @@
                   (mapconcat (lambda (q) (format "%d" (car q)))
                              (tuned-async-eshell--state-queue state) ",")
                   (tuned-async-eshell--state-epoch state)
-                  (tuned-async-eshell--state-directory state)))))
+                  (tuned-async-eshell--state-directory state)
+                  (mapconcat #'car (tuned-async-eshell--state-calls state) ",")
+                  (string-join ran ",")))))
 
 (ert-deftest tuned-async-eshell-step-agrees-with-the-model ()
   (skip-unless (executable-find "lake"))
@@ -200,6 +208,45 @@
     (tuned-async-eshell-down 1)
     (tuned-async-eshell-down 1)
     (should (equal "git" (tuned-async-eshell--input-string)))))
+
+;; A command of the user's runs here, from the shell's folder, also in the
+;; middle of a line, and even where a program has its name.
+(ert-deftest tuned-async-eshell-runs-your-own-commands-here ()
+  (tuned-async-eshell-test--with-shell
+    (let (calls)
+      (cl-letf (((symbol-function 'eshell/tuned-test-open)
+                 (lambda (&rest args)
+                   (push (cons (file-name-nondirectory
+                                (directory-file-name default-directory))
+                               args)
+                         calls))))
+        (should (member "tuned-test-open"
+                        (tuned-async-eshell--user-commands)))
+        (tuned-async-eshell-test--type "mkdir sub" "cd sub; tuned-test-open a.txt 7")
+        (tuned-async-eshell-test--wait)
+        (let ((limit (+ (float-time) 10)))
+          (while (and (not calls) (< (float-time) limit))
+            (accept-process-output nil 0.02)))
+        (should (equal calls '(("sub" "a.txt" "7"))))))))
+
+;; `C-c C-c' between a call and its timer drops it.
+(ert-deftest tuned-async-eshell-interrupt-drops-an-accepted-call ()
+  (let ((state (tuned-async-eshell--state-make :directory "/")))
+    (tuned-async-eshell--step state '(submit "fzf"))
+    (should (equal '((defer))
+                   (tuned-async-eshell--step
+                    state '(call 0 0 "fzf" ("fzf") nil "/"))))
+    (tuned-async-eshell--step state '(stop interrupted))
+    (should-not (tuned-async-eshell--step state '(fire)))))
+
+;; Eshell's own commands stay the worker's, with eshell loaded here or not.
+(ert-deftest tuned-async-eshell-eshell-builtins-are-not-yours ()
+  (require 'eshell)
+  (require 'em-unix)
+  (require 'em-dirs)
+  (let ((names (tuned-async-eshell--user-commands)))
+    (should-not (member "cd" names))
+    (should-not (member "cp" names))))
 
 (provide 'tuned-async-eshell-tests)
 ;;; tuned-async-eshell-tests.el ends here
