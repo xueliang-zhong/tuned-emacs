@@ -277,4 +277,16 @@
 	("tuned-worker-seed" "tuned-worker--valid-row-p"
 	 "tuned-worker--stamp")
 	:fingerprint
-	"a1d97a3b9866f40f32bcd2b5b5711ba6cc074af60d227ada6c2d6c0f3f0c076f"))
+	"a1d97a3b9866f40f32bcd2b5b5711ba6cc074af60d227ada6c2d6c0f3f0c076f")
+ (:lisp "tuned-help--printable-p" :lean "Tuned.HelpEntries.printable"
+	:theorem "Tuned.HelpEntries.printable_iff" :spec
+	("Tuned.Spec.help_printable_iff") :level "diff" :deps
+	("tuned-help--printable-p") :fingerprint
+	"79ee2b20ec5c6e81f0e577eb5863be10270e130b61d34827bc58493cdb69e715")
+ (:lisp "tuned-help--written-items" :lean
+	"Tuned.HelpEntries.writtenItems" :theorem
+	"Tuned.HelpEntries.writtenItems_length" :spec
+	("Tuned.Spec.help_written_items_length"
+	 "Tuned.Spec.help_written_items_first_group")
+	:level "diff" :deps ("tuned-help--written-items") :fingerprint
+	"206159c0f24811c42e97dbb8e37253a32fbb18e8d13610a1cc1b67106ef5db68"))

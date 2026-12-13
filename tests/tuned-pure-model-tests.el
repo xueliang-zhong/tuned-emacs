@@ -27,6 +27,7 @@
 (require 'tuned-git-commands)
 (require 'tuned-org-babel-async)
 (require 'tuned-worker)
+(require 'tuned-help)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
 ;; file.  Point it at a temporary file so the tests never touch the real list.
 (defvar recentf-save-file)
@@ -414,6 +415,72 @@ The caller must delete the file."
               cases)
         (push (if (tuned-worker--valid-row-p row) "1" "0") expected)))
     (tuned-pure-model--compare "workerrow" (nreverse cases) (nreverse expected))))
+
+;;; The help key list
+
+(ert-deftest tuned-pure-model-help-printable-agrees ()
+  "The printable interval is the same in Lisp and in the model."
+  (tuned-pure-model--assert-source 'tuned-help)
+  (let (cases expected)
+    (dolist (event (number-sequence -3 200))
+      (push (number-to-string event) cases)
+      (push (if (tuned-help--printable-p event) "1" "0") expected))
+    (tuned-pure-model--compare "helpprintable" (nreverse cases) (nreverse expected))))
+
+(defun tuned-pure-model--help-group (group)
+  "Encode GROUP as the checker's `title:spec|spec'."
+  (format "%s:%s" (car group)
+          (mapconcat (lambda (spec)
+                       (format "%s,%s,%s"
+                               (nth 0 spec) (nth 1 spec) (nth 2 spec)))
+                     (cdr group) "|")))
+
+(defun tuned-pure-model--help-render (items)
+  "Render the written ITEMS the way the checker prints them."
+  (format "%d|%s" (length items)
+          (mapconcat (lambda (item)
+                       (format "%s,%s,%s,%s"
+                               (nth 0 item) (nth 1 item) (nth 2 item) (nth 3 item)))
+                     items ";")))
+
+(ert-deftest tuned-pure-model-help-items-agree ()
+  "Flattening the written groups keeps the items and their order."
+  (tuned-pure-model--assert-source 'tuned-help)
+  (let ((state tuned-pure-model--seed)
+        (groups '("G" "H" "I"))
+        (keys '("a" "b" "C-x" "RET"))
+        (descriptions '("do a" "do b" "-" "x y"))
+        (commands '("cmd-a" "cmd-b" "cmd-c" "-"))
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 200)
+      (let (written)
+        (dotimes (_ (mod (car (tuned-pure-model--next state)) 5))
+          (let (specs)
+            (dotimes (_ (mod (car (tuned-pure-model--next state)) 4))
+              (let ((k (tuned-pure-model--pick keys state)))
+                (push (car k) specs) (setq state (cdr k)))
+              (let ((d (tuned-pure-model--pick descriptions state)))
+                (push (car d) specs) (setq state (cdr d)))
+              (let ((c (tuned-pure-model--pick commands state)))
+                (push (car c) specs) (setq state (cdr c))))
+            (setq specs (nreverse specs))
+            ;; Group them three at a time, which is how they were pushed.
+            (let ((triples nil))
+              (while specs
+                (push (list (nth 0 specs) (nth 1 specs) (nth 2 specs)) triples)
+                (setq specs (nthcdr 3 specs)))
+              (let ((g (tuned-pure-model--pick groups state)))
+                (push (cons (car g) (nreverse triples)) written)
+                (setq state (cdr g))))))
+        (setq written (nreverse written))
+        (push (format "%d\t%s" (length written)
+                      (mapconcat #'tuned-pure-model--help-group written ";"))
+              cases)
+        (push (tuned-pure-model--help-render
+               (tuned-help--written-items written))
+              expected)))
+    (tuned-pure-model--compare "helpitems" (nreverse cases) (nreverse expected))))
 
 ;;; Recent files
 

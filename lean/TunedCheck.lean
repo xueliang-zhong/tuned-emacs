@@ -14,6 +14,7 @@ import Tuned.Modeline
 import Tuned.Gblame
 import Tuned.OrgBabelOutput
 import Tuned.WorkerSeed
+import Tuned.HelpEntries
 
 /-!
 # Executable checks for the pure models
@@ -42,6 +43,8 @@ per line and compare the output with the real Lisp function.  Commands:
 * `orgtail`  — `<count>\t<text, newline as \\n>` → `<n>|` and the last lines
 * `orgformat`— `<n>\t<lines joined with U+001F>` → `<n>|` and the text, newline as `\\n`
 * `workerrow`— `<n>\t<s:text and i:number fields>` → `<0/1>`
+* `helpprintable`— `<event>` → `<0/1>`
+* `helpitems`— `<n>\t<titles and specs>` → `<n>|` and the flattened items
 -/
 
 namespace Tuned.Check
@@ -384,6 +387,39 @@ def renderWorkerRow (line : String) : String :=
           | none => "?"
       | none => "?"
 
+def parseHelpSpec (text : String) : Option Tuned.HelpEntries.Spec :=
+  match text.splitOn "," with
+  | [key, description, command] =>
+      some ⟨key, description, command⟩
+  | _ => none
+
+def parseHelpGroup (text : String) : Option Tuned.HelpEntries.Group :=
+  match text.splitOn ":" with
+  | [title, specs] =>
+      match (if specs.isEmpty then some [] else
+        (specs.splitOn "|").mapM parseHelpSpec) with
+      | some parsed => some ⟨title, parsed⟩
+      | none => none
+  | _ => none
+
+def renderHelpItem (item : Tuned.HelpEntries.Item) : String :=
+  s!"{item.group},{item.key},{item.description},{item.command}"
+
+def renderHelpItems (line : String) : String :=
+  match splitTabs line with
+  | [count, text] =>
+      match parseNat count with
+      | some n =>
+          let groups := if n = 0 then [] else (text.splitOn ";").take n
+          match groups.mapM parseHelpGroup with
+          | some parsed =>
+              let items := Tuned.HelpEntries.writtenItems parsed
+              s!"{items.length}|" ++
+                ";".intercalate (items.map renderHelpItem)
+          | none => "?"
+      | none => "?"
+  | _ => "?"
+
 def readInput (args : List String) : IO String :=
   match args with
   | f :: _ => IO.FS.readFile f
@@ -463,6 +499,12 @@ def main (args : List String) : IO Unit := do
   | "orgtail" => runLines text fun line => IO.println (renderOrgTail line)
   | "orgformat" => runLines text fun line => IO.println (renderOrgFormat line)
   | "workerrow" => runLines text fun line => IO.println (renderWorkerRow line)
+  | "helpprintable" =>
+      runLines text fun line =>
+        match line.toInt? with
+        | some event => IO.println (if Tuned.HelpEntries.printable event then "1" else "0")
+        | none => IO.println "?"
+  | "helpitems" => runLines text fun line => IO.println (renderHelpItems line)
   | "qfname" =>
       -- A name per line, its newlines written as a backslash and an n.
       runLines text fun line =>

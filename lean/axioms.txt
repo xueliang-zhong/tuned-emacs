@@ -68,3 +68,6 @@ Tuned.Spec.worker_valid_row_length
 Tuned.Spec.worker_seed_preserves_mem
 Tuned.Spec.worker_seed_added_le
 Tuned.Spec.worker_seed_ignores_invalid
+Tuned.Spec.help_printable_iff
+Tuned.Spec.help_written_items_length
+Tuned.Spec.help_written_items_first_group

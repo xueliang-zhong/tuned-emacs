@@ -30,6 +30,7 @@ import Tuned.Quickfix
 import Tuned.Gblame
 import Tuned.OrgBabelOutput
 import Tuned.WorkerSeed
+import Tuned.HelpEntries
 
 namespace Tuned.Spec
 
@@ -127,6 +128,26 @@ theorem worker_seed_ignores_invalid (known : String → Bool)
     (h : ∀ row ∈ rows, Tuned.WorkerSeed.toRow row = none) :
     Tuned.WorkerSeed.seedAux known stampOk rows added cache = (added, cache) :=
   Tuned.WorkerSeed.seedAux_ignores_invalid known stampOk rows added cache h
+
+/-! ## The help key list -/
+
+theorem help_printable_iff (event : Int) :
+    Tuned.HelpEntries.printable event = true ↔
+      33 ≤ event ∧ event ≤ 126 :=
+  Tuned.HelpEntries.printable_iff event
+
+theorem help_written_items_length (groups : List Tuned.HelpEntries.Group) :
+    (Tuned.HelpEntries.writtenItems groups).length =
+      (groups.map (fun group => group.specs.length)).sum :=
+  Tuned.HelpEntries.writtenItems_length groups
+
+theorem help_written_items_first_group (group : Tuned.HelpEntries.Group)
+    (rest : List Tuned.HelpEntries.Group) :
+    Tuned.HelpEntries.writtenItems (group :: rest) =
+      group.specs.map (fun spec =>
+        ⟨group.title, spec.key, spec.description, spec.command⟩) ++
+      Tuned.HelpEntries.writtenItems rest :=
+  Tuned.HelpEntries.writtenItems_first_group group rest
 
 /-! ## Async queue -/
 
