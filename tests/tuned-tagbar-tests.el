@@ -347,5 +347,33 @@
       (should (plist-get (car tuned-tagbar--groups) :folded))))
   (should (eq #'tuned-tagbar-up (keymap-lookup tuned-tagbar-mode-map "h"))))
 
+;; TAB looks, RET goes.
+(ert-deftest tuned-tagbar-tab-previews-and-stays-in-the-tagbar ()
+  (let ((source (generate-new-buffer "tuned-tagbar-preview.el")))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (switch-to-buffer source)
+          (emacs-lisp-mode)
+          (insert "(defun first () 1)\n\n(defun second () 2)\n")
+          (goto-char (point-min))
+          (let ((from (selected-window)))
+            (select-window (tuned-tagbar-open))
+            (goto-char (point-min))
+            (search-forward "second")
+            ;; On the name itself, where the button's own keys apply.
+            (backward-char)
+            (should (eq #'tuned-tagbar--toggle-at-point
+                        (key-binding (kbd "TAB"))))
+            (call-interactively (key-binding (kbd "TAB")))
+            (should (eq (current-buffer) (tuned-tagbar--buffer)))
+            (with-current-buffer source
+              (should (= (window-point from)
+                         (save-excursion (goto-char (point-min))
+                                         (search-forward "(defun second")
+                                         (line-beginning-position)))))))
+      (tuned-tagbar-close)
+      (kill-buffer source))))
+
 (provide 'tuned-tagbar-tests)
 ;;; tuned-tagbar-tests.el ends here

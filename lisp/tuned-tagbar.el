@@ -24,7 +24,8 @@
 ;;   h             up a level, as h goes up a folder in Dired: from a tag to
 ;;                 its section heading; on an open heading, fold it
 ;;   n, p          next and previous tag
-;;   TAB           fold or unfold the section heading at point
+;;   TAB           preview the tag in the source window and stay in the
+;;                 tagbar; on a section heading, fold or unfold it
 ;;   g             refresh
 ;;   q             close
 
@@ -190,21 +191,26 @@ another tab; it stays alive and follows its source again when shown.")
 
 ;;; Buttons and keys
 
+;; `button-map' binds TAB to `forward-button', and a button's keys come before
+;; the mode's and Evil's: on a tag's name TAB would only move on.
+(defvar-keymap tuned-tagbar-button-map
+  :doc "Keys on the headings and tag names of the tagbar."
+  :parent button-map
+  "TAB" #'tuned-tagbar--toggle-at-point
+  "<backtab>" #'tuned-tagbar--toggle-at-point)
+
 (define-button-type 'tuned-tagbar-item-button
   'action #'tuned-tagbar--button-jump
+  'keymap tuned-tagbar-button-map
   'follow-link t
   'help-echo "Jump to this tag")
 
 (define-button-type 'tuned-tagbar-group-button
   'action #'tuned-tagbar--button-toggle
+  'keymap tuned-tagbar-button-map
   'follow-link t
   'face 'tuned-tagbar-heading
   'help-echo "Fold or unfold this section")
-
-(defvar-keymap tuned-tagbar-heading-map
-  :doc "Keys on a tagbar section heading."
-  "TAB" #'tuned-tagbar--toggle-at-point
-  "<backtab>" #'tuned-tagbar--toggle-at-point)
 
 (defvar-keymap tuned-tagbar-mode-map
   :doc "Keymap for `tuned-tagbar-mode'."
@@ -248,7 +254,7 @@ buffer.  See `tuned-tagbar-toggle' for the commands."
    ("RET" "Jump to the tag" tuned-tagbar--jump-at-point)
    ("l" "Jump to the tag; unfold a section" tuned-tagbar-open-at-point)
    ("h" "Up to the section; fold a section" tuned-tagbar-up)
-   ("TAB" "Fold or unfold the section" tuned-tagbar--toggle-at-point)
+   ("TAB" "Preview the tag; fold a section" tuned-tagbar--toggle-at-point)
    ("n" "Next tag" tuned-tagbar-next)
    ("p" "Previous tag" tuned-tagbar-previous)
    ("g" "Refresh the tags" tuned-tagbar-refresh)))
@@ -623,17 +629,14 @@ FOLDED picks the arrow; NERD the icons."
          (arrow (concat (if folded
                             (tuned-tagbar--glyph "▸" ">")
                           (tuned-tagbar--glyph "▾" "v"))
-                        " "))
-         (button (insert-text-button
-                  (concat arrow (if icon-p (concat icon " ") "") title)
-                  :type 'tuned-tagbar-group-button
-                  'group index)))
+                        " ")))
+    (insert-text-button (concat arrow (if icon-p (concat icon " ") "") title)
+                        :type 'tuned-tagbar-group-button
+                        'group index)
     (when icon-p
       (let ((icon-start (+ start (length arrow))))
         (put-text-property icon-start (+ icon-start (length icon))
                            'face (tuned-tagbar--icon-face kind nerd))))
-    (button-put button 'keymap
-                (make-composed-keymap tuned-tagbar-heading-map button-map))
     (insert (propertize (format "  %d" (length items))
                         'face 'tuned-tagbar-count)
             "\n")))
@@ -762,12 +765,15 @@ FOLDED picks the arrow; NERD the icons."
       (tuned-tagbar--fold group (not (plist-get group :folded))))))
 
 (defun tuned-tagbar--toggle-at-point ()
-  "Fold a section at point, or jump to the tag at point."
+  "Fold a section at point, or preview the tag at point.
+The preview shows the tag in the source window and keeps the tagbar
+selected, as TAB does in Dired."
   (interactive)
-  (let ((group (tuned-tagbar--group-at-point)))
-    (if group
-        (tuned-tagbar--fold group (not (plist-get group :folded)))
-      (tuned-tagbar--jump-at-point))))
+  (if-let* ((group (tuned-tagbar--group-at-point)))
+      (tuned-tagbar--fold group (not (plist-get group :folded)))
+    (if-let* ((entry (tuned-tagbar--entry-at-point)))
+        (tuned-tagbar--preview-item (plist-get entry :item))
+      (user-error "No tag here"))))
 
 ;;; Jumping and navigation
 
