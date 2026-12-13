@@ -849,6 +849,7 @@ through the tabs, or `hide' for the last line."
   :group 'tuned-panel)
 
 (defvar tuned-tagbar-nerd-font) ; tuned-tagbar: the Nerd Font family it uses
+(defvar tuned-tagbar-icon-style) ; tuned-tagbar: which icons to draw
 
 (defconst tuned-panel--launcher-icons
   '((dired "\xf07b" "▤" font-lock-type-face)
@@ -860,15 +861,19 @@ through the tabs, or `hide' for the last line."
     (next "\xf0ec" "⇄" font-lock-constant-face)
     (hide "\xf070" "◧" font-lock-comment-face))
   "Icons of the launcher lines, as (KIND NERD-FONT UNICODE FACE).
-The Nerd Font glyph is used when the font is installed, as the tagbar does;
+The Nerd Font glyph is used when the tagbar uses Nerd Font icons,
 the Unicode symbol otherwise.  FACE gives each line its own colour.")
 
 (defun tuned-panel--nerd-font ()
-  "Return the Nerd Font family to draw icons with, or nil when it is missing."
+  "Return the Nerd Font family to draw icons with, or nil for plain symbols.
+Nerd Font icons are drawn when `tuned-tagbar-icon-style' asks for them, so
+the panels and the tagbar look alike; by default both show the symbols a
+terminal shows."
   (let ((family (if (boundp 'tuned-tagbar-nerd-font)
                     tuned-tagbar-nerd-font
                   "Symbols Nerd Font Mono")))
-    (and (display-graphic-p)
+    (and (memq (bound-and-true-p tuned-tagbar-icon-style) '(nerd auto))
+         (display-graphic-p)
          (find-font (font-spec :family family))
          family)))
 

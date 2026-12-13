@@ -962,5 +962,15 @@ to go back to."
     (when (window-live-p filled)
       (set-window-parameter filled 'tuned-panel nil))))
 
+(ert-deftest tuned-panel-icons-follow-the-tagbar-style ()
+  "Plain symbols by default, in a window too; Nerd Font icons when asked."
+  (require 'tuned-tagbar)
+  (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
+            ((symbol-function 'find-font) (lambda (&rest _) t)))
+    (let ((tuned-tagbar-icon-style (default-value 'tuned-tagbar-icon-style)))
+      (should-not (tuned-panel--nerd-font)))
+    (let ((tuned-tagbar-icon-style 'nerd))
+      (should (equal tuned-tagbar-nerd-font (tuned-panel--nerd-font))))))
+
 (provide 'tuned-panel-tests)
 ;;; tuned-panel-tests.el ends here
