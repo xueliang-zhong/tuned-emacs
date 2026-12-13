@@ -170,3 +170,12 @@ Tuned.Spec.async_eshell_apart_is_whole
 Tuned.Spec.async_eshell_script_runs_as_sh
 Tuned.Spec.async_eshell_only_eshell_still_reaches
 Tuned.Spec.async_eshell_sh_lines_go_to_sh
+Tuned.Spec.async_eshell_options_alone_read
+Tuned.Spec.async_eshell_a_dash_reads
+Tuned.Spec.async_eshell_files_do_not_read
+Tuned.Spec.async_eshell_keyboard_reader_goes_to_sh
+Tuned.Spec.async_eshell_input_from_a_file_goes_to_sh
+Tuned.Spec.async_eshell_nothing_else_moves
+Tuned.Spec.async_eshell_yours_stay
+Tuned.Spec.async_eshell_unfed_input_ends
+Tuned.Spec.async_eshell_fed_input_stays

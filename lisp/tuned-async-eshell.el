@@ -628,6 +628,71 @@ variable being set, or a program's output substituted."
               (tuned-async-eshell--segments line marks)))
          t)))
 
+;;; Who can be typed to: lean/Tuned/AsyncEshellInput.lean
+;; Only a program started here gets your keys; the worker gets none.
+
+(defun tuned-async-eshell--reads-keys-p (args)
+  "Non-nil when `cat' with arguments ARGS reads the keyboard.
+That is when no argument is a file, or one of them is `-'.  `reads' of
+lean/Tuned/AsyncEshellInput.lean."
+  (let ((options t)
+        files keys)
+    (dolist (arg args)
+      (cond
+       ((equal arg "-") (setq keys t))
+       ((and options (equal arg "--")) (setq options nil))
+       ((and options (string-prefix-p "-" arg)))
+       (t (setq files t
+                options nil))))
+    (or keys (not files))))
+
+(defun tuned-async-eshell--input-file-p (part)
+  "Non-nil when PART takes input from a file with `<', which eshell lacks.
+A `<' in quotes or brackets, after a backslash or in `#<buffer …>' is not one."
+  (let ((bare (tuned-async-eshell--bare part "_"))
+        (depth 0) (at 0) found)
+    (while (and (not found) (< at (length bare)))
+      (pcase (aref bare at)
+        (?\\ (setq at (1+ at)))
+        ((or ?\( ?\{) (setq depth (1+ depth)))
+        ((or ?\) ?\}) (setq depth (max 0 (1- depth))))
+        (?< (setq found (and (= depth 0)
+                             (not (and (> at 0)
+                                       (eq (aref bare (1- at)) ?#)))))))
+      (setq at (1+ at)))
+    found))
+
+(defun tuned-async-eshell--cat-args (command)
+  "Return (ARGS) when COMMAND, one command of a line, is a `cat'.
+`env' and `time' before it are looked through."
+  (let ((words (split-string
+                (replace-regexp-in-string
+                 "[0-9]*\\(?:>+&?\\|<\\)[ \t]*[^ \t\n<>]*" " "
+                 (tuned-async-eshell--bare command "_"))
+                "[ \t\n]+" t)))
+    (while (member (car words) '("env" "time"))
+      (pop words)
+      (while (and words (string-match-p "\\`[[:alpha:]_][[:alnum:]_]*="
+                                        (car words)))
+        (pop words)))
+    (and (equal (car words) "cat")
+         (list (cdr words)))))
+
+(defun tuned-async-eshell--keys-p (line)
+  "Non-nil when a part of LINE must run where you can type, or read a file.
+That is a part with a `<', or one whose first command is a `cat' that reads
+the keyboard."
+  (let ((marks (car (tuned-async-eshell--scan line))))
+    (seq-some
+     (lambda (segment)
+       ;; After a `|' the input is the command before.
+       (and (not (eq (car segment) 'pipe))
+            (let ((cat (tuned-async-eshell--cat-args (cdr segment))))
+              (and cat
+                   (not (tuned-async-eshell--input-file-p (cdr segment)))
+                   (tuned-async-eshell--reads-keys-p (car cat))))))
+     (tuned-async-eshell--segments line marks))))
+
 (defun tuned-async-eshell--only-eshell-p (names users)
   "Non-nil when one of NAMES can only be run by eshell.
 USERS are your own commands."
@@ -659,7 +724,10 @@ that looks through every symbol, so a caller that has it passes it."
                         (tuned-async-eshell--user-commands)))
                (`(,names ,lisp ,pipe) (tuned-async-eshell--parse line)))
     (cond
-     ((and (tuned-async-eshell--sh-syntax-p line)
+     ((and (or (tuned-async-eshell--sh-syntax-p line)
+               (and (not lisp)
+                    (or (tuned-async-eshell--input-file-p line)
+                        (tuned-async-eshell--keys-p line))))
            (not (tuned-async-eshell--only-eshell-p names users)))
       nil)
      ;; Nothing to run, a comment say, is eshell's too.

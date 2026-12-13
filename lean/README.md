@@ -59,6 +59,8 @@ equivalent -- the differential tests are for that.
 | `tuned-async-eshell--scan` | `Tuned.AsyncEshellScan.scan` | `marks_increase` | diff |
 | `tuned-async-eshell--chain-of` | `Tuned.AsyncEshellGrammar.apart` | `apart_is_whole` | spec |
 | `tuned-async-eshell--worker-line-p` | `Tuned.AsyncEshellRoute.routeSh` | `sh_lines_go_to_sh` | spec |
+| `tuned-async-eshell--reads-keys-p` | `Tuned.AsyncEshellInput.reads` | `a_dash_reads` | diff |
+| `tuned-async-eshell-worker--ends-input-p` | `Tuned.AsyncEshellScript.endsInput` | `a_fed_program_keeps_its_input` | spec |
 | `tuned-jobs--truncate` | `Tuned.TextWidth.truncate` | `truncate_width_le` | diff |
 | `tuned-completion--pad-right` | `Tuned.TextWidth.padRight` | `padRight_at_least_target` | diff |
 | `tuned-dired-preview--binary-text-p` | `Tuned.DiredBinary.binaryText` | `binary_text_iff` | diff |

@@ -75,7 +75,7 @@
 	("tuned-home--recent-files" "tuned-home--insert-recent"
 	 "tuned-home--enable-recentf" "tuned-home--recentf-cleanup")
 	:fingerprint
-	"d5ba08b2398d658f6925b75e4b87636660b73a3a3c735d05568ef838eb93eb8d")
+	"26750ec702e2a4a094449393fa3d860da425960fa02f1388ebf48a81b8fec797")
  (:lisp "tuned-install-missing-packages" :lean
 	"Tuned.StartupPackages.new" :theorem
 	"Tuned.StartupPackages.same_installs" :spec
@@ -562,7 +562,7 @@
 	 "tuned-async-eshell--worker-line-p"
 	 "tuned-async-eshell--word" "tuned-async-eshell--offered")
 	:fingerprint
-	"fa48234f33a5d20a823a5bff3b9d6885cc8d87806c911e5198556a87853dc147")
+	"2790e3454b852e2c7488c17d84b06514fe7b0525a48243c6b28a619a6c60287b")
  (:lisp "tuned-async-eshell--feed" :lean "Tuned.AsyncEshellWorld.feed"
 	:theorem "Tuned.AsyncEshellWorld.feed_pieces" :spec
 	("Tuned.Spec.async_eshell_screen_ignores_cuts") :level "diff"
@@ -624,4 +624,31 @@
 	 "tuned-async-eshell--parse" "tuned-async-eshell--words"
 	 "tuned-async-eshell--bare" "tuned-async-eshell--closing")
 	:fingerprint
-	"f6c034381fbe394286a086c001a6a651b8f896a1f184bb696ea97640b05ced15"))
+	"d6454404899bdd5bec1425e6da2bf55e0b2d7e737c219aaacc0993e8e5b51474")
+ (:lisp "tuned-async-eshell--reads-keys-p" :lean
+	"Tuned.AsyncEshellInput.reads" :theorem
+	"Tuned.AsyncEshellInput.a_dash_reads" :spec
+	("Tuned.Spec.async_eshell_options_alone_read"
+	 "Tuned.Spec.async_eshell_a_dash_reads"
+	 "Tuned.Spec.async_eshell_files_do_not_read"
+	 "Tuned.Spec.async_eshell_keyboard_reader_goes_to_sh"
+	 "Tuned.Spec.async_eshell_input_from_a_file_goes_to_sh"
+	 "Tuned.Spec.async_eshell_nothing_else_moves"
+	 "Tuned.Spec.async_eshell_yours_stay")
+	:level "diff" :deps
+	("tuned-async-eshell--reads-keys-p"
+	 "tuned-async-eshell--keys-p" "tuned-async-eshell--cat-args"
+	 "tuned-async-eshell--input-file-p")
+	:fingerprint
+	"3e88f626a83fa8e6491c8022d15e0171df40445f16829e8f8a8b8810e3d34c4a")
+ (:lisp "tuned-async-eshell-worker--ends-input-p" :lean
+	"Tuned.AsyncEshellScript.endsInput" :theorem
+	"Tuned.AsyncEshellScript.a_fed_program_keeps_its_input" :spec
+	("Tuned.Spec.async_eshell_unfed_input_ends"
+	 "Tuned.Spec.async_eshell_fed_input_stays")
+	:level "spec" :deps
+	("tuned-async-eshell-worker--ends-input-p"
+	 "tuned-async-eshell-worker--note-stage"
+	 "tuned-async-eshell-worker--run")
+	:fingerprint
+	"d43fae689d09c176a61280f7e9edf0a7cbdde5773a4a475694700a812a1f40bd"))

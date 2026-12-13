@@ -35,6 +35,7 @@ import Tuned.AsyncEshellCall
 import Tuned.AsyncEshellRoute
 import Tuned.AsyncEshellWorld
 import Tuned.AsyncEshellScan
+import Tuned.AsyncEshellInput
 
 /-!
 # Executable checks for the pure models
@@ -898,6 +899,16 @@ def scanRun (line : String) : String :=
   String.intercalate "," (out.marks.map fun m => s!"{m.pos}:{kind m.kind}:{m.depth}")
     ++ "|" ++ String.intercalate "," (out.comments.map toString)
 
+open Tuned.AsyncEshellInput in
+def keysRun (line : String) : String :=
+  -- Every case starts with `^`, so that no arguments is still a line.
+  let args := (line.toList.drop 1).map fun
+    | 'o' => Arg.option
+    | 'd' => Arg.dash
+    | 'D' => Arg.dashDash
+    | _ => Arg.file
+  if reads args then "1" else "0"
+
 def main (args : List String) : IO Unit := do
   let (command, rest) := match args with
     | c :: r => (c, r)
@@ -912,6 +923,8 @@ def main (args : List String) : IO Unit := do
       runLines text fun line => IO.println (screenRun line)
   | "chain" =>
       runLines text fun line => IO.println (chainRun line)
+  | "keys" =>
+      runLines text fun line => IO.println (keysRun line)
   | "scan" =>
       runLines text fun line => IO.println (scanRun line)
   | "fkeys" =>

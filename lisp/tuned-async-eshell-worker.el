@@ -130,6 +130,18 @@ has it: nobody can look at a window of this Emacs."
   "Refuse to prompt."
   (error "This command asks a question; run it where it can be answered"))
 
+(defun tuned-async-eshell-worker--note-stage (process)
+  "Remember whether another program feeds PROCESS, which eshell just started."
+  (when (processp process)
+    (process-put process 'tuned-fed
+                 (and (memq (bound-and-true-p eshell-in-pipeline-p) '(t last))
+                      t))))
+
+(defun tuned-async-eshell-worker--ends-input-p (process)
+  "Non-nil when no program feeds PROCESS, so that its input has to be closed.
+`endsInput' of lean/Tuned/AsyncEshellScript.lean."
+  (not (process-get process 'tuned-fed)))
+
 (defun tuned-async-eshell-worker--run (buffer directory line)
   "Run LINE in eshell BUFFER from DIRECTORY and return its exit status."
   (with-current-buffer buffer
@@ -137,24 +149,19 @@ has it: nobody can look at a window of this Emacs."
     (goto-char (point-max))
     (delete-region eshell-last-output-end (point-max))
     (insert line)
-    (let (sent ended alone)
+    (let (sent ended)
       (cl-flet ((end-inputs ()
-                  ;; Nobody can type to a program here.  In a pipeline a
-                  ;; stage with another still running is fed by it; one left
-                  ;; on its own is fed by nobody.  A line may start programs
-                  ;; one after another, so look again each time.
-                  (let ((live (seq-filter
-                               #'process-live-p
-                               (mapcar #'car (bound-and-true-p
-                                              eshell-process-list)))))
-                    ;; Twice the same one: what fed it has been passed on.
-                    (when (or (not (string-search "|" line))
-                              (and (not (cdr live)) (eq (car live) alone)))
-                      (dolist (process live)
-                        (unless (memq process ended)
-                          (push process ended)
-                          (ignore-errors (process-send-eof process)))))
-                    (setq alone (and (not (cdr live)) (car live)))))
+                  ;; Nobody can type to a program here.  What another
+                  ;; program feeds is closed by eshell when that one ends;
+                  ;; the rest is closed here.  A line may start programs one
+                  ;; after another, so look again each time.
+                  (dolist (process (mapcar #'car (bound-and-true-p
+                                                  eshell-process-list)))
+                    (when (and (process-live-p process)
+                               (not (memq process ended))
+                               (tuned-async-eshell-worker--ends-input-p process))
+                      (push process ended)
+                      (ignore-errors (process-send-eof process)))))
                 (flush ()
                   (let ((from (max (or sent eshell-last-input-end)
                                    eshell-last-input-end))
@@ -185,6 +192,8 @@ has it: nobody can look at a window of this Emacs."
   (set-language-environment "UTF-8")
   (dolist (function '(y-or-n-p yes-or-no-p read-string read-passwd))
     (advice-add function :override #'tuned-async-eshell-worker--no-input))
+  ;; The hook runs while eshell still knows the stage of the pipeline.
+  (add-hook 'eshell-exec-hook #'tuned-async-eshell-worker--note-stage)
   ;; Every buffer shown goes through `display-buffer', to be noticed.
   (setq switch-to-buffer-obey-display-actions t)
   (push '(tuned-async-eshell-worker--note-buffer) display-buffer-alist)

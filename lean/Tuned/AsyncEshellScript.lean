@@ -7,6 +7,7 @@ and the status it would end with.  What one command does is left open: `exec`
 is any function from a command to its status.
 
 Where a line may be cut is `AsyncEshellScan` and `AsyncEshellGrammar`.
+The last section says which program in the worker gets its input ended.
 -/
 
 namespace Tuned.AsyncEshellScript
@@ -84,5 +85,24 @@ theorem ours_is_sh (exec : String → Bool) (chain : List (Op × String)) :
               simp [ours, next, go]
             rw [skip, ih (n + 1) status (Nat.le_succ_of_le short)]
             simp [sh, go]
+
+/-! ## Ending input
+
+In the worker nobody types.  Which program another one feeds is known when it
+starts; how long it has run alone says nothing. -/
+
+structure Proc where
+  fed : Bool        -- another program writes its input
+  deriving DecidableEq, Repr
+
+def endsInput (p : Proc) : Bool := !p.fed
+
+theorem every_unfed_program_ends (p : Proc) (h : p.fed = false) :
+    endsInput p = true := by
+  simp [endsInput, h]
+
+theorem a_fed_program_keeps_its_input (p : Proc) (h : p.fed = true) :
+    endsInput p = false := by
+  simp [endsInput, h]
 
 end Tuned.AsyncEshellScript

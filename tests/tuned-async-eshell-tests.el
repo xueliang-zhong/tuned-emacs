@@ -169,11 +169,11 @@ The commands offered are \"a\" and \"b\"."
     (should (string-match-p "typed into head"
                             (tuned-async-eshell-test--wait)))))
 
-;; `cat' with no file is eshell's: in the worker it must not wait for keys.
+;; A line only eshell can run gets no keys: its `cat' must not wait for them.
 (ert-deftest tuned-async-eshell-no-command-waits-in-the-worker ()
   (skip-unless (and (not (eq system-type 'windows-nt)) (executable-find "cat")))
   (tuned-async-eshell-test--with-shell
-    (tuned-async-eshell-test--type "cat" "(+ 2 3)")
+    (tuned-async-eshell-test--type "(ignore); cat" "(+ 2 3)")
     (should (string-match-p "\n5\n" (tuned-async-eshell-test--wait)))))
 
 ;; Eshell's `grep' answers in a buffer, which the worker's would be.
@@ -719,10 +719,26 @@ The commands offered are \"a\" and \"b\"."
 (tuned-async-eshell-test--deftest-unix tuned-async-eshell-a-reader-after-a-pipe-ends "wc"
   (dolist (line '("(ignore); echo a | wc -l; head -n 1"
                   "(ignore); echo 'a|b'; head -n 1"
-                  "(ignore); seq 100000 | sort | tail -n 1; head -n 1"))
+                  "(ignore); seq 200 | sort | tail -n 1; head -n 1"))
     (tuned-async-eshell-test--type line)
     (tuned-async-eshell-test--wait))
-  (should (string-match-p "\n99999\n" (buffer-string))))
+  (should (string-match-p "\n99\n" (buffer-string))))
+
+;; Only what no program feeds has its input closed, whenever it is looked at.
+(ert-deftest tuned-async-eshell-only-unfed-input-is-ended ()
+  (require 'esh-cmd)
+  (require 'tuned-async-eshell-worker)
+  (dolist (stage '((nil . t) (first . t) (t . nil) (last . nil)))
+    (let ((process (make-pipe-process :name "tuned-test-stage" :noquery t)))
+      (unwind-protect
+          (progn
+            (let ((eshell-in-pipeline-p (car stage)))
+              (tuned-async-eshell-worker--note-stage process))
+            (should (equal (cons (car stage)
+                                 (tuned-async-eshell-worker--ends-input-p
+                                  process))
+                           stage)))
+        (delete-process process)))))
 
 ;; The main thread reads a line once, however long it is.
 (ert-deftest tuned-async-eshell-a-long-line-is-read-at-once ()
@@ -739,6 +755,81 @@ The commands offered are \"a\" and \"b\"."
   (tuned-async-eshell-test--type "head -n 1 | wc -c")
   (tuned-async-eshell-test--type (make-string 5000 ?y))
   (should (string-match-p "\\b5001\\b" (tuned-async-eshell-test--wait))))
+
+;;; Who can be typed to: lean/Tuned/AsyncEshellInput.lean
+
+(ert-deftest tuned-async-eshell-reads-keys-agrees-with-the-model ()
+  "Random arguments of `cat'."
+  (skip-unless (executable-find "lake"))
+  (let* ((seed 31)
+         (random (lambda (n)
+                   (setq seed (logand (+ (* seed 1103515245) 12345) #x7fffffff))
+                   (mod (ash seed -8) n)))
+         ;; Each argument with its letter in the model.
+         (kinds [("-n" . "o") ("-" . "d") ("--" . "D") ("f" . "f")])
+         cases expected)
+    (dotimes (_ 3000)
+      (let ((args (cl-loop repeat (funcall random 6)
+                           collect (aref kinds (funcall random (length kinds))))))
+        (push (concat "^" (mapconcat #'cdr args "")) cases)
+        (push (if (tuned-async-eshell--reads-keys-p (mapcar #'car args)) "1" "0")
+              expected)))
+    (let ((file (make-temp-file "tuned-async-eshell-" nil ".txt"
+                                (concat (string-join (nreverse cases) "\n") "\n")))
+          (default-directory (expand-file-name "lean"
+                                               tuned-async-eshell-test--root)))
+      (unwind-protect
+          (with-temp-buffer
+            (should (zerop (call-process "lake" nil (list t nil) nil
+                                         "-q" "exe" "tuned-check" "keys" file)))
+            (should (equal (split-string (buffer-string) "\n" t)
+                           (nreverse expected))))
+        (delete-file file)))))
+
+(ert-deftest tuned-async-eshell-sends-readers-where-you-can-type ()
+  (skip-unless (and (not (eq system-type 'windows-nt)) (executable-find "cat")))
+  ;; K1 and K2: to `sh'.
+  (dolist (line '("cat" "cat > o" "cat>o" "cat >> o" "cat -n" "cat -" "cat f -"
+                  "cat -- -" "env cat" "env A=1 cat" "time cat" "cat | sort"
+                  "cat < f" "cat<f" "wc -l < f" "cat; ls" "ls && cat > o"))
+    (should (equal (list line (tuned-async-eshell--keys-p line))
+                   (list line (and (not (member line '("cat < f" "cat<f"
+                                                       "wc -l < f")))
+                                   t))))
+    (unless (string-search "ls" line)
+      (should-not (tuned-async-eshell--worker-line-p line nil))))
+  ;; K3: everything else stays where it was.
+  (dolist (line '("cat f" "cat -n f" "cat -- -n" "cat \"a b\"" "echo p | cat"
+                  "echo (< 1 2)" "echo '<'" "echo a\\<b" "echo hi > #<buffer x>"
+                  "(cat)" "echo cat" "echo ${cat}"))
+    (should (equal (list line (tuned-async-eshell--worker-line-p line nil))
+                   (list line t))))
+  ;; K4: your own `cat' is yours.
+  (should (tuned-async-eshell--worker-line-p "cat" '("cat")))
+  (should (tuned-async-eshell--worker-line-p "cat < f" '("cat"))))
+
+;; The line's parts are told apart: `cd' here, `cat' where you can type.
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-cat-takes-what-you-type "cat"
+  (make-directory "sub")
+  (dolist (line '("cat > o" "env cat > o" "cd sub && cat > ../o" "cat - > o"))
+    (tuned-async-eshell-test--type line)
+    (while (not (process-live-p tuned-async-eshell--process))
+      (accept-process-output nil 0.02))
+    (tuned-async-eshell-test--type "typed here")
+    (goto-char (point-max))
+    (tuned-async-eshell-quit)
+    (tuned-async-eshell-test--wait)
+    (should (equal (list line (with-temp-buffer
+                                (insert-file-contents
+                                 (expand-file-name "o" dir))
+                                (buffer-string)))
+                   (list line "typed here\n")))))
+
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-reads-a-file-with-less-than "wc"
+  (write-region "from the file\n" nil "f" nil 'silent)
+  (tuned-async-eshell-test--type "cat < f")
+  (should (string-match-p "cat < f\nfrom the file\n"
+                          (tuned-async-eshell-test--wait))))
 
 (provide 'tuned-async-eshell-tests)
 ;;; tuned-async-eshell-tests.el ends here

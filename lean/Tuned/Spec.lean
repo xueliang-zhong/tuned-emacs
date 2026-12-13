@@ -55,6 +55,7 @@ import Tuned.AsyncEshellWorld
 import Tuned.AsyncEshellScript
 import Tuned.AsyncEshellGrammar
 import Tuned.AsyncEshellScan
+import Tuned.AsyncEshellInput
 
 namespace Tuned.Spec
 
@@ -1080,5 +1081,43 @@ theorem async_eshell_only_eshell_still_reaches (sh : Bool) (base : Tuned.AsyncEs
 theorem async_eshell_sh_lines_go_to_sh (base : Tuned.AsyncEshellRoute.Route) :
     Tuned.AsyncEshellRoute.routeSh true false base = .spawn :=
   Tuned.AsyncEshellRoute.sh_lines_go_to_sh base
+
+theorem async_eshell_options_alone_read (args : List Tuned.AsyncEshellInput.Arg)
+    (h : ∀ a ∈ args, a = .option) : Tuned.AsyncEshellInput.reads args = true :=
+  Tuned.AsyncEshellInput.options_alone_read args h
+
+theorem async_eshell_a_dash_reads (args : List Tuned.AsyncEshellInput.Arg) (mem : .dash ∈ args) :
+    Tuned.AsyncEshellInput.reads args = true :=
+  Tuned.AsyncEshellInput.a_dash_reads args mem
+
+theorem async_eshell_files_do_not_read (n : Nat) :
+    Tuned.AsyncEshellInput.reads (List.replicate (n + 1) .file) = false :=
+  Tuned.AsyncEshellInput.files_do_not_read n
+
+theorem async_eshell_keyboard_reader_goes_to_sh (p : Tuned.AsyncEshellInput.Part)
+    (k : Tuned.AsyncEshellInput.keys p = true) (free : p.only = false) :
+    Tuned.AsyncEshellInput.route p = .spawn :=
+  Tuned.AsyncEshellInput.keyboard_reader_goes_to_sh p k free
+
+theorem async_eshell_input_from_a_file_goes_to_sh (p : Tuned.AsyncEshellInput.Part)
+    (f : p.from_ = true) (free : p.only = false) : Tuned.AsyncEshellInput.route p = .spawn :=
+  Tuned.AsyncEshellInput.input_from_a_file_goes_to_sh p f free
+
+theorem async_eshell_nothing_else_moves (p : Tuned.AsyncEshellInput.Part)
+    (k : Tuned.AsyncEshellInput.keys p = false) (f : p.from_ = false) :
+    Tuned.AsyncEshellInput.route p = Tuned.AsyncEshellInput.old p :=
+  Tuned.AsyncEshellInput.nothing_else_moves p k f
+
+theorem async_eshell_yours_stay (p : Tuned.AsyncEshellInput.Part) (mine : p.only = true) :
+    Tuned.AsyncEshellInput.route p = p.base :=
+  Tuned.AsyncEshellInput.yours_stay p mine
+
+theorem async_eshell_unfed_input_ends (p : Tuned.AsyncEshellScript.Proc) (h : p.fed = false) :
+    Tuned.AsyncEshellScript.endsInput p = true :=
+  Tuned.AsyncEshellScript.every_unfed_program_ends p h
+
+theorem async_eshell_fed_input_stays (p : Tuned.AsyncEshellScript.Proc) (h : p.fed = true) :
+    Tuned.AsyncEshellScript.endsInput p = false :=
+  Tuned.AsyncEshellScript.a_fed_program_keeps_its_input p h
 
 end Tuned.Spec
