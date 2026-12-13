@@ -63,7 +63,7 @@
                       :keys-f
                       (seq-remove
                        (lambda (key) (commandp (keymap-lookup global-map key)))
-                       '("<f3>" "<f4>" "<f5>" "<f6>" "<f7>" "<f8>" "<f10>"
+                       '("<f3>" "<f4>" "<f5>" "<f6>" "<f7>" "<f8>" "<f9>" "<f10>"
                          "<f11>" "<f12>" "C-<f4>"))
                       :truncate (default-value 'truncate-lines)
                       :modeline (bound-and-true-p tuned-modeline-mode)
@@ -119,6 +119,29 @@
               (should (plist-get result :modeline))
               (should-not (plist-get result :heavy))))
         (delete-directory home t)))))
+
+;; A compile without Evil must not leave a call to one of its macros.
+(ert-deftest tuned-term-commands-compiled-without-evil-bind-dired-keys ()
+  (let* ((dir (make-temp-file "tuned-commands-test-" t))
+         (source (expand-file-name "xueliang-commands.el" dir))
+         (emacs (expand-file-name invocation-name invocation-directory))
+         (form `(progn
+                  (defun evil-define-key* (&rest _))
+                  (load ,(concat source "c") nil t t)
+                  (xueliang-dired-setup)
+                  (require 'dired))))
+    (unwind-protect
+        (progn
+          (copy-file (expand-file-name "configs/xueliang-commands.el"
+                                       tuned-term-test--root)
+                     source)
+          (should (zerop (call-process emacs nil nil nil "-Q" "--batch"
+                                       "-f" "batch-byte-compile" source)))
+          (should (zerop (call-process
+                          emacs nil nil nil "-Q" "--batch"
+                          "-L" (expand-file-name "lisp" tuned-term-test--root)
+                          "--eval" (prin1-to-string form)))))
+      (delete-directory dir t))))
 
 (provide 'tuned-term-tests)
 ;;; tuned-term-tests.el ends here

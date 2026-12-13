@@ -797,9 +797,9 @@ built-in mode such as `text-mode' costs nothing and is kept."
 (keymap-global-set "<f2>" #'xueliang-toggle-chinese-input) ; pyim on/off, see above
 (xueliang-function-keys-setup)
 
-;; Tools in panels, as in an IDE: Dired (F6) on the left, quickfix and eshell
-;; (F5) at the bottom, the Git status, the tagbar (F7) and the rest on the
-;; right, each panel with a tab per buffer.  C-<tab> or gt switches tabs, SPC .
+;; Tools in panels, as in an IDE: Dired (F6) and the tagbar (F7) on the left,
+;; quickfix and eshell (F5) at the bottom, the Git status (F8) and the rest on
+;; the right, each panel with a tab per buffer.  C-<tab> or gt switches tabs, SPC .
 ;; hides and shows the panels, SPC o h/j/l one of them.  See lisp/tuned-panel.el.
 (when (fboundp 'tuned-panel-mode)
   (tuned-panel-mode 1))

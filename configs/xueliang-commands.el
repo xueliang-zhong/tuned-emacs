@@ -34,6 +34,10 @@
 (declare-function tuned-dired "tuned-dired")
 (declare-function tuned-dired-noselect "tuned-dired")
 (declare-function tuned-tagbar-toggle "tuned-tagbar")
+(declare-function tuned-git-status "tuned-git-status")
+(defvar tuned-tagbar-side)
+(defvar tuned-panel-layout)
+(defvar tuned-home-panel-help)
 (declare-function tuned-scratch-buffer "tuned-scratch-buffer")
 (declare-function tuned-panel--role-side "tuned-panel")
 (declare-function tuned-panel--role "tuned-panel")
@@ -80,7 +84,9 @@
     ;; h goes up a folder; l and RET open the file in the code window.
     ;; Bound in normal state: evil-collection binds RET there too, and a
     ;; normal-state binding beats one in plain `dired-mode-map'.
-    (evil-define-key 'normal dired-mode-map
+    ;; The function, not the `evil-define-key' macro: a compile without Evil
+    ;; would turn the macro into a call that fails.
+    (evil-define-key* 'normal dired-mode-map
       "h"              #'dired-up-directory
       "l"              #'xueliang-dired-open
       (kbd "RET")      #'xueliang-dired-open
@@ -112,6 +118,28 @@ With `tuned-panel-mode' on, `tuned-scratch-buffer' shows its own
   (setq-local split-width-threshold 10) ; prefer vsplit
   (xueliang-cd-current-dir)
   (tuned-git-status))
+
+(defun xueliang-git-status--window ()
+  "Return the window of this frame that shows a Git status, or nil."
+  (seq-find (lambda (window)
+              (with-current-buffer (window-buffer window)
+                (derived-mode-p 'tuned-git-status-mode)))
+            (window-list nil 'nomini)))
+
+(defun xueliang-git-status-toggle ()
+  "Open my Git status and select it, or hide it when it is showing.
+It opens as `SPC g g' does, but with the cursor in it.  With
+`tuned-panel-mode' on, F8 hides the panel that shows a Git status,
+whichever panel or source window is selected.  Without the panel, the
+status window is quit."
+  (interactive)
+  (if-let* ((window (xueliang-git-status--window)))
+      (if (bound-and-true-p tuned-panel-mode)
+          (tuned-panel-toggle-side (tuned-panel--role-side 'git-status))
+        (quit-window nil window))
+    (xueliang-git-status-window)
+    (when-let* ((window (xueliang-git-status--window)))
+      (select-window window))))
 
 (defun xueliang-just-make ()
   "Run `just all' in the dotfiles, asynchronously."
@@ -332,15 +360,31 @@ The + page opens the shell even when its panel is showing one; see
 
 (add-hook 'eshell-mode-hook #'xueliang-eshell-setup)
 
+(defun xueliang-panel-layout-setup ()
+  "Put the tagbar on the left: in Dired's panel, or as its own sidebar."
+  (setq tuned-tagbar-side 'left
+        tuned-panel-layout
+        '((left dired tagbar)
+          (bottom quickfix eshell async-compile)
+          (right git-status scratch jobs doctor byte-compile native-compile))))
+
 (defun xueliang-function-keys-setup ()
   "Bind the function keys, F2 (the input method) excepted."
+  (xueliang-panel-layout-setup)
+  (setq tuned-home-panel-help         ; the home screen lists these
+        '("F5    show or hide the shell"
+          "F6    show or hide the files"
+          "F7    show or hide the tags"
+          "F8    show or hide Git status"
+          "F9    this home screen"))
   (define-keymap :keymap global-map
     "<f3>"   #'counsel-imenu
     "<f4>"   #'evil-window-delete
     "<f5>"   #'xueliang-eshell-popup ; eshell panel on/off
     "<f6>"   #'xueliang-dired-sidebar ; Dired panel on/off
     "<f7>"   #'xueliang-tagbar          ; Tagbar-like imenu sidebar
-    "<f8>"   #'tuned-home
+    "<f8>"   #'xueliang-git-status-toggle ; Git status on/off
+    "<f9>"   #'tuned-home
     "<f10>"  #'xueliang-imenu-or-org-today
     "<f11>"  #'xueliang-org-upheading-sort-by-priority ; sort Org subtree
     "<f12>"  #'xueliang-open-knowledge-links

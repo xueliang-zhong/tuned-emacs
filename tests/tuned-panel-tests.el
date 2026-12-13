@@ -972,5 +972,39 @@ to go back to."
     (let ((tuned-tagbar-icon-style 'nerd))
       (should (equal tuned-tagbar-nerd-font (tuned-panel--nerd-font))))))
 
+;; The author's F7 and F8, from configs/xueliang-commands.el.
+(defvar eshell-mode-hook nil)
+(ert-deftest tuned-panel-author-f7-tagbar-left-and-f8-git-status-toggle ()
+  (require 'tuned-git-status)
+  (require 'tuned-tagbar)
+  ;; Its eshell hook needs Evil, so it must not outlive the load.
+  (let ((eshell-mode-hook eshell-mode-hook))
+    (load (expand-file-name
+           "../configs/xueliang-commands.el"
+           (file-name-directory
+            (symbol-file 'tuned-panel-author-f7-tagbar-left-and-f8-git-status-toggle
+                         'ert--test)))
+          nil t t))
+  (tuned-panel-tests--with-panels
+    (let ((tuned-tagbar-side tuned-tagbar-side))
+      (xueliang-panel-layout-setup)
+      (should (eq 'left (tuned-panel--role-side 'tagbar)))
+      (should (eq 'right (tuned-panel--role-side 'git-status)))
+      ;; Stands in for `SPC g g', so that no git process runs.
+      (cl-letf (((symbol-function 'xueliang-git-status-window)
+                 (lambda ()
+                   (tuned-windows-display-buffer
+                    (tuned-panel-tests--buffer "*git-status: f8*"
+                                               #'tuned-git-status-mode)))))
+        (let ((source (selected-window)))
+          (xueliang-git-status-toggle)
+          (should (tuned-panel-window 'right))
+          (should (eq (selected-window) (tuned-panel-window 'right)))
+          (xueliang-git-status-toggle)
+          (should-not (tuned-panel-window 'right))
+          (should (eq (selected-window) source))
+          (xueliang-git-status-toggle)
+          (should (eq (selected-window) (tuned-panel-window 'right))))))))
+
 (provide 'tuned-panel-tests)
 ;;; tuned-panel-tests.el ends here
