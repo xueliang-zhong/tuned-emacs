@@ -10,6 +10,22 @@
 (register-definition-prefixes "tuned-async" '("tuned-async-"))
 
 
+;;; Generated autoloads from tuned-async-eshell.el
+
+(autoload 'tuned-async-eshell "tuned-async-eshell"
+"Show the async shell of the current folder, making one when there is none.
+With NEW, a prefix argument, always make one.  With `tuned-panel-mode' on
+the shell is a tab of the side panel, as `tuned-eshell' makes one.
+
+(fn &optional NEW)" t)
+(register-definition-prefixes "tuned-async-eshell" '("tuned-async-eshell-"))
+
+
+;;; Generated autoloads from tuned-async-eshell-worker.el
+
+(register-definition-prefixes "tuned-async-eshell-worker" '("tuned-async-eshell-worker-"))
+
+
 ;;; Generated autoloads from tuned-async-evaluate.el
 
 (autoload 'tuned-async-evaluate "tuned-async-evaluate"
@@ -184,7 +200,7 @@ file or hunk at point, S-TAB toggles every file diff.  `s' stages
 the hunk, file or section at point, `u' unstages it, `X' discards
 it after confirmation, and `S'/`U' stage or unstage everything.
 `p' opens the push menu at once: `p' pushes to the push remote, `u' to
-the upstream and `e' elsewhere.  `RET' opens the file at the hunk line,
+the upstream and `e' elsewhere.  `F' opens the pull menu, with the same keys.  `RET' opens the file at the hunk line,
 or shows the commit at point.
 
 (fn &optional NO-DISPLAY)" t)

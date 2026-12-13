@@ -47,6 +47,7 @@ import Tuned.Composition
 import Tuned.GitStatusFlow
 import Tuned.PanelFill
 import Tuned.FunctionKeys
+import Tuned.AsyncEshell
 
 namespace Tuned.Spec
 
@@ -904,5 +905,31 @@ theorem fkeys_keep_other_windows (home : Tuned.FunctionKeys.Tool → Tuned.Funct
     (other : w.tool ≠ some t) :
     { w with max := false } ∈ Tuned.FunctionKeys.press home crowded t ws :=
   Tuned.FunctionKeys.press_keeps home crowded t ws w mem plain other
+
+/-! ## Async eshell -/
+
+theorem async_eshell_invariant (s : Tuned.AsyncEshell.State) (es : List Tuned.AsyncEshell.Event)
+    (h : Tuned.AsyncEshell.Inv s) : Tuned.AsyncEshell.Inv (Tuned.AsyncEshell.run s es) :=
+  Tuned.AsyncEshell.inv_run s es h
+
+theorem async_eshell_no_ghosts (s : Tuned.AsyncEshell.State) (why : Tuned.AsyncEshell.Why)
+    (es : List Tuned.AsyncEshell.Event) (i : Nat) (piece : String) (dir : String) :
+    let later := Tuned.AsyncEshell.run (Tuned.AsyncEshell.step s (.stop why)) es
+    Tuned.AsyncEshell.step later (.output s.epoch i piece) = later ∧
+      Tuned.AsyncEshell.step later (.done s.epoch i dir) = later :=
+  Tuned.AsyncEshell.no_ghosts s why es i piece dir
+
+theorem async_eshell_stop_recovers (s : Tuned.AsyncEshell.State) (why : Tuned.AsyncEshell.Why) :
+    (Tuned.AsyncEshell.step s (.stop why)).running = none ∧
+      (Tuned.AsyncEshell.step s (.stop why)).queue = [] ∧
+      (Tuned.AsyncEshell.step s (.stop why)).cwd = s.cwd ∧
+      s.epoch < (Tuned.AsyncEshell.step s (.stop why)).epoch :=
+  Tuned.AsyncEshell.stop_recovers s why
+
+theorem async_eshell_output_appends (s : Tuned.AsyncEshell.State) (e i : Nat)
+    (piece : String) (b : Tuned.AsyncEshell.Block) (now : Tuned.AsyncEshell.current s e i = true)
+    (mem : b ∈ s.blocks) (mine : b.id = i) :
+    { b with out := b.out ++ [piece] } ∈ (Tuned.AsyncEshell.step s (.output e i piece)).blocks :=
+  Tuned.AsyncEshell.output_appends s e i piece b now mem mine
 
 end Tuned.Spec

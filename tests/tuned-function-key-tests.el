@@ -14,6 +14,7 @@
 (require 'tuned-tagbar)
 (require 'tuned-dired)
 (require 'tuned-eshell)
+(require 'tuned-async-eshell)
 (require 'tuned-git-status)
 ;; tuned-home turns recentf on, which writes its file at exit.
 (defvar recentf-save-file)
@@ -32,7 +33,8 @@
 (defvar eshell-mode-hook nil)
 
 (defconst tuned-fkey-test--tools
-  '((?s . eshell-mode) (?f . tuned-dired-mode)
+  ;; The author's shell is the async one, a new user's is eshell.
+  '((?s eshell-mode tuned-async-eshell-mode) (?f . tuned-dired-mode)
     (?t . tuned-tagbar-mode) (?g . tuned-git-status-mode)))
 
 (defconst tuned-fkey-test--keys
@@ -44,7 +46,8 @@
 (defun tuned-fkey-test--tool (buffer)
   "The model's letter for the tool BUFFER is, or ?-."
   (with-current-buffer buffer
-    (or (car (seq-find (lambda (entry) (derived-mode-p (cdr entry)))
+    (or (car (seq-find (lambda (entry)
+                         (apply #'derived-mode-p (ensure-list (cdr entry))))
                        tuned-fkey-test--tools))
         ?-)))
 
@@ -97,8 +100,9 @@
 
 (defun tuned-fkey-test--setup ()
   "Load both sets of keys and turn the panels on."
-  ;; The author's commands call two Evil functions.
-  (unless (fboundp 'evil-append-line) (defalias 'evil-append-line #'ignore))
+  ;; The author's commands call some Evil functions.
+  (dolist (function '(evil-append-line evil-insert-state))
+    (unless (fboundp function) (defalias function #'ignore)))
   (let ((eshell-mode-hook eshell-mode-hook)
         (inhibit-message t))
     (load (expand-file-name "configs/xueliang-commands.el" tuned-fkey-test--root)
@@ -220,6 +224,8 @@ the model's theorem `press_toggles', checked here on the running code."
   (skip-unless (executable-find "lake"))
   (skip-unless (executable-find "git"))
   (tuned-fkey-test--setup)
+  ;; Only windows are compared: no shell needs its child Emacs.
+  (cl-letf (((symbol-function 'tuned-async-eshell--start-worker) #'ignore))
   (let (records problems (presses 0) (tidy 0) (crowded 0) (full 0))
     (dolist (width '(240 100 80))
       (let ((tuned-fkey-test--width width))
@@ -262,7 +268,7 @@ the model's theorem `press_toggles', checked here on the running code."
     (should (> presses 1500))
     (should (> tidy 500))
     (should (> crowded 20))
-    (should-not (seq-take (nreverse problems) 8))))
+    (should-not (seq-take (nreverse problems) 8)))))
 
 ;; F9 is not a toggle, so it is not in the model: from every window of the
 ;; same random frames it must select the home screen.

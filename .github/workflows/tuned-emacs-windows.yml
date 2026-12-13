@@ -73,6 +73,7 @@ jobs:
             tests/tuned-windows-tests.el \
             tests/tuned-package-install-tests.el \
             tests/tuned-package-fetch-tests.el \
+            tests/tuned-async-eshell-tests.el \
             tests/tuned-async-tests.el \
             tests/tuned-async-compat-tests.el \
             tests/tuned-eshell-tests.el \

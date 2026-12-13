@@ -30,6 +30,7 @@ import Tuned.Composition
 import Tuned.GitStatusFlow
 import Tuned.PanelFill
 import Tuned.FunctionKeys
+import Tuned.AsyncEshell
 
 /-!
 # Executable checks for the pure models
@@ -62,6 +63,7 @@ per line and compare the output with the real Lisp function.  Commands:
 * `helpitems`— `<n>\t<titles and specs>` → `<n>|` and the flattened items
 * `workerseed`— `<known>\t<stamps>\t<cache>\t<rows>\t<names>` → `<added>|` and each name's doc
 * `helpcollect`— `<reserved>\t<maps>` → `<key>:<command>,...`
+* `eshell`   — tab-separated events → `<blocks>|<running>|<queue>|<epoch>|<cwd>`
 * `fkeys`    — `<crowded 0/1>\t<tool>\t<windows>` → the windows after the press
 -/
 
@@ -807,12 +809,35 @@ def fkeyRun (line : String) : String :=
       | none => "bad case"
   | _ => "bad case"
 
+open Tuned.AsyncEshell in
+def eshellEvent (text : String) : Option Event :=
+  match text.splitOn ":" with
+  | ["s", c] => some (.submit c)
+  | ["o", e, i, t] => some (.output (e.toNat?.getD 0) (i.toNat?.getD 0) t)
+  | ["d", e, i, d] => some (.done (e.toNat?.getD 0) (i.toNat?.getD 0) d)
+  | ["k", w] => some (.stop (if w == "died" then .died else .interrupted))
+  | _ => none
+
+open Tuned.AsyncEshell in
+def eshellRun (line : String) : String :=
+  let s := run (init "/") ((splitTabs line).filterMap eshellEvent)
+  let status : Status → String
+    | .running => "running" | .ok => "ok" | .interrupted => "interrupted"
+    | .died => "died"
+  let blocks := String.intercalate ";" (s.blocks.map fun b =>
+    s!"{b.id},{String.join b.out},{status b.status}")
+  let running := match s.running with | some i => toString i | none => "-"
+  let queue := String.intercalate "," (s.queue.map fun q => toString q.1)
+  s!"{blocks}|{running}|{queue}|{s.epoch}|{s.cwd}"
+
 def main (args : List String) : IO Unit := do
   let (command, rest) := match args with
     | c :: r => (c, r)
     | [] => ("", [])
   let text ← readInput rest
   match command with
+  | "eshell" =>
+      runLines text fun line => IO.println (eshellRun line)
   | "fkeys" =>
       runLines text fun line => IO.println (fkeyRun line)
   | "truncate" =>

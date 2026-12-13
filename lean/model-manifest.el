@@ -411,7 +411,7 @@
 	:theorem "Tuned.GitStatusFlow.Load.renders_only_move_forward"
 	:spec ("Tuned.Spec.git_load_renders_only_move_forward") :level
 	"spec" :deps ("tuned-git-status--load") :fingerprint
-	"6583fc441c91e5a7505444b3a9e15405c344c5d65e36476d3034bc6596fbf32b")
+	"c54630ef865559c5a6fa7d7820817c245f19da144a4bcbc4eb51b7d1f23b9e24")
  (:lisp "tuned-git-status--queue-drained" :lean
 	"Tuned.GitStatusFlow.Label.step" :theorem
 	"Tuned.GitStatusFlow.Label.quiet_means_current" :spec
@@ -522,4 +522,15 @@
 	 "xueliang-eshell-popup" "my-toggle-shell" "my-toggle-files"
 	 "my-toggle-tags" "my-toggle-git-status")
 	:fingerprint
-	"1e75f1dcd9041c7a705dd98b7793edb92d2bf1c6efd607894ef15aa5639b660c"))
+	"4b9302a7698d7c42cf8f06492092e6791bc8a1c6b3a4f9a3f06c860482ce2696")
+ (:lisp "tuned-async-eshell--step" :lean "Tuned.AsyncEshell.step"
+	:theorem "Tuned.AsyncEshell.inv_run" :spec
+	("Tuned.Spec.async_eshell_invariant"
+	 "Tuned.Spec.async_eshell_no_ghosts"
+	 "Tuned.Spec.async_eshell_stop_recovers"
+	 "Tuned.Spec.async_eshell_output_appends")
+	:level "diff" :deps
+	("tuned-async-eshell--step" "tuned-async-eshell--dispatch"
+	 "tuned-async-eshell--current-p")
+	:fingerprint
+	"f71e2bf395e2d22fab974e46651bac15b58519b9afbb5ac74ff5f044c0d8085a"))

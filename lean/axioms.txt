@@ -137,3 +137,7 @@ Tuned.Spec.fkeys_hide
 Tuned.Spec.fkeys_toggle
 Tuned.Spec.fkeys_open_at_home
 Tuned.Spec.fkeys_keep_other_windows
+Tuned.Spec.async_eshell_invariant
+Tuned.Spec.async_eshell_no_ghosts
+Tuned.Spec.async_eshell_stop_recovers
+Tuned.Spec.async_eshell_output_appends
