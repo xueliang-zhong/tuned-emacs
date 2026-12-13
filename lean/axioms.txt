@@ -120,3 +120,6 @@ Tuned.Spec.help_collect_mem
 Tuned.Spec.help_collect_keys_nodup
 Tuned.Spec.help_collect_sorted
 Tuned.Spec.help_collect_shadowed_not_listed
+Tuned.Spec.tagbar_refresh_is_fresh
+Tuned.Spec.tagbar_history_ends_fresh
+Tuned.Spec.tagbar_redraws_iff_changed

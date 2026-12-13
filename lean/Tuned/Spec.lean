@@ -28,6 +28,7 @@ import Tuned.OpenWindow
 import Tuned.PanelAdopt
 import Tuned.Quickfix
 import Tuned.Gblame
+import Tuned.TagbarRefresh
 import Tuned.OrgBabelOutput
 import Tuned.WorkerSeed
 import Tuned.HelpEntries
@@ -792,5 +793,21 @@ theorem quickfix_the_list_is_stepped {α : Type} (list : α)
     (current any : Option α) :
     Tuned.Quickfix.errorBuffer none (some list) current any = some list :=
   Tuned.Quickfix.the_list_is_stepped list current any
+
+theorem tagbar_refresh_is_fresh (s : Tuned.TagbarRefresh.State)
+    (i : Tuned.TagbarRefresh.Input) (h : Tuned.TagbarRefresh.Consistent s) :
+    (Tuned.TagbarRefresh.step s i).1 = Tuned.TagbarRefresh.fresh i :=
+  Tuned.TagbarRefresh.step_is_fresh s i h
+
+theorem tagbar_history_ends_fresh (history : List Tuned.TagbarRefresh.Input)
+    (last : Tuned.TagbarRefresh.Input) :
+    Tuned.TagbarRefresh.run Tuned.TagbarRefresh.start (history ++ [last]) =
+      Tuned.TagbarRefresh.fresh last :=
+  Tuned.TagbarRefresh.run_ends_fresh history last
+
+theorem tagbar_redraws_iff_changed (s : Tuned.TagbarRefresh.State)
+    (i : Tuned.TagbarRefresh.Input) :
+    (Tuned.TagbarRefresh.step s i).2 = true ↔ s.drawn ≠ some i.key :=
+  Tuned.TagbarRefresh.redraws_iff_changed s i
 
 end Tuned.Spec

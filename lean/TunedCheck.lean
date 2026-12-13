@@ -12,6 +12,7 @@ import Tuned.TmuxNav
 import Tuned.TmuxSync
 import Tuned.Modeline
 import Tuned.Gblame
+import Tuned.TagbarRefresh
 import Tuned.OrgBabelOutput
 import Tuned.WorkerSeed
 import Tuned.HelpEntries
@@ -597,6 +598,27 @@ def renderBlame (text : String) : String :=
         | none => "-"
       s!"{record.line},{record.hash},{author},{time}")
 
+/-- Refreshes separated by `;`, each `label:pos,…` or `-` for no tags; after
+each, `<drawn again>|<positions>`. -/
+def renderTagbarRefresh (line : String) : String :=
+  let tag (text : String) : Option Tuned.TagbarRefresh.Tag :=
+    match text.splitOn ":" with
+    | [label, pos] => pos.toNat?.map fun n => ⟨label, n⟩
+    | _ => none
+  let input (text : String) : Option Tuned.TagbarRefresh.Input :=
+    if text = "-" then some ⟨"", []⟩
+    else ((text.splitOn ",").mapM tag).map fun tags => ⟨"", tags⟩
+  match (line.splitOn ";").mapM input with
+  | none => "?"
+  | some inputs =>
+      let (_, out) := inputs.foldl
+        (fun (state, out) i =>
+          let (next, drawn) := Tuned.TagbarRefresh.step state i
+          let positions := ",".intercalate (next.positions.map toString)
+          (next, out ++ [s!"{if drawn then 1 else 0}|{positions}"]))
+        (Tuned.TagbarRefresh.start, ([] : List String))
+      ";".intercalate out
+
 def decodeNewlines (text : String) : String := text.replace "\\n" "\n"
 
 def renderOrgTail (line : String) : String :=
@@ -746,6 +768,8 @@ def main (args : List String) : IO Unit := do
   | "age" => runLines text fun line => IO.println (renderAge line)
   | "diffpath" => runLines text fun line => IO.println (renderDiffPath line)
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)
+  | "tagbarrefresh" =>
+      runLines text fun line => IO.println (renderTagbarRefresh line)
   | "tagbar" => runLines text fun line => IO.println (renderTagbar line)
   | "clip" => runLines text fun line => IO.println (renderClip line)
   | "label" => runLines text fun line => IO.println (renderLabel line)

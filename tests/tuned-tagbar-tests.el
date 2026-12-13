@@ -125,6 +125,100 @@
       (kill-buffer tagbar)
       (kill-buffer source))))
 
+;; The titles are read with Org's own heading expression instead of
+;; `org-get-heading', which was most of a refresh on a large file.
+(ert-deftest tuned-tagbar-org-titles-are-those-of-org-get-heading ()
+  (require 'org)
+  (with-temp-buffer
+    (insert "#+TODO: TODO WAIT | DONE\nbefore the first heading\n"
+            "* TODO [#A] with all of them :a:b:\n"
+            "** WAIT COMMENT a comment heading\n"
+            "*** DONE [2/3] cookie and [[https://example.org][a link]]\n"
+            "* COMMENT\n"
+            "* TODO\n"
+            "* \n"
+            "*not a heading\n"
+            "*\tnor this\n"
+            "  * a list item\n"
+            "* 中文标题 *bold* :标签:\n")
+    (let ((org-inhibit-startup t)) (org-mode))
+    (let ((expected nil))
+      (goto-char (point-min))
+      (while (re-search-forward "^\\*+ " nil t)
+        (push (cons (substring-no-properties
+                     (string-trim (org-get-heading t t t t)))
+                    (line-beginning-position))
+              expected))
+      (should (equal (nreverse expected)
+                     (mapcar (lambda (item)
+                               (cons (substring-no-properties (car item))
+                                     (cdr item)))
+                             (tuned-tagbar--org-items)))))))
+
+(defmacro tuned-tagbar-tests--with-org (&rest body)
+  "Run BODY with an Org `source' drawn in the tagbar buffer `tagbar'."
+  (declare (indent 0))
+  `(let ((source (generate-new-buffer "tuned-tagbar-test-source.org"))
+         (tagbar (get-buffer-create tuned-tagbar--buffer-name)))
+     (unwind-protect
+         (save-window-excursion
+           (delete-other-windows)
+           (with-current-buffer source
+             (insert "* one\nbody\n* two\n")
+             (let ((org-inhibit-startup t)) (org-mode)))
+           (set-window-buffer (selected-window) source)
+           (let ((side (split-window (selected-window) nil 'right)))
+             (set-window-buffer side tagbar)
+             (with-current-buffer tagbar (tuned-tagbar-mode))
+             (let ((tuned-tagbar--source-window (selected-window))
+                   (tuned-tagbar--window side))
+               (tuned-tagbar--render)
+               ,@body)))
+       (kill-buffer tagbar)
+       (kill-buffer source))))
+
+(ert-deftest tuned-tagbar-body-edits-move-the-tags-without-a-redraw ()
+  (require 'org)
+  (tuned-tagbar-tests--with-org
+    (let ((tick (with-current-buffer tagbar (buffer-chars-modified-tick)))
+          (markers (with-current-buffer tagbar
+                     (mapcar #'cdr tuned-tagbar--items))))
+      (with-current-buffer source
+        (goto-char (point-min))
+        (forward-line 1)
+        (insert "more body\n"))
+      (tuned-tagbar--render)
+      (with-current-buffer tagbar
+        (should (= tick (buffer-chars-modified-tick)))
+        (should (equal markers (mapcar #'cdr tuned-tagbar--items)))
+        (should (equal (mapcar (lambda (entry)
+                                 (tuned-tagbar--item-position
+                                  (plist-get entry :item)))
+                               tuned-tagbar--entries)
+                       (with-current-buffer source
+                         (goto-char (point-min))
+                         (let (starts)
+                           (while (re-search-forward "^\\* " nil t)
+                             (push (match-beginning 0) starts))
+                           (nreverse starts)))))))))
+
+(ert-deftest tuned-tagbar-heading-edits-redraw-and-release-the-markers ()
+  (require 'org)
+  (tuned-tagbar-tests--with-org
+    (let ((old (with-current-buffer tagbar
+                 (mapcar #'cdr tuned-tagbar--items))))
+      (with-current-buffer source
+        (goto-char (point-max))
+        (insert "* three\n"))
+      (tuned-tagbar--render)
+      (with-current-buffer tagbar
+        (should (string-match-p "three" (buffer-string))))
+      (should-not (seq-some #'marker-buffer old))
+      (let ((drawn (with-current-buffer tagbar
+                     (mapcar #'cdr tuned-tagbar--items))))
+        (with-current-buffer tagbar (tuned-tagbar--release-all))
+        (should-not (seq-some #'marker-buffer drawn))))))
+
 (ert-deftest tuned-tagbar-help-list-keys-run-their-commands ()
   "Each key in the tagbar's ? list, RET and TAB included, runs the listed command."
   (let ((groups (cdr (assq 'tuned-tagbar-mode tuned-help--menu-specs))))

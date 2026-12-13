@@ -437,5 +437,19 @@
 	("Tuned.Spec.panel_fill_keeps_the_last_file"
 	 "Tuned.Spec.panel_fill_one_toggle_back"
 	 "Tuned.Spec.panel_fill_old_drops_the_file")
-	:level "diff" :deps ("tuned-panel--unmaximize" "tuned-panel--recover" "tuned-panel--source-buffer" "tuned-panel-maximize" "tuned-panel-toggle" "tuned-panel--restore") :fingerprint
-	"261c9e996bf22dc7212c030677694b2b2bb6770bd7a8bd798c6653802a1c87b1"))
+	:level "diff" :deps
+	("tuned-panel--unmaximize" "tuned-panel--recover"
+	 "tuned-panel--source-buffer" "tuned-panel-maximize"
+	 "tuned-panel-toggle" "tuned-panel--restore")
+	:fingerprint
+	"261c9e996bf22dc7212c030677694b2b2bb6770bd7a8bd798c6653802a1c87b1")
+ (:lisp "tuned-tagbar--render" :lean "Tuned.TagbarRefresh.step"
+	:theorem "Tuned.TagbarRefresh.step_is_fresh" :spec
+	("Tuned.Spec.tagbar_refresh_is_fresh"
+	 "Tuned.Spec.tagbar_history_ends_fresh"
+	 "Tuned.Spec.tagbar_redraws_iff_changed")
+	:level "diff" :deps
+	("tuned-tagbar--render" "tuned-tagbar--move-items"
+	 "tuned-tagbar--signature-of")
+	:fingerprint
+	"1b16d437fa72ec9fd87bee0f8bcd126b659d8db6a580093c36c5a2ae6d6f4293"))

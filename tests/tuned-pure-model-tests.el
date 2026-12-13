@@ -283,6 +283,101 @@ The caller must delete the file."
           (push (format "%s\t%d" out (string-width out)) expected))))
     (tuned-pure-model--compare "pad" (nreverse cases) (nreverse expected))))
 
+(defun tuned-pure-model--tagbar-edit (state)
+  "Make one random edit in the current Org buffer; return the next STATE."
+  (let* ((kind (tuned-pure-model--pick
+                '(body todo rename add delete nothing) state))
+         (state (cdr kind))
+         (at (tuned-pure-model--next state))
+         (state (cdr at))
+         (title (tuned-pure-model--pick '("alpha" "beta" "gamma") state))
+         (state (cdr title))
+         (headings nil))
+    (goto-char (point-min))
+    (while (re-search-forward "^\\* " nil t)
+      (push (match-beginning 0) headings))
+    (goto-char (if headings
+                   (nth (mod (car at) (length headings)) headings)
+                 (point-max)))
+    (pcase (car kind)
+      ('add (insert "* " (car title) "\n"))
+      ((guard (null headings)) nil)
+      ('body (forward-line 1) (insert "text\n"))
+      ;; A keyword is not part of the title: the tags only move.
+      ('todo (forward-char 2)
+             (unless (looking-at-p "TODO ") (insert "TODO ")))
+      ('rename (end-of-line) (insert " " (car title)))
+      ('delete (delete-region (point) (progn (forward-line 1) (point)))))
+    state))
+
+(ert-deftest tuned-pure-model-tagbar-refresh-agrees ()
+  "Over random edits, the tagbar redraws and moves its tags as the model does,
+and reads the same as one drawn from nothing."
+  (tuned-pure-model--assert-source 'tuned-tagbar)
+  (require 'org)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 30)
+      (let ((source (generate-new-buffer "tuned-pure-tagbar.org"))
+            (tagbar (get-buffer-create tuned-tagbar--buffer-name))
+            (inputs nil)
+            (seen nil))
+        (unwind-protect
+            (save-window-excursion
+              (delete-other-windows)
+              (with-current-buffer source
+                (insert "* alpha\n* beta\n")
+                (let ((org-inhibit-startup t)) (org-mode)))
+              (set-window-buffer (selected-window) source)
+              (let ((side (split-window (selected-window) nil 'right)))
+                (set-window-buffer side tagbar)
+                (with-current-buffer tagbar (tuned-tagbar-mode))
+                (let ((tuned-tagbar--source-window (selected-window))
+                      (tuned-tagbar--window side))
+                  (dotimes (_ 8)
+                    (with-current-buffer source
+                      (setq state (tuned-pure-model--tagbar-edit state))
+                      (let (tags)
+                        (goto-char (point-min))
+                        (while (re-search-forward
+                                "^\\* \\(?:TODO \\)*\\(.*\\)$" nil t)
+                          (push (format "%s:%d" (match-string 1)
+                                        (match-beginning 0))
+                                tags))
+                        (push (if tags
+                                  (mapconcat #'identity (nreverse tags) ",")
+                                "-")
+                              inputs)))
+                    (let ((tick (with-current-buffer tagbar
+                                  (buffer-chars-modified-tick))))
+                      (tuned-tagbar--render)
+                      (with-current-buffer tagbar
+                        (push (format "%d|%s"
+                                      (if (= tick (buffer-chars-modified-tick))
+                                          0 1)
+                                      (mapconcat
+                                       (lambda (entry)
+                                         (number-to-string
+                                          (tuned-tagbar--item-position
+                                           (plist-get entry :item))))
+                                       tuned-tagbar--entries ","))
+                              seen))))
+                  ;; The kept text is the text a fresh draw gives.
+                  (let ((kept (with-current-buffer tagbar (buffer-string))))
+                    (tuned-tagbar-refresh t)
+                    (should (equal-including-properties
+                             (substring-no-properties kept)
+                             (with-current-buffer tagbar
+                               (buffer-substring-no-properties
+                                (point-min) (point-max)))))))))
+          (kill-buffer tagbar)
+          (kill-buffer source))
+        (push (mapconcat #'identity (nreverse inputs) ";") cases)
+        (push (mapconcat #'identity (nreverse seen) ";") expected)))
+    (tuned-pure-model--compare "tagbarrefresh"
+                               (nreverse cases) (nreverse expected))))
+
 (defconst tuned-pure-model--blame-lines
   '("abc123 1 1" "deadbeef 2 2 1" "XYZ 3 3" "0123456789abcdef 4 4"
     "a 10 12" "author Ada" "author " "author-time 1700000000"

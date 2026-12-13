@@ -155,7 +155,17 @@ another tab; it stays alive and follows its source again when shown.")
 (defvar-local tuned-tagbar--last-point nil
   "Source point at the last current-tag update.")
 
-(declare-function org-get-heading "org" (&optional no-tags no-todo no-priority no-comment))
+(defvar-local tuned-tagbar--signature nil
+  "What the drawn tags look like; see `tuned-tagbar--signature-of'.")
+
+(defvar-local tuned-tagbar--items nil
+  "The tags of the last draw, in the order the index gave them.")
+
+(defvar-local tuned-tagbar--own-markers nil
+  "Non-nil when the markers of `tuned-tagbar--items' were made by the tagbar.")
+
+(defvar org-complex-heading-regexp)
+(defvar org-comment-string)
 
 ;;; Buttons and keys
 
@@ -201,6 +211,7 @@ buffer.  See `tuned-tagbar-toggle' for the commands."
                 (overlay-put overlay 'face 'tuned-tagbar-current)
                 (overlay-put overlay 'priority 1)
                 overlay))
+  (add-hook 'kill-buffer-hook #'tuned-tagbar--release-all nil t)
   (add-hook 'kill-buffer-hook #'tuned-tagbar--buffer-killed nil t))
 (tuned-help-bind tuned-tagbar-mode-map)
 
@@ -361,21 +372,34 @@ fallback.  An empty string means that icons are turned off."
 Org's imenu index goes through `imenu-default-create-index-function' here,
 which walks the buffer with `beginning-of-defun' (`org-backward-element'):
 that cost 330 to 580 ms per refresh on a 4,600-line file, and it returned
-the raw heading lines with their stars.  A heading scan costs about ten
-milliseconds and gives the titles without stars, TODO keywords, priorities
-or tags.  Each item is (NAME . MARKER) with `org-imenu' on NAME, which is
-what `tuned-tagbar--item-kind' looks at."
+the raw heading lines with their stars.  `org-get-heading' per heading is
+still most of a refresh on a large file (about 12 microseconds each), so
+the title is read with `org-complex-heading-regexp', the expression it
+uses itself: the title without stars, TODO keyword, priority, COMMENT or
+tags.  Each item is (NAME . POSITION) with `org-imenu' on NAME, which is
+what `tuned-tagbar--item-kind' looks at.  The markers are made only when
+the items are drawn."
   (save-excursion
     (save-restriction
       (widen)
       (goto-char (point-min))
-      (let (items)
-        (while (re-search-forward "^\\*+[ \t]" nil t)
-          (let* ((start (line-beginning-position))
+      (let ((case-fold-search nil)
+            (comment (concat "\\`" org-comment-string "[ \t]+"))
+            items)
+        (while (re-search-forward "^\\*+ " nil t)
+          (goto-char (match-beginning 0))
+          (looking-at org-complex-heading-regexp)
+          (let* ((start (point))
+                 (title (match-string 4))
                  (name (copy-sequence
-                        (string-trim (org-get-heading t t t t)))))
+                        (if title
+                            (string-trim
+                             (save-match-data
+                               (replace-regexp-in-string comment "" title)))
+                          ""))))
             (put-text-property 0 (length name) 'org-imenu t name)
-            (push (cons name (copy-marker start)) items)))
+            (push (cons name start) items))
+          (forward-line 1))
         (nreverse items)))))
 
 (defun tuned-tagbar--imenu-available-p ()
@@ -424,108 +448,172 @@ modes use their imenu index."
       (tuned-tagbar--org-items)
     (tuned-tagbar--imenu-items)))
 
-(defun tuned-tagbar-refresh ()
-  "Rebuild the tagbar from its source buffer."
-  (interactive)
+(defun tuned-tagbar-refresh (&optional redraw)
+  "Bring the tagbar up to date with its source buffer.
+With REDRAW, as from the `g' key, draw it again even when no tag changed,
+so that changed icon settings show."
+  (interactive (list t))
   (when (tuned-tagbar--live-p)
+    (when redraw
+      (with-current-buffer (window-buffer tuned-tagbar--window)
+        (setq tuned-tagbar--signature nil)))
     (tuned-tagbar--render)))
 
+(defun tuned-tagbar--signature-of (source items nerd)
+  "Return what drawing ITEMS of SOURCE depends on, positions excepted.
+NERD is the icon choice.  Two draws with an equal signature produce the
+same text."
+  (list source (buffer-name source) nerd tuned-tagbar-icon-style
+        (mapcar (lambda (item)
+                  (let ((name (car item)))
+                    (list (substring-no-properties name)
+                          (get-text-property 0 'org-imenu name)
+                          (tuned-tagbar--item-face name)
+                          (tuned-tagbar--group-title item nil))))
+                items)))
+
+(defun tuned-tagbar--release (items)
+  "Detach the markers of ITEMS, when the tagbar made them.
+A dead marker still slows every edit of its buffer until the next garbage
+collection.  Emacs finds the marker to detach by walking the buffer's list,
+newest first, so the items are taken last one first: the other order is
+quadratic."
+  (when tuned-tagbar--own-markers
+    (dolist (item (reverse items))
+      (when (markerp (cdr item))
+        (set-marker (cdr item) nil)))))
+
+(defun tuned-tagbar--release-all ()
+  "Detach every marker of the drawn tags, and forget the draw."
+  (tuned-tagbar--release tuned-tagbar--items)
+  (setq tuned-tagbar--items nil
+        tuned-tagbar--signature nil))
+
+(defun tuned-tagbar--move-items (new)
+  "Point the drawn tags at the positions of NEW, which has the same names.
+The buffer text, its buttons and the folds stay as they are."
+  (cl-loop for item in tuned-tagbar--items
+           for fresh in new
+           do (if (markerp (cdr item))
+                  ;; Moving a marker is cheap; making and dropping one is not.
+                  (if (markerp (cdr fresh))
+                      (setcdr item (cdr fresh))
+                    (set-marker (cdr item) (cdr fresh)))
+                (setcdr item (cdr fresh)))))
+
 (defun tuned-tagbar--render ()
-  "Draw the tags of the attached source buffer in the tagbar."
+  "Show the tags of the attached source buffer in the tagbar.
+Most edits change no tag, only where the tags are; then nothing is redrawn."
   (let* ((source (window-buffer tuned-tagbar--source-window))
          (tagbar (window-buffer tuned-tagbar--window))
          (items (with-current-buffer source (tuned-tagbar--items)))
-         (groups (tuned-tagbar--grouped items nil)))
+         (own (with-current-buffer source (derived-mode-p 'org-mode))))
     (with-current-buffer tagbar
-      (let ((inhibit-read-only t)
-            (entries nil)
-            (index 0)
-            (nerd (tuned-tagbar--nerd-icons-p)))
-        ;; Delete the old fold overlays before their text disappears.
-        (dolist (group tuned-tagbar--groups)
-          (when-let* ((overlay (plist-get group :overlay)))
-            (delete-overlay overlay))
-          (when-let* ((overlay (plist-get group :arrow-overlay)))
-            (delete-overlay overlay)))
-        (erase-buffer)
-        (setq tuned-tagbar--entries nil
-              tuned-tagbar--groups nil)
-        (setq header-line-format
-              (format " %s" (buffer-name source)))
-        (if (null groups)
-            (insert (propertize "No tags in this buffer\n"
-                                'face 'font-lock-comment-face))
-          (dolist (section groups)
-            (let* ((title (car section))
-                   (section-items (cdr section))
-                   (heading-start (point))
-                   (folded (gethash title tuned-tagbar--folded))
-                   (kind (tuned-tagbar--section-kind title section-items))
-                   (icon (tuned-tagbar--icon kind nerd))
-                   (icon-p (not (string-empty-p icon)))
-                   (arrow (if folded "▸ " "▾ "))
-                   (button (insert-text-button
-                            (concat arrow
-                                    (if icon-p (concat icon " ") "")
-                                    title)
-                            :type 'tuned-tagbar-group-button
-                            :group index)))
-              (when icon-p
-                (let ((icon-start (+ heading-start (length arrow))))
-                  (put-text-property icon-start (+ icon-start (length icon))
-                                     'face (tuned-tagbar--icon-face kind nerd))))
-              (button-put button 'keymap
-                          (make-composed-keymap tuned-tagbar-heading-map
-                                                button-map))
-              (insert "\n")
-              (let ((body-start (point)))
-                (dolist (item section-items)
-                  (let* ((start (point))
-                         (display (tuned-tagbar--display-name item nil))
-                         (label (substring-no-properties display))
-                         (face (tuned-tagbar--item-face display))
-                         (kind (tuned-tagbar--item-kind item title))
-                         (icon (tuned-tagbar--icon kind nerd))
-                         (icon-p (not (string-empty-p icon))))
-                    (insert "  ")
-                    (let ((button-start (point)))
-                      (insert-text-button
-                       (concat (if icon-p (concat icon " ") "") label)
-                       :type 'tuned-tagbar-item-button
-                       :item item
-                       :name label
-                       :face face)
-                      (when icon-p
-                        (put-text-property button-start
-                                           (+ button-start (length icon))
-                                           'face
-                                           (tuned-tagbar--icon-face kind nerd))))
-                    (insert "\n")
-                    (push (list :item item
-                                :name label
-                                :start start
-                                :end (point))
-                          entries)))
-                (push (list :title title
-                            :start body-start
-                            :end (point)
-                            :heading heading-start
-                            :folded folded
-                            :overlay nil
-                            :arrow-overlay nil)
-                      tuned-tagbar--groups))
-              (cl-incf index)))
-          (setq tuned-tagbar--entries (nreverse entries)
-                tuned-tagbar--groups (nreverse tuned-tagbar--groups))
-          (dolist (group tuned-tagbar--groups)
-            (when (plist-get group :folded)
-              (tuned-tagbar--fold group t))))
-        (goto-char (point-min))
-        (set-buffer-modified-p nil)
+      (let* ((nerd (tuned-tagbar--nerd-icons-p))
+             (signature (tuned-tagbar--signature-of source items nerd)))
+        (if (and (equal signature tuned-tagbar--signature)
+                 (> (buffer-size) 0))
+            (tuned-tagbar--move-items items)
+          (tuned-tagbar--release tuned-tagbar--items)
+          (when own
+            (dolist (item items)
+              (setcdr item (set-marker (make-marker) (cdr item) source))))
+          (tuned-tagbar--draw source items nerd)
+          (setq tuned-tagbar--items items
+                tuned-tagbar--own-markers own
+                tuned-tagbar--signature signature))
         (setq tuned-tagbar--rendered-tick (buffer-chars-modified-tick source)
               tuned-tagbar--last-point nil)
         (when tuned-tagbar-follow-point
           (tuned-tagbar--update-current))))))
+
+(defun tuned-tagbar--draw (source items nerd)
+  "Draw ITEMS of SOURCE in the current tagbar buffer, with NERD icons or not."
+  (let ((groups (tuned-tagbar--grouped items nil))
+        (inhibit-read-only t)
+        (entries nil)
+        (index 0))
+    ;; Delete the old fold overlays before their text disappears.
+    (dolist (group tuned-tagbar--groups)
+      (when-let* ((overlay (plist-get group :overlay)))
+        (delete-overlay overlay))
+      (when-let* ((overlay (plist-get group :arrow-overlay)))
+        (delete-overlay overlay)))
+    (erase-buffer)
+    (setq tuned-tagbar--entries nil
+          tuned-tagbar--groups nil)
+    (setq header-line-format
+          (format " %s" (buffer-name source)))
+    (if (null groups)
+        (insert (propertize "No tags in this buffer\n"
+                            'face 'font-lock-comment-face))
+      (dolist (section groups)
+        (let* ((title (car section))
+               (section-items (cdr section))
+               (heading-start (point))
+               (folded (gethash title tuned-tagbar--folded))
+               (kind (tuned-tagbar--section-kind title section-items))
+               (icon (tuned-tagbar--icon kind nerd))
+               (icon-p (not (string-empty-p icon)))
+               (arrow (if folded "▸ " "▾ "))
+               (button (insert-text-button
+                        (concat arrow
+                                (if icon-p (concat icon " ") "")
+                                title)
+                        :type 'tuned-tagbar-group-button
+                        :group index)))
+          (when icon-p
+            (let ((icon-start (+ heading-start (length arrow))))
+              (put-text-property icon-start (+ icon-start (length icon))
+                                 'face (tuned-tagbar--icon-face kind nerd))))
+          (button-put button 'keymap
+                      (make-composed-keymap tuned-tagbar-heading-map
+                                            button-map))
+          (insert "\n")
+          (let ((body-start (point)))
+            (dolist (item section-items)
+              (let* ((start (point))
+                     (display (tuned-tagbar--display-name item nil))
+                     (label (substring-no-properties display))
+                     (face (tuned-tagbar--item-face display))
+                     (kind (tuned-tagbar--item-kind item title))
+                     (icon (tuned-tagbar--icon kind nerd))
+                     (icon-p (not (string-empty-p icon))))
+                (insert "  ")
+                (let ((button-start (point)))
+                  (insert-text-button
+                   (concat (if icon-p (concat icon " ") "") label)
+                   :type 'tuned-tagbar-item-button
+                   :item item
+                   :name label
+                   :face face)
+                  (when icon-p
+                    (put-text-property button-start
+                                       (+ button-start (length icon))
+                                       'face
+                                       (tuned-tagbar--icon-face kind nerd))))
+                (insert "\n")
+                (push (list :item item
+                            :name label
+                            :start start
+                            :end (point))
+                      entries)))
+            (push (list :title title
+                        :start body-start
+                        :end (point)
+                        :heading heading-start
+                        :folded folded
+                        :overlay nil
+                        :arrow-overlay nil)
+                  tuned-tagbar--groups))
+          (cl-incf index)))
+      (setq tuned-tagbar--entries (nreverse entries)
+            tuned-tagbar--groups (nreverse tuned-tagbar--groups))
+      (dolist (group tuned-tagbar--groups)
+        (when (plist-get group :folded)
+          (tuned-tagbar--fold group t))))
+    (goto-char (point-min))
+    (set-buffer-modified-p nil)))
 
 ;;; Folding
 

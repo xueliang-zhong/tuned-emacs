@@ -438,4 +438,19 @@ PY
 expect_caught "leaving a filled frame drops the visited file" tuned-pure-model-tests.el \
     tuned-pure-model-panel-fill-agrees
 
+reset_lisp
+
+# A tag name that changed must be drawn.
+python3 - "$tmp/lisp/tuned-tagbar.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '''(list (substring-no-properties name)
+'''
+assert old in text, "the tagbar keeps the text of old tag names: text not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, '''(list 0
+''', 1))
+PY
+expect_caught "the tagbar keeps the text of old tag names" tuned-pure-model-tests.el \
+    tuned-pure-model-tagbar-refresh-agrees
 echo "all mutations caught"
