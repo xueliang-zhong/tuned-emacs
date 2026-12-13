@@ -375,5 +375,30 @@
       (tuned-tagbar-close)
       (kill-buffer source))))
 
+;; `C-x 0' on the described window must not close a tagbar in the panel.
+(ert-deftest tuned-tagbar-in-the-panel-outlives-its-source-window ()
+  (require 'tuned-windows)
+  (require 'tuned-panel)
+  (let ((source (generate-new-buffer "tuned-tagbar-outlives.el")))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (switch-to-buffer source)
+          (emacs-lisp-mode)
+          (insert "(defun first () 1)\n")
+          (tuned-panel-mode 1)
+          (let ((first (selected-window))
+                (second (split-window-below)))
+            (set-window-buffer second source)
+            (tuned-tagbar-open)
+            (select-window second)
+            (delete-window first)
+            (tuned-tagbar--post-command)
+            (should (get-buffer-window (tuned-tagbar--buffer)))
+            (should (eq tuned-tagbar--source-window second))))
+      (tuned-tagbar-close)
+      (tuned-panel-mode -1)
+      (kill-buffer source))))
+
 (provide 'tuned-tagbar-tests)
 ;;; tuned-tagbar-tests.el ends here

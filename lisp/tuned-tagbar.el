@@ -964,7 +964,12 @@ heading the section folds.  `l' goes the other way."
   (when tuned-tagbar--in-panel
     ;; The panel window can be closed and opened again: find the tagbar in
     ;; whichever window shows it now, if any.
-    (setq tuned-tagbar--window (get-buffer-window (tuned-tagbar--buffer))))
+    (setq tuned-tagbar--window (get-buffer-window (tuned-tagbar--buffer)))
+    ;; The window it described was deleted: describe another one, rather
+    ;; than closing and showing whatever tab is behind.
+    (when (and tuned-tagbar--window
+               (not (window-live-p tuned-tagbar--source-window)))
+      (setq tuned-tagbar--source-window (tuned-tagbar--source-window-for-open))))
   (if (not (tuned-tagbar--live-p))
       (unless (tuned-tagbar--hidden-in-panel-p)
         (tuned-tagbar-close))
