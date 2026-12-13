@@ -11,6 +11,7 @@ import Tuned.TermSession
 import Tuned.TmuxNav
 import Tuned.TmuxSync
 import Tuned.Modeline
+import Tuned.Gblame
 
 /-!
 # Executable checks for the pure models
@@ -34,6 +35,8 @@ per line and compare the output with the real Lisp function.  Commands:
 * `fit`      — `<width>\t<branch>` → `<section>|<encoding 0/1>|<type 0/1>`
 * `state`    — `<evil state>\t<selection>` → `<kind>\t<label>`
 * `slot`     — `<op>,<op>,...` → `<local><wrapped><base>` after each op
+* `pad`      — `<width>\t<text>` → `<result>\t<result-width>`
+* `blame`    — porcelain lines joined with U+001F → records, oldest last
 -/
 
 namespace Tuned.Check
@@ -312,6 +315,27 @@ def renderQf (line : String) : String :=
         renderQfFrame (Tuned.Quickfix.close' (panel == "1") (tabs == "1") ws)
   | _ => "?"
 
+def parsePad (line : String) : Option (Nat × String) :=
+  match splitTabs line with
+  | [width, text] => (parseNat width).map fun n => (n, text)
+  | _ => none
+
+def renderPad (width : Nat) (text : String) : String :=
+  let out := Tuned.Gblame.pad text.toList width
+  s!"{String.ofList out}\t{out.length}"
+
+/-- U+001F separates the porcelain lines of one case. -/
+def renderBlame (text : String) : String :=
+  let records := Tuned.Gblame.parse (text.splitOn "\x1f")
+  if records.isEmpty then "none"
+  else
+    ";".intercalate (records.map fun record =>
+      let author := record.author.getD "?"
+      let time := match record.time with
+        | some t => toString t
+        | none => "-"
+      s!"{record.line},{record.hash},{author},{time}")
+
 def readInput (args : List String) : IO String :=
   match args with
   | f :: _ => IO.FS.readFile f
@@ -382,6 +406,12 @@ def main (args : List String) : IO Unit := do
   | "adopt" => runLines text fun line => IO.println (renderAdopt line)
   | "left" => runLines text fun line => IO.println (renderLeft line)
   | "qf" => runLines text fun line => IO.println (renderQf line)
+  | "pad" =>
+      runLines text fun line =>
+        match parsePad line with
+        | some (width, input) => IO.println (renderPad width input)
+        | none => IO.println "?"
+  | "blame" => runLines text fun line => IO.println (renderBlame line)
   | "qfname" =>
       -- A name per line, its newlines written as a backslash and an n.
       runLines text fun line =>

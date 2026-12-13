@@ -153,7 +153,7 @@
 	"Tuned.Modeline.state_is_told_apart" :spec
 	("Tuned.Spec.modeline_state_is_told_apart") :level "diff"
 	:deps ("tuned-modeline--state") :fingerprint
-	"53eafa0aba4a557099e8b0078dc4520da3442dbe6f60582da5125c86ca05fd99")
+	"82eb4d3984b36904a4a3ce114425f4e6e4cd89262d15ec6844de490915d0f5c2")
  (:lisp "tuned-modeline--adopt" :lean "Tuned.Modeline.adopt" :theorem
 	"Tuned.Modeline.at_most_one_slot" :spec
 	("Tuned.Spec.modeline_at_most_one_slot"
@@ -171,7 +171,7 @@
 	("Tuned.Spec.modeline_all_drawn") :level "spec" :deps
 	("tuned-modeline--render" "tuned-modeline--align")
 	:fingerprint
-	"75e72f47c5ec0c65320c73b85a9e5571361bc182ed011207d293c231c48c373a")
+	"ec2c747b48bae509f3f500dcc46b3005c5bcef4945de34b9cade6991afeb2bfd")
  (:lisp "tuned-modeline--blend" :lean "Tuned.Modeline.blend" :theorem
 	"Tuned.Modeline.blend_between" :spec
 	("Tuned.Spec.modeline_blend_between") :level "spec" :deps
@@ -234,4 +234,17 @@
 	("Tuned.Spec.quickfix_the_list_is_stepped") :level "diff"
 	:deps ("tuned-quickfix-next" "tuned-quickfix-previous")
 	:fingerprint
-	"7b86873a5c5babfe266397e5011167746cc9e0980990ad93b04c5e763cb0be78"))
+	"7b86873a5c5babfe266397e5011167746cc9e0980990ad93b04c5e763cb0be78")
+ (:lisp "tuned-gblame--pad" :lean "Tuned.Gblame.pad" :theorem
+	"Tuned.Gblame.pad_width_ge" :spec
+	("Tuned.Spec.blame_pad_width_ge"
+	 "Tuned.Spec.blame_pad_keeps_text")
+	:level "diff" :deps ("tuned-gblame--pad") :fingerprint
+	"ea0d14c84e047a65eff2692e1ec06ffcb50ff2cc38f8c45fa829cfe1c7d0d332")
+ (:lisp "tuned-gblame--parse" :lean "Tuned.Gblame.parse" :theorem
+	"Tuned.Gblame.parse_complete" :spec
+	("Tuned.Spec.blame_parse_complete"
+	 "Tuned.Spec.blame_parse_needs_content"
+	 "Tuned.Spec.blame_parse_needs_header")
+	:level "diff" :deps ("tuned-gblame--parse") :fingerprint
+	"34b9523e2902e0d270cb498b14ef0e18d00bbe5aa1398bb9b97ab2472983cea1"))

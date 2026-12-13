@@ -27,8 +27,35 @@ import Tuned.Parity
 import Tuned.OpenWindow
 import Tuned.PanelAdopt
 import Tuned.Quickfix
+import Tuned.Gblame
 
 namespace Tuned.Spec
+
+/-! ## Git blame -/
+
+theorem blame_pad_width_ge (text : List Char) (width : Nat) :
+    width ≤ (Tuned.Gblame.pad text width).length :=
+  Tuned.Gblame.pad_width_ge text width
+
+theorem blame_pad_keeps_text (text : List Char) (width : Nat) :
+    (Tuned.Gblame.pad text width).take text.length = text :=
+  Tuned.Gblame.pad_keeps_text text width
+
+theorem blame_parse_complete :
+    Tuned.Gblame.parse
+        ["abc123 1 1", "author Ada", "author-time 1700000000", "\tlet x = 1"] =
+      [⟨1, "abc123", some "Ada", some 1700000000⟩] :=
+  Tuned.Gblame.parse_complete
+
+theorem blame_parse_needs_content (lines)
+    (h : ∀ line ∈ lines, Tuned.Gblame.startsWith "\t" line.toList = false) :
+    Tuned.Gblame.parse lines = [] :=
+  Tuned.Gblame.parse_no_tab lines h
+
+theorem blame_parse_needs_header (lines)
+    (h : ∀ line ∈ lines, Tuned.Gblame.header line.toList = none) :
+    Tuned.Gblame.parse lines = [] :=
+  Tuned.Gblame.parse_needs_a_header lines h
 
 /-! ## Async queue -/
 

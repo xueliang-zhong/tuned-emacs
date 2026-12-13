@@ -24,6 +24,7 @@
 (require 'tuned-quickfix)
 (require 'tuned-windows)
 (require 'tuned-panel)
+(require 'tuned-git-commands)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
 ;; file.  Point it at a temporary file so the tests never touch the real list.
 (defvar recentf-save-file)
@@ -247,6 +248,75 @@ The caller must delete the file."
     (setq cases (nreverse cases))
     (setq expected (nreverse expected))
     (tuned-pure-model--compare "binary" cases expected)))
+
+;;; Git blame: padding and the porcelain parser
+
+(ert-deftest tuned-pure-model-gblame-pad-agrees ()
+  "The Lean padding model and `tuned-gblame--pad' agree."
+  (tuned-pure-model--assert-source 'tuned-git-commands)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (index 240)
+      (let* ((made (tuned-pure-model--string
+                    '("a" "b" " " "-" "x" "0")
+                    (mod (* index 7) 31) state))
+             (text (car made))
+             (width (mod (* index 13) 48)))
+        (setq state (cdr made))
+        (let ((out (tuned-gblame--pad text width)))
+          (push (format "%d\t%s" width text) cases)
+          (push (format "%s\t%d" out (string-width out)) expected))))
+    (tuned-pure-model--compare "pad" (nreverse cases) (nreverse expected))))
+
+(defconst tuned-pure-model--blame-lines
+  '("abc123 1 1" "deadbeef 2 2 1" "XYZ 3 3" "0123456789abcdef 4 4"
+    "a 10 12" "author Ada" "author " "author-time 1700000000"
+    "author-time nope" "author-time " "\tcontent" "\t" "plain text")
+  "Lines around the shape `git blame --line-porcelain` writes.")
+
+(defun tuned-pure-model--blame-render (records)
+  "Render RECORDS the way the Lean checker prints them."
+  (if (null records)
+      "none"
+    (mapconcat
+     (lambda (record)
+       (format "%s,%s,%s,%s"
+               (nth 0 record) (nth 1 record)
+               (or (nth 2 record) "?")
+               (if (nth 3 record) (number-to-string (nth 3 record)) "-")))
+     records ";")))
+
+(ert-deftest tuned-pure-model-gblame-parse-agrees ()
+  "Every mix of porcelain lines parses to the same records."
+  (tuned-pure-model--assert-source 'tuned-git-commands)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    ;; Several hand-picked mixes: a complete group, a missing author and
+    ;; time, junk before a group, and a header with a fourth field.
+    (dolist (lines '(("abc123 1 1" "author Ada" "author-time 1700000000"
+                      "\tcontent")
+                     ("deadbeef 2 2 1" "\tcontent")
+                     ("XYZ 3 3" "\tignored" "abc123 4 4" "author B"
+                      "\tbody" "author-time 9" "\tlate")))
+      (push (string-join lines "\x1f") cases)
+      (push (tuned-pure-model--blame-render
+             (tuned-gblame--parse (string-join lines "\n")))
+            expected))
+    (dotimes (_ 360)
+      (let (lines)
+        (dotimes (_ (1+ (mod (car (tuned-pure-model--next state)) 7)))
+          (let ((step (tuned-pure-model--pick
+                       tuned-pure-model--blame-lines state)))
+            (push (car step) lines)
+            (setq state (cdr step))))
+        (setq lines (nreverse lines))
+        (push (string-join lines "\x1f") cases)
+        (push (tuned-pure-model--blame-render
+               (tuned-gblame--parse (string-join lines "\n")))
+              expected)))
+    (tuned-pure-model--compare "blame" (nreverse cases) (nreverse expected))))
 
 ;;; Recent files
 
