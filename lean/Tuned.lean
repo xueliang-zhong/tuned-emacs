@@ -34,5 +34,6 @@ import Tuned.OpenWindow
 import Tuned.PanelAdopt
 import Tuned.Quickfix
 import Tuned.Gblame
+import Tuned.OrgBabelOutput
 
 import Tuned.Spec

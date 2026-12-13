@@ -12,6 +12,7 @@ import Tuned.TmuxNav
 import Tuned.TmuxSync
 import Tuned.Modeline
 import Tuned.Gblame
+import Tuned.OrgBabelOutput
 
 /-!
 # Executable checks for the pure models
@@ -37,6 +38,8 @@ per line and compare the output with the real Lisp function.  Commands:
 * `slot`     — `<op>,<op>,...` → `<local><wrapped><base>` after each op
 * `pad`      — `<width>\t<text>` → `<result>\t<result-width>`
 * `blame`    — porcelain lines joined with U+001F → records, oldest last
+* `orgtail`  — `<count>\t<text, newline as \\n>` → `<n>|` and the last lines
+* `orgformat`— `<n>\t<lines joined with U+001F>` → `<n>|` and the text, newline as `\\n`
 -/
 
 namespace Tuned.Check
@@ -336,6 +339,29 @@ def renderBlame (text : String) : String :=
         | none => "-"
       s!"{record.line},{record.hash},{author},{time}")
 
+def decodeNewlines (text : String) : String := text.replace "\\n" "\n"
+
+def renderOrgTail (line : String) : String :=
+  match splitTabs line with
+  | [count, text] =>
+      match parseNat count with
+      | some n =>
+          let lines := Tuned.OrgBabelOutput.tail (decodeNewlines text).toList n
+          s!"{lines.length}|" ++ "\x1f".intercalate (lines.map String.ofList)
+      | none => "?"
+  | _ => "?"
+
+def renderOrgFormat (line : String) : String :=
+  match splitTabs line with
+  | [count, text] =>
+      match parseNat count with
+      | some n =>
+          let lines := ((if text.isEmpty then [""] else text.splitOn "\x1f").take n).map String.toList
+          s!"{lines.length}|" ++
+            (String.ofList (Tuned.OrgBabelOutput.formatLines lines)).replace "\n" "\\n"
+      | none => "?"
+  | _ => "?"
+
 def readInput (args : List String) : IO String :=
   match args with
   | f :: _ => IO.FS.readFile f
@@ -412,6 +438,8 @@ def main (args : List String) : IO Unit := do
         | some (width, input) => IO.println (renderPad width input)
         | none => IO.println "?"
   | "blame" => runLines text fun line => IO.println (renderBlame line)
+  | "orgtail" => runLines text fun line => IO.println (renderOrgTail line)
+  | "orgformat" => runLines text fun line => IO.println (renderOrgFormat line)
   | "qfname" =>
       -- A name per line, its newlines written as a backslash and an n.
       runLines text fun line =>

@@ -25,6 +25,7 @@
 (require 'tuned-windows)
 (require 'tuned-panel)
 (require 'tuned-git-commands)
+(require 'tuned-org-babel-async)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
 ;; file.  Point it at a temporary file so the tests never touch the real list.
 (defvar recentf-save-file)
@@ -317,6 +318,73 @@ The caller must delete the file."
                (tuned-gblame--parse (string-join lines "\n")))
               expected)))
     (tuned-pure-model--compare "blame" (nreverse cases) (nreverse expected))))
+
+;;; Org Babel output: the tail and the fixed-width block
+
+(defun tuned-pure-model--text (text function)
+  "Call FUNCTION on a buffer holding TEXT and return the result."
+  (with-temp-buffer
+    (insert text)
+    (funcall function (current-buffer))))
+
+(defun tuned-pure-model--org-tail (text count)
+  "The checker's rendering of the last COUNT lines of TEXT."
+  (let ((lines (tuned-pure-model--text
+                text (lambda (buffer)
+                       (tuned-org-babel--tail buffer count)))))
+    (format "%d|%s" (length lines) (string-join lines "\x1f"))))
+
+(ert-deftest tuned-pure-model-org-tail-agrees ()
+  "The Lean tail model and `tuned-org-babel--tail' keep the same lines."
+  (tuned-pure-model--assert-source 'tuned-org-babel-async)
+  (let ((state tuned-pure-model--seed)
+        (line-pool '("a" "b" " " "x y" "-" "" "中"))
+        (cases nil)
+        (expected nil))
+    (dolist (text '("" "\n" "\n\n" "a\n" "a" "a\n\nb\n" "a\nb"))
+      (dolist (count '(0 1 2 5))
+        (push (format "%d\t%s" count (string-replace "\n" "\\n" text)) cases)
+        (push (tuned-pure-model--org-tail text count) expected)))
+    (dotimes (_ 180)
+      (let (lines)
+        (dotimes (_ (mod (car (tuned-pure-model--next state)) 7))
+          (let ((step (tuned-pure-model--pick line-pool state)))
+            (push (car step) lines)
+            (setq state (cdr step))))
+        (setq lines (nreverse lines))
+        (let* ((count (mod (car (tuned-pure-model--next state)) 8))
+               (text (concat (string-join lines "\n")
+                             (if (zerop (mod state 2)) "\n" ""))))
+          (setq state (cdr (tuned-pure-model--next state)))
+          (push (format "%d\t%s" count (string-replace "\n" "\\n" text)) cases)
+          (push (tuned-pure-model--org-tail text count) expected))))
+    (tuned-pure-model--compare "orgtail" (nreverse cases) (nreverse expected))))
+
+(defun tuned-pure-model--org-format (lines)
+  "The checker's rendering of `tuned-org-babel--format-lines' on LINES."
+  (format "%d|%s" (length lines)
+          (string-replace "\n" "\\n" (tuned-org-babel--format-lines lines))))
+
+(ert-deftest tuned-pure-model-org-format-agrees ()
+  "The fixed-width model writes the same text as the Lisp."
+  (tuned-pure-model--assert-source 'tuned-org-babel-async)
+  (let ((state tuned-pure-model--seed)
+        (pool '("a" "b" " " "x y" "-" "" "中"))
+        (cases nil)
+        (expected nil))
+    (dolist (lines '(() ("" ) ("a") ("a" "") ("" "b")))
+      (push (format "%d\t%s" (length lines) (string-join lines "\x1f")) cases)
+      (push (tuned-pure-model--org-format lines) expected))
+    (dotimes (_ 200)
+      (let (lines)
+        (dotimes (_ (mod (car (tuned-pure-model--next state)) 6))
+          (let ((step (tuned-pure-model--pick pool state)))
+            (push (car step) lines)
+            (setq state (cdr step))))
+        (setq lines (nreverse lines))
+        (push (format "%d\t%s" (length lines) (string-join lines "\x1f")) cases)
+        (push (tuned-pure-model--org-format lines) expected)))
+    (tuned-pure-model--compare "orgformat" (nreverse cases) (nreverse expected))))
 
 ;;; Recent files
 

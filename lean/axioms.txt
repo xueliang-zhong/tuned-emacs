@@ -58,3 +58,7 @@ Tuned.Spec.blame_pad_keeps_text
 Tuned.Spec.blame_parse_complete
 Tuned.Spec.blame_parse_needs_content
 Tuned.Spec.blame_parse_needs_header
+Tuned.Spec.org_tail_length_le
+Tuned.Spec.org_tail_is_suffix
+Tuned.Spec.org_tail_keeps_the_last
+Tuned.Spec.org_format_round_trip

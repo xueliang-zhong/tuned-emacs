@@ -28,6 +28,7 @@ import Tuned.OpenWindow
 import Tuned.PanelAdopt
 import Tuned.Quickfix
 import Tuned.Gblame
+import Tuned.OrgBabelOutput
 
 namespace Tuned.Spec
 
@@ -56,6 +57,31 @@ theorem blame_parse_needs_header (lines)
     (h : ∀ line ∈ lines, Tuned.Gblame.header line.toList = none) :
     Tuned.Gblame.parse lines = [] :=
   Tuned.Gblame.parse_needs_a_header lines h
+
+/-! ## Org Babel results -/
+
+theorem org_tail_length_le (text : List Char) (count : Nat) :
+    (Tuned.OrgBabelOutput.tail text count).length ≤ count :=
+  Tuned.OrgBabelOutput.tail_length_le text count
+
+theorem org_tail_is_suffix (text : List Char) (count : Nat) :
+    ∃ pre, Tuned.OrgBabelOutput.splitLines (Tuned.OrgBabelOutput.trimNewline text) =
+      pre ++ Tuned.OrgBabelOutput.tail text count :=
+  Tuned.OrgBabelOutput.tail_is_suffix text count
+
+theorem org_tail_keeps_the_last (text : List Char) (count : Nat)
+    (hcount : 0 < count)
+    (hne : Tuned.OrgBabelOutput.trimNewline text ≠ []) :
+    (Tuned.OrgBabelOutput.tail text count).getLast? =
+      (Tuned.OrgBabelOutput.splitLines
+        (Tuned.OrgBabelOutput.trimNewline text)).getLast? :=
+  Tuned.OrgBabelOutput.tail_keeps_the_last text count hcount hne
+
+theorem org_format_round_trip (lines : List (List Char))
+    (h : ∀ line ∈ lines, ∀ c ∈ line, c ≠ '\n') :
+    Tuned.OrgBabelOutput.parseFormat (Tuned.OrgBabelOutput.formatLines lines) =
+      some lines :=
+  Tuned.OrgBabelOutput.parseFormat_formatLines lines h
 
 /-! ## Async queue -/
 
