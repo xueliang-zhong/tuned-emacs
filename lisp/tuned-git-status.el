@@ -119,10 +119,12 @@ with newlines that bring it down to the middle row."
   "Remove this status buffer's loaders once a render is on screen.
 The loader in the middle goes at once.  The mode-line loader ends unless
 more operations are queued; `tuned-spinner' keeps it for its minimum time,
-so it never flashes."
+so it never flashes.  Then it names the queue again, which a refresh had
+relabelled."
   (setq tuned-git-status--blank nil)
   (tuned-git-status--draw-center nil)
-  (unless (tuned-async-queue-busy-p (tuned-git-core-queue-key))
+  (if (tuned-async-queue-busy-p (tuned-git-core-queue-key))
+      (tuned-spinner-mode-line-label (tuned-git-status--queue-label))
     (tuned-spinner-mode-line-stop)))
 
 (defun tuned-git-status--start-spinner ()
@@ -1131,7 +1133,13 @@ or shows the commit at point."
   (interactive)
   (let* ((root (tuned-git-status--root))
          (repo (and root (file-name-nondirectory (directory-file-name root))))
-         (buffer (and root (get-buffer-create (format "*git-status: %s*" repo)))))
+         ;; A buffer for each repository: two of the same directory name
+         ;; would otherwise take turns, watching only the first.
+         (buffer (and root
+                      (or (tuned-git-status--buffer-for-root root)
+                          (get-buffer-create
+                           (generate-new-buffer-name
+                            (format "*git-status: %s*" repo)))))))
     (unless root
       (user-error "Not inside a Git repository"))
     (unless (executable-find "git")

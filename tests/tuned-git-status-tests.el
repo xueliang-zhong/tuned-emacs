@@ -66,5 +66,41 @@
     (should (tuned-git-status--relevant-event-p root "/repo/.git/index"))
     (should (tuned-git-status--relevant-event-p root "/repo/.git/refs/heads/main"))))
 
+(ert-deftest tuned-git-status-gives-each-repository-its-own-buffer ()
+  "Two repositories of one directory name do not share a status buffer."
+  (let* ((parent (file-truename (make-temp-file "tuned-git-two-" t)))
+         (one (file-name-as-directory (expand-file-name "one/proj" parent)))
+         (two (file-name-as-directory (expand-file-name "two/proj" parent)))
+         (before (buffer-list))
+         (tuned-git-status-auto-refresh nil)
+         root)
+    (unwind-protect
+        (cl-letf (((symbol-function 'tuned-git-status--root) (lambda (&rest _) root))
+                  ((symbol-function 'tuned-git-status--load) #'ignore)
+                  ((symbol-function 'executable-find) (lambda (&rest _) "git")))
+          (make-directory one t)
+          (make-directory two t)
+          (dolist (directory (list one two one))
+            (setq root directory)
+            (tuned-git-status t))
+          (let ((status (seq-remove (lambda (buffer) (memq buffer before))
+                                    (buffer-list))))
+            (setq status (seq-filter (lambda (buffer)
+                                       (string-prefix-p "*git-status: proj"
+                                                        (buffer-name buffer)))
+                                     status))
+            (should (= (length status) 2))
+            (should (equal (sort (mapcar (lambda (buffer)
+                                           (buffer-local-value 'default-directory
+                                                               buffer))
+                                         status)
+                                 #'string<)
+                           (list one two)))))
+      (dolist (buffer (buffer-list))
+        (unless (memq buffer before)
+          (when (string-prefix-p "*git-status: proj" (buffer-name buffer))
+            (kill-buffer buffer))))
+      (delete-directory parent t))))
+
 (provide 'tuned-git-status-tests)
 ;;; tuned-git-status-tests.el ends here
