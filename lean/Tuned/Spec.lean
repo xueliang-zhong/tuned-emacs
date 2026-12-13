@@ -46,6 +46,7 @@ import Tuned.SpellLocate
 import Tuned.Composition
 import Tuned.GitStatusFlow
 import Tuned.PanelFill
+import Tuned.FunctionKeys
 
 namespace Tuned.Spec
 
@@ -865,5 +866,43 @@ theorem prebuild_slices_finish {α : Type} (extras : List Nat)
     (pending : List α) (enough : pending.length ≤ extras.length) :
     (Tuned.PrebuildSlices.run extras pending).2 = [] :=
   Tuned.PrebuildSlices.run_finishes extras pending enough
+
+/-! ## F5 – F9, one key per tool -/
+
+theorem fkeys_reach_their_commands {Key Cmd : Type}
+    (above : List (Key → Option Cmd)) (global : Key → Option Cmd) (k : Key)
+    (free : ∀ m ∈ above, m k = none) :
+    Tuned.FunctionKeys.lookup above global k = global k :=
+  Tuned.FunctionKeys.lookup_reaches_global above global k free
+
+theorem fkeys_open (home : Tuned.FunctionKeys.Tool → Tuned.FunctionKeys.Side) (crowded : Bool) (t : Tuned.FunctionKeys.Tool)
+    (ws : Tuned.FunctionKeys.Frame)
+    (closed : Tuned.FunctionKeys.shows t ws = false) :
+    Tuned.FunctionKeys.shows t (Tuned.FunctionKeys.press home crowded t ws) = true :=
+  Tuned.FunctionKeys.press_opens home crowded t ws closed
+
+theorem fkeys_hide (home : Tuned.FunctionKeys.Tool → Tuned.FunctionKeys.Side) (crowded : Bool) (t : Tuned.FunctionKeys.Tool)
+    (ws : Tuned.FunctionKeys.Frame)
+    (up : Tuned.FunctionKeys.shows t ws = true) :
+    Tuned.FunctionKeys.shows t (Tuned.FunctionKeys.press home crowded t ws) = false :=
+  Tuned.FunctionKeys.press_hides home crowded t ws up
+
+theorem fkeys_toggle (home : Tuned.FunctionKeys.Tool → Tuned.FunctionKeys.Side) (crowded : Bool) (t : Tuned.FunctionKeys.Tool)
+    (ws : Tuned.FunctionKeys.Frame) :
+    Tuned.FunctionKeys.shows t (Tuned.FunctionKeys.press home crowded t ws) = !Tuned.FunctionKeys.shows t ws :=
+  Tuned.FunctionKeys.press_toggles home crowded t ws
+
+theorem fkeys_open_at_home (home : Tuned.FunctionKeys.Tool → Tuned.FunctionKeys.Side) (crowded : Bool) (t : Tuned.FunctionKeys.Tool)
+    (ws : Tuned.FunctionKeys.Frame)
+    (closed : Tuned.FunctionKeys.shows t ws = false) :
+    Tuned.FunctionKeys.panelShows (home t) t (Tuned.FunctionKeys.press home crowded t ws) = true :=
+  Tuned.FunctionKeys.press_opens_at_home home crowded t ws closed
+
+theorem fkeys_keep_other_windows (home : Tuned.FunctionKeys.Tool → Tuned.FunctionKeys.Side) (crowded : Bool) (t : Tuned.FunctionKeys.Tool)
+    (ws : Tuned.FunctionKeys.Frame)
+    (w : Tuned.FunctionKeys.Win) (mem : w ∈ ws) (plain : w.panel = false)
+    (other : w.tool ≠ some t) :
+    { w with max := false } ∈ Tuned.FunctionKeys.press home crowded t ws :=
+  Tuned.FunctionKeys.press_keeps home crowded t ws w mem plain other
 
 end Tuned.Spec

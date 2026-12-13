@@ -46,3 +46,4 @@ import Tuned.Spec
 import Tuned.Composition
 import Tuned.GitStatusFlow
 import Tuned.PanelFill
+import Tuned.FunctionKeys

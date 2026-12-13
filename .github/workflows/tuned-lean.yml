@@ -73,6 +73,13 @@ jobs:
             -l tests/tuned-async-queue-model-tests.el \
             -f ert-run-tests-batch-and-exit
 
+      - name: Differential function-key check
+        run: |
+          emacs -Q --batch --eval '(setq load-prefer-newer t)' \
+            -L lisp -L tests \
+            -l tests/tuned-function-key-tests.el \
+            -f ert-run-tests-batch-and-exit
+
       - name: Differential pure-model check
         run: |
           emacs -Q --batch --eval '(setq load-prefer-newer t)' \

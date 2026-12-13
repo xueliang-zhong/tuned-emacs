@@ -49,6 +49,7 @@ equivalent -- the differential tests are for that.
 
 | Lisp | Lean | Theorem | Level |
 | --- | --- | --- | --- |
+| `tuned-panel-toggle-tool` (F5 – F8 of both configurations) | `Tuned.FunctionKeys.press` | `press_toggles` | diff |
 | `tuned-jobs--truncate` | `Tuned.TextWidth.truncate` | `truncate_width_le` | diff |
 | `tuned-completion--pad-right` | `Tuned.TextWidth.padRight` | `padRight_at_least_target` | diff |
 | `tuned-dired-preview--binary-text-p` | `Tuned.DiredBinary.binaryText` | `binary_text_iff` | diff |

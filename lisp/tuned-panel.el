@@ -669,6 +669,24 @@ height."
         (when-let* ((buffer (tuned-panel--side-buffer side)))
           (tuned-panel-show buffer))))))
 
+(defun tuned-panel--make-room (side)
+  "Close the panel opposite SIDE when the frame has no room for both.
+A side window that does not fit is not refused: Emacs puts the buffer in
+the side window of another panel instead.  Signal an error when the frame
+is too narrow for this panel even alone."
+  (when (memq side '(left right))
+    (let* ((main (window-main-window))
+           (columns (round (* (tuned-panel--own-size side) (frame-width))))
+           (fits (lambda ()
+                   (<= columns (- (window-sizable main (- columns) 'horizontal))))))
+      (unless (funcall fits)
+        (when-let* ((other (tuned-panel-window
+                            (if (eq side 'left) 'right 'left))))
+          (delete-window other)
+          (setq main (window-main-window)))
+        (unless (funcall fits)
+          (user-error "No room for the %s panel: close a window split" side))))))
+
 (defun tuned-panel-show (buffer &optional select)
   "Show the tool BUFFER in its panel, creating the panel if needed.
 Return the panel window.  With SELECT, select it.  A panel that fills the
@@ -684,8 +702,10 @@ to another panel shows another of its tabs."
           (push (tuned-panel--side-of tab) tuned-panel--reopen))))
     (tuned-panel--vacate buffer (tuned-panel-window side))
     (let ((window (or (tuned-panel-window side)
-                      (display-buffer-in-side-window
-                       buffer (tuned-panel--display-alist side)))))
+                      (progn
+                        (tuned-panel--make-room side)
+                        (display-buffer-in-side-window
+                         buffer (tuned-panel--display-alist side))))))
       (set-window-parameter window 'tuned-panel side)
       (tuned-panel--display-in window buffer)
       (tuned-panel--reopen-others)
@@ -710,6 +730,63 @@ chooses."
           (tuned-panel-show tab selected)
         (tuned-panel--reopen-others)))
     nil)))
+
+;;; One key per tool
+
+(defun tuned-panel--windows-showing (mode)
+  "Return the windows of this frame that show a buffer of MODE."
+  (seq-filter (lambda (window)
+                (with-current-buffer (window-buffer window)
+                  (derived-mode-p mode)))
+              (window-list nil 'nomini)))
+
+(defun tuned-panel--hide-window (window mode)
+  "Stop WINDOW showing a buffer of MODE.
+A side window, and a window a tool key made, is deleted; an editing window
+goes back to another buffer."
+  (cond
+   ((and (tuned-panel--maximized-p) (eq window tuned-panel--maximized))
+    (tuned-panel--restore))
+   ((and (or (window-parameter window 'window-side)
+             (window-parameter window 'tuned-panel-tool))
+         (window-deletable-p window))
+    (delete-window window))
+   (t
+    ;; A panel that is the only main window cannot go: it becomes an
+    ;; editing window again.
+    (set-window-parameter window 'tuned-panel nil)
+    (set-window-dedicated-p window nil)
+    (quit-window nil window)
+    (when (and (window-live-p window)
+               (memq window (tuned-panel--windows-showing mode)))
+      (set-window-buffer
+       window
+       (or (seq-find (lambda (buffer)
+                       (not (or (string-prefix-p " " (buffer-name buffer))
+                                (with-current-buffer buffer
+                                  (derived-mode-p mode)))))
+                     (buffer-list))
+           (get-scratch-buffer-create)))))))
+
+;;;###autoload
+(defun tuned-panel-toggle-tool (mode open)
+  "Hide every window that shows a buffer of MODE, else call OPEN and go there.
+This is one key per tool: it works whether `tuned-panel-mode' is on or
+off, and whatever windows there are.  From the + page it only opens."
+  (let ((showing (tuned-panel--windows-showing mode)))
+    (if (and showing (not tuned-panel--opening-tool))
+        ;; Deleting one window can change the others, so look again.
+        (let ((left (length (window-list nil 'nomini))))
+          (while (and showing (>= left 0))
+            (tuned-panel--hide-window (car showing) mode)
+            (setq showing (tuned-panel--windows-showing mode)
+                  left (1- left))))
+      (let ((before (window-list nil 'nomini)))
+        (call-interactively open)
+        (when-let* ((window (car (tuned-panel--windows-showing mode))))
+          (unless (memq window before)
+            (set-window-parameter window 'tuned-panel-tool t))
+          (select-window window))))))
 
 ;;; The + button: every tool, with the keys that open it
 

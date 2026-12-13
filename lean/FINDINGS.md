@@ -564,3 +564,33 @@ The current trust boundaries are:
   theorems, with only `propext`, `Classical.choice` and `Quot.sound` allowed.
 * `lean/mutation-check.sh` — breaks the source-only Lisp in eight known
   places and fails if a differential test stays green.
+
+## 19. F5 – F9: hiding failed in frames the user's other commands make
+
+`Tuned.FunctionKeys` proved opening from every frame, but hiding only from
+tidy ones.  Outside them the keys failed; each was reproduced on the running
+code, and `oldAuthor`/`oldUser` keep the old definitions with these theorems:
+
+| Keys | Frame | What happened | Theorem |
+| --- | --- | --- | --- |
+| the author's F5 – F8 | the tool's panel fills the frame | the panel was put back, the tool still showed | `author_maximized` |
+| the author's F5, F6, F8 | the tool also in an editing window | a second view opened or stayed | `author_shell_in_editing_window`, `author_files_in_editing_window`, `author_git_in_editing_window` |
+| `config.el` F5 – F8 | the tool in two windows | only one was hidden | `user_two_views` |
+| `config.el` F7 | `tuned-panel-mode` off | the tagbar stayed | `user_own_side_window` |
+
+Seen on the running code, outside that model: in a frame with no room for a
+panel, `display-buffer-in-side-window` took the other panel's side window and
+`tuned-panel-show` marked it as this panel; the author's F5 never hid with the
+panel off; the author's F7 did not select the tagbar.
+
+Fixed: both sets of keys call `tuned-panel-toggle-tool` (`press` in the
+model), and `tuned-panel--make-room` closes the opposite panel first.
+`press_toggles` now holds for every frame.
+
+The differential walk then found one more: hiding an editing window that was
+the tagbar's source closed the tagbar, so a tab behind it came to the front.
+A plain `C-x 0` did the same.  A tagbar in the panel now follows another
+window.
+
+Not covered: a frame too narrow for one side panel even alone gets an error
+and no change.

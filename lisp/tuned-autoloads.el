@@ -478,6 +478,12 @@ Vertico and Consult apply.
 
 ;;; Generated autoloads from tuned-panel.el
 
+(autoload 'tuned-panel-toggle-tool "tuned-panel"
+"Hide every window that shows a buffer of MODE, else call OPEN and go there.
+This is one key per tool: it works whether `tuned-panel-mode' is on or
+off, and whatever windows there are.  From the + page it only opens.
+
+(fn MODE OPEN)")
 (autoload 'tuned-panel-dired "tuned-panel"
 "Open Dired on the current buffer's directory; with the mode on, in the panel." t)
 (autoload 'tuned-panel-new-tab "tuned-panel"
@@ -555,6 +561,11 @@ disabled.
 (register-definition-prefixes "tuned-panel" '("tuned-panel-"))
 
 
+;;; Generated autoloads from tuned-parity.el
+
+(register-definition-prefixes "tuned-parity" '("tuned-parity-"))
+
+
 ;;; Generated autoloads from tuned-perf-probes.el
 
 (register-definition-prefixes "tuned-perf-probes" '("tuned-perf--"))
@@ -604,11 +615,12 @@ the machine." t)
 ;;; Generated autoloads from tuned-quickfix.el
 
 (autoload 'tuned-quickfix-open "tuned-quickfix"
-"Show the quickfix window and select it, as Vim's :copen." t)
+"Show the quickfix window and select it, as Vim's :copen.
+A window already showing the list is selected, not joined by a second one." t)
 (autoload 'tuned-quickfix-close "tuned-quickfix"
 "Close the quickfix window, as Vim's :cclose.  The list is kept.
-In a panel (`tuned-panel-mode'), the panel shows another of its tabs, or
-closes when the list was its only one." t)
+Every window of the frame stops showing it.  A panel maximized on the list
+goes back to its side first, with the other panels (`tuned-panel-mode')." t)
 (autoload 'tuned-quickfix-toggle "tuned-quickfix"
 "Close the quickfix window when it is shown, otherwise open it." t)
 (autoload 'tuned-quickfix-next "tuned-quickfix"

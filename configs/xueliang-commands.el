@@ -40,11 +40,10 @@
 (defvar tuned-home-panel-help)
 (declare-function tuned-scratch-buffer "tuned-scratch-buffer")
 (declare-function tuned-panel--role-side "tuned-panel")
-(declare-function tuned-panel--role "tuned-panel")
 (declare-function tuned-panel--buffers "tuned-panel")
 (declare-function tuned-panel-window "tuned-panel")
 (declare-function tuned-panel-show "tuned-panel")
-(declare-function tuned-panel-toggle-side "tuned-panel")
+(declare-function tuned-panel-toggle-tool "tuned-panel")
 (declare-function evil-append-line "evil-commands")
 (declare-function tuned-eshell "tuned-eshell")
 
@@ -119,27 +118,11 @@ With `tuned-panel-mode' on, `tuned-scratch-buffer' shows its own
   (xueliang-cd-current-dir)
   (tuned-git-status))
 
-(defun xueliang-git-status--window ()
-  "Return the window of this frame that shows a Git status, or nil."
-  (seq-find (lambda (window)
-              (with-current-buffer (window-buffer window)
-                (derived-mode-p 'tuned-git-status-mode)))
-            (window-list nil 'nomini)))
-
 (defun xueliang-git-status-toggle ()
-  "Open my Git status and select it, or hide it when it is showing.
-It opens as `SPC g g' does, but with the cursor in it.  With
-`tuned-panel-mode' on, F8 hides the panel that shows a Git status,
-whichever panel or source window is selected.  Without the panel, the
-status window is quit."
+  "Open my Git status as `SPC g g' does and select it, or hide it.
+See `tuned-panel-toggle-tool'."
   (interactive)
-  (if-let* ((window (xueliang-git-status--window)))
-      (if (bound-and-true-p tuned-panel-mode)
-          (tuned-panel-toggle-side (tuned-panel--role-side 'git-status))
-        (quit-window nil window))
-    (xueliang-git-status-window)
-    (when-let* ((window (xueliang-git-status--window)))
-      (select-window window))))
+  (tuned-panel-toggle-tool 'tuned-git-status-mode #'xueliang-git-status-window))
 
 (defun xueliang-just-make ()
   "Run `just all' in the dotfiles, asynchronously."
@@ -227,69 +210,44 @@ window goes with the buffer, as `kill-buffer-and-window' does."
               (window-parameter window xueliang-dired-sidebar--parameter))
             (window-list)))
 
-(defun xueliang-dired-sidebar--dired-p (window)
-  "Non-nil when WINDOW shows a `tuned-dired' buffer."
-  (with-current-buffer (window-buffer window)
-    (derived-mode-p 'tuned-dired-mode)))
-
 (defun xueliang-dired-sidebar--width ()
   "Return the sidebar width in columns, a fifth of the frame."
   (max 20 (round (* 0.2 (frame-width)))))
 
 (defun xueliang-dired-panel ()
-  "Toggle the panel's Dired, or show the current directory in it.
-When Dired's panel is showing Dired, F6 hides that panel, whichever panel
-or source window is selected; otherwise it shows the current file's
-directory in the panel's Dired tab.  An open Dired tab is reused: it moves
-to the directory, so the panel keeps one Dired.  The panel shows the file
-names only, as the far-left sidebar did, and the line at point is
-highlighted, as it was there."
-  (let* ((side (tuned-panel--role-side 'dired))
-         (panel (tuned-panel-window side)))
-    (if (and panel (xueliang-dired-sidebar--dired-p panel))
-        (tuned-panel-toggle-side side)
-      (xueliang-cd-current-dir)
-      (let ((directory default-directory)
-            (dired (seq-find (lambda (buffer)
-                               (with-current-buffer buffer
-                                 (derived-mode-p 'tuned-dired-mode)))
-                             (tuned-panel--buffers))))
-        (if dired
-            (progn
-              ;; Select the open Dired, so `tuned-dired' moves it to the
-              ;; directory instead of opening another one.
-              (tuned-panel-show dired t)
-              (tuned-dired directory))
-          (tuned-dired directory))
-        (when-let* ((window (tuned-panel-window side)))
-          (with-current-buffer (window-buffer window)
-            (when (derived-mode-p 'dired-mode)
-              (hl-line-mode 1))))))))
+  "Show the current file's directory in the panel's Dired.
+An open Dired tab is reused: it moves to the directory, so the panel keeps
+one Dired.  The line at point is highlighted."
+  (xueliang-cd-current-dir)
+  (let ((directory default-directory)
+        (dired (seq-find (lambda (buffer)
+                           (with-current-buffer buffer
+                             (derived-mode-p 'tuned-dired-mode)))
+                         (tuned-panel--buffers))))
+    ;; Select the open Dired, so `tuned-dired' moves it to the directory
+    ;; instead of opening another one.
+    (when dired
+      (tuned-panel-show dired t))
+    (tuned-dired directory)
+    (when-let* ((window (tuned-panel-window (tuned-panel--role-side 'dired))))
+      (with-current-buffer (window-buffer window)
+        (when (derived-mode-p 'dired-mode)
+          (hl-line-mode 1))))))
 
-(defun xueliang-dired-sidebar ()
-  "Toggle Dired on the far left, or in the side panel.
+(defun xueliang-dired-show ()
+  "Show Dired: a tab of the side panel, else a sidebar on the far left.
 Without the panel, the sidebar is its own window split off the frame root,
-so opening it never deletes, reuses or replaces another window; closing it
-deletes only the sidebar.  With `tuned-panel-mode' on, Dired is a tab of
-the side panel: F6 hides the panel when it shows Dired, and otherwise
-shows the current directory there; see `xueliang-dired-panel'."
+so opening it never deletes, reuses or replaces another window."
   (interactive)
-  (if (bound-and-true-p tuned-panel-mode)
-      (xueliang-dired-panel)
-    (xueliang-dired-sidebar--toggle)))
-
-(defun xueliang-dired-sidebar--toggle ()
-  "Open the far-left Dired sidebar, or close it; see `xueliang-dired-sidebar'."
-  (if-let* ((sidebar (xueliang-dired-sidebar--window)))
-      (if (xueliang-dired-sidebar--dired-p sidebar)
-          ;; A sole window cannot be deleted; replacing its buffer closes the view.
-          (if (one-window-p)
-              (kill-buffer (window-buffer sidebar))
-            (delete-window sidebar))
-        ;; The window was turned into something else; give it back to Dired.
-        (select-window sidebar)
-        (tuned-dired default-directory)
-        (dired-hide-details-mode 1))
+  (cond
+   ((bound-and-true-p tuned-panel-mode)
+    (xueliang-dired-panel))
+   ((xueliang-dired-sidebar--window)
+    ;; The sidebar was turned into something else; give it back to Dired.
+    (select-window (xueliang-dired-sidebar--window))
+    (tuned-dired default-directory)
+    (dired-hide-details-mode 1))
+   (t
     (xueliang-cd-current-dir)
     (let ((buffer (tuned-dired-noselect default-directory))
           (window (split-window (frame-root-window)
@@ -298,24 +256,17 @@ shows the current directory there; see `xueliang-dired-panel'."
       (set-window-buffer window buffer)
       (select-window window)
       (dired-hide-details-mode 1)
-      (hl-line-mode 1))))
+      (hl-line-mode 1)))))
+
+(defun xueliang-dired-sidebar ()
+  "Show or hide Dired; see `xueliang-dired-show' and `tuned-panel-toggle-tool'."
+  (interactive)
+  (tuned-panel-toggle-tool 'tuned-dired-mode #'xueliang-dired-show))
 
 (defun xueliang-tagbar ()
-  "Toggle the tagbar, in the side panel or as its own sidebar.
-With `tuned-panel-mode' on, F7 hides the tagbar's panel when it shows the
-tagbar, whichever panel or source window is selected; otherwise it shows
-the tagbar there, bringing a hidden tab to the front.  Without the panel,
-`tuned-tagbar-toggle' keeps its own toggle."
+  "Show or hide the tagbar; see `tuned-panel-toggle-tool'."
   (interactive)
-  (if (bound-and-true-p tuned-panel-mode)
-      (let* ((side (tuned-panel--role-side 'tagbar))
-             (panel (tuned-panel-window side)))
-        (if (and panel
-                 (with-current-buffer (window-buffer panel)
-                   (derived-mode-p 'tuned-tagbar-mode)))
-            (tuned-panel-toggle-side side)
-          (tuned-tagbar-toggle)))
-    (tuned-tagbar-toggle)))
+  (tuned-panel-toggle-tool 'tuned-tagbar-mode #'tuned-tagbar-toggle))
 
 (defun xueliang-imenu-or-org-today ()
   "In Org jump to today's timestamp, elsewhere imenu." (interactive)
@@ -341,22 +292,10 @@ the tagbar there, bringing a hidden tab to the front.  Without the panel,
     (outline-up-heading 1 t) (org-sort-entries nil ?o)))
 
 (defun xueliang-eshell-popup ()
-  "Open eshell in the current file's directory, or toggle its panel.
-With `tuned-panel-mode' on, eshell is a tab of the side panel: when that
-panel is showing a shell, F5 hides the panel, whichever panel or source
-window is selected; otherwise it shows the shell for the current folder.
-The + page opens the shell even when its panel is showing one; see
-`xueliang-eshell-open'."
+  "Open eshell in the current file's directory, or hide it.
+See `tuned-panel-toggle-tool'; the + page only opens."
   (interactive)
-  (if (not (bound-and-true-p tuned-panel-mode))
-      (xueliang-eshell-open)
-    (let* ((side (tuned-panel--role-side 'eshell))
-           (panel (tuned-panel-window side)))
-      (if (and (not (bound-and-true-p tuned-panel--opening-tool))
-               panel
-               (eq (tuned-panel--role (window-buffer panel)) 'eshell))
-          (tuned-panel-toggle-side side)
-        (xueliang-eshell-open)))))
+  (tuned-panel-toggle-tool 'eshell-mode #'xueliang-eshell-open))
 
 (add-hook 'eshell-mode-hook #'xueliang-eshell-setup)
 

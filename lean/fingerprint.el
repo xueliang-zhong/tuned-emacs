@@ -50,6 +50,10 @@ so it is a dependency the model has to pin.")
       'function
     'variable))
 
+(defconst tuned-fingerprint--config-files
+  '("../configs/xueliang-commands.el" "../configs/config.el")
+  "The files outside lisp/ whose definitions a model pins, relative to it.")
+
 (defun tuned-fingerprint--table (directory)
   "Return a hash table of definitions found in DIRECTORY.
 Each value is an alist of (KIND . FORM).  Signal an error on a duplicate
@@ -57,7 +61,10 @@ definition of the same kind: silently keeping the last one would make the
 fingerprint depend on file order.  A function and a variable may share a
 name, as `tuned-version' does."
   (let ((table (make-hash-table :test #'eq)))
-    (dolist (file (directory-files directory t "\\`tuned-.*\\.el\\'"))
+    (dolist (file (append
+                   (directory-files directory t "\\`tuned-.*\\.el\\'")
+                   (mapcar (lambda (name) (expand-file-name name directory))
+                           tuned-fingerprint--config-files)))
       (dolist (pair (tuned-fingerprint--read-forms file))
         (let* ((name (car pair))
                (form (cdr pair))

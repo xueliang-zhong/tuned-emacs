@@ -506,4 +506,20 @@
 	("tuned-key-bindings--warm-docs"
 	 "tuned-key-bindings--prebuild")
 	:fingerprint
-	"c56a8ee9f83d4edd36310030dbd2abdd8031349c685c1f11fd2e8e9e315c2c32"))
+	"c56a8ee9f83d4edd36310030dbd2abdd8031349c685c1f11fd2e8e9e315c2c32")
+ (:lisp "tuned-panel-toggle-tool" :lean "Tuned.FunctionKeys.press"
+	:theorem "Tuned.FunctionKeys.press_toggles" :spec
+	("Tuned.Spec.fkeys_reach_their_commands"
+	 "Tuned.Spec.fkeys_open" "Tuned.Spec.fkeys_hide"
+	 "Tuned.Spec.fkeys_toggle" "Tuned.Spec.fkeys_open_at_home"
+	 "Tuned.Spec.fkeys_keep_other_windows")
+	:level "diff" :deps
+	("tuned-panel-toggle-tool" "tuned-panel--windows-showing"
+	 "tuned-panel--hide-window" "tuned-panel--make-room"
+	 "tuned-panel-show" "xueliang-git-status-toggle"
+	 "xueliang-dired-sidebar" "xueliang-dired-show"
+	 "xueliang-dired-panel" "xueliang-tagbar"
+	 "xueliang-eshell-popup" "my-toggle-shell" "my-toggle-files"
+	 "my-toggle-tags" "my-toggle-git-status")
+	:fingerprint
+	"1e75f1dcd9041c7a705dd98b7793edb92d2bf1c6efd607894ef15aa5639b660c"))

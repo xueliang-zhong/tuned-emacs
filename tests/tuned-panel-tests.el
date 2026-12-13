@@ -993,6 +993,7 @@ to go back to."
       ;; Stands in for `SPC g g', so that no git process runs.
       (cl-letf (((symbol-function 'xueliang-git-status-window)
                  (lambda ()
+                   (interactive)
                    (tuned-windows-display-buffer
                     (tuned-panel-tests--buffer "*git-status: f8*"
                                                #'tuned-git-status-mode)))))

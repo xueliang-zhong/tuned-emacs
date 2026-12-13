@@ -29,6 +29,7 @@ import Tuned.SpellLocate
 import Tuned.Composition
 import Tuned.GitStatusFlow
 import Tuned.PanelFill
+import Tuned.FunctionKeys
 
 /-!
 # Executable checks for the pure models
@@ -61,6 +62,7 @@ per line and compare the output with the real Lisp function.  Commands:
 * `helpitems`— `<n>\t<titles and specs>` → `<n>|` and the flattened items
 * `workerseed`— `<known>\t<stamps>\t<cache>\t<rows>\t<names>` → `<added>|` and each name's doc
 * `helpcollect`— `<reserved>\t<maps>` → `<key>:<command>,...`
+* `fkeys`    — `<crowded 0/1>\t<tool>\t<windows>` → the windows after the press
 -/
 
 namespace Tuned.Check
@@ -763,12 +765,56 @@ end Tuned.Check
 
 open Tuned.Check
 
+open Tuned.FunctionKeys in
+def fkeyTool : Char → Option Tool
+  | 's' => some .shell | 'f' => some .files | 't' => some .tags
+  | 'g' => some .git | _ => none
+
+open Tuned.FunctionKeys in
+def fkeySide : Char → Option Side
+  | 'l' => some .left | 'b' => some .bottom | 'r' => some .right | _ => none
+
+/-- A window is four characters: tool, side, panel, filling the frame. -/
+def fkeyWin (s : String) : Option Tuned.FunctionKeys.Win :=
+  match s.toList with
+  | [t, d, p, m] =>
+      some { tool := fkeyTool t, side := fkeySide d, panel := p == '1',
+             max := m == '1' }
+  | _ => none
+
+open Tuned.FunctionKeys in
+def fkeyShow (w : Win) : String :=
+  let t := match w.tool with
+    | some .shell => "s" | some .files => "f" | some .tags => "t"
+    | some .git => "g" | none => "-"
+  let d := match w.side with
+    | some .left => "l" | some .bottom => "b" | some .right => "r"
+    | none => "-"
+  s!"{t}{d}{if w.panel then 1 else 0}{if w.max then 1 else 0}"
+
+/-- `home` is the author's layout, which `config.el` shares. -/
+def fkeyRun (line : String) : String :=
+  open Tuned.FunctionKeys in
+  match splitTabs line with
+  | [crowded, key, windows] =>
+      match key.toList.head?.bind fkeyTool with
+      | some t =>
+          let home : Tool → Side := fun
+            | .files | .tags => .left | .shell => .bottom | .git => .right
+          let ws := (windows.splitOn ",").filterMap fkeyWin
+          String.intercalate ","
+            ((press home (crowded == "1") t ws).map fkeyShow)
+      | none => "bad case"
+  | _ => "bad case"
+
 def main (args : List String) : IO Unit := do
   let (command, rest) := match args with
     | c :: r => (c, r)
     | [] => ("", [])
   let text ← readInput rest
   match command with
+  | "fkeys" =>
+      runLines text fun line => IO.println (fkeyRun line)
   | "truncate" =>
       runLines text fun line =>
         match parseTruncate line with

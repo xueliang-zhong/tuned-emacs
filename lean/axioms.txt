@@ -131,3 +131,9 @@ Tuned.Spec.git_status_line_walk
 Tuned.Spec.load_path_filter_finds_the_same
 Tuned.Spec.prebuild_slices_lose_nothing
 Tuned.Spec.prebuild_slices_finish
+Tuned.Spec.fkeys_reach_their_commands
+Tuned.Spec.fkeys_open
+Tuned.Spec.fkeys_hide
+Tuned.Spec.fkeys_toggle
+Tuned.Spec.fkeys_open_at_home
+Tuned.Spec.fkeys_keep_other_windows

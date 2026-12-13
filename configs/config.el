@@ -93,41 +93,26 @@
   (tuned-panel-mode 1))
 
 ;; One key per tool.  It opens the tool with the cursor in it; while the tool
-;; is showing, the same key hides it.
-(defun my-toggle-tool (mode open)
-  "Hide the window showing a MODE buffer, else call OPEN and go there."
-  (let ((showing (lambda ()
-                   (seq-find (lambda (window)
-                               (with-current-buffer (window-buffer window)
-                                 (derived-mode-p mode)))
-                             (window-list nil 'nomini)))))
-    (if-let* ((window (funcall showing)))
-        (if-let* ((side (window-parameter window 'window-side)))
-            (tuned-panel-toggle-side side)
-          (quit-window nil window))
-      (call-interactively open)
-      (when-let* ((window (funcall showing)))
-        (select-window window)))))
-
+;; is showing, in whatever windows, the same key hides it.
 (defun my-toggle-shell ()
   "Show or hide the shell of this folder."
   (interactive)
-  (my-toggle-tool 'eshell-mode #'tuned-eshell))
+  (tuned-panel-toggle-tool 'eshell-mode #'tuned-eshell))
 
 (defun my-toggle-files ()
   "Show or hide Dired."
   (interactive)
-  (my-toggle-tool 'tuned-dired-mode #'tuned-panel-dired))
+  (tuned-panel-toggle-tool 'tuned-dired-mode #'tuned-panel-dired))
 
 (defun my-toggle-tags ()
   "Show or hide the tags of this file."
   (interactive)
-  (my-toggle-tool 'tuned-tagbar-mode #'tuned-tagbar-toggle))
+  (tuned-panel-toggle-tool 'tuned-tagbar-mode #'tuned-tagbar-toggle))
 
 (defun my-toggle-git-status ()
   "Show or hide the Git status of this repository."
   (interactive)
-  (my-toggle-tool 'tuned-git-status-mode #'tuned-git-status))
+  (tuned-panel-toggle-tool 'tuned-git-status-mode #'tuned-git-status))
 
 (keymap-global-set "<f5>" #'my-toggle-shell)
 (keymap-global-set "<f6>" #'my-toggle-files)
