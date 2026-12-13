@@ -30,7 +30,6 @@
 (defvar evil-insert-state-map)
 (defvar xterm-extra-capabilities)
 (declare-function evil-mode "evil")
-(declare-function evilnc-default-hotkeys "evil-nerd-commenter")
 (declare-function evil-global-set-key "evil-core")
 (declare-function evil-select-search-module "evil-search")
 (declare-function evil-define-key* "evil-core")
@@ -133,6 +132,11 @@
     "evil-collection" "magit" "magit-section" "dash" "transient" "with-editor" "llama"
     "cond-let" "compat" "cape")
   "The packages the keys call, activated after the first screen.")
+
+;; Magit's autoloads turn on `magit-auto-revert-mode', which loads all of
+;; Magit (200 ms) before the first key is read.  `global-auto-revert-mode',
+;; on once idle, does its work.
+(defvar magit-auto-revert-mode nil)
 
 (defun xueliang-term-activate-packages ()
   "Add `xueliang-term-key-packages' to `load-path' and read their autoloads."
@@ -295,8 +299,12 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
   (if (not (tuned-load-module 'evil))
       (message "Evil is not installed; run `bin/tuned install'")
     (evil-mode 1)
-    ;; As Crafted does, before the key bindings take `,' for the major mode.
-    (tuned-protect "comment keys" #'evilnc-default-hotkeys)
+    ;; Crafted's comment keys.  Not `evilnc-default-hotkeys', which loads the
+    ;; package now (30 ms) and whose `,' keys the key bindings take over.
+    (keymap-global-set "M-;" #'evilnc-comment-or-uncomment-lines)
+    (keymap-global-set "C-c l" #'evilnc-quick-comment-or-uncomment-to-the-line)
+    (keymap-global-set "C-c c" #'evilnc-copy-and-comment-lines)
+    (keymap-global-set "C-c p" #'evilnc-comment-or-uncomment-paragraphs)
     (tuned-load-module 'tuned-key-bindings)
     (tuned-load-file (expand-file-name "configs/xueliang-commands" tuned-root)
                      "xueliang-commands.el")
@@ -355,9 +363,21 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
   (tuned-protect "editing" #'xueliang-editing-setup))
 (declare-function xueliang-editing-setup "xueliang-editing")
 
+(defun xueliang-term-comment-objects ()
+  "Load the commenter and add its text object, as in `dac' and `dic'."
+  (when (tuned-load-module 'evil-nerd-commenter)
+    (keymap-set evil-inner-text-objects-map evilnc-comment-text-object
+                #'evilnc-inner-commenter)
+    (keymap-set evil-outer-text-objects-map evilnc-comment-text-object
+                #'evilnc-outer-commenter)))
+(defvar evilnc-comment-text-object)
+(defvar evil-inner-text-objects-map)
+(defvar evil-outer-text-objects-map)
+
 (defun xueliang-term-load-rest ()
   "Load what the full profile has that the first keys do not need."
   (tuned-load-module 'tuned-git-commands)    ; :Gstatus, :Gwrite, :Gcommit
+  (tuned-protect "comment text object" #'xueliang-term-comment-objects)
   ;; Evil's keys in the other modes.  SPC and , stay the leader keys.
   (when (require 'evil-collection nil t)
     (tuned-protect "evil-collection" #'evil-collection-init)
