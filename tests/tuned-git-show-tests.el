@@ -84,5 +84,43 @@
   (should-not (tuned-git-show--diff-path (list "diff --git a/x b/y")))
   (should-not (tuned-git-show--diff-path (list "diff --git a/ b/"))))
 
+(ert-deftest tuned-git-show-colours-log-refs-by-kind ()
+  "Local, remote and tag decorations are shortened and coloured; HEADs go."
+  (with-temp-buffer
+    (tuned-git-show-insert-commit
+     (concat "abc1234\tHEAD -> refs/heads/main, tag: refs/tags/v1, "
+             "refs/remotes/fork/topic/x, refs/remotes/fork/HEAD, "
+             "refs/heads/topic/base\tsubject"))
+    (should (equal "abc1234 v1 fork/topic/x topic/base subject\n" (buffer-string)))
+    (pcase-dolist (`(,text . ,face)
+                   '(("v1" . tuned-git-status-tag)
+                     ("fork/" . tuned-git-status-remote)
+                     ("topic/base" . tuned-git-status-branch)))
+      (goto-char (point-min))
+      (search-forward text)
+      (should (eq face (get-text-property (match-beginning 0) 'face))))))
+
+(ert-deftest tuned-git-show-faces-follow-magit-faces ()
+  "Each status face takes its colour from a Magit face, declared here."
+  (pcase-dolist (`(,face . ,magit)
+                 '((tuned-git-status-heading . magit-section-heading)
+                   (tuned-git-status-hunk-heading . magit-diff-hunk-heading)
+                   (tuned-git-status-added . magit-diff-added)
+                   (tuned-git-status-removed . magit-diff-removed)
+                   (tuned-git-status-context . magit-diff-context)
+                   (tuned-git-status-hash . magit-hash)
+                   (tuned-git-status-branch . magit-branch-local)
+                   (tuned-git-status-remote . magit-branch-remote)
+                   (tuned-git-status-section-highlight . magit-section-highlight)
+                   (tuned-git-status-hunk-heading-highlight
+                    . magit-diff-hunk-heading-highlight)
+                   (tuned-git-status-added-highlight . magit-diff-added-highlight)
+                   (tuned-git-status-removed-highlight
+                    . magit-diff-removed-highlight)
+                   (tuned-git-status-context-highlight
+                    . magit-diff-context-highlight)))
+    (should (facep magit))
+    (should (eq magit (face-attribute face :inherit)))))
+
 (provide 'tuned-git-show-tests)
 ;;; tuned-git-show-tests.el ends here

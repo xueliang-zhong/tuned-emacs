@@ -27,23 +27,110 @@
   "Faces for `tuned-git-status'."
   :group 'tools)
 
+;; The colours are Magit's, without loading Magit.  Each face below inherits a
+;; Magit face, so a theme that colours Magit colours this status too.  Until
+;; Magit is loaded those names have no definition, and a theme's settings for
+;; them lie unused; so declare each with Magit's own default.  Magit's later
+;; `defface' leaves a face that is already declared as it is, which is why the
+;; specs and docstrings are copies of Magit's.
+(defun tuned-git-show--declare-magit-face (face light dark docstring &rest args)
+  "Declare the Magit FACE unless it exists.
+LIGHT and DARK are its attributes on either background; DOCSTRING and ARGS
+go to `custom-declare-face'."
+  (unless (facep face)
+    (apply #'custom-declare-face face
+           `((((class color) (background light)) ,@light)
+             (((class color) (background dark)) ,@dark))
+           docstring args)))
+
+(pcase-dolist
+    (`(,face ,light ,dark ,docstring)
+     '((magit-section-heading
+        (:extend t :foreground "DarkGoldenrod4" :weight bold)
+        (:extend t :foreground "LightGoldenrod2" :weight bold)
+        "Face for section headings.")
+       (magit-diff-file-heading
+        (:extend t :weight bold) (:extend t :weight bold)
+        "Face for diff file headings.")
+       (magit-diff-hunk-heading
+        (:extend t :background "grey90" :foreground "grey20")
+        (:extend t :background "grey25" :foreground "grey95")
+        "Face for diff hunk headings.")
+       (magit-diff-added
+        (:extend t :background "#ddffdd" :foreground "#22aa22")
+        (:extend t :background "#335533" :foreground "#ddffdd")
+        "Face for lines in a diff that have been added.")
+       (magit-diff-removed
+        (:extend t :background "#ffdddd" :foreground "#aa2222")
+        (:extend t :background "#553333" :foreground "#ffdddd")
+        "Face for lines in a diff that have been removed.")
+       (magit-diff-context
+        (:extend t :foreground "grey50") (:extend t :foreground "grey70")
+        "Face for lines in a diff that are unchanged.")
+       (magit-hash
+        (:foreground "grey60") (:foreground "grey40")
+        "Face for the commit object name in the log output.")
+       (magit-tag
+        (:foreground "Goldenrod4") (:foreground "LightGoldenrod2")
+        "Face for tag labels shown in log buffer.")
+       (magit-branch-local
+        (:foreground "SkyBlue4") (:foreground "LightSkyBlue1")
+        "Face for local branches.")
+       (magit-branch-remote
+        (:foreground "DarkOliveGreen4") (:foreground "DarkSeaGreen2")
+        "Face for remote branch head labels shown in log buffer.")
+       (magit-section-highlight
+        (:extend t :background "grey95") (:extend t :background "grey20")
+        "Face for highlighting the current section.")
+       (magit-diff-hunk-heading-highlight
+        (:extend t :background "grey80" :foreground "grey20")
+        (:extend t :background "grey35" :foreground "grey95")
+        "Face for current diff hunk headings.")
+       (magit-diff-added-highlight
+        (:extend t :background "#cceecc" :foreground "#22aa22")
+        (:extend t :background "#336633" :foreground "#cceecc")
+        "Face for lines in a diff that have been added.")
+       (magit-diff-removed-highlight
+        (:extend t :background "#eecccc" :foreground "#aa2222")
+        (:extend t :background "#663333" :foreground "#eecccc")
+        "Face for lines in a diff that have been removed.")
+       (magit-diff-context-highlight
+        (:extend t :background "grey95" :foreground "grey50")
+        (:extend t :background "grey20" :foreground "grey70")
+        "Face for lines in the current context in a diff.")
+       (magit-dimmed
+        (:foreground "grey50") (:foreground "grey50")
+        "Face for text that shouldn't stand out.")))
+  (tuned-git-show--declare-magit-face face light dark docstring
+                                      :group 'tuned-git-status))
+
 (defface tuned-git-status-heading
-  '((t :inherit font-lock-keyword-face :weight bold))
+  '((t :inherit magit-section-heading :extend t))
   "Face for Git status section headings."
   :group 'tuned-git-status)
 
 (defface tuned-git-status-branch
-  '((t :inherit font-lock-keyword-face))
-  "Face for the current branch in a Git status buffer."
+  '((t :inherit magit-branch-local))
+  "Face for the current and other local branches."
+  :group 'tuned-git-status)
+
+(defface tuned-git-status-remote
+  '((t :inherit magit-branch-remote))
+  "Face for remote branches in the log."
+  :group 'tuned-git-status)
+
+(defface tuned-git-status-tag
+  '((t :inherit magit-tag))
+  "Face for tags in the log."
   :group 'tuned-git-status)
 
 (defface tuned-git-status-file
-  '((t :inherit font-lock-function-name-face))
+  '((t :inherit magit-diff-file-heading))
   "Face for changed file names."
   :group 'tuned-git-status)
 
 (defface tuned-git-status-status
-  '((t :inherit font-lock-string-face))
+  '((t :inherit magit-diff-file-heading))
   "Face for status labels such as \"modified\"."
   :group 'tuned-git-status)
 
@@ -53,23 +140,63 @@
   :group 'tuned-git-status)
 
 (defface tuned-git-status-hash
-  '((t :inherit font-lock-variable-name-face))
+  '((t :inherit magit-hash))
   "Face for commit hashes."
   :group 'tuned-git-status)
 
 (defface tuned-git-status-ref
   '((t :inherit font-lock-string-face :box t))
-  "Face for branch and tag decorations in the log."
+  "Face for other decorations in the log."
   :group 'tuned-git-status)
 
 (defface tuned-git-status-comment
-  '((t :inherit font-lock-comment-face))
+  '((t :inherit magit-dimmed))
   "Face for status notes such as a clean working tree."
   :group 'tuned-git-status)
 
 (defface tuned-git-status-hunk-heading
-  '((t :inherit diff-hunk-header))
+  '((t :inherit magit-diff-hunk-heading :extend t))
   "Face for diff hunk headings."
+  :group 'tuned-git-status)
+
+(defface tuned-git-status-added
+  '((t :inherit magit-diff-added :extend t))
+  "Face for added diff lines."
+  :group 'tuned-git-status)
+
+(defface tuned-git-status-removed
+  '((t :inherit magit-diff-removed :extend t))
+  "Face for removed diff lines."
+  :group 'tuned-git-status)
+
+(defface tuned-git-status-context
+  '((t :inherit magit-diff-context :extend t))
+  "Face for unchanged diff lines."
+  :group 'tuned-git-status)
+
+(defface tuned-git-status-section-highlight
+  '((t :inherit magit-section-highlight :extend t))
+  "Face for the other lines of the current section."
+  :group 'tuned-git-status)
+
+(defface tuned-git-status-hunk-heading-highlight
+  '((t :inherit magit-diff-hunk-heading-highlight :extend t))
+  "Face for hunk headings in the current section."
+  :group 'tuned-git-status)
+
+(defface tuned-git-status-added-highlight
+  '((t :inherit magit-diff-added-highlight :extend t))
+  "Face for added lines in the current section."
+  :group 'tuned-git-status)
+
+(defface tuned-git-status-removed-highlight
+  '((t :inherit magit-diff-removed-highlight :extend t))
+  "Face for removed lines in the current section."
+  :group 'tuned-git-status)
+
+(defface tuned-git-status-context-highlight
+  '((t :inherit magit-diff-context-highlight :extend t))
+  "Face for unchanged lines in the current section."
   :group 'tuned-git-status)
 
 (defun tuned-git-show-label-face (label)
@@ -150,11 +277,11 @@ The file name already appears on the section line, so drop the
 (defun tuned-git-show--diff-line-face (line)
   "Return the face for one LINE of a diff."
   (if (string-empty-p line)
-      'diff-context
+      'tuned-git-status-context
     (pcase (aref line 0)
-      (?+ 'diff-added)
-      (?- 'diff-removed)
-      (_ 'diff-context))))
+      (?+ 'tuned-git-status-added)
+      (?- 'tuned-git-status-removed)
+      (_ 'tuned-git-status-context))))
 
 (defun tuned-git-show-insert-diff (status path text)
   "Insert diff TEXT for PATH with STATUS as foldable hunk sections.
@@ -191,6 +318,19 @@ not write another module's buffer-local state."
             (push section sections)))
         sections))))
 
+(defun tuned-git-show--ref-label (ref)
+  "Return the log decoration REF, shortened and coloured by its kind.
+REF is a full name, as `--decorate=full' prints it; any other text keeps
+`tuned-git-status-ref'."
+  (pcase-let ((`(,prefix . ,face)
+               (seq-find (lambda (kind) (string-prefix-p (car kind) ref))
+                         '(("tag: refs/tags/" . tuned-git-status-tag)
+                           ("refs/heads/" . tuned-git-status-branch)
+                           ("refs/remotes/" . tuned-git-status-remote)))))
+    (if prefix
+        (propertize (substring ref (length prefix)) 'face face)
+      (propertize ref 'face 'tuned-git-status-ref))))
+
 (defun tuned-git-show-insert-commit (line)
   "Insert one LINE of `git log' in `tuned-git-core-log-format' with faces."
   (if-let* ((fields (tuned-git-core-log-fields line)))
@@ -199,15 +339,18 @@ not write another module's buffer-local state."
              (refs (seq-remove (lambda (ref)
                                  (or (string-prefix-p "HEAD -> " ref)
                                      (string-prefix-p "origin/HEAD -> " ref)
-                                     (string= ref "origin/HEAD")))
+                                     (string= ref "origin/HEAD")
+                                     ;; A remote's HEAD repeats one of its
+                                     ;; branches.
+                                     (string-match-p
+                                      "\\`refs/remotes/.*/HEAD\\(?: -> .*\\)?\\'"
+                                      ref)))
                                (split-string (nth 1 fields) ", " t)))
              (text (concat
                     (propertize hash 'face 'tuned-git-status-hash)
                     " "
                     (if refs
-                        (concat (mapconcat (lambda (ref)
-                                             (propertize ref 'face 'tuned-git-status-ref))
-                                           refs " ")
+                        (concat (mapconcat #'tuned-git-show--ref-label refs " ")
                                 " ")
                       "")
                     subject "\n")))
@@ -220,13 +363,13 @@ not write another module's buffer-local state."
    ((string-prefix-p "@@" line) 'tuned-git-status-hunk-heading)
    ((string-prefix-p "+++" line) 'diff-header)
    ((string-prefix-p "---" line) 'diff-header)
-   ((string-prefix-p "+" line) 'diff-added)
-   ((string-prefix-p "-" line) 'diff-removed)
+   ((string-prefix-p "+" line) 'tuned-git-status-added)
+   ((string-prefix-p "-" line) 'tuned-git-status-removed)
    ((string-match-p
      "\\`\\(?:diff --\\(?:git\\|cc\\|combined\\) \\|index \\|new file mode \\|deleted file mode \\|old mode \\|new mode \\|similarity index \\|dissimilarity index \\|rename \\|copy \\|Binary files \\)"
      line)
     'diff-header)
-   (t 'diff-context)))
+   (t 'tuned-git-status-context)))
 
 (defun tuned-git-show--insert-show-header-line (line)
   "Insert one LINE of a `git show' commit header with faces."

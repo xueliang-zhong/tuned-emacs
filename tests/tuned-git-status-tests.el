@@ -5,13 +5,14 @@
 
 ;; These cover the decisions the status buffer makes without running git:
 ;; which files a section acts on, how a batch is worded, the unstage
-;; fallback, the upstream split, the repository root, and which file-watch
+;; fallback, the repository root, and which file-watch
 ;; events can change the status.  The process and render behaviour is
 ;; covered by the async and jobs suites.
 
 (require 'ert)
 (require 'cl-lib)
 (require 'tuned-git-status)
+(require 'tuned-git-test-kit)
 
 (ert-deftest tuned-git-status-section-files-follows-the-kind ()
   "A section acts on its files, a file or a hunk on its own path."
@@ -32,15 +33,6 @@
   (should (equal '(("reset" "-q" "HEAD" "--" "a" "b")
                    ("rm" "--cached" "-q" "-r" "--" "a" "b"))
                  (tuned-git-status--unstage-attempts '("a" "b")))))
-
-(ert-deftest tuned-git-status-upstream-splits-remote-and-branch ()
-  "The upstream `origin/main' splits at the first slash, and no upstream gives nil."
-  (with-temp-buffer
-    (setq-local tuned-git-status--head-upstream "origin/feature/x")
-    (should (equal '("origin" . "feature/x") (tuned-git-status--upstream-parts))))
-  (with-temp-buffer
-    (setq-local tuned-git-status--head-upstream nil)
-    (should-not (tuned-git-status--upstream-parts))))
 
 (ert-deftest tuned-git-status-root-is-the-dominating-git-folder ()
   "The root is the folder that holds .git, found from a subfolder."
@@ -170,6 +162,264 @@
       (dolist (section tuned-git-status--sections)
         (should (= (line-number-at-pos (plist-get section :heading-start))
                    (gethash section lines)))))))
+
+;;; Where `F' and `p' go (lean/Tuned/GitPullTarget.lean)
+
+(defmacro tuned-git-status-tests--in (directory branch &rest body)
+  "Run BODY in a buffer on BRANCH of DIRECTORY, with a neutral git setup."
+  (declare (indent 2))
+  `(let ((process-environment (tuned-git-test--environment)))
+     (with-temp-buffer
+       (setq default-directory (file-name-as-directory ,directory))
+       (setq-local tuned-git-status--head-branch ,branch)
+       ,@body)))
+
+(defun tuned-git-status-tests--branch (repo)
+  "Return the checked-out branch of REPO."
+  (tuned-git-test-output repo "rev-parse" "--abbrev-ref" "HEAD"))
+
+(ert-deftest tuned-git-status-upstream-comes-from-the-configuration ()
+  "A local upstream with a slash is not taken for a remote and a branch."
+  (tuned-git-test-with-repo repo
+    (let ((branch (tuned-git-status-tests--branch repo)))
+      (tuned-git-status-tests--in repo branch
+        (should-not (tuned-git-status--upstream-parts)))
+      (tuned-git-test--run-ok repo "branch" "topic/base")
+      (tuned-git-test--run-ok repo "branch" "-q" "-u" "topic/base")
+      (tuned-git-status-tests--in repo branch
+        (should (equal '("." . "topic/base")
+                       (tuned-git-status--upstream-parts))))
+      (tuned-git-status-tests--in repo nil
+        (should-not (tuned-git-status--upstream-parts))))))
+
+(defun tuned-git-status-tests--job (repo branch command)
+  "Return the git arguments COMMAND would queue on BRANCH of REPO."
+  (let (job)
+    (tuned-git-status-tests--in repo branch
+      (cl-letf (((symbol-function 'tuned-git-status--enqueue)
+                 (lambda (queued) (setq job queued))))
+        (funcall command)))
+    (car (plist-get job :attempts))))
+
+(ert-deftest tuned-git-status-pull-menu-names-its-source ()
+  "Each pull names a remote and a branch and only fast-forwards."
+  (let* ((fixture (tuned-git-test-remote-with-peer))
+         (repo (plist-get fixture :repo))
+         (branch (tuned-git-status-tests--branch repo))
+         (pull (list "pull" "--no-rebase" "--ff-only" "origin"
+                     (concat "refs/heads/" branch))))
+    (unwind-protect
+        (progn
+          (should (equal pull (tuned-git-status-tests--job
+                               repo branch
+                               #'tuned-git-status-pull-from-upstream)))
+          (should (equal pull (tuned-git-status-tests--job
+                               repo branch
+                               #'tuned-git-status-pull-from-pushremote)))
+          (tuned-git-test--run-ok repo "config"
+                                  (format "branch.%s.pushRemote" branch) "fork")
+          (should (equal "fork"
+                         (nth 3 (tuned-git-status-tests--job
+                                 repo branch
+                                 #'tuned-git-status-pull-from-pushremote))))
+          (cl-letf (((symbol-function 'completing-read)
+                     (lambda (prompt &rest _)
+                       (if (string-prefix-p "Branch" prompt) "side" "origin"))))
+            (should (equal "refs/heads/side"
+                           (nth 4 (tuned-git-status-tests--job
+                                   repo branch
+                                   #'tuned-git-status-pull-elsewhere)))))
+          (tuned-git-status-tests--in repo branch
+            (should (equal (list branch)
+                           (tuned-git-status--remote-branches "origin")))))
+      (dolist (key '(:repo :peer :remote))
+        (delete-directory (plist-get fixture key) t)))))
+
+(ert-deftest tuned-git-status-pull-refuses-without-a-source ()
+  "No upstream and no push remote: a `user-error', and nothing is queued."
+  (tuned-git-test-with-repo repo
+    (let ((branch (tuned-git-status-tests--branch repo)))
+      (dolist (command '(tuned-git-status-pull-from-upstream
+                         tuned-git-status-pull-from-pushremote))
+        (should-error (tuned-git-status-tests--job repo branch command)
+                      :type 'user-error)))))
+
+(ert-deftest tuned-git-status-pull-never-rebases-or-merges ()
+  "A diverged branch stays where it is, even with `pull.rebase' set."
+  (let* ((fixture (tuned-git-test-remote-with-peer))
+         (repo (plist-get fixture :repo))
+         (branch (tuned-git-status-tests--branch repo)))
+    (unwind-protect
+        (progn
+          (tuned-git-test--run-ok repo "config" "pull.rebase" "true")
+          (tuned-git-test--run-ok repo "commit" "-qam" "local")
+          (let ((head (tuned-git-test-output repo "rev-parse" "HEAD")))
+            (should-not
+             (zerop (apply #'tuned-git-test--run repo
+                           (tuned-git-status-tests--job
+                            repo branch #'tuned-git-status-pull-from-upstream))))
+            (should (equal head (tuned-git-test-output repo "rev-parse" "HEAD")))))
+      (dolist (key '(:repo :peer :remote))
+        (delete-directory (plist-get fixture key) t)))))
+
+;;; The sections that arrive late (lean/Tuned/GitStatusExtras.lean)
+
+(defconst tuned-git-status-tests--kinds '(merge stash unpushed unpulled))
+
+(defun tuned-git-status-tests--answer (kind load)
+  "Answer the read for KIND as load number LOAD."
+  (tuned-git-status--extra-answer
+   (current-buffer) kind (format "abc%d\t\t%s of %d\n" load kind load) 0))
+
+(defun tuned-git-status-tests--shown (kind)
+  "Return the load whose KIND section is on screen, or nil."
+  (save-excursion
+    (goto-char (point-min))
+    (and (re-search-forward (format "%s of \\([0-9]+\\)" kind) nil t)
+         (string-to-number (match-string 1)))))
+
+(defun tuned-git-status-tests--permutations (list)
+  "Return every order of LIST."
+  (if (null list)
+      '(nil)
+    (seq-mapcat (lambda (item)
+                  (mapcar (lambda (rest) (cons item rest))
+                          (tuned-git-status-tests--permutations
+                           (remq item list))))
+                list)))
+
+(ert-deftest tuned-git-status-extra-sections-arrive-in-any-order ()
+  "In every order of the core and extra answers: nothing is drawn before the
+core, nothing leaves the screen or goes back, and it ends on the newest load."
+  (dolist (order (tuned-git-status-tests--permutations
+                  (cons 'core tuned-git-status-tests--kinds)))
+    (with-temp-buffer
+      (tuned-git-status-mode)
+      (dolist (load '(1 2))
+        (let ((seen (mapcar #'tuned-git-status-tests--shown
+                            tuned-git-status-tests--kinds)))
+          (dolist (event order)
+            (if (eq event 'core)
+                (tuned-git-status-tests--render
+                 "## main...origin/main\0 M f.c\0" '("unstaged:f.c"))
+              (tuned-git-status-tests--answer event load))
+            (when (and (= load 1) (not tuned-git-status--sections))
+              (should (= (buffer-size) 0)))
+            (let ((now (mapcar #'tuned-git-status-tests--shown
+                               tuned-git-status-tests--kinds)))
+              (cl-mapc (lambda (before after)
+                         (when before
+                           (should after)
+                           (should (>= after before))))
+                       seen now)
+              (setq seen now))))
+        (dolist (kind tuned-git-status-tests--kinds)
+          (should (eql load (tuned-git-status-tests--shown kind))))
+        ;; The merge line is under the head, the lists are in their order
+        ;; before the recent commits.
+        (should (string-match-p
+                 (concat "\\`Head:.*\nMerge: +origin/main merge of [0-9]\n\n"
+                         "\\(?:.\\|\n\\)*Stashes (1)\\(?:.\\|\n\\)*Unpushed commits (1)"
+                         "\\(?:.\\|\n\\)*Unpulled commits (1)"
+                         "\\(?:.\\|\n\\)*Recent commits")
+                 (buffer-string)))))))
+
+(ert-deftest tuned-git-status-extra-section-in-place-equals-a-render ()
+  "Drawing a late section gives the text and sections a full render gives."
+  (let (late)
+    (with-temp-buffer
+      (tuned-git-status-mode)
+      (tuned-git-status-tests--render "## main...origin/main\0 M f.c\0" '("unstaged:f.c"))
+      (mapc (lambda (kind) (tuned-git-status-tests--answer kind 1))
+            '(unpulled merge stash unpushed))
+      (setq late (list (buffer-string)
+                       (sort (tuned-git-status-tests--sections)
+                             (lambda (a b) (< (nth 3 a) (nth 3 b))))))
+      (tuned-git-status-tests--render "## main...origin/main\0 M f.c\0" '("unstaged:f.c"))
+      (should (equal (car late) (buffer-string)))
+      (should (equal (cadr late)
+                     (sort (tuned-git-status-tests--sections)
+                           (lambda (a b) (< (nth 3 a) (nth 3 b)))))))))
+
+(ert-deftest tuned-git-status-extra-section-leaves-point-on-its-line ()
+  "Point below a section that appears, changes or goes stays on its text."
+  (with-temp-buffer
+    (tuned-git-status-mode)
+    (tuned-git-status-tests--render "## main\0 M f.c\0" '("unstaged:f.c"))
+    (re-search-forward "^Recent commits")
+    (beginning-of-line)
+    (dolist (output '("a1\t\tone\n" "a1\t\tone\nb2\t\ttwo\n" ""))
+      (tuned-git-status--extra-answer (current-buffer) 'stash output 0)
+      (should (looking-at-p "Recent commits")))
+    (tuned-git-status--extra-answer (current-buffer) 'unpushed "" 128)
+    (should-not (string-match-p "Unpushed" (buffer-string)))))
+
+(ert-deftest tuned-git-status-lists-stashes-and-unpushed-and-unpulled ()
+  "The real reads fill the three sections."
+  (let* ((fixture (tuned-git-test-remote-with-peer))
+         (repo (plist-get fixture :repo))
+         (tuned-git-status-auto-refresh nil)
+         (process-environment (tuned-git-test--environment))
+         buffer)
+    (unwind-protect
+        (progn
+          (tuned-git-test--run-ok repo "fetch" "-q")
+          (tuned-git-test--run-ok repo "commit" "-qam" "mine")
+          (with-temp-file (expand-file-name "file-0.txt" repo) (insert "wip\n"))
+          (tuned-git-test--run-ok repo "stash" "push" "-qm" "wip")
+          (let ((default-directory (file-name-as-directory repo)))
+            (tuned-git-status t)
+            (setq buffer (tuned-git-status--buffer-for-root repo)))
+          (tuned-git-test-wait-for-status buffer)
+          (with-current-buffer buffer
+            (dolist (expected '("Merge:    origin/" "Stashes (1)" "stash@{0}" "Unpushed commits (1)"
+                                "Unpulled commits (1)" "from the peer"))
+              (should (string-search expected (buffer-string))))))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (dolist (key '(:repo :peer :remote))
+        (delete-directory (plist-get fixture key) t)))))
+
+;;; The current section
+
+(defun tuned-git-status-tests--highlight ()
+  "Return the highlighted text and the faces over it, after a command."
+  (tuned-git-status--highlight)
+  (let ((overlays (sort (copy-sequence tuned-git-status--highlights)
+                        (lambda (a b) (< (overlay-start a) (overlay-start b))))))
+    (cons (mapconcat (lambda (overlay)
+                       (buffer-substring-no-properties
+                        (overlay-start overlay) (overlay-end overlay)))
+                     overlays "")
+          (mapcar (lambda (overlay) (overlay-get overlay 'face)) overlays))))
+
+(ert-deftest tuned-git-status-highlights-what-a-key-would-act-on ()
+  "A file takes its diff, a hunk only itself, each line in its brighter face."
+  (with-temp-buffer
+    (tuned-git-status-mode)
+    (tuned-git-status-tests--render "## main\0 M f.c\0" '("unstaged:f.c"))
+    (tuned-git-status--extra-answer (current-buffer) 'stash
+                                    "a1\t\tone\nb2\t\ttwo\n" 0)
+    ;; A theme may give the section highlight as `hl-line'.
+    (should (facep 'hl-line))
+    (re-search-forward "f\\.c")
+    (tuned-git-status-toggle)
+    (should (string-prefix-p "modified   f.c\n@@ -1 +1 @@"
+                             (car (tuned-git-status-tests--highlight))))
+    (re-search-forward "^@@ -9")
+    (should (equal (cons "@@ -9 +9 @@\n context\n+added\n"
+                         '(tuned-git-status-hunk-heading-highlight
+                           tuned-git-status-context-highlight
+                           tuned-git-status-added-highlight))
+                   (tuned-git-status-tests--highlight)))
+    ;; In a list of commits a line stands for itself; its title for all.
+    (re-search-forward "two")
+    (should (equal "b2 two\n" (car (tuned-git-status-tests--highlight))))
+    (re-search-backward "^Stashes")
+    (should (equal "Stashes (2)\na1 one\nb2 two\n"
+                   (car (tuned-git-status-tests--highlight))))
+    ;; The head belongs to no section.
+    (goto-char (point-min))
+    (should (equal "" (car (tuned-git-status-tests--highlight))))))
 
 (provide 'tuned-git-status-tests)
 ;;; tuned-git-status-tests.el ends here

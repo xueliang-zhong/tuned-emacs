@@ -7,8 +7,8 @@
 
 ;;; Commentary:
 ;; `tuned-git-status' shows a Magit-like status without loading Magit:
-;; the head, untracked/unstaged/staged files with their diff hunks, and
-;; recent commits.  The git commands run asynchronously; while they run an
+;; the head, untracked/unstaged/staged files with their diff hunks, stashes,
+;; unpushed and unpulled commits, and recent commits.  The git commands run asynchronously; while they run an
 ;; animated ASCII spinner fills the buffer, then it is replaced by the
 ;; status.  The buffer is read-only, `g' refreshes it and `q' quits it.
 ;; Sections fold like Magit's (TAB toggles the file or hunk at point,
@@ -18,7 +18,7 @@
 ;; uses the same faces.  `p' opens a push menu like Magit's `Push <branch>
 ;; to': the labelled keymap is shown at once, without which-key's idle
 ;; delay, with `p' for the push remote, `u' for the upstream and `e' for
-;; anywhere else.  `C-c C-k' stops the running push, pull, fetch or other
+;; anywhere else.  `F' opens the same kind of menu to pull from.  `C-c C-k' stops the running push, pull, fetch or other
 ;; write (`C-u' also drops the waiting ones).
 ;;
 ;; The Git processes, the parsing and the write queue live in
@@ -45,6 +45,8 @@
 ;; `load-staged', and the staging and push operations in the write queue of
 ;; the repository, which tuned-git-core owns and the G commands share.
 ;; `git show' runs in the commit buffer's slot `show' in tuned-git-show.
+;; The extra sections have their own reads, in `load-merge', `load-stash',
+;; `load-unpushed' and `load-unpulled'.
 
 (defvar-local tuned-git-status--queue-action nil
   "What the queued operation is doing, for the mode line.")
@@ -76,6 +78,23 @@ It is the section at point when a refresh starts, with :heading-line
 added (the line number before the buffer is emptied) and
 :point-offset (the distance into the section when point was inside
 it rather than on its heading).")
+
+(defconst tuned-git-status--extra-kinds
+  `((merge nil "log" "--no-color" "--decorate=full" "-n" "1"
+           ,tuned-git-core-log-format "@{upstream}")
+    (stash "Stashes" "stash" "list" "--format=%h%x09%x09%gd %gs")
+    (unpushed "Unpushed commits" "log" "--no-color" "--decorate=full"
+              "-n" "256" ,tuned-git-core-log-format "@{upstream}..HEAD")
+    (unpulled "Unpulled commits" "log" "--no-color" "--decorate=full"
+              "-n" "256" ,tuned-git-core-log-format "HEAD..@{upstream}"))
+  "The sections read after the status, as (KIND TITLE . GIT-ARGUMENTS).
+`merge' is the one line under the head, naming the upstream and its newest
+commit.  The others appear in this order, just before the recent commits.")
+
+(defvar-local tuned-git-status--extra-output nil
+  "Alist of extra section KIND to the last output its read gave.
+A render paints these at once, so a refresh takes no section away while
+its read runs again.  See lean/Tuned/GitStatusExtras.lean.")
 
 (defvar-local tuned-git-status--head-branch nil
   "Branch of the last render, or nil for a detached HEAD.")
@@ -228,6 +247,128 @@ diff text."
       (plist-put section :content-end (point))
       (push section tuned-git-status--sections))
     (insert "\n")))
+
+(defun tuned-git-status--insert-merge ()
+  "Insert the `Merge:' line at point, if the upstream's commit was read."
+  (when-let* ((upstream tuned-git-status--head-upstream)
+              (output (alist-get 'merge tuned-git-status--extra-output))
+              (fields (tuned-git-core-log-fields
+                       (car (split-string output "\n")))))
+    (let ((start (point))
+          ;; The commit's decorations tell a local upstream from a remote one.
+          (face (if (member (concat "refs/heads/" upstream)
+                            (split-string (nth 1 fields) ", \\| -> " t))
+                    'tuned-git-status-branch
+                  'tuned-git-status-remote)))
+      (insert (propertize
+               (concat (propertize "Merge:" 'face 'bold) "    "
+                       (propertize upstream 'face face)
+                       " " (nth 2 fields) "\n")
+               'tuned-git-status-commit (nth 0 fields)))
+      (push (list :key "section:merge" :kind 'section :status 'merge
+                  :heading-start start
+                  :content-start (point) :content-end (point))
+            tuned-git-status--sections))))
+
+(defun tuned-git-status--insert-extra (kind)
+  "Insert the extra section KIND at point, if its last read listed anything."
+  (if (eq kind 'merge)
+      (tuned-git-status--insert-merge)
+    (tuned-git-status--insert-list kind)))
+
+(defun tuned-git-status--insert-list (kind)
+  "Insert the titled list of extra section KIND at point, unless it is empty."
+  (when-let* ((output (alist-get kind tuned-git-status--extra-output))
+              (lines (split-string output "\n" t)))
+    (let ((section (list :key (format "section:%s" kind)
+                         :kind 'section
+                         :status kind
+                         :heading-start (point))))
+      (insert (propertize (format "%s (%d)\n"
+                                  (car (alist-get kind tuned-git-status--extra-kinds))
+                                  (length lines))
+                          'face 'tuned-git-status-heading))
+      (plist-put section :content-start (point))
+      (mapc #'tuned-git-show-insert-commit lines)
+      (plist-put section :content-end (point))
+      (push section tuned-git-status--sections)
+      (insert "\n"))))
+
+(defun tuned-git-status--whole-section (kind)
+  "Return the section of KIND that is not a file or a hunk, or nil."
+  (seq-find (lambda (section)
+              (and (eq (plist-get section :kind) 'section)
+                   (eq (plist-get section :status) kind)))
+            tuned-git-status--sections))
+
+(defun tuned-git-status--redraw-extra (kind)
+  "Replace the extra section KIND on screen, leaving every view in place.
+Point, each window's point and its first line keep their text; one that was
+inside the section keeps its distance into it, as far as that still exists."
+  (let* ((old (tuned-git-status--whole-section kind))
+         (merge (eq kind 'merge))
+         ;; Where it goes: the merge line under the head, a list before the
+         ;; next section that is on screen.
+         (start (cond
+                 (old (plist-get old :heading-start))
+                 (merge (save-excursion
+                          (goto-char (point-min))
+                          (line-beginning-position 2)))
+                 (t (plist-get
+                     (seq-some #'tuned-git-status--whole-section
+                               (append (cdr (memq kind (mapcar
+                                                        #'car
+                                                        tuned-git-status--extra-kinds)))
+                                       '(log)))
+                     :heading-start))))
+         ;; A list is followed by one blank line.
+         (end (cond ((not old) start)
+                    (merge (plist-get old :content-end))
+                    (t (1+ (plist-get old :content-end)))))
+         (windows (get-buffer-window-list (current-buffer) nil t))
+         (point (point))
+         (views (mapcar (lambda (window)
+                          (list window (window-point window) (window-start window)))
+                        windows))
+         (inhibit-read-only t)
+         length)
+    (when old
+      (setq tuned-git-status--sections (remq old tuned-git-status--sections))
+      (delete-region start end)
+      (tuned-git-status--shift end (- start end)))
+    ;; Make room in the section list first, then add the new section.
+    (let ((others tuned-git-status--sections)
+          added)
+      (setq tuned-git-status--sections nil)
+      (goto-char start)
+      (tuned-git-status--insert-extra kind)
+      (setq added tuned-git-status--sections
+            length (- (point) start)
+            tuned-git-status--sections others)
+      (tuned-git-status--shift start length)
+      (setq tuned-git-status--sections (append added others)))
+    (tuned-git-status--apply-folds)
+    (cl-flet ((moved (position)
+                (cond ((< position start) position)
+                      ((>= position end) (+ position (- length (- end start))))
+                      (t (+ start (min (- position start) (max 0 (1- length))))))))
+      (goto-char (moved point))
+      (pcase-dolist (`(,window ,window-point ,window-start) views)
+        (set-window-start window (moved window-start) t)
+        (set-window-point window (moved window-point))))
+    (tuned-git-status--highlight)))
+
+(defun tuned-git-status--extra-answer (buffer kind output code)
+  "Take the OUTPUT and exit CODE of the read for extra section KIND in BUFFER.
+A failure means there is nothing to list: `@{upstream}' does not exist
+without an upstream.  Before the first render the answer is only kept."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (let ((text (if (zerop code) output "")))
+        (unless (equal text (or (alist-get kind tuned-git-status--extra-output) ""))
+          (setf (alist-get kind tuned-git-status--extra-output) text)
+          (when tuned-git-status--sections
+            (tuned-git-status--redraw-extra kind)))))))
 
 (defun tuned-git-status--expanded-p (section)
   "Return non-nil when SECTION is unfolded."
@@ -481,6 +622,62 @@ ends its loader here; opening it later refreshes it anyway."
         (tuned-spinner-mode-line-stop)))))
 
 ;; ============================================================
+;; The current section
+;; ============================================================
+;; Like Magit, the section `s', `u' and `X' would act on is drawn brighter.
+;; Overlays on top of the text do it, so nothing is redrawn and they move only
+;; when the section does.
+
+(defconst tuned-git-status--highlight-faces
+  '((tuned-git-status-hunk-heading . tuned-git-status-hunk-heading-highlight)
+    (tuned-git-status-added . tuned-git-status-added-highlight)
+    (tuned-git-status-removed . tuned-git-status-removed-highlight)
+    (tuned-git-status-context . tuned-git-status-context-highlight))
+  "The highlighted face of each diff face.
+Other text takes `tuned-git-status-section-highlight'.")
+
+(defvar-local tuned-git-status--highlights nil
+  "Overlays drawing the current section.")
+
+(defvar-local tuned-git-status--highlighted nil
+  "What `tuned-git-status--highlights' cover: (START END TICK), or nil.")
+
+(defun tuned-git-status--highlight-bounds ()
+  "Return (START . END) of the text to highlight for point, or nil.
+In a list of commits, a commit's line stands for itself."
+  (when-let* ((section (tuned-git-status--section-at-point)))
+    (if (and (eq (plist-get section :kind) 'section)
+             (memq (plist-get section :status) '(log stash unpushed unpulled))
+             (>= (point) (plist-get section :content-start)))
+        (cons (line-beginning-position) (line-beginning-position 2))
+      (cons (plist-get section :heading-start)
+            (plist-get section :content-end)))))
+
+(defun tuned-git-status--highlight ()
+  "Highlight the section at point, if it is not highlighted already."
+  (let* ((bounds (tuned-git-status--highlight-bounds))
+         (state (and bounds (list (car bounds) (cdr bounds)
+                                  (buffer-chars-modified-tick)))))
+    (unless (equal state tuned-git-status--highlighted)
+      (mapc #'delete-overlay tuned-git-status--highlights)
+      (setq tuned-git-status--highlights nil
+            tuned-git-status--highlighted state)
+      (when bounds
+        (let ((position (car bounds)))
+          (while (< position (cdr bounds))
+            (let* ((next (next-single-property-change
+                          position 'face nil (cdr bounds)))
+                   (overlay (make-overlay position next)))
+              (overlay-put overlay 'face
+                           (alist-get (get-text-property position 'face)
+                                      tuned-git-status--highlight-faces
+                                      'tuned-git-status-section-highlight))
+              ;; Below the region and isearch.
+              (overlay-put overlay 'priority -50)
+              (push overlay tuned-git-status--highlights)
+              (setq position next))))))))
+
+;; ============================================================
 ;; Operations
 ;; ============================================================
 
@@ -627,11 +824,18 @@ The git work runs in the background; the status refreshes when it is done."
       (user-error "No branch is checked out")))
 
 (defun tuned-git-status--upstream-parts ()
-  "Return (REMOTE . BRANCH) for the current branch's upstream, or nil."
-  (when-let* ((upstream tuned-git-status--head-upstream)
-              (slash (string-match "/" upstream)))
-    (cons (substring upstream 0 slash)
-          (substring upstream (1+ slash)))))
+  "Return (REMOTE . BRANCH) for the current branch's upstream, or nil.
+Both come from git's configuration.  The upstream name in the status output
+cannot be split: the local branch \"topic/base\" reads like the branch
+\"base\" of a remote \"topic\".  A local upstream has the remote \".\"."
+  (when-let* ((branch tuned-git-status--head-branch)
+              (remote (tuned-git-core-git-string
+                       default-directory "config" "--get"
+                       (format "branch.%s.remote" branch)))
+              (merge (tuned-git-core-git-string
+                      default-directory "config" "--get"
+                      (format "branch.%s.merge" branch))))
+    (cons remote (string-remove-prefix "refs/heads/" merge))))
 
 (defun tuned-git-status--push-remote (branch)
   "Return the remote BRANCH pushes to, or nil when none is configured.
@@ -722,7 +926,8 @@ shows a loader while git talks to the remote, and the status refreshes
 once it is done: new remote branches show up in the Head line."
   (interactive)
   (let* ((parts (tuned-git-status--upstream-parts))
-         (remote (car-safe parts)))
+         ;; "." is this repository: there is nothing to fetch from it.
+         (remote (unless (equal (car parts) ".") (car parts))))
     (tuned-git-status--enqueue
      (list :root default-directory
            :attempts (list (if remote (list "fetch" remote) '("fetch")))
@@ -731,21 +936,67 @@ once it is done: new remote branches show up in the Head line."
                          (format "Fetching from %s" remote)
                        "Fetching")))))
 
-(defun tuned-git-status-pull ()
-  "Fast-forward the current branch from its upstream, in the background.
-This is `F'.  It only fast-forwards (`--ff-only'): a diverged branch
-fails with git's message instead of opening a merge editor the
+(defun tuned-git-status--pull (remote source)
+  "Fast-forward the current branch from the branch SOURCE of REMOTE.
+The pull only fast-forwards, whatever `pull.rebase' says: a diverged
+branch fails with git's message instead of opening a merge editor the
 background process cannot show, or creating a merge commit unasked."
-  (interactive)
-  (let* ((branch (tuned-git-status--push-branch))
-         (upstream tuned-git-status--head-upstream))
-    (unless upstream
-      (user-error "No upstream to pull %s from" branch))
+  (let ((from (if (equal remote ".") source (concat remote "/" source))))
     (tuned-git-status--enqueue
      (list :root default-directory
-           :attempts (list (list "pull" "--ff-only"))
-           :action (format "Pulled %s" upstream)
-           :progress (format "Pulling from %s" upstream)))))
+           :attempts (list (list "pull" "--no-rebase" "--ff-only" remote
+                                 (concat "refs/heads/" source)))
+           :action (format "Pulled %s" from)
+           :progress (format "Pulling from %s" from)))))
+
+(defun tuned-git-status-pull-from-pushremote ()
+  "Pull the current branch's namesake from its push remote.
+This is `p' in the pull menu."
+  (interactive)
+  (let* ((branch (tuned-git-status--push-branch))
+         (remote (tuned-git-status--push-remote branch)))
+    (unless remote
+      (user-error "No push remote to pull %s from" branch))
+    (tuned-git-status--pull remote branch)))
+
+(defun tuned-git-status-pull-from-upstream ()
+  "Pull the current branch from its upstream.
+This is `u' in the pull menu."
+  (interactive)
+  (let* ((branch (tuned-git-status--push-branch))
+         (parts (tuned-git-status--upstream-parts)))
+    (unless parts
+      (user-error "No upstream to pull %s from" branch))
+    (tuned-git-status--pull (car parts) (cdr parts))))
+
+(defun tuned-git-status--remote-branches (remote)
+  "Return the branch names last fetched from REMOTE."
+  (let ((prefix (format "refs/remotes/%s/" remote)))
+    (delete "HEAD"
+            (mapcar (lambda (ref) (string-remove-prefix prefix ref))
+                    (split-string
+                     (or (tuned-git-core-git-string
+                          default-directory "for-each-ref"
+                          "--format=%(refname)" prefix)
+                         "")
+                     "\n" t)))))
+
+(defun tuned-git-status-pull-elsewhere ()
+  "Pull into the current branch from a remote and branch chosen now.
+This is `e' in the pull menu."
+  (interactive)
+  (let* ((branch (tuned-git-status--push-branch))
+         (remotes (tuned-git-status--remotes)))
+    (unless remotes
+      (user-error "No Git remotes"))
+    (let* ((remote (completing-read (format "Pull into %s from remote: " branch)
+                                    remotes nil t))
+           (source (completing-read
+                    (format "Branch of %s: " remote)
+                    (tuned-git-status--remote-branches remote))))
+      (when (string-empty-p source)
+        (user-error "No remote branch to pull from"))
+      (tuned-git-status--pull remote source))))
 
 ;;;###autoload
 (defun tuned-git-status-cancel (&optional all)
@@ -774,10 +1025,37 @@ PUSH and UPSTREAM are the refs the menu shows next to `p' and `u'."
                               #'tuned-git-status-push-elsewhere))
     map))
 
-(defun tuned-git-status--hide-push-menu ()
-  "Hide what `tuned-git-status-push' drew, when which-key drew it."
+(defun tuned-git-status--pull-menu (push upstream)
+  "Return a pull source keymap.
+PUSH and UPSTREAM are the refs the menu shows next to `p' and `u'."
+  (let ((map (make-sparse-keymap)))
+    (keymap-set map "p" (cons (format "pull from %s" (or push "push remote"))
+                              #'tuned-git-status-pull-from-pushremote))
+    (keymap-set map "u" (cons (format "pull from %s" (or upstream "upstream"))
+                              #'tuned-git-status-pull-from-upstream))
+    (keymap-set map "e" (cons "pull from elsewhere"
+                              #'tuned-git-status-pull-elsewhere))
+    map))
+
+(defun tuned-git-status--hide-menu ()
+  "Hide what the push or pull menu drew, when which-key drew it."
   (when (fboundp 'which-key--hide-popup)
     (which-key--hide-popup)))
+
+(defun tuned-git-status--show-menu (title verb make-map)
+  "Show a push or pull menu at once, headed TITLE.
+MAKE-MAP builds its keymap from the push ref and the upstream of the current
+branch.  VERB words the echo-area fallback without which-key."
+  (let* ((branch (tuned-git-status--push-branch))
+         (remote (tuned-git-status--push-remote branch))
+         (push (and remote (concat remote "/" branch)))
+         (upstream tuned-git-status--head-upstream)
+         (map (funcall make-map push upstream)))
+    (set-transient-map map nil #'tuned-git-status--hide-menu)
+    (if (and (require 'which-key nil t) (fboundp 'which-key--show-keymap))
+        (which-key--show-keymap (format title branch) map nil nil t)
+      (message "%s: p %s, u %s, e elsewhere" (format verb branch)
+               (or push "push remote") (or upstream "upstream")))))
 
 (defun tuned-git-status-push ()
   "Choose where to push, like Magit's `Push <branch> to'.
@@ -785,16 +1063,16 @@ The menu appears at once, without which-key's idle delay, and shows
 the push remote and the upstream from the last render.  The chosen
 push runs in the background queue."
   (interactive)
-  (let* ((branch (tuned-git-status--push-branch))
-         (remote (tuned-git-status--push-remote branch))
-         (push (and remote (concat remote "/" branch)))
-         (upstream tuned-git-status--head-upstream)
-         (map (tuned-git-status--push-menu push upstream)))
-    (set-transient-map map nil #'tuned-git-status--hide-push-menu)
-    (if (and (require 'which-key nil t) (fboundp 'which-key--show-keymap))
-        (which-key--show-keymap (format "Push %s to" branch) map nil nil t)
-      (message "Push %s to: p %s, u %s, e elsewhere"
-               branch (or push "push remote") (or upstream "upstream")))))
+  (tuned-git-status--show-menu "Push %s to" "Push %s to"
+                               #'tuned-git-status--push-menu))
+
+(defun tuned-git-status-pull ()
+  "Choose where to pull the current branch from.
+This is `F', a menu shaped like the push menu.  Every choice only
+fast-forwards and runs in the background queue."
+  (interactive)
+  (tuned-git-status--show-menu "Pull into %s from" "Pull into %s from"
+                               #'tuned-git-status--pull-menu))
 
 
 (defun tuned-git-status--hunk-line (section)
@@ -894,7 +1172,9 @@ LOG-CODE and STATUS-CODE are the exit codes of the git commands."
                 "     "
                 (propertize branch 'face 'tuned-git-status-branch)
                 (if (string= subject "") "" (concat " " subject))
-                "\n\n")
+                "\n")
+        (tuned-git-status--insert-extra 'merge)
+        (insert "\n")
         (tuned-git-status--insert-files "Untracked files" 'untracked
                                            (nth 2 entries) diffs)
         (tuned-git-status--insert-files "Unstaged changes" 'unstaged
@@ -906,6 +1186,8 @@ LOG-CODE and STATUS-CODE are the exit codes of the git commands."
                    (null (nth 2 entries)))
           (insert (propertize "Working tree clean\n\n"
                               'face 'tuned-git-status-comment)))
+        (dolist (kind '(stash unpushed unpulled))
+          (tuned-git-status--insert-extra kind))
         (let ((section (list :key "section:log"
                              :kind 'section
                              :status 'log
@@ -928,6 +1210,7 @@ LOG-CODE and STATUS-CODE are the exit codes of the git commands."
         (tuned-git-status--apply-folds)
         (setq buffer-read-only t)
         (tuned-git-status--restore-point)
+        (tuned-git-status--highlight)
         (when first
           (message "Git status ready: %s" (buffer-name buffer)))))))
 
@@ -952,7 +1235,8 @@ starts four processes instead of over fifty."
   (let ((results (make-hash-table :test #'eq))
         (pending 4))
     (with-current-buffer buffer
-      (dolist (spec `((log "log" "--no-color" "-n" "10" ,tuned-git-core-log-format)
+      (dolist (spec `((log "log" "--no-color" "--decorate=full" "-n" "10"
+                           ,tuned-git-core-log-format)
                       (status "status" "--porcelain=v1" "--branch" "-z")
                       (unstaged "diff" "--no-color" "--no-ext-diff")
                       (staged "diff" "--cached" "--no-color" "--no-ext-diff")))
@@ -971,7 +1255,18 @@ starts four processes instead of over fifty."
                  (tuned-git-status--render
                   buffer (car log) (car status) (cdr log) (cdr status)
                   (tuned-git-status--diffs (car (gethash 'unstaged results))
-                                        (car (gethash 'staged results)))))))))))))
+                                        (car (gethash 'staged results)))))))))))
+    ;; The extra sections come after, one read each; the status on screen
+    ;; does not wait for them.
+    (with-current-buffer buffer
+      (pcase-dolist (`(,kind ,_title . ,args) tuned-git-status--extra-kinds)
+        (tuned-async-run
+         :name (format "git-status-%s" kind)
+         :command (tuned-git-core-git-command args)
+         :directory root
+         :slot (intern (format "load-%s" kind))
+         :on-done (lambda (output code)
+                    (tuned-git-status--extra-answer buffer kind output code)))))))
 
 ;; ============================================================
 ;; Mode and entry point
@@ -999,11 +1294,15 @@ starts four processes instead of over fifty."
 (define-derived-mode tuned-git-status-mode special-mode "Git-Status"
   "Major mode for `tuned-git-status' buffers."
   (require 'diff-mode)
+  ;; Some themes colour the current section by inheriting `hl-line', which
+  ;; has no colour until its library is loaded.
+  (require 'hl-line)
   (unless (hash-table-p tuned-git-status--expanded)
     (setq tuned-git-status--expanded (make-hash-table :test #'equal)))
   ;; The loader slot sits at the left edge of the mode line, where a
   ;; narrow split window still shows it.
   (tuned-spinner-mode-line-install)
+  (add-hook 'post-command-hook #'tuned-git-status--highlight nil t)
   (setq-local revert-buffer-function
               (lambda (_ignore-auto _noconfirm)
                 (tuned-git-status))))
@@ -1212,7 +1511,7 @@ file or hunk at point, S-TAB toggles every file diff.  `s' stages
 the hunk, file or section at point, `u' unstages it, `X' discards
 it after confirmation, and `S'/`U' stage or unstage everything.
 `p' opens the push menu at once: `p' pushes to the push remote, `u' to
-the upstream and `e' elsewhere.  `RET' opens the file at the hunk line,
+the upstream and `e' elsewhere.  `F' opens the pull menu, with the same keys.  `RET' opens the file at the hunk line,
 or shows the commit at point."
   (interactive)
   (let* ((root (tuned-git-status--root))
