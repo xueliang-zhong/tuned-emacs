@@ -338,7 +338,7 @@
 	:spec
 	("Tuned.Spec.comp_results_never_go_back"
 	 "Tuned.Spec.comp_results_nothing_after_kill")
-	:level "spec" :deps
+	:level "diff" :deps
 	("tuned-async-slot" "tuned-async-abort" "tuned-async-live-p"
 	 "tuned-async--finish-one")
 	:fingerprint

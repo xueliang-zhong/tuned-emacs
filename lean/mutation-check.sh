@@ -354,5 +354,27 @@ assert old in text, "mutation site not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, '(max 12 (/ width 3))', 1))
 PY
 expect_caught "the buffer name is cut shorter" tuned-pure-model-tests.el
+reset_lisp
+
+python3 - "$tmp/lisp/tuned-async.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '      (tuned-async-abort old))'
+assert old in text, "mutation site not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, '      (ignore old))', 1))
+PY
+expect_caught "a newer run leaves the older one running" tuned-pure-model-tests.el
+reset_lisp
+
+python3 - "$tmp/lisp/tuned-async.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "  (eq (tuned-async-status proc) 'running))"
+assert old in text, "mutation site not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, '  (process-live-p proc))', 1))
+PY
+expect_caught "an exited task is taken for finished" tuned-pure-model-tests.el
 
 echo "all mutations caught"

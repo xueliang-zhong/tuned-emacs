@@ -4,8 +4,9 @@
 Each part is a state machine whose events may arrive in any order.  A
 property that holds is proved for every event list; one that does not is
 given as a shortest event list that breaks it.  The models follow the Lisp as
-it is.  A `Design` namespace proves a rule the Lisp does not have yet.
-`lean/COMPOSITION.md` names the properties.
+it is now.  Where a proof found a fault that has been fixed, the old rule and
+its counterexample are kept beside the new one (`SharedClock.step` and `Now`,
+`Width.loaderEnd` and `Design`).  `lean/COMPOSITION.md` names the properties.
 -/
 
 namespace Tuned.Composition

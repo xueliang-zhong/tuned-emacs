@@ -499,6 +499,29 @@ def renderSpell (line : String) : String :=
       | none => "none"
   | _ => "?"
 
+/-- Events `request`, `cancel`, `kill` and a number, the end flow of that
+request; after each, `<current>/<delivered, newest first>`. -/
+def renderResults (line : String) : String :=
+  let parse : String → Option Tuned.Composition.Results.Event
+    | "request" => some .request
+    | "cancel" => some .cancel
+    | "kill" => some .killBuffer
+    | n => n.toNat?.map .finish
+  match (line.splitOn ",").mapM parse with
+  | none => "?"
+  | some events =>
+      let render (s : Tuned.Composition.Results.State) : String :=
+        let current := match s.current with
+          | some n => toString n
+          | none => "-"
+        current ++ "/" ++ ".".intercalate (s.delivered.map toString)
+      let (_, out) := events.foldl
+        (fun (state, out) event =>
+          let next := Tuned.Composition.Results.step state event
+          (next, out ++ [render next]))
+        (Tuned.Composition.Results.start, ([] : List String))
+      ";".intercalate out
+
 def parsePad (line : String) : Option (Nat × String) :=
   match splitTabs line with
   | [width, text] => (parseNat width).map fun n => (n, text)
@@ -676,6 +699,7 @@ def main (args : List String) : IO Unit := do
   | "subject" => runLines text fun line => IO.println (renderSubject line)
   | "splitdiff" => runLines text fun line => IO.println (renderSplit line)
   | "spell" => runLines text fun line => IO.println (renderSpell line)
+  | "results" => runLines text fun line => IO.println (renderResults line)
   | "open" => runLines text fun line => IO.println (renderOpen line)
   | "adopt" => runLines text fun line => IO.println (renderAdopt line)
   | "left" => runLines text fun line => IO.println (renderLeft line)

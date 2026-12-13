@@ -28,6 +28,7 @@
 (require 'tuned-org-babel-async)
 (require 'tuned-worker)
 (require 'tuned-help)
+(require 'tuned-async)
 (require 'tuned-git-core)
 (require 'tuned-git-show)
 (require 'tuned-lookup)
@@ -717,6 +718,132 @@ The caller must delete the file."
             (push (if found (number-to-string (plist-get (car found) :pos)) "none")
                   expected)))))
     (tuned-pure-model--compare "spell" (nreverse cases) (nreverse expected))))
+
+;;; Results of one `:slot', against real processes
+
+(defun tuned-pure-model--wait (predicate)
+  "Run processes until PREDICATE holds, failing after 20 seconds."
+  (let ((deadline (+ (float-time) 20)))
+    (while (not (funcall predicate))
+      (when (> (float-time) deadline)
+        (ert-fail "a child Emacs did not finish"))
+      (accept-process-output nil 0.01))))
+
+(defun tuned-pure-model--exit-unnoticed (proc)
+  "Let PROC exit without running its sentinel, when the platform can tell.
+Nothing here waits for output, so no end flow runs.  Where an exit is only
+noticed while waiting, the deadline passes and PROC is left as it was: the
+next event must behave the same either way."
+  (process-send-string proc "\n")
+  (let ((deadline (+ (float-time) 0.5)))
+    (while (and (process-live-p proc) (< (float-time) deadline)))))
+
+(defun tuned-pure-model--replay (events)
+  "Do EVENTS with real tasks in one slot and return the states seen.
+Each child Emacs waits for a line, so it ends exactly when told to.  An
+event `late' lets the newest task exit just before the event after it."
+  (let ((owner (generate-new-buffer " *tuned-results*"))
+        (program (expand-file-name invocation-name invocation-directory))
+        (tasks nil)                     ; (NUMBER . PROCESS), newest first
+        (delivered nil)
+        (states nil)
+        (next 0))
+    (unwind-protect
+        (dolist (event events (nreverse states))
+          (pcase event
+            ("request"
+             (when (buffer-live-p owner)
+               (let ((number next))
+                 (with-current-buffer owner
+                   (push (cons number
+                               (tuned-async-run
+                                :name "tuned-results"
+                                :slot 'results
+                                :command (list program "-Q" "--batch" "--eval"
+                                               "(read-string \"\")")
+                                :on-done (lambda (&rest _)
+                                           (push number delivered))))
+                         tasks))
+                 (setq next (1+ next)))))
+            ("cancel"
+             (when (buffer-live-p owner)
+               (tuned-async-cancel 'results owner)))
+            ("kill" (kill-buffer owner))
+            ("late"
+             (when-let* ((task (car tasks))
+                         (proc (cdr task))
+                         ((process-live-p proc)))
+               (tuned-pure-model--exit-unnoticed proc)))
+            (_
+             (when-let* ((proc (alist-get (string-to-number event) tasks)))
+               (if (process-get proc 'tuned-async-finished)
+                   ;; A second or stale sentinel call.
+                   (tuned-async--exit-sentinel proc "finished\n")
+                 (when (process-live-p proc)
+                   (ignore-errors (process-send-string proc "\n")))
+                 (tuned-pure-model--wait
+                  (lambda () (process-get proc 'tuned-async-finished)))))))
+          (unless (equal event "late")
+            (let* ((proc (and (buffer-live-p owner)
+                              (tuned-async-slot-process 'results owner)))
+                   (current (and proc (tuned-async-live-p proc)
+                                 (car (rassq proc tasks)))))
+              (push (format "%s/%s" (or current "-")
+                            (mapconcat #'number-to-string delivered "."))
+                    states))))
+      (dolist (task tasks)
+        (tuned-async-abort (cdr task)))
+      (when (buffer-live-p owner) (kill-buffer owner)))))
+
+(defun tuned-pure-model--result-events (state)
+  "Return (EVENTS . STATE): requests, cancels, ends and a rare kill.
+An end flow that the model would not see is never produced: only requests
+already made are finished, and `late' comes only before a request, a cancel
+or a kill, which supersede the task that exited."
+  (let ((made 0) (alive t) events)
+    (setq state (cdr (tuned-pure-model--next state)))
+    (dotimes (_ (+ 3 (mod (/ state 7) 6)))
+      (setq state (cdr (tuned-pure-model--next state)))
+      (let ((kind (mod (/ state 11) 12)))
+        (cond
+         ((< kind 4)
+          (when (and alive (> made 0) (zerop (mod (/ state 13) 2)))
+            (push "late" events))
+          (push "request" events)
+          (when alive (setq made (1+ made))))
+         ((= kind 4)
+          (when (and alive (> made 0) (zerop (mod (/ state 13) 2)))
+            (push "late" events))
+          (push "cancel" events))
+         ((and (= kind 5) alive) (push "kill" events) (setq alive nil))
+         ((> made 0)
+          (push (number-to-string
+                 (- made 1 (if (< kind 9) 0 (mod (/ state 17) made))))
+                events)))))
+    (cons (nreverse events) state)))
+
+(ert-deftest tuned-pure-model-results-agree ()
+  "What `tuned-async' delivers from one slot is what the model delivers."
+  (tuned-pure-model--assert-source 'tuned-async)
+  (let ((state tuned-pure-model--seed)
+        (tuned-async-debug-on-error t)
+        ;; An old result, the race with an exit not yet noticed, a cancel
+        ;; and a killed buffer, before the random sequences.
+        (scripts '(("request" "request" "0" "1" "1")
+                   ("request" "late" "request" "0" "1")
+                   ("request" "late" "cancel" "0")
+                   ("request" "0" "0" "request" "kill" "1")))
+        cases expected)
+    (dotimes (_ 40)
+      (pcase-let ((`(,events . ,s) (tuned-pure-model--result-events state)))
+        (setq state s)
+        (when events (setq scripts (append scripts (list events))))))
+    (dolist (events scripts)
+      (let ((model-events (remove "late" events)))
+        (when model-events
+          (push (string-join model-events ",") cases)
+          (push (string-join (tuned-pure-model--replay events) ";") expected))))
+    (tuned-pure-model--compare "results" (nreverse cases) (nreverse expected))))
 
 ;;; Seeding the worker cache
 

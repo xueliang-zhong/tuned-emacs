@@ -82,7 +82,7 @@ equivalent -- the differential tests are for that.
 | `tuned-spinner-mode-line-start` | `Tuned.Composition.Loader.step` | `run_good` | diff |
 | `tuned-git-status--stop-spinner` | `Tuned.Composition.Loader.guardedStep` | `guarded_busy` | spec |
 | `tuned-org-babel--forget` | `Tuned.Composition.SharedClock.Now.step` | `each_animates_while_busy` | spec |
-| `tuned-async-slot` | `Tuned.Composition.Results.step` | `results_never_go_back` | spec |
+| `tuned-async-slot` | `Tuned.Composition.Results.step` | `results_never_go_back` | diff |
 | `tuned-modeline--name` | `Tuned.Composition.Width.Design.loaderEnd` | `loader_seen` | diff |
 | `tuned-jobs--format-age` | `Tuned.JobsAge.ageShownFixed` | `fixed_seconds_below_sixty` | diff |
 | `tuned-git-show--diff-path` | `Tuned.GitDiffPath.diffPath` | `diffPath_header` | diff |
@@ -120,14 +120,15 @@ confirms that every Lean constant and theorem named by the manifest exists.
 `verify-axioms.sh` runs `#print axioms` on the spec theorems and accepts only
 `propext`, `Classical.choice` and `Quot.sound`; `sorryAx` fails.
 
-`mutation-check.sh` breaks a source-only copy of `lisp/` in twenty-four places (the
+`mutation-check.sh` breaks a source-only copy of `lisp/` in twenty-six places (the
 truncate zero guard, the binary NUL clause, the dead-file filter of the home
 screen, the polite-stop guard, the unsaved-edits guard of the tmux file
 check, the save before leaving for a tmux pane, the loader slot of the
 mode line, the branch cut from a HEAD line, the blame padding and content
 guard, the Org tail newline, the worker's absolute path, the help printable
 range, padding by characters, overwriting a cached doc, listing a key
-twice, a hidden loader's clock, the buffer name's cut) and fails
+twice, a hidden loader's clock, the buffer name's cut, a newer run leaving the
+older one, an exited task taken for finished) and fails
 if the differential tests stay green.  The differential tests require Lean in
 CI (`TUNED_REQUIRE_LEAN=1`) and refuse to run from `.elc`.  The truncate test
 uses the widths the jobs view actually passes (38 and 82) and a batch of

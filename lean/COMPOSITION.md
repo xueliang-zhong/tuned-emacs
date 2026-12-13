@@ -70,7 +70,8 @@ clock.
 | `tuned-worker--stamp` without a table returned nil | | fixed |
 | Two operations in one buffer, the first to end stopping the slot | S1 | open; no feature was found to reach it |
 
-Checked and not a gap: a process that has exited but whose sentinel has not
+Checked and not a gap, and replayed against real processes in
+`tuned-pure-model-results-agree`: a process that has exited but whose sentinel has not
 run is still cancelled by a newer request, because `tuned-async-live-p` asks
 the task's status.
 
