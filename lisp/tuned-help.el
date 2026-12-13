@@ -74,7 +74,8 @@ characters.")
 (defun tuned-help--collect ()
   "Return the (KEY . COMMAND) pairs of the keys active in this buffer.
 The first map that binds a key wins, so the buffer's own keys beat the
-shared ones.  Keys bound to `self-insert-command' are not listed."
+shared ones, also when its binding is one the list cannot show, such as a
+prefix or a lambda.  Keys bound to `self-insert-command' are not listed."
   (let ((seen (make-hash-table :test #'equal))
         (excluded (tuned-help--excluded-maps))
         entries)
@@ -82,14 +83,15 @@ shared ones.  Keys bound to `self-insert-command' are not listed."
       (unless (memq map excluded)
         (map-keymap
          (lambda (event def)
-           (when (and (tuned-help--printable-p event)
-                      (symbolp def) (commandp def)
-                      (not (memq def tuned-help--noise)))
+           ;; A nil binding falls through to the next map.
+           (when (and def (tuned-help--printable-p event))
              (let ((key (string event)))
-               (unless (or (member key tuned-help--reserved)
-                           (gethash key seen))
+               (unless (gethash key seen)
                  (puthash key t seen)
-                 (push (cons key def) entries)))))
+                 (when (and (symbolp def) (commandp def)
+                            (not (memq def tuned-help--noise))
+                            (not (member key tuned-help--reserved)))
+                   (push (cons key def) entries))))))
          map)))
     (sort (nreverse entries) (lambda (a b) (string< (car a) (car b))))))
 

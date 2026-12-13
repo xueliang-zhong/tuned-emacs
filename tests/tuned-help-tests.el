@@ -185,5 +185,19 @@ bound in its buffer."
                       (keymap-lookup (symbol-value (intern (format "%s-map" mode)))
                                      "?"))))))))
 
+(ert-deftest tuned-help-does-not-list-a-shadowed-command ()
+  "A buffer's prefix or lambda hides the shared map's command for that key."
+  (dolist (local-binding (list (make-sparse-keymap) (lambda () (interactive))))
+    (with-temp-buffer
+      (let ((local (make-sparse-keymap))
+            (shared (make-sparse-keymap)))
+        (define-key local "g" local-binding)
+        (define-key shared "g" #'forward-char)
+        (define-key shared "j" #'forward-line)
+        (use-local-map (make-composed-keymap local shared))
+        (let ((entries (tuned-help--collect)))
+          (should-not (assoc "g" entries))
+          (should (eq (cdr (assoc "j" entries)) #'forward-line)))))))
+
 (provide 'tuned-help-tests)
 ;;; tuned-help-tests.el ends here
