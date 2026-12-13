@@ -299,5 +299,60 @@ assert old in text, "help printable range not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
 expect_caught "help shows a non-printable key" tuned-pure-model-tests.el
+reset_lisp
+
+python3 - "$tmp/lisp/tuned-git-commands.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(max 0 (- width (string-width text)))'
+assert old in text, "mutation site not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, '(max 0 (- width (length text)))', 1))
+PY
+expect_caught "blame padding counts characters, not columns" tuned-pure-model-tests.el
+reset_lisp
+
+python3 - "$tmp/lisp/tuned-worker.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(not (gethash symbol cache))'
+assert old in text, "mutation site not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, 't', 1))
+PY
+expect_caught "seeding overwrites a cached doc" tuned-pure-model-tests.el
+reset_lisp
+
+python3 - "$tmp/lisp/tuned-help.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(gethash key seen)'
+assert old in text, "mutation site not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, 'nil', 1))
+PY
+expect_caught "help lists a key twice" tuned-pure-model-tests.el
+reset_lisp
+
+python3 - "$tmp/lisp/tuned-spinner.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "(when shown (tuned-spinner-stop nil #'tuned-spinner--slot-draw))"
+assert old in text, "mutation site not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, '(ignore shown)', 1))
+PY
+expect_caught "a hidden loader keeps its clock" tuned-pure-model-tests.el
+reset_lisp
+
+python3 - "$tmp/lisp/tuned-modeline.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(max 12 (/ width 2))'
+assert old in text, "mutation site not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, '(max 12 (/ width 3))', 1))
+PY
+expect_caught "the buffer name is cut shorter" tuned-pure-model-tests.el
 
 echo "all mutations caught"

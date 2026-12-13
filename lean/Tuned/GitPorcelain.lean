@@ -366,4 +366,53 @@ theorem subject_may_hold_tabs :
 theorem old_format_is_not_read : fields "abc1 (WIP) fix".toList = none := by
   decide
 
+/-! ## The subject as the Lisp reads it now
+
+`tuned-git-core-log-format` separates hash, ref names and subject by tabs, so
+nothing in a subject can be taken for a decoration.  `subject` and
+`subjectFixed` above model the space-separated format that is gone. -/
+
+def noTab (s : Str) : Str := s.takeWhile (· ≠ '\t')
+
+/-- `string-match` folds case, so `[0-9a-f]` takes capitals too. -/
+def hexEither (c : Char) : Bool := isHex c || ('A' ≤ c && c ≤ 'F')
+
+/-- `tuned-git-core-subject` on the first line of the log. -/
+def subjectTabs (line : Str) : Str :=
+  let hash := noTab line
+  if hash = [] ∨ ¬ hash.all hexEither then [] else
+  match line.drop hash.length with
+  | '\t' :: rest =>
+      match rest.drop (noTab rest).length with
+      | '\t' :: subj => subj
+      | _ => []
+  | _ => []
+
+theorem noTab_append (a b : Str) (h : ∀ c ∈ a, c ≠ '\t') :
+    noTab (a ++ '\t' :: b) = a := by
+  induction a with
+  | nil => simp [noTab]
+  | cons c cs ih =>
+      have hc : c ≠ '\t' := h c (by simp)
+      have ih' := ih (fun x hx => h x (by simp [hx]))
+      simp only [noTab] at ih' ⊢
+      simp [hc]
+      simpa using ih'
+
+/-- **Every subject comes back unchanged**, whatever it holds: parentheses,
+tabs or text shaped like a hash. -/
+theorem subjectTabs_exact (hash refs subj : Str) (hne : hash ≠ [])
+    (hhex : ∀ c ∈ hash, isHex c = true) (hrefs : ∀ c ∈ refs, c ≠ '\t') :
+    subjectTabs (hash ++ '\t' :: (refs ++ '\t' :: subj)) = subj := by
+  have htab : ∀ c ∈ hash, c ≠ '\t' := by
+    intro c hc e
+    have := hhex c hc
+    rw [e] at this
+    exact absurd this (by decide)
+  have hall : hash.all hexEither = true :=
+    List.all_eq_true.mpr fun c hc => by simp [hexEither, hhex c hc]
+  unfold subjectTabs
+  rw [noTab_append _ _ htab]
+  simp [hne, hall, noTab_append _ _ hrefs]
+
 end Tuned.GitPorcelain

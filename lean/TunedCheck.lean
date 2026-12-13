@@ -15,6 +15,15 @@ import Tuned.Gblame
 import Tuned.OrgBabelOutput
 import Tuned.WorkerSeed
 import Tuned.HelpEntries
+import Tuned.JobsAge
+import Tuned.GitDiffPath
+import Tuned.LookupClean
+import Tuned.TagbarFlatten
+import Tuned.DiredPreview
+import Tuned.GitPorcelain
+import Tuned.GitShow
+import Tuned.SpellLocate
+import Tuned.Composition
 
 /-!
 # Executable checks for the pure models
@@ -45,6 +54,8 @@ per line and compare the output with the real Lisp function.  Commands:
 * `workerrow`— `<n>\t<s:text and i:number fields>` → `<0/1>`
 * `helpprintable`— `<event>` → `<0/1>`
 * `helpitems`— `<n>\t<titles and specs>` → `<n>|` and the flattened items
+* `workerseed`— `<known>\t<stamps>\t<cache>\t<rows>\t<names>` → `<added>|` and each name's doc
+* `helpcollect`— `<reserved>\t<maps>` → `<key>:<command>,...`
 -/
 
 namespace Tuned.Check
@@ -323,14 +334,179 @@ def renderQf (line : String) : String :=
         renderQfFrame (Tuned.Quickfix.close' (panel == "1") (tabs == "1") ws)
   | _ => "?"
 
+def parsePairs (sep : String) (text : String) : List (String × String) :=
+  if text.isEmpty then []
+  else (text.splitOn ",").filterMap fun item =>
+    match item.splitOn sep with
+    | [a, b] => some (a, b)
+    | _ => none
+
+/-- `known\tstamps\tcache\trows\tnames`; a stamp is `path=mtime:size`, a row
+`name|doc|path|mtime|size`, rows joined with `;`. -/
+def renderWorkerSeed (line : String) : String :=
+  match splitTabs line with
+  | [known, stamps, cache, rows, names] =>
+      let knownNames := known.splitOn ","
+      let current := parsePairs "=" stamps
+      let start : Tuned.WorkerSeed.Cache := ⟨parsePairs "=" cache⟩
+      let parsed : List (List Tuned.WorkerSeed.Value) :=
+        if rows.isEmpty then [] else (rows.splitOn ";").map fun row =>
+          match row.splitOn "|" with
+          | [name, doc, path, mtime, size] =>
+              match mtime.toInt?, size.toInt? with
+              | some m, some s => [.str name, .str doc, .str path, .int m, .int s]
+              | _, _ => []
+          | _ => []
+      let result := Tuned.WorkerSeed.seed (fun n => knownNames.contains n)
+        (fun path m s => current.contains (path, s!"{m}:{s}")) parsed start
+      let found := (names.splitOn ",").map fun n =>
+        s!"{n}={(Tuned.WorkerSeed.find n result.2).getD "-"}"
+      s!"{result.1}|" ++ ",".intercalate found
+  | _ => "?"
+
+/-- `reserved keys\tmaps`: maps joined with `;`, bindings with `,`, each
+`event:command` or `event:-`. -/
+def renderCollect (line : String) : String :=
+  match splitTabs line with
+  | [reserved, maps] =>
+      let keys := (reserved.splitOn ",").filterMap String.toInt?
+      let parsed := (maps.splitOn ";").map fun map =>
+        (parsePairs ":" map).filterMap fun (event, command) =>
+          event.toInt?.map fun e =>
+            (e, if command == "-" then none else some command)
+      let entries := (Tuned.HelpEntries.collect (fun k => keys.contains k) parsed).map
+        fun (k, c) => s!"{k}:{c}"
+      if entries.isEmpty then "none" else ",".intercalate entries
+  | _ => "?"
+
+def renderLoader (line : String) : String :=
+  let parse : String → Option Tuned.Composition.Loader.Event
+    | "begin" => some .begin
+    | "stop" => some .stop
+    | "show" => some .show
+    | "hide" => some .hide
+    | "limit" => some .limit
+    | "directStart" => some .directStart
+    | "directStop" => some .directStop
+    | _ => none
+  let render (s : Tuned.Composition.Loader.State) : String :=
+    let slot := match s.slot with
+      | .idle => "idle"
+      | .waiting => "waiting"
+      | .shown => "shown"
+      | .lingering => "lingering"
+    let bit (b : Bool) := if b then "1" else "0"
+    s!"{slot},{bit s.ticking},{bit s.drawn},{bit s.other}"
+  match (line.splitOn ",").mapM parse with
+  | none => "?"
+  | some events =>
+      let (_, out) := events.foldl
+        (fun (state, out) event =>
+          let next := Tuned.Composition.Loader.step state event
+          (next, out ++ [render next]))
+        (Tuned.Composition.Loader.start, ([] : List String))
+      ";".intercalate out
+
+/-- `width, block, branch, name, mark, loader, icon` → the loader's end. -/
+def renderColumns (line : String) : String :=
+  match (splitTabs line).mapM String.toNat? with
+  | some [width, block, branch, name, mark, loader, icon] =>
+      toString (Tuned.Composition.Width.Design.loaderEnd
+        ⟨block, branch, name, mark, loader, icon⟩ width)
+  | _ => "?"
+
+/-! Fields are separated by tabs, list items by U+001F, and a newline or a
+tab inside a field is written `\n` or `\t`. -/
+
+def unescape (s : String) : String := (s.replace "\\n" "\n").replace "\\t" "\t"
+def items (s : String) : List String := if s.isEmpty then [] else s.splitOn "\x1f"
+def joined (l : List (List Char)) : String :=
+  "\x1f".intercalate (l.map String.ofList)
+
+def renderAge (line : String) : String :=
+  match line.toNat? with
+  | none => "?"
+  | some ms =>
+      let tenths (t : Nat) := s!"{t / 10}.{t % 10}"
+      match Tuned.JobsAge.ageShownFixed ms with
+      | .seconds t => tenths t ++ "s"
+      | .minutes m => s!"{m}m"
+      | .hours t => tenths t ++ "h"
+
+def renderDiffPath (line : String) : String :=
+  match Tuned.GitDiffPath.diffPath line.toList with
+  | some path => "some:" ++ String.ofList path
+  | none => "none"
+
+def renderTrim (line : String) : String :=
+  "<" ++ String.ofList (Tuned.LookupClean.trimNew line.toList) ++ ">"
+
+/-- Tokens `(` and `)` open and close a section; a number is a tag. -/
+partial def parseEntries : List String →
+    List Tuned.TagbarFlatten.Entry × List String
+  | [] => ([], [])
+  | ")" :: rest => ([], rest)
+  | "(" :: rest =>
+      let (inner, after) := parseEntries rest
+      let (more, left) := parseEntries after
+      (.section 0 inner :: more, left)
+  | n :: rest =>
+      let (more, left) := parseEntries rest
+      (.tag (n.toNat?.getD 0) :: more, left)
+
+def renderTagbar (line : String) : String :=
+  let tokens := (line.splitOn " ").filter (· ≠ "")
+  ",".intercalate
+    ((Tuned.TagbarFlatten.newFlat (parseEntries tokens).1).map toString)
+
+def renderClip (line : String) : String :=
+  match splitTabs line with
+  | [limit, text] =>
+      let lines := ((unescape text).splitOn "\n").map String.toList
+      let out := Tuned.DiredPreview.clip lines (limit.toNat?.getD 0)
+      ("\n".intercalate (out.map String.ofList)).replace "\n" "\\n"
+  | _ => "?"
+
+def renderLabel (line : String) : String :=
+  match line.toNat? with
+  | some n => String.ofList (Tuned.GitPorcelain.label (Char.ofNat n))
+  | none => "?"
+
+/-- Records joined by U+001F, the branch header already left out. -/
+def renderStatus (line : String) : String :=
+  let (staged, unstaged, untracked) :=
+    Tuned.GitPorcelain.go ((items line).map String.toList)
+  let show' (es : List Tuned.GitPorcelain.Entry) := "\x1f".intercalate
+    (es.map fun e => String.ofList e.label ++ "=" ++ String.ofList e.path)
+  s!"{show' staged}|{show' unstaged}|{show' untracked}"
+
+def renderSubject (line : String) : String :=
+  "<" ++ (String.ofList
+    (Tuned.GitPorcelain.subjectTabs (unescape line).toList)).replace "\t" "\\t" ++ ">"
+
+def renderSplit (line : String) : String :=
+  let lines := ((unescape line).splitOn "\n").map String.toList
+  let (header, hunks) := Tuned.GitShow.splitDiff lines
+  s!"{joined header}|" ++ "\x1e".intercalate (hunks.map joined)
+
+/-- `text\tword` → the 1-based position `tuned-spell--locate-words` gives. -/
+def renderSpell (line : String) : String :=
+  match splitTabs line with
+  | [text, word] =>
+      match Tuned.SpellLocate.locateFixed text.toList word.toList 0
+          text.toList.length with
+      | some i => toString (i + 1)
+      | none => "none"
+  | _ => "?"
+
 def parsePad (line : String) : Option (Nat × String) :=
   match splitTabs line with
   | [width, text] => (parseNat width).map fun n => (n, text)
   | _ => none
 
 def renderPad (width : Nat) (text : String) : String :=
-  let out := Tuned.Gblame.pad text.toList width
-  s!"{String.ofList out}\t{out.length}"
+  let out := Tuned.Gblame.pad Tuned.TextWidth.charWidth text.toList width
+  s!"{String.ofList out}\t{Tuned.Gblame.width Tuned.TextWidth.charWidth out}"
 
 /-- U+001F separates the porcelain lines of one case. -/
 def renderBlame (text : String) : String :=
@@ -486,6 +662,20 @@ def main (args : List String) : IO Unit := do
         for line in parityReport block do
           IO.println line
         IO.println "end"
+  | "workerseed" => runLines text fun line => IO.println (renderWorkerSeed line)
+  | "helpcollect" => runLines text fun line => IO.println (renderCollect line)
+  | "loader" => runLines text fun line => IO.println (renderLoader line)
+  | "columns" => runLines text fun line => IO.println (renderColumns line)
+  | "age" => runLines text fun line => IO.println (renderAge line)
+  | "diffpath" => runLines text fun line => IO.println (renderDiffPath line)
+  | "trimtail" => runLines text fun line => IO.println (renderTrim line)
+  | "tagbar" => runLines text fun line => IO.println (renderTagbar line)
+  | "clip" => runLines text fun line => IO.println (renderClip line)
+  | "label" => runLines text fun line => IO.println (renderLabel line)
+  | "status" => runLines text fun line => IO.println (renderStatus line)
+  | "subject" => runLines text fun line => IO.println (renderSubject line)
+  | "splitdiff" => runLines text fun line => IO.println (renderSplit line)
+  | "spell" => runLines text fun line => IO.println (renderSpell line)
   | "open" => runLines text fun line => IO.println (renderOpen line)
   | "adopt" => runLines text fun line => IO.println (renderAdopt line)
   | "left" => runLines text fun line => IO.println (renderLeft line)

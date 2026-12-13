@@ -171,7 +171,7 @@
 	("Tuned.Spec.modeline_all_drawn") :level "spec" :deps
 	("tuned-modeline--render" "tuned-modeline--align")
 	:fingerprint
-	"ec2c747b48bae509f3f500dcc46b3005c5bcef4945de34b9cade6991afeb2bfd")
+	"40d4ef273cf630796732c4f8d3ba1c3998f0a484928643e6eae77bebd19abcf8")
  (:lisp "tuned-modeline--blend" :lean "Tuned.Modeline.blend" :theorem
 	"Tuned.Modeline.blend_between" :spec
 	("Tuned.Spec.modeline_blend_between") :level "spec" :deps
@@ -236,21 +236,22 @@
 	:fingerprint
 	"7b86873a5c5babfe266397e5011167746cc9e0980990ad93b04c5e763cb0be78")
  (:lisp "tuned-gblame--pad" :lean "Tuned.Gblame.pad" :theorem
-	"Tuned.Gblame.pad_width_ge" :spec
-	("Tuned.Spec.blame_pad_width_ge"
-	 "Tuned.Spec.blame_pad_keeps_text")
+	"Tuned.Gblame.pad_width" :spec
+	("Tuned.Spec.blame_pad_width" "Tuned.Spec.blame_pad_unique")
 	:level "diff" :deps ("tuned-gblame--pad") :fingerprint
 	"ea0d14c84e047a65eff2692e1ec06ffcb50ff2cc38f8c45fa829cfe1c7d0d332")
  (:lisp "tuned-gblame--parse" :lean "Tuned.Gblame.parse" :theorem
-	"Tuned.Gblame.parse_complete" :spec
-	("Tuned.Spec.blame_parse_complete"
+	"Tuned.Gblame.parse_round_trip" :spec
+	("Tuned.Spec.blame_parse_round_trip"
+	 "Tuned.Spec.blame_parse_complete"
 	 "Tuned.Spec.blame_parse_needs_content"
 	 "Tuned.Spec.blame_parse_needs_header")
 	:level "diff" :deps ("tuned-gblame--parse") :fingerprint
 	"34b9523e2902e0d270cb498b14ef0e18d00bbe5aa1398bb9b97ab2472983cea1")
  (:lisp "tuned-org-babel--tail" :lean "Tuned.OrgBabelOutput.tail"
-	:theorem "Tuned.OrgBabelOutput.tail_is_suffix" :spec
-	("Tuned.Spec.org_tail_length_le"
+	:theorem "Tuned.OrgBabelOutput.tail_printed" :spec
+	("Tuned.Spec.org_tail_printed" "Tuned.Spec.org_tail_partial"
+	 "Tuned.Spec.org_tail_length_le"
 	 "Tuned.Spec.org_tail_is_suffix"
 	 "Tuned.Spec.org_tail_keeps_the_last")
 	:level "diff" :deps ("tuned-org-babel--tail") :fingerprint
@@ -269,15 +270,17 @@
 	:level "diff" :deps ("tuned-worker--valid-row-p") :fingerprint
 	"dacb4efc6da77f0f0dfca6ee695bcc6545eae3a46882e2c7611866399beb5462")
  (:lisp "tuned-worker-seed" :lean "Tuned.WorkerSeed.seed" :theorem
-	"Tuned.WorkerSeed.seedAux_preserves_mem" :spec
-	("Tuned.Spec.worker_seed_preserves_mem"
+	"Tuned.WorkerSeed.find_seed" :spec
+	("Tuned.Spec.worker_seed_find" "Tuned.Spec.worker_seed_count"
+	 "Tuned.Spec.worker_seed_idempotent"
+	 "Tuned.Spec.worker_seed_preserves_mem"
 	 "Tuned.Spec.worker_seed_added_le"
 	 "Tuned.Spec.worker_seed_ignores_invalid")
-	:level "spec" :deps
+	:level "diff" :deps
 	("tuned-worker-seed" "tuned-worker--valid-row-p"
 	 "tuned-worker--stamp")
 	:fingerprint
-	"a1d97a3b9866f40f32bcd2b5b5711ba6cc074af60d227ada6c2d6c0f3f0c076f")
+	"72c0f3a1f5e71fec856f4bc3d4355d53761ff678eb28f1e8596c9ccfc6b76ef7")
  (:lisp "tuned-help--printable-p" :lean "Tuned.HelpEntries.printable"
 	:theorem "Tuned.HelpEntries.printable_iff" :spec
 	("Tuned.Spec.help_printable_iff") :level "diff" :deps
@@ -289,4 +292,118 @@
 	("Tuned.Spec.help_written_items_length"
 	 "Tuned.Spec.help_written_items_first_group")
 	:level "diff" :deps ("tuned-help--written-items") :fingerprint
-	"206159c0f24811c42e97dbb8e37253a32fbb18e8d13610a1cc1b67106ef5db68"))
+	"206159c0f24811c42e97dbb8e37253a32fbb18e8d13610a1cc1b67106ef5db68")
+ (:lisp "tuned-help--collect" :lean "Tuned.HelpEntries.collect"
+	:theorem "Tuned.HelpEntries.mem_collect" :spec
+	("Tuned.Spec.help_collect_mem"
+	 "Tuned.Spec.help_collect_keys_nodup"
+	 "Tuned.Spec.help_collect_sorted"
+	 "Tuned.Spec.help_collect_shadowed_not_listed")
+	:level "diff" :deps ("tuned-help--collect") :fingerprint
+	"9821c4a714d89ff2d216de89514b8cbfc725692a6971fca29b097ff5f7e2113e")
+ (:lisp "tuned-spinner-mode-line-start" :lean
+	"Tuned.Composition.Loader.step" :theorem
+	"Tuned.Composition.Loader.run_good" :spec
+	("Tuned.Spec.comp_loader_run_good"
+	 "Tuned.Spec.comp_loader_stop_then_hide_ends"
+	 "Tuned.Spec.comp_loader_others_do_not_matter"
+	 "Tuned.Spec.comp_loader_limit_ends_the_slot")
+	:level "diff" :deps
+	("tuned-spinner-mode-line-start"
+	 "tuned-spinner-mode-line-stop" "tuned-spinner--slot-show"
+	 "tuned-spinner--slot-hide" "tuned-spinner--slot-draw"
+	 "tuned-spinner-mode-line-label" "tuned-spinner-start"
+	 "tuned-spinner-stop" "tuned-spinner-tick")
+	:fingerprint
+	"3f5b16f5369165bb8030e29b80db53f958cdca106170e335e3e77a2dde4484a9")
+ (:lisp "tuned-git-status--stop-spinner" :lean
+	"Tuned.Composition.Loader.guardedStep" :theorem
+	"Tuned.Composition.Loader.guarded_busy" :spec
+	("Tuned.Spec.comp_ops_guarded_busy"
+	 "Tuned.Spec.comp_ops_unguarded_drops")
+	:level "spec" :deps ("tuned-git-status--stop-spinner")
+	:fingerprint
+	"7cf4e3bca35f64058a3e7f90a64a6ca14f231023207fed6b34f72c9f814f7382")
+ (:lisp "tuned-org-babel--forget" :lean
+	"Tuned.Composition.SharedClock.Now.step" :theorem
+	"Tuned.Composition.SharedClock.Now.each_animates_while_busy"
+	:spec
+	("Tuned.Spec.comp_shared_indent_freezes_babel"
+	 "Tuned.Spec.comp_shared_babel_not_animated"
+	 "Tuned.Spec.comp_shared_each_animates_while_busy")
+	:level "spec" :deps ("tuned-org-babel--forget") :fingerprint
+	"b4f1e677cb5298a5577cc1073633a2e7e671b6effcddf1de07a857b299c35721")
+ (:lisp "tuned-async-slot" :lean "Tuned.Composition.Results.step"
+	:theorem "Tuned.Composition.Results.results_never_go_back"
+	:spec
+	("Tuned.Spec.comp_results_never_go_back"
+	 "Tuned.Spec.comp_results_nothing_after_kill")
+	:level "spec" :deps
+	("tuned-async-slot" "tuned-async-abort" "tuned-async-live-p"
+	 "tuned-async--finish-one")
+	:fingerprint
+	"e6ea551505769bcc9cd35cec22ee1cba141a9e96fa614ff4c69ccff287e52963")
+ (:lisp "tuned-modeline--name" :lean
+	"Tuned.Composition.Width.Design.loaderEnd" :theorem
+	"Tuned.Composition.Width.Design.loader_seen" :spec
+	("Tuned.Spec.comp_width_block_is_seen"
+	 "Tuned.Spec.comp_width_long_names_hide_the_loader"
+	 "Tuned.Spec.comp_width_design_loader_seen"
+	 "Tuned.Spec.comp_width_design_unchanged_when_it_fits")
+	:level "diff" :deps
+	("tuned-modeline--columns" "tuned-modeline--name"
+	 "tuned-modeline--render" "tuned-modeline--branch-section"
+	 "tuned-modeline--number")
+	:fingerprint
+	"433a46407c030ef43549a3980208f44eab55bf4b166732d1e51dcd7ef39430d0")
+ (:lisp "tuned-jobs--format-age" :lean "Tuned.JobsAge.ageShownFixed"
+	:theorem "Tuned.JobsAge.fixed_seconds_below_sixty" :spec
+	("Tuned.Spec.jobs_age_fixed_seconds_below_sixty"
+	 "Tuned.Spec.jobs_age_fixed_minutes_in_range"
+	 "Tuned.Spec.jobs_age_fixed_hours_at_least_one")
+	:level "diff" :deps ("tuned-jobs--format-age") :fingerprint
+	"01ab9e8cbb5efb434d9b34038729b088535ef276427ab3c8c60b12bb52da2667")
+ (:lisp "tuned-git-show--diff-path" :lean "Tuned.GitDiffPath.diffPath"
+	:theorem "Tuned.GitDiffPath.diffPath_header" :spec
+	("Tuned.Spec.git_diff_path_diffPath_header"
+	 "Tuned.Spec.git_diff_path_diffPath_sound")
+	:level "diff" :deps ("tuned-git-show--diff-path") :fingerprint
+	"26567b4753263c001efdb0213ecb3eaa28f20f66a9c66b72af62e1446148ae0c")
+ (:lisp "tuned-lookup--trim-tail" :lean "Tuned.LookupClean.trimNew"
+	:theorem "Tuned.LookupClean.trimNew_idempotent" :spec
+	("Tuned.Spec.lookup_trim_trimNew_idempotent"
+	 "Tuned.Spec.lookup_trim_trimNew_is_a_prefix")
+	:level "diff" :deps ("tuned-lookup--trim-tail") :fingerprint
+	"85f0ae1aedf86a5fe33d6e63d7924aaf6f968e8ce69cbbdf5c076e115b4e28b2")
+ (:lisp "tuned-tagbar--flatten-imenu" :lean
+	"Tuned.TagbarFlatten.newFlat" :theorem
+	"Tuned.TagbarFlatten.new_is_in_order" :spec
+	("Tuned.Spec.tagbar_new_is_in_order") :level "diff" :deps
+	("tuned-tagbar--flatten-imenu") :fingerprint
+	"c34eefb278b857bac056e3fd7e8380e6536c8aab06ddec8dfc801db9c51f564c")
+ (:lisp "tuned-dired-preview--clip" :lean "Tuned.DiredPreview.clip"
+	:theorem "Tuned.DiredPreview.clip_length_le" :spec
+	("Tuned.Spec.dired_preview_clip_length_le"
+	 "Tuned.Spec.dired_preview_clip_keeps_prefix")
+	:level "diff" :deps ("tuned-dired-preview--clip") :fingerprint
+	"e3dd6d1f7d9bae695327a195649354434707acf05d1f39ba1d00e2167b8e461e")
+ (:lisp "tuned-git-core-subject" :lean
+	"Tuned.GitPorcelain.subjectTabs" :theorem
+	"Tuned.GitPorcelain.subjectTabs_exact" :spec
+	("Tuned.Spec.git_porcelain_subjectTabs_exact") :level "diff"
+	:deps ("tuned-git-core-subject") :fingerprint
+	"13b22ecb4a700086f28d55050fb938c748ac754cfad4abebf7bd3e0945eda2f7")
+ (:lisp "tuned-git-show--split-diff" :lean "Tuned.GitShow.splitDiff"
+	:theorem "Tuned.GitShow.splitDiff_partition" :spec
+	("Tuned.Spec.git_show_splitDiff_partition"
+	 "Tuned.Spec.git_show_splitDiff_header_has_no_hunk")
+	:level "diff" :deps ("tuned-git-show--split-diff")
+	:fingerprint
+	"5a0d454090f051e4ff9f063a6f5958319c50a33f83d904a24ff2ef72c85569ce")
+ (:lisp "tuned-spell--locate-words" :lean
+	"Tuned.SpellLocate.locateFixed" :theorem
+	"Tuned.SpellLocate.search_sound" :spec
+	("Tuned.Spec.spell_search_sound"
+	 "Tuned.Spec.spell_fixed_keeps_symbol_matches")
+	:level "diff" :deps ("tuned-spell--locate-words") :fingerprint
+	"5ccfaa80279b0ff3a0d77861d43bfe7119567c49bbd9b7c216d9f0be4f27309e"))

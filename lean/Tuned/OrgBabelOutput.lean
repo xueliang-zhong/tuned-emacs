@@ -207,4 +207,91 @@ theorem formatLine_shape (line : List Char) :
        else ':' :: ' ' :: (line ++ ['\n'])) := by
   rfl
 
+/-! ## The tail, stated from what the program printed -/
+
+/-- Complete lines, each ended by a newline. -/
+def printed (lines : List (List Char)) : List Char :=
+  lines.flatMap fun line => line ++ ['\n']
+
+def NoNewline (line : List Char) : Prop := ∀ c ∈ line, c ≠ '\n'
+
+theorem splitLines_single (line : List Char) (h : NoNewline line) :
+    splitLines line = [line] := by
+  induction line with
+  | nil => simp [splitLines]
+  | cons c cs ih =>
+      have hc : c ≠ '\n' := h c (by simp)
+      rw [splitLines.eq_3 c cs hc, ih (fun x hx => h x (by simp [hx]))]
+
+theorem splitLines_printed_append (lines : List (List Char))
+    (h : ∀ line ∈ lines, NoNewline line) (rest : List Char) :
+    splitLines (printed lines ++ rest) = lines ++ splitLines rest := by
+  induction lines with
+  | nil => simp [printed]
+  | cons line more ih =>
+      have hline := h line (by simp)
+      have hmore := ih (fun l hl => h l (by simp [hl]))
+      simp only [printed, List.flatMap_cons, List.append_assoc, List.cons_append,
+        List.nil_append] at hmore ⊢
+      rw [splitLines_append_newline line _ hline, hmore]
+
+theorem trimNewline_append (text : List Char) : trimNewline (text ++ ['\n']) = text := by
+  simp [trimNewline]
+
+theorem trimNewline_of_last (text : List Char) (c : Char) (hc : c ≠ '\n') :
+    trimNewline (text ++ [c]) = text ++ [c] := by
+  unfold trimNewline
+  rw [List.reverse_append]
+  simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append]
+  split
+  · rename_i heq
+    injection heq with h1 _
+    exact absurd h1 hc
+  · rfl
+
+/-- **Finished output**: the tail is exactly the last `count` lines printed,
+empty lines included. -/
+theorem tail_printed (lines : List (List Char)) (count : Nat)
+    (hne : lines ≠ []) (h : ∀ line ∈ lines, NoNewline line) :
+    tail (printed lines) count = lines.drop (lines.length - count) := by
+  have split : lines = lines.dropLast ++ [lines.getLast hne] :=
+    (List.dropLast_concat_getLast hne).symm
+  generalize hinit : lines.dropLast = init at split
+  generalize hlast : lines.getLast hne = last at split
+  subst split
+  have hp : printed (init ++ [last]) = (printed init ++ last) ++ ['\n'] := by
+    simp [printed]
+  have hs : splitLines (printed init ++ last) = init ++ [last] := by
+    rw [splitLines_printed_append _ (fun l hl => h l (by simp [hl])),
+      splitLines_single _ (h last (by simp))]
+  have hempty : (printed (init ++ [last])).isEmpty = false := by
+    rw [hp]; simp
+  unfold tail
+  rw [hempty, hp, trimNewline_append, hs]
+  simp only [Bool.false_eq_true, if_false]
+  congr 1
+  omega
+
+/-- **Live output**, the last line still being written: it counts as a line. -/
+theorem tail_partial (lines : List (List Char)) (part : List Char) (count : Nat)
+    (hne : part ≠ []) (hpart : NoNewline part)
+    (h : ∀ line ∈ lines, NoNewline line) :
+    tail (printed lines ++ part) count =
+      (lines ++ [part]).drop ((lines ++ [part]).length - count) := by
+  have split : part = part.dropLast ++ [part.getLast hne] :=
+    (List.dropLast_concat_getLast hne).symm
+  have hc : part.getLast hne ≠ '\n' := hpart _ (List.getLast_mem hne)
+  have htrim : trimNewline (printed lines ++ part) = printed lines ++ part := by
+    rw [split, ← List.append_assoc]
+    exact trimNewline_of_last _ _ hc
+  have hempty : (printed lines ++ part).isEmpty = false := by
+    cases part with
+    | nil => exact absurd rfl hne
+    | cons _ _ => simp
+  unfold tail
+  rw [hempty, htrim, splitLines_printed_append _ h, splitLines_single _ hpart]
+  simp only [Bool.false_eq_true, if_false]
+  congr 1
+  omega
+
 end Tuned.OrgBabelOutput

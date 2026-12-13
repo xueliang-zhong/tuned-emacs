@@ -33,8 +33,9 @@ deriving DecidableEq, Repr
 
 def isDigit (c : Char) : Bool := '0' ≤ c && c ≤ '9'
 
+/-- Either case: `string-match` folds case by default. -/
 def isHex (c : Char) : Bool :=
-  isDigit c || ('a' ≤ c && c ≤ 'f')
+  isDigit c || ('a' ≤ c && c ≤ 'f') || ('A' ≤ c && c ≤ 'F')
 
 /-- Split at the first space; the rest starts after that space. -/
 def splitToken : List Char → List Char × List Char
@@ -64,8 +65,11 @@ def header (line : List Char) : Option (String × Nat) :=
           match splitToken rest with
           | ([], _) => none
           | (final, _) =>
-              if hash.all isHex && orig.all isDigit && final.all isDigit then
-                some (String.ofList hash, digits final)
+              -- The regexp is not anchored at the end: the source line is
+              -- the leading digits of the third field.
+              if hash.all isHex && orig.all isDigit &&
+                  !(final.takeWhile isDigit).isEmpty then
+                some (String.ofList hash, number final)
               else
                 none
 
@@ -110,33 +114,52 @@ def parseAcc (st : Option Pending) (acc : List Record) :
 /-- `tuned-gblame--parse`: records newest first. -/
 def parse (lines : List String) : List Record := (parseAcc none [] lines).2
 
-/-! ## Padding -/
+/-! ## Padding
 
-/-- `tuned-gblame--pad` on the one-column-per-character model. -/
-def pad (text : List Char) (width : Nat) : List Char :=
-  text ++ List.replicate (width - text.length) ' '
+`string-width` comes from Emacs's East Asian width table, which the model does
+not copy.  It takes the width of a character as a parameter `w` instead, so
+the theorems hold for every width table: CJK, emoji and zero-width marks. -/
 
-theorem pad_keeps_text (text : List Char) (width : Nat) :
-    (pad text width).take text.length = text := by
-  simp [pad]
+def width (w : Char → Nat) : List Char → Nat
+  | [] => 0
+  | c :: cs => w c + width w cs
 
-theorem pad_width_ge (text : List Char) (width : Nat) :
-    width ≤ (pad text width).length := by
-  simp [pad]
+theorem width_append (w : Char → Nat) (a b : List Char) :
+    width w (a ++ b) = width w a + width w b := by
+  induction a with
+  | nil => simp [width]
+  | cons c cs ih => simp [width, ih, Nat.add_assoc]
+
+theorem width_spaces (w : Char → Nat) (hw : w ' ' = 1) (n : Nat) :
+    width w (List.replicate n ' ') = n := by
+  induction n with
+  | zero => simp [width]
+  | succ n ih => simp [List.replicate_succ, width, hw, ih]; omega
+
+/-- `tuned-gblame--pad`. -/
+def pad (w : Char → Nat) (text : List Char) (columns : Nat) : List Char :=
+  text ++ List.replicate (columns - width w text) ' '
+
+/-- **The padded text is exactly as wide as asked, or as wide as it was.** -/
+theorem pad_width (w : Char → Nat) (hw : w ' ' = 1) (text : List Char)
+    (columns : Nat) :
+    width w (pad w text columns) = max (width w text) columns := by
+  simp [pad, width_append, width_spaces w hw]
   omega
 
-theorem pad_never_shrinks (text : List Char) (width : Nat) :
-    text.length ≤ (pad text width).length := by
-  simp [pad]
+/-- The text is kept, and only spaces follow it. -/
+theorem pad_only_adds_spaces (w : Char → Nat) (text : List Char) (columns : Nat) :
+    ∃ n, pad w text columns = text ++ List.replicate n ' ' :=
+  ⟨_, rfl⟩
 
-theorem pad_fixed (text : List Char) (width : Nat)
-    (h : text.length ≤ width) :
-    pad (pad text width) width = pad text width := by
-  have hlen : (pad text width).length = width := by
-    simp [pad]
-    omega
-  simp [pad]
-  omega
+/-- No other way of adding spaces gives that width. -/
+theorem pad_unique (w : Char → Nat) (hw : w ' ' = 1) (text : List Char)
+    (columns n : Nat)
+    (h : width w (text ++ List.replicate n ' ') = max (width w text) columns) :
+    text ++ List.replicate n ' ' = pad w text columns := by
+  rw [width_append, width_spaces w hw] at h
+  have hn : n = columns - width w text := by omega
+  simp [pad, hn]
 
 /-! ## The parser -/
 
@@ -232,5 +255,282 @@ theorem parse_newest_first :
     parse ["aa 1 1", "\ta", "bb 2 2", "author B", "\tb"] =
       [⟨2, "bb", some "B", none⟩, ⟨1, "aa", some "?", none⟩] := by
   decide
+
+/-! ## The round trip
+
+Every porcelain output, of any number of records, reads back exactly. -/
+
+/-- A line between a header and its content that says nothing about the
+record: `committer`, `summary`, `filename`, `previous` and the like. -/
+def Ignored (line : List Char) : Prop :=
+  header line = none ∧ startsWith "author " line = false ∧
+  startsWith "author-time " line = false ∧ startsWith "\t" line = false
+
+/-- One record as git writes it. -/
+structure Group where
+  hash : List Char
+  orig : List Char
+  final : List Char
+  /-- What follows the third field: nothing, or a space and the count. -/
+  count : List Char
+  author : Option (List Char)
+  time : Option (List Char)
+  before : List (List Char)
+  between : List (List Char)
+  after : List (List Char)
+  content : List Char
+
+structure Group.WellFormed (g : Group) : Prop where
+  hashNe : g.hash ≠ []
+  hashHex : ∀ c ∈ g.hash, isHex c = true
+  origNe : g.orig ≠ []
+  origDigits : ∀ c ∈ g.orig, isDigit c = true
+  finalNe : g.final ≠ []
+  finalDigits : ∀ c ∈ g.final, isDigit c = true
+  countShape : g.count = [] ∨ ∃ rest, g.count = ' ' :: rest
+  timeDigits : ∀ t, g.time = some t → ∀ c ∈ t, isDigit c = true
+  before : ∀ l ∈ g.before, Ignored l
+  between : ∀ l ∈ g.between, Ignored l
+  after : ∀ l ∈ g.after, Ignored l
+
+def Group.headerLine (g : Group) : List Char :=
+  g.hash ++ ' ' :: (g.orig ++ ' ' :: (g.final ++ g.count))
+
+def Group.lines (g : Group) : List (List Char) :=
+  g.headerLine :: g.before ++
+  (g.author.map fun a => "author ".toList ++ a).toList ++ g.between ++
+  (g.time.map fun t => "author-time ".toList ++ t).toList ++ g.after ++
+  ['\t' :: g.content]
+
+def Group.render (g : Group) : List String := g.lines.map String.ofList
+
+def Group.record (g : Group) : Record :=
+  ⟨digits g.final, String.ofList g.hash,
+   some ((g.author.map String.ofList).getD "?"), g.time.map digits⟩
+
+theorem splitToken_word (a rest : List Char) (h : ∀ c ∈ a, c ≠ ' ') :
+    splitToken (a ++ ' ' :: rest) = (a, rest) := by
+  induction a with
+  | nil => simp [splitToken]
+  | cons c cs ih =>
+      have hc : c ≠ ' ' := h c (by simp)
+      have hcs : ∀ x ∈ cs, x ≠ ' ' := fun x hx => h x (by simp [hx])
+      simp [splitToken, hc, ih hcs]
+
+theorem splitToken_last (a : List Char) (h : ∀ c ∈ a, c ≠ ' ') :
+    splitToken a = (a, []) := by
+  induction a with
+  | nil => simp [splitToken]
+  | cons c cs ih =>
+      have hc : c ≠ ' ' := h c (by simp)
+      have hcs : ∀ x ∈ cs, x ≠ ' ' := fun x hx => h x (by simp [hx])
+      simp [splitToken, hc, ih hcs]
+
+theorem takeWhile_all (p : Char → Bool) (l : List Char)
+    (h : ∀ c ∈ l, p c = true) : l.takeWhile p = l := by
+  induction l with
+  | nil => rfl
+  | cons c cs ih =>
+      simp [List.takeWhile, h c (by simp), ih (fun x hx => h x (by simp [hx]))]
+
+theorem header_render (g : Group) (h : g.WellFormed) :
+    header g.headerLine = some (String.ofList g.hash, digits g.final) := by
+  have hexNe : ∀ c ∈ g.hash, c ≠ ' ' := by
+    intro c hc hsp
+    have := h.hashHex c hc
+    rw [hsp] at this
+    exact absurd this (by decide)
+  have digitNe : ∀ c, isDigit c = true → c ≠ ' ' := by
+    intro c hc hsp
+    rw [hsp] at hc
+    exact absurd hc (by decide)
+  have horig : ∀ c ∈ g.orig, c ≠ ' ' := fun c hc => digitNe c (h.origDigits c hc)
+  have hfinal : ∀ c ∈ g.final, c ≠ ' ' := fun c hc => digitNe c (h.finalDigits c hc)
+  have third : ∃ rest, splitToken (g.final ++ g.count) = (g.final, rest) := by
+    rcases h.countShape with hc | ⟨rest, hc⟩
+    · exact ⟨[], by rw [hc, List.append_nil, splitToken_last _ hfinal]⟩
+    · exact ⟨rest, by rw [hc, splitToken_word _ _ hfinal]⟩
+  obtain ⟨rest, hthird⟩ := third
+  obtain ⟨a, as, ha⟩ := List.exists_cons_of_ne_nil h.hashNe
+  obtain ⟨b, bs, hb⟩ := List.exists_cons_of_ne_nil h.origNe
+  obtain ⟨d, ds, hd⟩ := List.exists_cons_of_ne_nil h.finalNe
+  have allHash : g.hash.all isHex = true := List.all_eq_true.mpr h.hashHex
+  have allOrig : g.orig.all isDigit = true := List.all_eq_true.mpr h.origDigits
+  have takeFinal : g.final.takeWhile isDigit = g.final :=
+    takeWhile_all _ _ h.finalDigits
+  unfold header Group.headerLine
+  rw [splitToken_word _ _ hexNe]
+  rw [ha] at allHash ⊢
+  simp only []
+  rw [splitToken_word _ _ horig]
+  rw [hb] at allOrig ⊢
+  simp only []
+  rw [hthird]
+  rw [hd] at takeFinal ⊢
+  simp only []
+  simp [allHash, allOrig, takeFinal, number]
+
+theorem header_none_of_token (line : List Char)
+    (h : (splitToken line).1.all isHex = false) : header line = none := by
+  unfold header
+  split
+  · rfl
+  · rename_i hash rest hne heq
+    rw [heq] at h
+    simp only at h
+    split
+    · rfl
+    · split
+      · rfl
+      · simp [h]
+
+theorem header_author (a : List Char) : header ("author ".toList ++ a) = none := by
+  apply header_none_of_token
+  have : "author ".toList ++ a = "author".toList ++ ' ' :: a := by simp
+  have word : ∀ c ∈ "author".toList, c ≠ ' ' := by decide
+  have bad : "author".toList.all isHex = false := by decide
+  rw [this, splitToken_word _ _ word]
+  exact bad
+
+theorem header_author_time (t : List Char) :
+    header ("author-time ".toList ++ t) = none := by
+  apply header_none_of_token
+  have : "author-time ".toList ++ t = "author-time".toList ++ ' ' :: t := by simp
+  have word : ∀ c ∈ "author-time".toList, c ≠ ' ' := by decide
+  have bad : "author-time".toList.all isHex = false := by decide
+  rw [this, splitToken_word _ _ word]
+  exact bad
+
+theorem header_content (c : List Char) : header ('\t' :: c) = none := by
+  apply header_none_of_token
+  have : ('\t' : Char) ≠ ' ' := by decide
+  have bad : isHex '\t' = false := by decide
+  simp [splitToken, this, bad]
+
+theorem parseAcc_append (st acc) (a b : List String) :
+    parseAcc st acc (a ++ b) =
+      parseAcc (parseAcc st acc a).1 (parseAcc st acc a).2 b := by
+  induction a generalizing st acc with
+  | nil => simp [parseAcc]
+  | cons line rest ih => simp [parseAcc, ih]
+
+theorem parseAcc_ignored (p : Pending) (acc : List Record)
+    (lines : List (List Char)) (h : ∀ l ∈ lines, Ignored l) :
+    parseAcc (some p) acc (lines.map String.ofList) = (some p, acc) := by
+  induction lines with
+  | nil => rfl
+  | cons line rest ih =>
+      obtain ⟨h1, h2, h3, h4⟩ := h line (by simp)
+      have hstep : step (some p) line = (some p, none) := by
+        simp [step, h1, h2, h3, h4]
+      simp [parseAcc, hstep, ih (fun l hl => h l (by simp [hl]))]
+
+theorem step_author (p : Pending) (a : List Char) :
+    step (some p) ("author ".toList ++ a) =
+      (some { p with author := some (String.ofList a) }, none) := by
+  have h1 : startsWith "author " ("author ".toList ++ a) = true := by
+    simp [startsWith]
+  unfold step
+  rw [header_author]
+  simp only [h1, if_pos]
+  simp [dropPrefix, show "author ".length = "author ".toList.length by decide]
+
+theorem step_time (p : Pending) (t : List Char) :
+    step (some p) ("author-time ".toList ++ t) =
+      (some { p with time := some (number t) }, none) := by
+  have h1 : startsWith "author " ("author-time ".toList ++ t) = false := by
+    simp [startsWith, List.isPrefixOf]
+  have h2 : startsWith "author-time " ("author-time ".toList ++ t) = true := by
+    simp [startsWith]
+  unfold step
+  rw [header_author_time]
+  simp only [h1, h2]
+  simp [dropPrefix, show "author-time ".length = "author-time ".toList.length by decide]
+
+theorem step_content (p : Pending) (c : List Char) :
+    step (some p) ('\t' :: c) =
+      (none, some ⟨p.line, p.hash, some (p.author.getD "?"), p.time⟩) := by
+  have h1 : startsWith "author " ('\t' :: c) = false := by
+    simp [startsWith, List.isPrefixOf]
+  have h2 : startsWith "author-time " ('\t' :: c) = false := by
+    simp [startsWith, List.isPrefixOf]
+  have h3 : startsWith "\t" ('\t' :: c) = true := by
+    simp [startsWith, List.isPrefixOf]
+  unfold step
+  rw [header_content]
+  simp [h1, h2, h3]
+
+theorem parseAcc_group (st : Option Pending) (acc : List Record) (g : Group)
+    (h : g.WellFormed) :
+    parseAcc st acc g.render = (none, g.record :: acc) := by
+  have hhead : step st g.headerLine =
+      (some ⟨String.ofList g.hash, digits g.final, none, none⟩, none) := by
+    simp [step, header_render g h]
+  have htime : ∀ t, g.time = some t → number t = digits t := by
+    intro t ht
+    simp [number, takeWhile_all _ _ (h.timeDigits t ht)]
+  unfold Group.render Group.lines
+  simp only [List.cons_append, List.map_cons, List.map_append, List.map_nil,
+    List.append_assoc]
+  rw [parseAcc]
+  simp only [String.toList_ofList, hhead]
+  rw [parseAcc_append, parseAcc_ignored _ _ _ h.before]
+  cases hauthor : g.author with
+  | none =>
+      simp only [Option.map_none, Option.toList_none, List.map_nil, List.nil_append]
+      rw [parseAcc_append, parseAcc_ignored _ _ _ h.between]
+      cases ht : g.time with
+      | none =>
+          simp only [Option.map_none, Option.toList_none, List.map_nil, List.nil_append]
+          rw [parseAcc_append, parseAcc_ignored _ _ _ h.after]
+          simp only [parseAcc, String.toList_ofList, step_content]
+          simp [Group.record, hauthor, ht]
+      | some t =>
+          simp only [Option.map_some, Option.toList_some, List.map_cons, List.map_nil,
+            List.cons_append, List.nil_append]
+          rw [parseAcc]
+          simp only [String.toList_ofList, step_time]
+          rw [parseAcc_append, parseAcc_ignored _ _ _ h.after]
+          simp only [parseAcc, String.toList_ofList, step_content]
+          simp [Group.record, hauthor, ht, htime t ht]
+  | some a =>
+      simp only [Option.map_some, Option.toList_some, List.map_cons, List.map_nil,
+        List.cons_append, List.nil_append]
+      rw [parseAcc]
+      simp only [String.toList_ofList, step_author]
+      rw [parseAcc_append, parseAcc_ignored _ _ _ h.between]
+      cases ht : g.time with
+      | none =>
+          simp only [Option.map_none, Option.toList_none, List.map_nil, List.nil_append]
+          rw [parseAcc_append, parseAcc_ignored _ _ _ h.after]
+          simp only [parseAcc, String.toList_ofList, step_content]
+          simp [Group.record, hauthor, ht]
+      | some t =>
+          simp only [Option.map_some, Option.toList_some, List.map_cons, List.map_nil,
+            List.cons_append, List.nil_append]
+          rw [parseAcc]
+          simp only [String.toList_ofList, step_time]
+          rw [parseAcc_append, parseAcc_ignored _ _ _ h.after]
+          simp only [parseAcc, String.toList_ofList, step_content]
+          simp [Group.record, hauthor, ht, htime t ht]
+
+/-- **Any porcelain output reads back to its records, newest first**, whatever
+the file's lines contain, even text shaped like a header. -/
+theorem parse_round_trip (groups : List Group) (h : ∀ g ∈ groups, g.WellFormed) :
+    parse (groups.flatMap Group.render) = (groups.map Group.record).reverse := by
+  have key : ∀ (gs : List Group), (∀ g ∈ gs, g.WellFormed) → ∀ acc,
+      parseAcc none acc (gs.flatMap Group.render) =
+        (none, (gs.map Group.record).reverse ++ acc) := by
+    intro gs
+    induction gs with
+    | nil => intro _ acc; simp [parseAcc]
+    | cons g rest ih =>
+        intro hw acc
+        rw [List.flatMap_cons, parseAcc_append,
+          parseAcc_group none acc g (hw g (by simp))]
+        simp [ih (fun x hx => hw x (by simp [hx]))]
+  unfold parse
+  rw [key groups h []]
+  simp
 
 end Tuned.Gblame

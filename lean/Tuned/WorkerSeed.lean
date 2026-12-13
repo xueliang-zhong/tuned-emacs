@@ -191,4 +191,143 @@ theorem seed_ignores_a_bad_shape (name doc path : String) (mtime size : Int)
       (0, ⟨[]⟩) := by
   simp [seed, seedAux, toRow, h]
 
+/-! ## The whole contract of seeding -/
+
+/-- `gethash`: the doc stored under `name`. -/
+def find (name : String) (cache : Cache) : Option String :=
+  (cache.entries.find? fun entry => entry.1 == name).map Prod.snd
+
+/-- The rows that may supply `name`. -/
+def supplies (known : String → Bool) (stampOk : String → Int → Int → Bool)
+    (name : String) (row : Row) : Bool :=
+  row.name == name && accepted known stampOk row
+
+theorem mem_eq_isSome (name : String) (cache : Cache) :
+    mem name cache = (find name cache).isSome := by
+  unfold mem find
+  induction cache.entries with
+  | nil => rfl
+  | cons entry rest ih =>
+      by_cases h : entry.1 = name
+      · simp [h]
+      · simp [h, ih]
+
+theorem find_insert (row : Row) (cache : Cache) (name : String) :
+    find name (insert row cache) =
+      if row.name = name then some row.doc else find name cache := by
+  by_cases h : row.name = name
+  · simp [find, insert, h]
+  · simp [find, insert, h]
+
+/-- **What every name looks up to afterwards**: the entry it had, or else the
+doc of the first valid, current row for it.  This decides the whole cache. -/
+theorem find_seedAux (known stampOk) (rows : List (List Value)) (added : Nat)
+    (cache : Cache) (name : String) :
+    find name (seedAux known stampOk rows added cache).2 =
+      (find name cache).or
+        (((rows.filterMap toRow).find? (supplies known stampOk name)).map Row.doc) := by
+  induction rows generalizing added cache with
+  | nil => simp [seedAux]
+  | cons row rest ih =>
+      unfold seedAux
+      cases hrow : toRow row with
+      | none => simp [hrow, ih]
+      | some r =>
+          simp only [List.filterMap_cons, hrow]
+          by_cases hadd : (accepted known stampOk r && !mem r.name cache) = true
+          · simp only [hadd, if_true, ih, find_insert]
+            have hacc : accepted known stampOk r = true := by
+              simp only [Bool.and_eq_true] at hadd
+              exact hadd.1
+            have hmem : mem r.name cache = false := by
+              simp only [Bool.and_eq_true, Bool.not_eq_true'] at hadd
+              exact hadd.2
+            by_cases hn : r.name = name
+            · have hnone : find name cache = none := by
+                rw [mem_eq_isSome, hn] at hmem
+                simpa using hmem
+              simp [hn, hnone, supplies, hacc]
+            · simp [hn, supplies]
+          · simp only [hadd, Bool.false_eq_true, if_false, ih]
+            by_cases hs : supplies known stampOk name r = true
+            · simp only [supplies, Bool.and_eq_true, beq_iff_eq] at hs
+              have hmem : mem name cache = true := by
+                rw [← hs.1]
+                simpa [hs.2] using hadd
+              rw [mem_eq_isSome] at hmem
+              obtain ⟨doc, hdoc⟩ := Option.isSome_iff_exists.mp hmem
+              simp [hdoc]
+            · simp [hs]
+
+theorem find_seed (known stampOk) (rows : List (List Value)) (cache : Cache)
+    (name : String) :
+    find name (seed known stampOk rows cache).2 =
+      (find name cache).or
+        (((rows.filterMap toRow).find? (supplies known stampOk name)).map Row.doc) :=
+  find_seedAux known stampOk rows 0 cache name
+
+/-- The count returned is exactly the number of entries the cache grew by. -/
+theorem seedAux_count (known stampOk) (rows : List (List Value)) (added : Nat)
+    (cache : Cache) :
+    (seedAux known stampOk rows added cache).2.entries.length + added =
+      cache.entries.length + (seedAux known stampOk rows added cache).1 := by
+  induction rows generalizing added cache with
+  | nil => simp [seedAux]
+  | cons row rest ih =>
+      unfold seedAux
+      split
+      · exact ih added cache
+      · split
+        · rename_i r _ _
+          have := ih (added + 1) (insert r cache)
+          have hlen : (insert r cache).entries.length = cache.entries.length + 1 := rfl
+          omega
+        · exact ih added cache
+
+theorem seed_count (known stampOk) (rows : List (List Value)) (cache : Cache) :
+    (seed known stampOk rows cache).2.entries.length =
+      cache.entries.length + (seed known stampOk rows cache).1 := by
+  simpa [seed] using seedAux_count known stampOk rows 0 cache
+
+theorem seedAux_nothing_new (known stampOk) (rows : List (List Value))
+    (added : Nat) (cache : Cache)
+    (h : ∀ r ∈ rows.filterMap toRow,
+      accepted known stampOk r = true → mem r.name cache = true) :
+    seedAux known stampOk rows added cache = (added, cache) := by
+  induction rows generalizing added with
+  | nil => simp [seedAux]
+  | cons row rest ih =>
+      unfold seedAux
+      cases hrow : toRow row with
+      | none =>
+          apply ih
+          intro r hr
+          exact h r (by simp [hrow, hr])
+      | some r =>
+          have hr : (accepted known stampOk r && !mem r.name cache) = false := by
+            cases hacc : accepted known stampOk r with
+            | false => rfl
+            | true => simp [h r (by simp [hrow]) hacc]
+          simp only [hr, Bool.false_eq_true, if_false]
+          apply ih
+          intro x hx
+          exact h x (by simp [hrow, hx])
+
+/-- Seeding the same file a second time adds nothing and changes nothing. -/
+theorem seed_idempotent (known stampOk) (rows : List (List Value)) (cache : Cache) :
+    seed known stampOk rows (seed known stampOk rows cache).2 =
+      (0, (seed known stampOk rows cache).2) := by
+  apply seedAux_nothing_new
+  intro r hr hacc
+  rw [mem_eq_isSome, find_seed]
+  cases hfind : find r.name cache with
+  | some doc => simp
+  | none =>
+      have found : ((rows.filterMap toRow).find? (supplies known stampOk r.name)).isSome := by
+        rw [List.find?_isSome]
+        exact ⟨r, hr, by simp [supplies, hacc]⟩
+      obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp found
+      rw [hx]
+      rfl
+
 end Tuned.WorkerSeed

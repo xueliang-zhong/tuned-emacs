@@ -39,3 +39,4 @@ import Tuned.WorkerSeed
 import Tuned.HelpEntries
 
 import Tuned.Spec
+import Tuned.Composition

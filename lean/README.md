@@ -70,14 +70,28 @@ equivalent -- the differential tests are for that.
 | `tuned-tmux--move` | `Tuned.TmuxNav.move` | `saved_before_leaving` | diff |
 | `tuned-tmux--foreign-text` | `Tuned.TmuxSync.foreign` | `foreign_iff` | diff |
 | `tuned-tmux--stale-p` | `Tuned.TmuxSync.stale` | `edits_are_kept` | diff |
-| `tuned-gblame--pad` | `Tuned.Gblame.pad` | `pad_width_ge` | diff |
-| `tuned-gblame--parse` | `Tuned.Gblame.parse` | `parse_complete` | diff |
-| `tuned-org-babel--tail` | `Tuned.OrgBabelOutput.tail` | `tail_is_suffix` | diff |
+| `tuned-gblame--pad` | `Tuned.Gblame.pad` | `pad_width` | diff |
+| `tuned-gblame--parse` | `Tuned.Gblame.parse` | `parse_round_trip` | diff |
+| `tuned-org-babel--tail` | `Tuned.OrgBabelOutput.tail` | `tail_printed` | diff |
 | `tuned-org-babel--format-lines` | `Tuned.OrgBabelOutput.formatLines` | `parseFormat_formatLines` | diff |
 | `tuned-worker--valid-row-p` | `Tuned.WorkerSeed.validRow` | `validRow_length` | diff |
-| `tuned-worker-seed` | `Tuned.WorkerSeed.seed` | `seedAux_preserves_mem` | spec |
+| `tuned-worker-seed` | `Tuned.WorkerSeed.seed` | `find_seed` | diff |
 | `tuned-help--printable-p` | `Tuned.HelpEntries.printable` | `printable_iff` | diff |
 | `tuned-help--written-items` | `Tuned.HelpEntries.writtenItems` | `writtenItems_length` | diff |
+| `tuned-help--collect` | `Tuned.HelpEntries.collect` | `mem_collect` | diff |
+| `tuned-spinner-mode-line-start` | `Tuned.Composition.Loader.step` | `run_good` | diff |
+| `tuned-git-status--stop-spinner` | `Tuned.Composition.Loader.guardedStep` | `guarded_busy` | spec |
+| `tuned-org-babel--forget` | `Tuned.Composition.SharedClock.Now.step` | `each_animates_while_busy` | spec |
+| `tuned-async-slot` | `Tuned.Composition.Results.step` | `results_never_go_back` | spec |
+| `tuned-modeline--name` | `Tuned.Composition.Width.Design.loaderEnd` | `loader_seen` | diff |
+| `tuned-jobs--format-age` | `Tuned.JobsAge.ageShownFixed` | `fixed_seconds_below_sixty` | diff |
+| `tuned-git-show--diff-path` | `Tuned.GitDiffPath.diffPath` | `diffPath_header` | diff |
+| `tuned-lookup--trim-tail` | `Tuned.LookupClean.trimNew` | `trimNew_idempotent` | diff |
+| `tuned-tagbar--flatten-imenu` | `Tuned.TagbarFlatten.newFlat` | `new_is_in_order` | diff |
+| `tuned-dired-preview--clip` | `Tuned.DiredPreview.clip` | `clip_length_le` | diff |
+| `tuned-git-core-subject` | `Tuned.GitPorcelain.subjectTabs` | `subjectTabs_exact` | diff |
+| `tuned-git-show--split-diff` | `Tuned.GitShow.splitDiff` | `splitDiff_partition` | diff |
+| `tuned-spell--locate-words` | `Tuned.SpellLocate.locateFixed` | `search_sound` | diff |
 
 | `tuned-modeline--parse-head` | `Tuned.Modeline.parseHead` | `parse_ref` | diff |
 | `tuned-modeline--text` | `Tuned.Modeline.escape` | `escape_is_drawn_literally` | diff |
@@ -106,13 +120,14 @@ confirms that every Lean constant and theorem named by the manifest exists.
 `verify-axioms.sh` runs `#print axioms` on the spec theorems and accepts only
 `propext`, `Classical.choice` and `Quot.sound`; `sorryAx` fails.
 
-`mutation-check.sh` breaks a source-only copy of `lisp/` in nineteen places (the
+`mutation-check.sh` breaks a source-only copy of `lisp/` in twenty-four places (the
 truncate zero guard, the binary NUL clause, the dead-file filter of the home
 screen, the polite-stop guard, the unsaved-edits guard of the tmux file
 check, the save before leaving for a tmux pane, the loader slot of the
 mode line, the branch cut from a HEAD line, the blame padding and content
 guard, the Org tail newline, the worker's absolute path, the help printable
-range) and fails
+range, padding by characters, overwriting a cached doc, listing a key
+twice, a hidden loader's clock, the buffer name's cut) and fails
 if the differential tests stay green.  The differential tests require Lean in
 CI (`TUNED_REQUIRE_LEAN=1`) and refuse to run from `.elc`.  The truncate test
 uses the widths the jobs view actually passes (38 and 82) and a batch of
@@ -169,10 +184,11 @@ mutation check.
 | `Tuned.TermSession` | `tuned-term-session-p` | The terminal editor is chosen exactly for an interactive text terminal of the author's profile with `TUNED_TERM` not `0`. |
 | `Tuned.TmuxNav` | `tuned-tmux--move`, `tuned-tmux-next` | An Emacs window always comes first; tmux is asked only inside tmux and only at the edge; with saving on, the save always precedes the pane change. |
 | `Tuned.TmuxSync` | `tuned-tmux--foreign-text`, `tuned-tmux--stale-p` | A paste is never empty, our own copy or a failed command's output, and is unaltered; a buffer with unsaved edits is never read again from disk. |
-| `Tuned.Gblame` | `tuned-gblame--pad`, `tuned-gblame--parse` | Padding reaches the requested columns without losing the text, and padding twice changes nothing.  A complete porcelain group reads back its line, hash, author and time; a tab line without a header and an input without any tab line produce no record, so a record is never invented. |
-| `Tuned.OrgBabelOutput` | `tuned-org-babel--tail`, `--format-lines` | The tail keeps at most `count` lines and is a suffix of the output, so the live redraw cannot invent, reorder or duplicate a line; when there is a line it keeps the output's last one.  A fixed-width block made by `--format-lines` parses back to exactly the lines it was written from, empty lines included. |
-| `Tuned.WorkerSeed` | `tuned-worker--valid-row-p`, `tuned-worker-seed` | A valid row has exactly five fields, three strings and two integers, and an absolute path; anything else is refused.  Seeding keeps every name already in the cache, adds at most one entry per offered row, and lets a wholly invalid file leave both the cache and the count unchanged. |
-| `Tuned.HelpEntries` | `tuned-help--printable-p`, `--written-items` | A key is printable exactly in `33..126`, so the guard neither loses a printable ASCII key nor shows a control one.  Flattening the written groups keeps every spec and its order: the result's length is the sum of the group lengths, and the first group's items come before the rest. |
+| `Tuned.Gblame` | `tuned-gblame--pad`, `tuned-gblame--parse` | For every character width table, padding gives exactly the wider of the text and the requested columns, by adding spaces only.  Any porcelain output of any number of records, whatever the lines of the file say, reads back to exactly those records, newest first. |
+| `Tuned.OrgBabelOutput` | `tuned-org-babel--tail`, `--format-lines` | For finished output and for output with a half-written last line, the tail is exactly the last `count` lines printed.  A fixed-width block made by `--format-lines` parses back to exactly the lines it was written from. |
+| `Tuned.WorkerSeed` | `tuned-worker--valid-row-p`, `tuned-worker-seed` | After seeding, every name looks up to the entry it had, or else to the doc of the first valid, current row for it; the count returned is the growth of the cache, and seeding twice adds nothing. |
+| `Tuned.HelpEntries` | `tuned-help--printable-p`, `--written-items`, `--collect` | The automatic list shows each key once, in order, and shows a command for a key exactly when pressing it runs that command and the key may be shown. |
+| `Tuned.Composition` | loader slot, shared clock, async `:slot`, mode-line columns | Event sequences, not single calls: what holds in every order is proved, what does not is a shortest sequence that breaks it.  See [COMPOSITION.md](COMPOSITION.md). |
 | `Tuned.Modeline` | `tuned-modeline.el`, `tuned-spinner-mode-line-install` | A HEAD line gives back the branch that was written, or seven characters of a detached head; a name with `%` is drawn as it is; a wider window never shows less; through any order of the mode going on and off, loaders, major modes and Evil's copies, a buffer has at most one loader slot and a running loader is drawn (turning the mode off used to lose it, pinned by a theorem); the right part's list draws every element; a blended colour stays between its two colours. |
 
 ## Modeling notes

@@ -31,18 +31,38 @@ import Tuned.Gblame
 import Tuned.OrgBabelOutput
 import Tuned.WorkerSeed
 import Tuned.HelpEntries
+import Tuned.JobsAge
+import Tuned.GitDiffPath
+import Tuned.LookupClean
+import Tuned.TagbarFlatten
+import Tuned.DiredPreview
+import Tuned.GitPorcelain
+import Tuned.GitShow
+import Tuned.SpellLocate
+import Tuned.Composition
 
 namespace Tuned.Spec
 
 /-! ## Git blame -/
 
-theorem blame_pad_width_ge (text : List Char) (width : Nat) :
-    width ≤ (Tuned.Gblame.pad text width).length :=
-  Tuned.Gblame.pad_width_ge text width
+theorem blame_pad_width (w : Char → Nat) (hw : w ' ' = 1) (text : List Char)
+    (columns : Nat) :
+    Tuned.Gblame.width w (Tuned.Gblame.pad w text columns) =
+      max (Tuned.Gblame.width w text) columns :=
+  Tuned.Gblame.pad_width w hw text columns
 
-theorem blame_pad_keeps_text (text : List Char) (width : Nat) :
-    (Tuned.Gblame.pad text width).take text.length = text :=
-  Tuned.Gblame.pad_keeps_text text width
+theorem blame_pad_unique (w : Char → Nat) (hw : w ' ' = 1) (text : List Char)
+    (columns n : Nat)
+    (h : Tuned.Gblame.width w (text ++ List.replicate n ' ') =
+      max (Tuned.Gblame.width w text) columns) :
+    text ++ List.replicate n ' ' = Tuned.Gblame.pad w text columns :=
+  Tuned.Gblame.pad_unique w hw text columns n h
+
+theorem blame_parse_round_trip (groups : List Tuned.Gblame.Group)
+    (h : ∀ g ∈ groups, g.WellFormed) :
+    Tuned.Gblame.parse (groups.flatMap Tuned.Gblame.Group.render) =
+      (groups.map Tuned.Gblame.Group.record).reverse :=
+  Tuned.Gblame.parse_round_trip groups h
 
 theorem blame_parse_complete :
     Tuned.Gblame.parse
@@ -84,6 +104,19 @@ theorem org_format_round_trip (lines : List (List Char))
     Tuned.OrgBabelOutput.parseFormat (Tuned.OrgBabelOutput.formatLines lines) =
       some lines :=
   Tuned.OrgBabelOutput.parseFormat_formatLines lines h
+
+theorem org_tail_printed (lines : List (List Char)) (count : Nat)
+    (hne : lines ≠ []) (h : ∀ line ∈ lines, Tuned.OrgBabelOutput.NoNewline line) :
+    Tuned.OrgBabelOutput.tail (Tuned.OrgBabelOutput.printed lines) count =
+      lines.drop (lines.length - count) :=
+  Tuned.OrgBabelOutput.tail_printed lines count hne h
+
+theorem org_tail_partial (lines : List (List Char)) (part : List Char)
+    (count : Nat) (hne : part ≠ []) (hpart : Tuned.OrgBabelOutput.NoNewline part)
+    (h : ∀ line ∈ lines, Tuned.OrgBabelOutput.NoNewline line) :
+    Tuned.OrgBabelOutput.tail (Tuned.OrgBabelOutput.printed lines ++ part) count =
+      (lines ++ [part]).drop ((lines ++ [part]).length - count) :=
+  Tuned.OrgBabelOutput.tail_partial lines part count hne hpart h
 
 /-! ## The worker documentation cache -/
 
@@ -129,6 +162,29 @@ theorem worker_seed_ignores_invalid (known : String → Bool)
     Tuned.WorkerSeed.seedAux known stampOk rows added cache = (added, cache) :=
   Tuned.WorkerSeed.seedAux_ignores_invalid known stampOk rows added cache h
 
+theorem worker_seed_find (known : String → Bool)
+    (stampOk : String → Int → Int → Bool)
+    (rows : List (List Tuned.WorkerSeed.Value)) (cache : Tuned.WorkerSeed.Cache) (name : String) :
+    Tuned.WorkerSeed.find name (Tuned.WorkerSeed.seed known stampOk rows cache).2 =
+      (Tuned.WorkerSeed.find name cache).or
+        (((rows.filterMap Tuned.WorkerSeed.toRow).find?
+          (Tuned.WorkerSeed.supplies known stampOk name)).map Tuned.WorkerSeed.Row.doc) :=
+  Tuned.WorkerSeed.find_seed known stampOk rows cache name
+
+theorem worker_seed_count (known : String → Bool)
+    (stampOk : String → Int → Int → Bool)
+    (rows : List (List Tuned.WorkerSeed.Value)) (cache : Tuned.WorkerSeed.Cache) :
+    (Tuned.WorkerSeed.seed known stampOk rows cache).2.entries.length =
+      cache.entries.length + (Tuned.WorkerSeed.seed known stampOk rows cache).1 :=
+  Tuned.WorkerSeed.seed_count known stampOk rows cache
+
+theorem worker_seed_idempotent (known : String → Bool)
+    (stampOk : String → Int → Int → Bool)
+    (rows : List (List Tuned.WorkerSeed.Value)) (cache : Tuned.WorkerSeed.Cache) :
+    Tuned.WorkerSeed.seed known stampOk rows (Tuned.WorkerSeed.seed known stampOk rows cache).2 =
+      (0, (Tuned.WorkerSeed.seed known stampOk rows cache).2) :=
+  Tuned.WorkerSeed.seed_idempotent known stampOk rows cache
+
 /-! ## The help key list -/
 
 theorem help_printable_iff (event : Int) :
@@ -148,6 +204,184 @@ theorem help_written_items_first_group (group : Tuned.HelpEntries.Group)
         ⟨group.title, spec.key, spec.description, spec.command⟩) ++
       Tuned.HelpEntries.writtenItems rest :=
   Tuned.HelpEntries.writtenItems_first_group group rest
+
+theorem help_collect_mem (reserved : Int → Bool)
+    (maps : List (List Tuned.HelpEntries.Binding)) (key : Int) (command : String) :
+    (key, command) ∈ Tuned.HelpEntries.collect reserved maps ↔
+      Tuned.HelpEntries.runs maps key = some (some command) ∧
+        Tuned.HelpEntries.printable key = true ∧ reserved key = false :=
+  Tuned.HelpEntries.mem_collect reserved maps key command
+
+theorem help_collect_keys_nodup (reserved : Int → Bool)
+    (maps : List (List Tuned.HelpEntries.Binding)) :
+    ((Tuned.HelpEntries.collect reserved maps).map Prod.fst).Nodup :=
+  Tuned.HelpEntries.collect_keys_nodup reserved maps
+
+theorem help_collect_sorted (reserved : Int → Bool)
+    (maps : List (List Tuned.HelpEntries.Binding)) :
+    (Tuned.HelpEntries.collect reserved maps).Pairwise (fun a b => a.1 ≤ b.1) :=
+  Tuned.HelpEntries.collect_sorted reserved maps
+
+theorem help_collect_shadowed_not_listed :
+    Tuned.HelpEntries.collect (fun _ => false)
+      [[(103, none)], [(103, some "shared")]] = [] :=
+  Tuned.HelpEntries.a_shadowed_command_is_not_listed
+
+/-! ## Composition and timing -/
+
+theorem comp_loader_run_good (events : List Tuned.Composition.Loader.Event) :
+    Tuned.Composition.Loader.Good
+      (Tuned.Composition.Loader.run Tuned.Composition.Loader.start events) :=
+  Tuned.Composition.Loader.run_good events
+
+theorem comp_loader_stop_then_hide_ends (s : Tuned.Composition.Loader.State) :
+    (Tuned.Composition.Loader.run s [.stop, .hide]).slot = .idle :=
+  Tuned.Composition.Loader.stop_then_hide_ends s
+
+theorem comp_loader_others_do_not_matter (events : List Tuned.Composition.Loader.Event) :
+    Tuned.Composition.Loader.view
+        (Tuned.Composition.Loader.run Tuned.Composition.Loader.start events) =
+      Tuned.Composition.Loader.view
+        (Tuned.Composition.Loader.run Tuned.Composition.Loader.start
+          (events.filter fun e => !Tuned.Composition.Loader.direct e)) :=
+  Tuned.Composition.Loader.other_loaders_do_not_matter events
+
+theorem comp_loader_limit_ends_the_slot :
+    Tuned.Composition.Loader.run Tuned.Composition.Loader.start
+      [.begin, .show, .limit] = Tuned.Composition.Loader.start :=
+  Tuned.Composition.Loader.limit_ends_the_slot
+
+theorem comp_ops_guarded_busy (events : List Tuned.Composition.Loader.OpEvent) :
+    Tuned.Composition.Loader.Busy (events.foldl Tuned.Composition.Loader.guardedStep ⟨0, Tuned.Composition.Loader.start⟩) :=
+  Tuned.Composition.Loader.guarded_busy events
+
+theorem comp_ops_unguarded_drops :
+    let s := [Tuned.Composition.Loader.OpEvent.opStart, .show, .opStart, .opEnd, .hide].foldl
+      Tuned.Composition.Loader.unguardedStep ⟨0, Tuned.Composition.Loader.start⟩
+    s.pending = 1 ∧ s.loader.slot = .idle :=
+  Tuned.Composition.Loader.unguarded_drops_the_loader
+
+theorem comp_shared_indent_freezes_babel :
+    let s := Tuned.Composition.SharedClock.run [.babelStart, .indentStart, .indentEnd]
+    s.babel = true ∧ s.clock = none :=
+  Tuned.Composition.SharedClock.indent_end_freezes_babel
+
+theorem comp_shared_babel_not_animated :
+    let s := Tuned.Composition.SharedClock.run [.indentStart, .babelStart]
+    s.babel = true ∧ s.clock = some .indent :=
+  Tuned.Composition.SharedClock.babel_started_during_indent_is_not_animated
+
+theorem comp_shared_each_animates_while_busy (events : List Tuned.Composition.SharedClock.Event) :
+    let s := events.foldl Tuned.Composition.SharedClock.Now.step
+      ⟨false, false, false, false⟩
+    s.babelTicking = s.babel ∧ s.indentTicking = s.indent :=
+  Tuned.Composition.SharedClock.Now.each_animates_while_busy events
+
+theorem comp_results_never_go_back (events : List Tuned.Composition.Results.Event) :
+    (Tuned.Composition.Results.run Tuned.Composition.Results.start events).delivered.Pairwise (· > ·) :=
+  Tuned.Composition.Results.results_never_go_back events
+
+theorem comp_results_nothing_after_kill (before after : List Tuned.Composition.Results.Event) :
+    (Tuned.Composition.Results.run Tuned.Composition.Results.start (before ++ .killBuffer :: after)).delivered =
+      (Tuned.Composition.Results.run Tuned.Composition.Results.start before).delivered :=
+  Tuned.Composition.Results.nothing_after_kill before after
+
+theorem comp_width_block_is_seen (l : Tuned.Composition.Width.Line) (width : Nat)
+    (h : l.block ≤ width) : l.block ≤ min width (Tuned.Composition.Width.loaderEnd l width) :=
+  Tuned.Composition.Width.block_is_seen l width h
+
+theorem comp_width_long_names_hide_the_loader (width : Nat) (h : width < 144) :
+    ¬ Tuned.Composition.Width.LoaderSeen ⟨13, 32, 80, 5, 18, 2⟩ width :=
+  Tuned.Composition.Width.long_names_hide_the_loader width h
+
+theorem comp_width_design_loader_seen (l : Tuned.Composition.Width.Line)
+    (width : Nat) (has : 0 < l.loader)
+    (h : l.block + 1 + l.mark + l.loader ≤ width) :
+    Tuned.Composition.Width.Design.loaderEnd l width ≤ width :=
+  Tuned.Composition.Width.Design.loader_seen l width has h
+
+theorem comp_width_design_unchanged_when_it_fits (l : Tuned.Composition.Width.Line) (width : Nat)
+    (h : Tuned.Composition.Width.LoaderSeen l width) :
+    Tuned.Composition.Width.Design.branchColumns l width = Tuned.Composition.Width.branchColumns l width ∧
+      Tuned.Composition.Width.Design.nameColumns l width = Tuned.Composition.Width.nameColumns l width :=
+  Tuned.Composition.Width.Design.unchanged_when_it_fits l width h
+
+/-! ## Parsers and views -/
+
+open Tuned.JobsAge in
+theorem jobs_age_fixed_seconds_below_sixty (ms t : Nat) (h : ageShownFixed ms = .seconds t) :
+    t < 600 :=
+  Tuned.JobsAge.fixed_seconds_below_sixty ms t h
+
+open Tuned.JobsAge in
+theorem jobs_age_fixed_minutes_in_range (ms m : Nat) (h : ageShownFixed ms = .minutes m) :
+    1 ≤ m ∧ m ≤ 59 :=
+  Tuned.JobsAge.fixed_minutes_in_range ms m h
+
+open Tuned.JobsAge in
+theorem jobs_age_fixed_hours_at_least_one (ms t : Nat) (h : ageShownFixed ms = .hours t) :
+    10 ≤ t :=
+  Tuned.JobsAge.fixed_hours_at_least_one ms t h
+
+open Tuned.GitDiffPath in
+theorem git_diff_path_diffPath_header (x : Str) (hx : x ≠ []) : diffPath (header x) = some x :=
+  Tuned.GitDiffPath.diffPath_header x hx
+
+open Tuned.GitDiffPath in
+theorem git_diff_path_diffPath_sound (rest p : Str) (h : diffPath rest = some p) :
+    rest = header p ∧ p ≠ [] :=
+  Tuned.GitDiffPath.diffPath_sound rest p h
+
+open Tuned.LookupClean in
+theorem lookup_trim_trimNew_idempotent (l : Str) : trimNew (trimNew l) = trimNew l :=
+  Tuned.LookupClean.trimNew_idempotent l
+
+open Tuned.LookupClean in
+theorem lookup_trim_trimNew_is_a_prefix (l : Str) : trimNew l <+: l :=
+  Tuned.LookupClean.trimNew_is_a_prefix l
+
+open Tuned.TagbarFlatten in
+theorem tagbar_new_is_in_order (index : List Entry) : newFlat index = inOrder index :=
+  Tuned.TagbarFlatten.new_is_in_order index
+
+open Tuned.DiredPreview in
+theorem dired_preview_clip_length_le (lines : List (List Char)) (limit : Nat) :
+    (clip lines limit).length ≤ limit :=
+  Tuned.DiredPreview.clip_length_le lines limit
+
+open Tuned.DiredPreview in
+theorem dired_preview_clip_keeps_prefix {lines : List (List Char)} {limit : Nat}
+    (hpos : 0 < limit) :
+    (clip lines limit).take (limit - 1) = lines.take (limit - 1) :=
+  Tuned.DiredPreview.clip_keeps_prefix hpos
+
+open Tuned.GitPorcelain in
+theorem git_porcelain_subjectTabs_exact (hash refs subj : Str) (hne : hash ≠ [])
+    (hhex : ∀ c ∈ hash, isHex c = true) (hrefs : ∀ c ∈ refs, c ≠ '\t') :
+    subjectTabs (hash ++ '\t' :: (refs ++ '\t' :: subj)) = subj :=
+  Tuned.GitPorcelain.subjectTabs_exact hash refs subj hne hhex hrefs
+
+open Tuned.GitShow in
+theorem git_show_splitDiff_partition (lines : List (List Char)) :
+    (splitDiff lines).1 ++ (splitDiff lines).2.flatten = lines :=
+  Tuned.GitShow.splitDiff_partition lines
+
+open Tuned.GitShow in
+theorem git_show_splitDiff_header_has_no_hunk (lines : List (List Char)) :
+    ∀ line ∈ (splitDiff lines).1, isHunk line = false :=
+  Tuned.GitShow.splitDiff_header_has_no_hunk lines
+
+open Tuned.SpellLocate in
+theorem spell_search_sound (pred : Nat → Bool) (w : Str) (start stop p : Nat)
+    (h : search pred w start stop = some p) :
+    start ≤ p ∧ p + w.length ≤ stop ∧ pred p = true :=
+  Tuned.SpellLocate.search_sound pred w start stop p h
+
+open Tuned.SpellLocate in
+theorem spell_fixed_keeps_symbol_matches (text w : Str) (start stop p : Nat)
+    (h : search (boundedAt isSym text w) w start stop = some p) :
+    locateFixed text w start stop = some p :=
+  Tuned.SpellLocate.fixed_keeps_symbol_matches text w start stop p h
 
 /-! ## Async queue -/
 

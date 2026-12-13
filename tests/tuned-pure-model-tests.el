@@ -28,6 +28,12 @@
 (require 'tuned-org-babel-async)
 (require 'tuned-worker)
 (require 'tuned-help)
+(require 'tuned-git-core)
+(require 'tuned-git-show)
+(require 'tuned-lookup)
+(require 'tuned-spell)
+(require 'tuned-tagbar)
+(require 'imenu)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
 ;; file.  Point it at a temporary file so the tests never touch the real list.
 (defvar recentf-save-file)
@@ -262,7 +268,7 @@ The caller must delete the file."
         (expected nil))
     (dotimes (index 240)
       (let* ((made (tuned-pure-model--string
-                    '("a" "b" " " "-" "x" "0")
+                    '("a" "b" " " "-" "x" "0" "中" "文")
                     (mod (* index 7) 31) state))
              (text (car made))
              (width (mod (* index 13) 48)))
@@ -275,7 +281,9 @@ The caller must delete the file."
 (defconst tuned-pure-model--blame-lines
   '("abc123 1 1" "deadbeef 2 2 1" "XYZ 3 3" "0123456789abcdef 4 4"
     "a 10 12" "author Ada" "author " "author-time 1700000000"
-    "author-time nope" "author-time " "\tcontent" "\t" "plain text")
+    "author-time nope" "author-time " "\tcontent" "\t" "plain text"
+    "ABC 1 1" "ab 1 2x" "ab 1 x2" "committer Bo" "summary 1 2 3"
+    "previous abc123 f.el" "filename f.el" "author-mail <a@b>")
   "Lines around the shape `git blame --line-porcelain` writes.")
 
 (defun tuned-pure-model--blame-render (records)
@@ -427,7 +435,389 @@ The caller must delete the file."
         (push (if (tuned-worker--valid-row-p row) "1" "0") expected)))
     (tuned-pure-model--compare "workerrow" (nreverse cases) (nreverse expected))))
 
+;;; The mode-line loader under any order of events
+
+(defun tuned-pure-model--loader-state ()
+  "This buffer's loader as the model prints it."
+  (let ((slot tuned-spinner--slot))
+    (format "%s,%d,%d,%d"
+            (cond ((null slot) "idle")
+                  ((not (plist-get slot :shown-at)) "waiting")
+                  ((plist-get slot :hide-timer) "lingering")
+                  (t "shown"))
+            (if (tuned-spinner-running-p nil #'tuned-spinner--slot-draw) 1 0)
+            (if tuned-spinner-mode-line 1 0)
+            (if (tuned-spinner-running-p nil #'ignore) 1 0))))
+
+(defun tuned-pure-model--loader-event (event)
+  "Do EVENT in this buffer, firing a timer only when it is pending."
+  (pcase event
+    ("begin" (tuned-spinner-mode-line-start "work" :limit 3))
+    ("stop" (tuned-spinner-mode-line-stop))
+    ((or "show" "hide")
+     (let* ((key (if (equal event "show") :show-timer :hide-timer))
+            (timer (plist-get tuned-spinner--slot key)))
+       (when (timerp timer)
+         (cancel-timer timer)
+         (funcall (if (equal event "show")
+                      #'tuned-spinner--slot-show
+                    #'tuned-spinner--slot-hide)
+                  (current-buffer)))))
+    ("limit"
+     (dotimes (_ 5)
+       (tuned-spinner-tick nil #'tuned-spinner--slot-draw)))
+    ("directStart" (tuned-spinner-start #'ignore))
+    ("directStop" (tuned-spinner-stop nil #'ignore))))
+
+(ert-deftest tuned-pure-model-loader-agrees ()
+  "The slot and its clock follow the model after every event."
+  (tuned-pure-model--assert-source 'tuned-spinner)
+  (let ((state tuned-pure-model--seed)
+        ;; Long enough that no timer fires by itself.
+        (tuned-spinner-show-delay 1000)
+        (tuned-spinner-min-duration 1000)
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 300)
+      (with-temp-buffer
+        (let (events states)
+          (unwind-protect
+              (dotimes (_ (1+ (mod (car (tuned-pure-model--next state)) 12)))
+                (setq state (cdr (tuned-pure-model--next state)))
+                (let ((event (nth (mod (/ state 17) 9)
+                                  '("begin" "begin" "stop" "show" "show" "hide"
+                                    "limit" "directStart" "directStop"))))
+                  (push event events)
+                  (tuned-pure-model--loader-event event)
+                  (push (tuned-pure-model--loader-state) states)))
+            (tuned-spinner--slot-hide (current-buffer))
+            (tuned-spinner-stop))
+          (push (string-join (nreverse events) ",") cases)
+          (push (string-join (nreverse states) ";") expected))))
+    (tuned-pure-model--compare "loader" (nreverse cases) (nreverse expected))))
+
+;;; Where the loader lands in the mode line
+
+(ert-deftest tuned-pure-model-modeline-columns-agree ()
+  "The columns before the end of the loader are those of the real mode line."
+  (tuned-pure-model--assert-source 'tuned-modeline)
+  (let (cases expected)
+    (dolist (width '(1 12 13 23 24 30 40 49 50 60 80 99 100 120 143 144 200))
+      (dolist (branch '(0 4 16 17 32 40))
+        (dolist (name '(3 12 21 80))
+          (with-temp-buffer
+            (rename-buffer (make-string name ?n) t)
+            (let ((tuned-modeline-icons nil)
+                  (tuned-modeline--branch (and (> branch 0) (make-string branch ?b)))
+                  (tuned-spinner-mode-line (make-string 12 ?s)))
+              (cl-letf (((symbol-function 'window-total-width) (lambda (&rest _) width))
+                        ((symbol-function 'mode-line-window-selected-p) (lambda () t)))
+                (let* ((parts (tuned-modeline--render))
+                       (block (string-width (nth 0 parts))))
+                  (push (format "%d\t%d\t%d\t%d\t0\t12\t0" width block branch
+                                (string-width (buffer-name)))
+                        cases)
+                  (push (number-to-string
+                         (apply #'+ (mapcar #'string-width (seq-take parts 4))))
+                        expected))))))))
+    (tuned-pure-model--compare "columns" (nreverse cases) (nreverse expected))))
+
+;;; Models that had no differential test
+
+(defun tuned-pure-model--words (alphabet count max-length)
+  "Return COUNT strings of up to MAX-LENGTH picks from ALPHABET."
+  (let ((state tuned-pure-model--seed)
+        out)
+    (dotimes (_ count)
+      (let (parts)
+        (setq state (cdr (tuned-pure-model--next state)))
+        (dotimes (_ (mod (/ state 7) (1+ max-length)))
+          (let ((step (tuned-pure-model--pick alphabet state)))
+            (setq state (cdr (tuned-pure-model--next (cdr step))))
+            (push (car step) parts)))
+        (push (apply #'concat parts) out)))
+    (nreverse out)))
+
+(defun tuned-pure-model--escape (string)
+  "STRING with its newlines and tabs written as the checker reads them."
+  (string-replace "\t" "\\t" (string-replace "\n" "\\n" string)))
+
+(ert-deftest tuned-pure-model-age-agrees ()
+  "The age shown changes unit where the model says."
+  (tuned-pure-model--assert-source 'tuned-jobs)
+  ;; Halves round by the float's binary value, which the model, in whole
+  ;; milliseconds, does not have: stay off them.
+  (let* ((times (seq-remove
+                 (lambda (ms) (or (= (mod ms 100) 50) (= (mod ms 60000) 30000)
+                                  (= (mod ms 360000) 180000)))
+                 (append (number-sequence 0 4000 7)
+                         '(59949 59951 60000 89999 3569999 3570001 3600000
+                                 7200000 90000000)
+                         (number-sequence 59000 4000000 9973)))))
+    (tuned-pure-model--compare
+     "age" (mapcar #'number-to-string times)
+     (mapcar (lambda (ms) (tuned-jobs--format-age (/ ms 1000.0))) times))))
+
+(ert-deftest tuned-pure-model-diff-path-agrees ()
+  "The path read from a `diff --git' line is the model's."
+  (tuned-pure-model--assert-source 'tuned-git-show)
+  (let ((rests (seq-remove
+                #'string-empty-p
+                (append
+                (mapcar (lambda (x) (format "a/%s b/%s" x x))
+                        (tuned-pure-model--words '("f" " " "/" "b/" "a") 80 6))
+                (tuned-pure-model--words '("a/" " b/" "x" " " "y") 200 6)))))
+    (tuned-pure-model--compare
+     "diffpath" rests
+     (mapcar (lambda (rest)
+               (let ((path (tuned-git-show--diff-path
+                            (list (concat "diff --git " rest)))))
+                 (if path (concat "some:" path) "none")))
+             rests))))
+
+(ert-deftest tuned-pure-model-trim-tail-agrees ()
+  "`tuned-lookup--trim-tail' cuts what the model cuts, on ASCII text."
+  (tuned-pure-model--assert-source 'tuned-lookup)
+  ;; An empty text is an empty input line, which the checker skips.
+  (let ((texts (seq-remove #'string-empty-p
+                           (tuned-pure-model--words
+                            '("g" "+" "+" "." "," " " "_" "1" "-") 400 8))))
+    (tuned-pure-model--compare
+     "trimtail" texts
+     (mapcar (lambda (text) (format "<%s>" (tuned-lookup--trim-tail text))) texts))))
+
+(defun tuned-pure-model--imenu (state depth counter)
+  "Return (INDEX TOKENS STATE COUNTER) of a random imenu index to DEPTH."
+  (let (index tokens)
+    (setq state (cdr (tuned-pure-model--next state)))
+    (dotimes (_ (mod (/ state 11) 4))
+      (setq state (cdr (tuned-pure-model--next state)))
+      (if (and (> depth 0) (zerop (mod (/ state 5) 3)))
+          (pcase-let ((`(,inner ,words ,s ,c)
+                       (tuned-pure-model--imenu state (1- depth) counter)))
+            (setq state s counter c)
+            (when inner
+              (push (cons "section" inner) index)
+              (setq tokens (append tokens (list "(") words (list ")")))))
+        (setq counter (1+ counter))
+        (push (cons (number-to-string counter) counter) index)
+        (setq tokens (append tokens (list (number-to-string counter))))))
+    (list (nreverse index) tokens state counter)))
+
+(ert-deftest tuned-pure-model-tagbar-agrees ()
+  "Flattening an imenu index keeps the model's order."
+  (tuned-pure-model--assert-source 'tuned-tagbar)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 200)
+      (pcase-let ((`(,index ,tokens ,s ,_) (tuned-pure-model--imenu state 3 0)))
+        (setq state s)
+        (push (string-join tokens " ") cases)
+        (push (mapconcat (lambda (item) (substring-no-properties (car item)))
+                         (tuned-tagbar--flatten-imenu index) ",")
+              expected)))
+    ;; An empty index renders as an empty line, which the runner drops.
+    (let ((pairs (seq-remove (lambda (pair) (string-empty-p (cdr pair)))
+                             (cl-mapcar #'cons (nreverse cases) (nreverse expected)))))
+      (tuned-pure-model--compare "tagbar" (mapcar #'car pairs) (mapcar #'cdr pairs)))))
+
+(ert-deftest tuned-pure-model-clip-agrees ()
+  "The preview keeps the lines the model keeps."
+  (tuned-pure-model--assert-source 'tuned-dired)
+  (let ((cases nil) (expected nil))
+    (dolist (text (tuned-pure-model--words '("a" "\n" "\n" "b c") 120 8))
+      (dolist (limit '(0 1 2 4))
+        (let* ((tuned-dired-preview-lines limit)
+               (out (tuned-dired-preview--clip text)))
+          (unless (string-empty-p out)
+            (push (format "%d\t%s" limit (tuned-pure-model--escape text)) cases)
+            (push (tuned-pure-model--escape out) expected)))))
+    (tuned-pure-model--compare "clip" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-git-label-agrees ()
+  "Each porcelain status character has the model's label."
+  (tuned-pure-model--assert-source 'tuned-git-core)
+  (let ((chars (number-sequence 32 126)))
+    (tuned-pure-model--compare "label" (mapcar #'number-to-string chars)
+                               (mapcar #'tuned-git-core--label chars))))
+
+(ert-deftest tuned-pure-model-git-status-agrees ()
+  "Porcelain records sort into the model's three lists."
+  (tuned-pure-model--assert-source 'tuned-git-core)
+  (let ((codes '(" M" "M " "MM" "A " "??" "R " " C" "!!" "D " "UU"))
+        (paths '("a" "b c" "d/e" "x"))
+        (state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 250)
+      (let (records)
+        (setq state (cdr (tuned-pure-model--next state)))
+        (dotimes (_ (1+ (mod (/ state 3) 6)))
+          (setq state (cdr (tuned-pure-model--next state)))
+          (let ((code (nth (mod (/ state 5) (length codes)) codes))
+                (path (nth (mod (/ state 97) (length paths)) paths)))
+            (push (if (zerop (mod (/ state 13) 6)) path (concat code " " path))
+                  records)))
+        (setq records (nreverse records))
+        (push (string-join records "\x1f") cases)
+        (push (mapconcat
+               (lambda (entries)
+                 (mapconcat (lambda (e) (concat (car e) "=" (cdr e))) entries "\x1f"))
+               (tuned-git-core-entries (string-join (cons "## main" records) "\0"))
+               "|")
+              expected)))
+    (tuned-pure-model--compare "status" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-git-subject-agrees ()
+  "The subject of a log line is the model's."
+  (tuned-pure-model--assert-source 'tuned-git-core)
+  (let ((lines (append
+                (mapcar (lambda (s) (concat "abc1\t\t" s))
+                        (tuned-pure-model--words '("(WIP)" " " "fix" "\t" "0a") 60 5))
+                (seq-remove #'string-empty-p
+                            (tuned-pure-model--words
+                             '("a1" "\t" " " "(HEAD)" "g" "F") 300 7)))))
+    (tuned-pure-model--compare
+     "subject" (mapcar #'tuned-pure-model--escape lines)
+     (mapcar (lambda (line)
+               (format "<%s>" (string-replace "\t" "\\t"
+                                              (tuned-git-core-subject line))))
+             lines))))
+
+(ert-deftest tuned-pure-model-split-diff-agrees ()
+  "A diff splits into the model's header and hunks."
+  (tuned-pure-model--assert-source 'tuned-git-show)
+  (let ((texts (mapcar (lambda (text) (concat text "end"))
+                       (tuned-pure-model--words
+                        '("@@ -1 +1 @@\n" "+a\n" "-b\n" "index 1\n" "@ x\n") 250 7))))
+    (tuned-pure-model--compare
+     "splitdiff" (mapcar #'tuned-pure-model--escape texts)
+     (mapcar (lambda (text)
+               (pcase-let ((`(,header ,hunks) (tuned-git-show--split-diff text)))
+                 (concat (string-replace "\n" "\x1f" header) "|"
+                         (mapconcat (lambda (hunk) (string-join hunk "\x1f"))
+                                    hunks "\x1e"))))
+             texts))))
+
+(ert-deftest tuned-pure-model-spell-locate-agrees ()
+  "A misspelled word is found where the model finds it."
+  (tuned-pure-model--assert-source 'tuned-spell)
+  (let ((texts (tuned-pure-model--words '("foo" "a" " " "-" "_" "sna" ".") 250 7))
+        (cases nil)
+        (expected nil))
+    (with-temp-buffer
+      (dolist (text texts)
+        (dolist (word '("foo" "a" "sna"))
+          (erase-buffer)
+          (insert text)
+          (push (format "%s\t%s" text word) cases)
+          (let ((found (tuned-spell--locate-words
+                        (list word) (current-buffer) (point-min) (point-max))))
+            (push (if found (number-to-string (plist-get (car found) :pos)) "none")
+                  expected)))))
+    (tuned-pure-model--compare "spell" (nreverse cases) (nreverse expected))))
+
+;;; Seeding the worker cache
+
+(ert-deftest tuned-pure-model-worker-seed-agrees ()
+  "`tuned-worker-seed' leaves the same cache as the model, on real files."
+  (tuned-pure-model--assert-source 'tuned-worker)
+  (let* ((files (list (make-temp-file "tuned-seed-a-")
+                      (make-temp-file "tuned-seed-b-")))
+         ;; The model knows the files as /0 and /1, on every platform.
+         (stamps (mapcar (lambda (file)
+                           (tuned-worker--stamp file (make-hash-table :test 'equal)))
+                         files))
+         (names '("car" "cdr" "cons" "tuned-pure-model-no-such-command"))
+         (state tuned-pure-model--seed)
+         (cases nil)
+         (expected nil))
+    (unwind-protect
+        (dotimes (_ 200)
+          (let ((cache (make-hash-table :test 'eq))
+                (cached nil) (rows nil) (model-rows nil))
+            (dolist (name '("car" "cdr"))
+              (setq state (cdr (tuned-pure-model--next state)))
+              (when (zerop (mod (/ state 7) 3))
+                (puthash (intern name) (cons nil "old") cache)
+                (push (concat name "=old") cached)))
+            (dotimes (index (mod (car (tuned-pure-model--next state)) 6))
+              (setq state (cdr (tuned-pure-model--next state)))
+              (let* ((name (nth (mod (/ state 3) 4) names))
+                     (file (mod (/ state 11) 2))
+                     (stale (zerop (mod (/ state 13) 4)))
+                     (mtime (+ (car (nth file stamps)) (if stale 1 0)))
+                     (size (cadr (nth file stamps)))
+                     (doc (format "d%d" index)))
+                (push (list name doc (nth file files) mtime size) rows)
+                (push (format "%s|%s|/%d|%d|%d" name doc file mtime size)
+                      model-rows)))
+            (push (format "car,cdr,cons\t%s\t%s\t%s\t%s"
+                          (mapconcat (lambda (i)
+                                       (format "/%d=%d:%d" i (car (nth i stamps))
+                                               (cadr (nth i stamps))))
+                                     '(0 1) ",")
+                          (string-join cached ",")
+                          (string-join (nreverse model-rows) ";")
+                          (string-join names ","))
+                  cases)
+            (let ((added (tuned-worker-seed (list :docs (nreverse rows)) cache)))
+              (push (format "%d|%s" added
+                            (mapconcat
+                             (lambda (name)
+                               (format "%s=%s" name
+                                       (or (cdr (gethash (intern-soft name) cache))
+                                           "-")))
+                             names ","))
+                    expected))))
+      (mapc #'delete-file files))
+    (tuned-pure-model--compare "workerseed" (nreverse cases) (nreverse expected))))
+
 ;;; The help key list
+
+(ert-deftest tuned-pure-model-help-collect-agrees ()
+  "`tuned-help--collect' lists the same keys as the model."
+  (tuned-pure-model--assert-source 'tuned-help)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 250)
+      (let (maps model)
+        (dotimes (_ (1+ (mod (car (tuned-pure-model--next state)) 3)))
+          (setq state (cdr (tuned-pure-model--next state)))
+          (let ((map (make-sparse-keymap))
+                bindings)
+            (dolist (event '(32 63 97 98 103 113 127))
+              (setq state (cdr (tuned-pure-model--next state)))
+              (let ((kind (mod (/ state 5) 7)))
+                ;; A nil binding falls through, so the model has none.
+                (when (= kind 5)
+                  (define-key map (vector event) nil))
+                (when (< kind 5)
+                  (define-key map (vector event)
+                              (nth kind (list #'forward-char #'backward-char
+                                              #'self-insert-command
+                                              (make-sparse-keymap)
+                                              (lambda () (interactive)))))
+                  (push (format "%d:%s" event
+                                (nth kind '("forward-char" "backward-char"
+                                            "-" "-" "-")))
+                        bindings))))
+            (push map maps)
+            (push (string-join bindings ",") model)))
+        (push (format "113,63\t%s" (string-join (nreverse model) ";")) cases)
+        (let ((active (nreverse maps)))
+          (cl-letf (((symbol-function 'current-active-maps)
+                     (lambda (&rest _) active)))
+            (let ((entries (tuned-help--collect)))
+              (push (if entries
+                        (mapconcat (lambda (entry)
+                                     (format "%d:%s" (aref (car entry) 0) (cdr entry)))
+                                   entries ",")
+                      "none")
+                    expected))))))
+    (tuned-pure-model--compare "helpcollect" (nreverse cases) (nreverse expected))))
 
 (ert-deftest tuned-pure-model-help-printable-agrees ()
   "The printable interval is the same in Lisp and in the model."
