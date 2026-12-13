@@ -20,7 +20,14 @@
 ;; worker hands it back, and it runs in this Emacs from the shell's folder.
 ;;
 ;; C-c C-c stops the running command and drops what was typed ahead.  A
-;; restarted worker has lost its variables and aliases.
+;; program started here is stopped alone; only when the worker is the one busy
+;; is it restarted, losing variables and aliases.  The environment is kept
+;; here, so both sides see what `export' set.
+;;
+;; A line with a command for eshell and a program that needs a terminal, as in
+;; `cd x && head', runs part by part; the parts do not share the state of one
+;; `sh', such as `stty' or its variables.  A program line ending in `&' runs on
+;; its own.  The rules are those of lean/Tuned/AsyncEshellWorld.lean.
 
 ;;; Code:
 
@@ -28,6 +35,7 @@
 (require 'seq)
 (require 'subr-x)
 (require 'tuned-help) ; the ? key
+(require 'ansi-color)
 
 ;; Loading man.el runs `man -k apropos' and waits for it, to choose this
 ;; value; on macOS that first indexes every manual, and the screen stands
@@ -48,6 +56,11 @@
 
 (defcustom tuned-async-eshell-maximum-lines 10000
   "Lines of transcript kept."
+  :type 'natnum
+  :group 'tuned-async-eshell)
+
+(defcustom tuned-async-eshell-maximum-characters 1000000
+  "Characters of transcript kept, however they are cut into lines."
   :type 'natnum
   :group 'tuned-async-eshell)
 
@@ -138,6 +151,15 @@ between them drops it: lean/Tuned/AsyncEshellCall.lean."
   "Where the next output goes: just before the prompt.")
 (defvar-local tuned-async-eshell--input nil "Where the input starts.")
 (defvar-local tuned-async-eshell--history nil "Commands typed, newest first.")
+(defvar-local tuned-async-eshell--environment nil
+  "The shell's `process-environment' as the worker last reported it, or nil.")
+(defvar-local tuned-async-eshell--return nil
+  "Non-nil after a carriage return that nothing has followed yet.")
+(defvar-local tuned-async-eshell--chain nil
+  "The parts of the running line still to run, as (OP . TEXT).")
+(defvar-local tuned-async-eshell--users nil
+  "Your own commands, as looked up for the line that is running by parts.")
+(defvar-local tuned-async-eshell--jobs nil "The programs started with `&'.")
 (defvar-local tuned-async-eshell--history-at -1)
 (defvar-local tuned-async-eshell--history-prefix ""
   "What was typed when the walk through the history began.")
@@ -177,11 +199,66 @@ In the worker that buffer could not be seen, so the program runs instead.")
           (goto-char (point-min))
           (forward-line (- (count-lines (point-min) end)
                            tuned-async-eshell-maximum-lines))
-          (delete-region (point-min) (point)))))
+          (delete-region (point-min) (point))))
+      ;; One very long line is cut too.
+      (let ((excess (- (marker-position tuned-async-eshell--transcript-end)
+                       (point-min) tuned-async-eshell-maximum-characters)))
+        (when (> excess 0)
+          (delete-region (point-min) (+ (point-min) excess)))))
     (when following
       (goto-char (point-max))
       (dolist (window (get-buffer-window-list nil nil t))
         (set-window-point window (point-max))))))
+
+(defun tuned-async-eshell--feed (line back piece)
+  "Write PIECE after LINE, the unfinished line, as a terminal would.
+BACK says a carriage return is waiting.  Return (DONE LINE BACK): DONE is the
+whole lines finished.  `feed' of lean/Tuned/AsyncEshellWorld.lean."
+  (let ((start 0) (end (length piece)) done)
+    (while (< start end)
+      (let* ((at (or (string-match "[\r\n]" piece start) end))
+             (chunk (substring piece start at)))
+        (unless (string-empty-p chunk)
+          (setq line (if back chunk (concat line chunk))
+                back nil))
+        (when (< at end)
+          (if (eq (aref piece at) ?\r)
+              (setq back t)
+            (push (concat line "\n") done)
+            (setq line "" back nil)))
+        (setq start (1+ at))))
+    (list (apply #'concat (nreverse done)) line back)))
+
+(defun tuned-async-eshell--colour (text)
+  "Turn the colour codes of TEXT into faces and drop other control sequences.
+A code cut between two pieces is held for the next."
+  (let* ((out (ansi-color-apply text))
+         (i 0))
+    (while (< i (length out))
+      (let ((next (or (next-single-property-change i 'font-lock-face out)
+                      (length out)))
+            (face (get-text-property i 'font-lock-face out)))
+        (when face
+          (put-text-property i next 'face face out))
+        (setq i next)))
+    out))
+
+(defun tuned-async-eshell--output (text)
+  "Show TEXT, printed by a command."
+  (let ((text (tuned-async-eshell--colour text)))
+    (if (not (or tuned-async-eshell--return (string-search "\r" text)))
+        (tuned-async-eshell--insert-transcript text)
+      (let* ((from (save-excursion
+                     (goto-char tuned-async-eshell--transcript-end)
+                     (line-beginning-position)))
+             (line (buffer-substring from tuned-async-eshell--transcript-end)))
+        (pcase-let ((`(,done ,rest ,back)
+                     (tuned-async-eshell--feed
+                      line tuned-async-eshell--return text)))
+          (setq tuned-async-eshell--return back)
+          (let ((inhibit-read-only t))
+            (delete-region from tuned-async-eshell--transcript-end))
+          (tuned-async-eshell--insert-transcript (concat done rest)))))))
 
 (defun tuned-async-eshell--prompt-string (directory)
   (format "%s $ " (abbreviate-file-name (directory-file-name directory))))
@@ -215,19 +292,23 @@ In the worker that buffer could not be seen, so the program runs instead.")
   (dolist (action actions)
     (pcase action
       (`(start ,id ,directory ,line)
+       (setq tuned-async-eshell--return nil
+             ansi-color-context nil
+             tuned-async-eshell--chain nil)
        (tuned-async-eshell--insert-transcript
         (concat (propertize (tuned-async-eshell--prompt-string directory)
                             'face 'tuned-async-eshell-prompt)
                 line "\n"))
        (tuned-async-eshell--execute id directory line))
       (`(append ,_ ,text)
-       (tuned-async-eshell--insert-transcript text))
+       (tuned-async-eshell--output text))
       ;; After the process filter returns: the command may read from the
       ;; minibuffer, as `fzf' does.
       (`(defer) (tuned-async-eshell--later '(fire)))
       (`(run ,name ,args ,directory)
        (condition-case err
-           (tuned-async-eshell--call name args directory)
+           (tuned-async-eshell--attend
+            (lambda () (tuned-async-eshell--call name args directory)))
          (error (message "%s: %s" name (error-message-string err)))))
       (`(mark ,_ ,status)
        (save-excursion
@@ -239,6 +320,18 @@ In the worker that buffer could not be seen, so the program runs instead.")
          ('died (tuned-async-eshell--insert-transcript
                  (tuned-async-eshell--note
                   "the worker Emacs stopped; its variables are lost\n"))))))))
+
+(defun tuned-async-eshell--attend (function)
+  "Call FUNCTION, which may select a window, without pulling you away.
+It keeps the selection only when you are still in this shell."
+  (if (eq (window-buffer (selected-window)) (current-buffer))
+      ;; The window may change; the current buffer, whose state the caller
+      ;; goes on to read, must not.
+      (save-current-buffer (funcall function))
+    (let ((shell (current-buffer)))
+      (save-selected-window
+        (with-current-buffer shell
+          (funcall function))))))
 
 (defun tuned-async-eshell--event (event)
   "Apply EVENT to this shell."
@@ -344,46 +437,205 @@ form.  This is `route' of lean/Tuned/AsyncEshellRoute.lean."
       'worker
     'spawn))
 
+;;; The scanner: lean/Tuned/AsyncEshellScan.lean, step for step
+
+(defconst tuned-async-eshell--openers '("if" "for" "while" "until" "case"))
+(defconst tuned-async-eshell--closers '("fi" "done" "esac"))
+(defconst tuned-async-eshell--leads
+  '("if" "while" "until" "then" "do" "else" "elif")
+  "Keywords after which the next word is a command again.")
+
+(defun tuned-async-eshell--scan (line)
+  "Return (MARKS COMMENTS) for LINE, in one pass.
+MARKS are (POSITION KIND DEPTH) for every place a command ends: KIND is
+`seq', `and', `or', `pipe' or `amp', DEPTH how many brackets and keywords it
+is inside.  COMMENTS are the positions of comment characters.  Nothing is
+reported inside quotes, after a backslash, or in a comment."
+  (let ((state 'top) (depth 0) word (in-word nil) (cmd t) skip (prev ?\s)
+        marks comments (i 0) (end (length line)))
+    (cl-flet ((finish ()
+                (when in-word
+                  (let ((text (apply #'string (reverse word))))
+                    (cond
+                     ((and cmd (member text tuned-async-eshell--openers))
+                      (cl-incf depth))
+                     ((and cmd (member text tuned-async-eshell--closers))
+                      (setq depth (max 0 (1- depth)))))
+                    (setq cmd (and cmd
+                                   (member text tuned-async-eshell--leads)
+                                   t)))
+                  (setq word nil in-word nil)))
+              (hide (next-state)
+                ;; Part of a word, and of no keyword.
+                (setq state next-state word (list ?? ??) in-word t)))
+      (while (< i end)
+        (let ((c (aref line i))
+              (next (and (< (1+ i) end) (aref line (1+ i)))))
+          (if skip
+              (setq skip nil)
+            (pcase state
+              ('single (when (eq c ?') (setq state 'top)))
+              ('double (cond ((eq c ?\") (setq state 'top))
+                             ((eq c ?\\) (setq state 'esc-double))))
+              ('back (when (eq c ?`) (setq state 'top)))
+              ('esc-top (setq state 'top))
+              ('esc-double (setq state 'double))
+              ('comment
+               (if (eq c ?\n)
+                   (progn (setq state 'top cmd t)
+                          (push (list i 'seq depth) marks))
+                 (push i comments)))
+              ('top
+               (cond
+                ((eq c ?') (hide 'single))
+                ((eq c ?\") (hide 'double))
+                ((eq c ?`) (hide 'back))
+                ((eq c ?\\) (hide 'esc-top))
+                ((and (eq c ?#) (not in-word))
+                 (setq state 'comment)
+                 (push i comments))
+                ((memq c '(?\s ?\t)) (finish))
+                ((or (eq c ?\;) (eq c ?\n))
+                 (finish) (setq cmd t)
+                 (push (list i 'seq depth) marks))
+                ((and (eq c ?&) (eq next ?&))
+                 (finish) (setq cmd t skip t)
+                 (push (list i 'and depth) marks))
+                ((and (eq c ?|) (eq next ?|))
+                 (finish) (setq cmd t skip t)
+                 (push (list i 'or depth) marks))
+                ((eq c ?|)
+                 (finish) (setq cmd t)
+                 (push (list i 'pipe depth) marks))
+                ((and (eq c ?&) (not (eq prev ?>)) (not (eq next ?>)))
+                 (finish) (setq cmd t)
+                 (push (list i 'amp depth) marks))
+                ((memq c '(?\( ?\{)) (finish) (cl-incf depth) (setq cmd t))
+                ((memq c '(?\) ?\})) (finish) (setq depth (max 0 (1- depth))))
+                (t (push c word) (setq in-word t)))))))
+        (setq prev (aref line i)
+              i (1+ i))))
+    (list (nreverse marks) (nreverse comments))))
+
+(defun tuned-async-eshell--uncomment (line)
+  "Return LINE without its comments."
+  (let ((comments (nth 1 (tuned-async-eshell--scan line))))
+    (if (not comments)
+        line
+      (let ((from 0) pieces)
+        (dolist (at comments)
+          (when (> at from)
+            (push (substring line from at) pieces))
+          (setq from (1+ at)))
+        (push (substring line from) pieces)
+        (string-trim-right (apply #'concat (nreverse pieces)))))))
+
+(defun tuned-async-eshell--segments (line marks)
+  "Return the pieces of LINE between MARKS, as (KIND . TEXT).
+KIND is what stood before the piece, `seq' before the first."
+  (let ((from 0) (kind 'seq) segments)
+    (pcase-dolist (`(,at ,mark ,_) marks)
+      (push (cons kind (substring line from at)) segments)
+      (setq kind mark
+            from (+ at (if (memq mark '(and or)) 2 1))))
+    (push (cons kind (substring line from)) segments)
+    (nreverse segments)))
+
+(defun tuned-async-eshell--words (segment)
+  "Return the words of SEGMENT from its command on, redirections aside."
+  (let ((words (split-string segment "[ \t<>\n]+" t)))
+    ;; `VAR=x make', `then vim', `} ; fi': the command comes after these.
+    (while (and words
+                (or (string-match-p "\\`[[:alpha:]_][[:alnum:]_]*=" (car words))
+                    (member (car words) tuned-async-eshell--leads)
+                    (member (car words) tuned-async-eshell--closers)
+                    (member (car words) '("{" "}" ")"))))
+      (pop words))
+    ;; `for x in …' and `case x in' run nothing themselves.
+    (unless (member (car words) '("for" "case"))
+      words)))
+
+(defun tuned-async-eshell--closing (line from quote)
+  "Return where the QUOTE opened before FROM closes in LINE, or nil."
+  (if (eq quote ?')
+      (string-search "'" line from)
+    (let (end)
+      (while (and (not end) (string-match "[\"\\\\]" line from))
+        (if (eq (aref line (match-beginning 0)) ?\")
+            (setq end (match-beginning 0))
+          (setq from (min (length line) (+ 2 (match-beginning 0))))))
+      end)))
+
+(defun tuned-async-eshell--bare (line by)
+  "Return LINE with each quoted string replaced by BY.
+A loop rather than one pattern, which runs out of stack on a long string."
+  (let ((from 0) (look 0) pieces)
+    (while (string-match "[\"']" line look)
+      (let* ((at (match-beginning 0))
+             (end (tuned-async-eshell--closing line (1+ at) (aref line at))))
+        (if (not end)
+            (setq look (1+ at))
+          (push (substring line from at) pieces)
+          (push by pieces)
+          (setq from (1+ end)
+                look from))))
+    (push (substring line from) pieces)
+    (apply #'concat (nreverse pieces))))
+
 (defun tuned-async-eshell--parse (line)
   "Return (NAMES LISP PIPE) for LINE.
-NAMES are the command words, one for each command that `;', `&&', `||', `&'
-or `|' separates, quoted text aside."
-  (let ((segment "") segments quote pipe (i 0) (end (length line)))
-    (while (< i end)
-      (let ((char (aref line i))
-            (next (and (< (1+ i) end) (aref line (1+ i))))
-            (previous (and (> i 0) (aref line (1- i)))))
-        (cond
-         (quote
-          (when (eq char quote) (setq quote nil))
-          (setq segment (concat segment (string char))))
-         ((memq char '(?\" ?\'))
-          (setq quote char segment (concat segment (string char))))
-         ((or (eq char ?\;) (eq char ?\n)
-              ;; Not the `&' of `2>&1'.
-              (and (eq char ?&) (not (eq previous ?>)) (not (eq next ?>))))
-          (push segment segments)
-          (setq segment ""))
-         ((eq char ?|)
-          (push segment segments)
-          (setq segment "")
-          (if (eq next ?|) (setq i (1+ i)) (setq pipe t)))
-         (t (when (memq char '(?< ?>)) (setq pipe t))
-            (setq segment (concat segment (string char))))))
-      (setq i (1+ i)))
-    (push segment segments)
-    (let ((lisp (and (string-match-p "\\$[({]" line) t))
-          names)
-      (dolist (text (nreverse segments))
-        (let ((words (split-string text "[ \t<>]+" t)))
-          ;; `VAR=x make': the command is `make'.
-          (while (and words (string-match-p "\\`[[:alpha:]_][[:alnum:]_]*=" (car words)))
-            (pop words))
-          (when words
-            (if (string-match-p "\\`[({]" (car words))
-                (setq lisp t)
-              (push (car words) names)))))
-      (list (nreverse names) lisp pipe))))
+NAMES are the command words, one for each command of the line."
+  (let ((marks (car (tuned-async-eshell--scan line)))
+        (lisp (and (string-match-p "\\$(\\s-*(\\|\\${" line) t))
+        names)
+    (pcase-dolist (`(,_ . ,text) (tuned-async-eshell--segments line marks))
+      (when-let* ((word (car (tuned-async-eshell--words text))))
+        (if (string-match-p "\\`[({]" word)
+            (setq lisp t)
+          (push word names))))
+    (list (nreverse names)
+          lisp
+          (and (or (assq 'pipe (mapcar (lambda (mark) (cdr mark)) marks))
+                   (string-match-p "[<>]" (tuned-async-eshell--bare line "")))
+               t))))
+
+(defconst tuned-async-eshell--state-commands
+  '("cd" "pushd" "popd" "export" "unset" "setq" "alias" "unalias" "addpath")
+  "Built-ins whose effect must stay in the shell.")
+
+(defun tuned-async-eshell--sh-syntax-p (line)
+  "Non-nil when LINE is written for `sh' and eshell would not understand it:
+a compound command, arithmetic, a here-string or document, a group, a shell
+variable being set, or a program's output substituted."
+  (let ((marks (car (tuned-async-eshell--scan line)))
+        (bare (tuned-async-eshell--bare line "_")))
+    (and (not (string-prefix-p "(" (string-trim-left line)))
+         (or (string-search "$((" bare)
+             (string-search "<<" bare)
+             (and (string-match "\\$(\\s-*\\([^ \t()]+\\)" bare)
+                  (executable-find (match-string 1 bare)))
+             (seq-some
+              (lambda (segment)
+                (let ((words (split-string (cdr segment) "[ \t\n]+" t)))
+                  (or (member (car words) tuned-async-eshell--openers)
+                      (equal (car words) "{")
+                      (and words
+                           (seq-every-p
+                            (lambda (word)
+                              (string-match-p
+                               "\\`[[:alpha:]_][[:alnum:]_]*=" word))
+                            words)))))
+              (tuned-async-eshell--segments line marks)))
+         t)))
+
+(defun tuned-async-eshell--only-eshell-p (names users)
+  "Non-nil when one of NAMES can only be run by eshell.
+USERS are your own commands."
+  (seq-some (lambda (name)
+              (or (member name users)
+                  (assoc name tuned-async-eshell--editor-commands)
+                  (member name tuned-async-eshell--state-commands)))
+            names))
 
 (defun tuned-async-eshell--word (name users)
   "Return the facts (USER WINDOW BUILTIN PROGRAM TEXT) about NAME.
@@ -406,26 +658,89 @@ that looks through every symbol, so a caller that has it passes it."
                           (car known)
                         (tuned-async-eshell--user-commands)))
                (`(,names ,lisp ,pipe) (tuned-async-eshell--parse line)))
-    ;; Nothing to run, a comment say, is eshell's too.
-    (or (and (not names) (not lisp))
-        (eq 'worker (tuned-async-eshell--route
+    (cond
+     ((and (tuned-async-eshell--sh-syntax-p line)
+           (not (tuned-async-eshell--only-eshell-p names users)))
+      nil)
+     ;; Nothing to run, a comment say, is eshell's too.
+     ((and (not names) (not lisp)) t)
+     (t (eq 'worker (tuned-async-eshell--route
                      (mapcar (lambda (name)
                                (tuned-async-eshell--word name users))
-                             names)
-                     lisp pipe)))))
+                             (delete-dups names))
+                     lisp pipe))))))
 
-(defun tuned-async-eshell--execute (id directory line)
-  "Run command ID, LINE, from DIRECTORY."
-  (let ((epoch (tuned-async-eshell--state-epoch tuned-async-eshell--state))
-        (words (split-string line "[ \t]+" t))
-        ;; One look through the symbols for the whole line.
-        (users (tuned-async-eshell--user-commands)))
+(defun tuned-async-eshell--split (line)
+  "Return the parts of LINE that `;', `&&' and `||' separate, as (OP . TEXT).
+Only what separates at the top: not inside brackets, `if … fi' and the like."
+  (let ((from 0) (op ";") parts)
+    (pcase-dolist (`(,at ,kind ,depth) (car (tuned-async-eshell--scan line)))
+      (when (and (= depth 0) (memq kind '(seq and or)))
+        (push (cons op (string-trim (substring line from at))) parts)
+        (setq op (pcase kind ('and "&&") ('or "||") (_ ";"))
+              from (+ at (if (eq kind 'seq) 1 2)))))
+    (push (cons op (string-trim (substring line from))) parts)
+    (seq-remove (lambda (part) (string-empty-p (cdr part))) (nreverse parts))))
+
+(defun tuned-async-eshell--chain-of (line users)
+  "Return the parts of LINE when it has to run part by part, else nil.
+That is when eshell must run one part and a terminal can serve another."
+  (let ((parts (tuned-async-eshell--split line)))
+    (when (and (cdr parts)
+               (not (nth 1 (tuned-async-eshell--parse line)))
+               ;; A here-document or a `case' is one thing.
+               (not (string-match-p "<<\\|\\_<case\\_>" line))
+               ;; A shell variable set in one part would be lost in the next.
+               (not (seq-some (lambda (part)
+                                (let ((words (split-string (cdr part) "[ \t]+" t)))
+                                  (seq-every-p
+                                   (lambda (word)
+                                     (string-match-p
+                                      "\\`[[:alpha:]_][[:alnum:]_]*=" word))
+                                   words)))
+                              parts)))
+      (let ((worker (mapcar (lambda (part)
+                              (tuned-async-eshell--worker-line-p (cdr part) users))
+                            parts)))
+        (when (and (memq t worker) (memq nil worker))
+          parts)))))
+
+(defun tuned-async-eshell--next (ok chain)
+  "Return (PART . REST), the part of CHAIN to run after one ending in OK.
+CHAIN is a list of (OP . TEXT).  `next' of lean/Tuned/AsyncEshellWorld.lean."
+  (let (found)
+    (while (and chain (not found))
+      (pcase-let ((`(,op . ,text) (pop chain)))
+        (when (pcase op ("&&" ok) ("||" (not ok)) (_ t))
+          (setq found (cons text chain)))))
+    found))
+
+(defun tuned-async-eshell--finished (epoch id directory status)
+  "A part of command ID of EPOCH ended in DIRECTORY with STATUS.
+Run the next part of the line, or else the command is done."
+  (let ((next (and tuned-async-eshell--chain
+                   (tuned-async-eshell--current-p tuned-async-eshell--state
+                                                  epoch id)
+                   (tuned-async-eshell--next (eql status 0)
+                                             tuned-async-eshell--chain))))
+    (if (not next)
+        (progn
+          (setq tuned-async-eshell--chain nil)
+          (tuned-async-eshell--event `(done ,epoch ,id ,directory)))
+      (setq tuned-async-eshell--chain (cdr next))
+      (tuned-async-eshell--run-part epoch id directory (car next)
+                                    tuned-async-eshell--users))))
+
+(defun tuned-async-eshell--run-part (epoch id directory line users)
+  "Run LINE, all or a part of command ID of EPOCH, from DIRECTORY.
+USERS are the names of your own commands."
+  (let ((words (split-string line "[ \t]+" t)))
     (cond
      ;; These act on this buffer.
      ((equal words '("clear"))
       (let ((inhibit-read-only t))
         (delete-region (point-min) tuned-async-eshell--transcript-end))
-      (tuned-async-eshell--later `(done ,epoch ,id ,directory)))
+      (tuned-async-eshell--later `(finished ,epoch ,id ,directory 0)))
      ((equal words '("exit"))
       (tuned-async-eshell--later 'exit))
      ((tuned-async-eshell--worker-line-p line users)
@@ -434,22 +749,84 @@ that looks through every symbol, so a caller that has it passes it."
              ,(tuned-async-eshell--offered users))))
      (t (tuned-async-eshell--spawn epoch id directory line)))))
 
+(defun tuned-async-eshell--environment-for (&rest overrides)
+  "Return the environment a program of this shell starts with."
+  (append overrides
+          (or tuned-async-eshell--environment process-environment)))
+
+(defun tuned-async-eshell--job (directory line)
+  "Start LINE in DIRECTORY on its own, as `&' asks."
+  (let* ((buffer (current-buffer))
+         (default-directory directory)
+         (process-environment (tuned-async-eshell--environment-for
+                               "TERM=dumb" "PAGER=cat" "GIT_PAGER=cat"))
+         (say (lambda (text)
+                (when (buffer-live-p buffer)
+                  (with-current-buffer buffer
+                    (tuned-async-eshell--insert-transcript text)))))
+         (job (make-process
+               :name "tuned-async-eshell-job"
+               :buffer nil
+               :noquery t
+               :connection-type 'pipe
+               :command (list shell-file-name shell-command-switch line)
+               :filter (lambda (_ text)
+                         (funcall say (ansi-color-filter-apply text)))
+               :sentinel
+               (lambda (process _)
+                 (when (memq (process-status process) '(exit signal))
+                   (funcall say (tuned-async-eshell--note
+                                 (format "[done %d] %s\n"
+                                         (process-exit-status process)
+                                         line))))))))
+    (process-send-eof job)
+    (push job tuned-async-eshell--jobs)
+    (tuned-async-eshell--insert-transcript
+     (tuned-async-eshell--note (format "[started] %s\n" line)))))
+
+(defun tuned-async-eshell--execute (id directory line)
+  "Run command ID, LINE, from DIRECTORY."
+  (let* ((epoch (tuned-async-eshell--state-epoch tuned-async-eshell--state))
+         ;; Nothing after this sees a comment: what is commented never runs.
+         (line (tuned-async-eshell--uncomment line))
+         ;; One look through the symbols for the whole line.
+         (users (tuned-async-eshell--user-commands))
+         (background
+          (pcase (car (last (car (tuned-async-eshell--scan line))))
+            (`(,at amp 0)
+             (and (string-blank-p (substring line (1+ at)))
+                  (string-trim (substring line 0 at))))))
+         chain)
+    (cond
+     ((and background (not (string-empty-p background))
+           (not (tuned-async-eshell--worker-line-p background users)))
+      (tuned-async-eshell--job directory background)
+      (tuned-async-eshell--later `(done ,epoch ,id ,directory)))
+     ((setq chain (tuned-async-eshell--chain-of line users))
+      (setq tuned-async-eshell--chain (cdr chain)
+            tuned-async-eshell--users users)
+      (tuned-async-eshell--run-part epoch id directory (cdar chain) users))
+     (t (tuned-async-eshell--run-part epoch id directory line users)))))
+
 (defun tuned-async-eshell--later (event)
   "Apply EVENT once the current step is over."
   (let ((buffer (current-buffer)))
     (run-at-time 0 nil (lambda ()
                          (when (buffer-live-p buffer)
-                           (if (eq event 'exit)
-                               (kill-buffer buffer)
-                             (with-current-buffer buffer
-                               (tuned-async-eshell--event event))))))))
+                           (cond
+                            ((eq event 'exit) (kill-buffer buffer))
+                            (t (with-current-buffer buffer
+                                 (if (eq (car event) 'finished)
+                                     (apply #'tuned-async-eshell--finished
+                                            (cdr event))
+                                   (tuned-async-eshell--event event))))))))))
 
 (defun tuned-async-eshell--spawn (epoch id directory line)
   "Start LINE here as command ID of EPOCH, in DIRECTORY."
   (let ((buffer (current-buffer))
         (default-directory directory)
-        (process-environment (append '("TERM=dumb" "PAGER=cat" "GIT_PAGER=cat")
-                                     process-environment)))
+        (process-environment (tuned-async-eshell--environment-for
+                              "TERM=dumb" "PAGER=cat" "GIT_PAGER=cat")))
     (condition-case err
         (setq tuned-async-eshell--process
               (make-process
@@ -459,12 +836,11 @@ that looks through every symbol, so a caller that has it passes it."
                :connection-type 'pty
                :command (list shell-file-name shell-command-switch line)
                :filter
-               (lambda (_ text)
+               (lambda (process text)
                  (when (buffer-live-p buffer)
                    (with-current-buffer buffer
-                     (tuned-async-eshell--event
-                      `(output ,epoch ,id
-                               ,(string-replace "\r" "" text))))))
+                     (tuned-async-eshell--event `(output ,epoch ,id ,text))
+                     (tuned-async-eshell--ask-password process text))))
                :sentinel
                (lambda (process _)
                  (when (and (memq (process-status process) '(exit signal))
@@ -472,12 +848,31 @@ that looks through every symbol, so a caller that has it passes it."
                    (with-current-buffer buffer
                      (when (eq process tuned-async-eshell--process)
                        (setq tuned-async-eshell--process nil))
-                     (tuned-async-eshell--event
-                      `(done ,epoch ,id ,directory)))))))
+                     (tuned-async-eshell--finished
+                      epoch id directory (process-exit-status process)))))))
       (error
        (tuned-async-eshell--later
         `(output ,epoch ,id ,(concat (error-message-string err) "\n")))
        (tuned-async-eshell--later `(done ,epoch ,id ,directory))))))
+
+;;; Passwords
+
+(defvar comint-password-prompt-regexp)
+
+(defun tuned-async-eshell--ask-password (process text)
+  "When TEXT from PROCESS asks for a password, read it unseen and send it."
+  (require 'comint)
+  (let ((case-fold-search t)
+        (prompt (car (last (split-string text "[\r\n]")))))
+    (when (string-match-p comint-password-prompt-regexp prompt)
+      (run-at-time 0 nil
+                   (lambda ()
+                     (when (process-live-p process)
+                       (let ((password (read-passwd prompt)))
+                         (when (process-live-p process)
+                           (process-send-string process
+                                                (concat password "\n")))
+                         (clear-string password))))))))
 
 ;;; The worker
 
@@ -485,7 +880,9 @@ that looks through every symbol, so a caller that has it passes it."
   "Start this shell's child Emacs."
   (let* ((buffer (current-buffer))
          (pending "")
-         (process-environment (cons "TUNED_WORKER=1" process-environment))
+         ;; A restarted worker gets back what was exported.
+         (process-environment (tuned-async-eshell--environment-for
+                               "TUNED_WORKER=1"))
          (worker
           (make-process
            :name "tuned-async-eshell-worker"
@@ -549,27 +946,39 @@ that looks through every symbol, so a caller that has it passes it."
     (`(hello ,names) (setq tuned-async-eshell--names names))
     (`(output ,epoch ,id ,text)
      (tuned-async-eshell--event `(output ,epoch ,id ,text)))
-    (`(done ,epoch ,id ,directory ,_status)
-     (tuned-async-eshell--event `(done ,epoch ,id ,directory)))
+    (`(env ,environment) (setq tuned-async-eshell--environment environment))
+    (`(done ,epoch ,id ,directory ,status)
+     (tuned-async-eshell--finished epoch id directory status))
     (`(visit ,epoch ,id ,kind ,path)
      ;; Only for the command that runs now, and only these two things.
      (when (tuned-async-eshell--current-p tuned-async-eshell--state epoch id)
-       (pcase kind
-         ('file (find-file-other-window path))
-         ('directory (dired-other-window path)))))
+       (tuned-async-eshell--attend
+        (lambda ()
+          (pcase kind
+            ('file (find-file-other-window path))
+            ('directory (dired-other-window path)))))))
     (`(call ,epoch ,id ,name ,args ,directory)
      (tuned-async-eshell--event
       `(call ,epoch ,id ,name ,(tuned-async-eshell--offered)
              ,args ,directory)))))
 
-(defun tuned-async-eshell--stop-processes ()
-  "Kill the worker and the program of this shell."
-  (let ((worker tuned-async-eshell--worker)
-        (process tuned-async-eshell--process))
-    (setq tuned-async-eshell--worker nil
-          tuned-async-eshell--process nil)
-    (when (process-live-p worker) (delete-process worker))
+(defun tuned-async-eshell--kill-worker ()
+  (let ((worker tuned-async-eshell--worker))
+    (setq tuned-async-eshell--worker nil)
+    (when (process-live-p worker) (delete-process worker))))
+
+(defun tuned-async-eshell--kill-program ()
+  (let ((process tuned-async-eshell--process))
+    (setq tuned-async-eshell--process nil)
     (when (process-live-p process) (delete-process process))))
+
+(defun tuned-async-eshell--stop-processes ()
+  "Kill everything this shell started."
+  (tuned-async-eshell--kill-worker)
+  (tuned-async-eshell--kill-program)
+  (mapc (lambda (job) (when (process-live-p job) (delete-process job)))
+        tuned-async-eshell--jobs)
+  (setq tuned-async-eshell--jobs nil))
 
 ;;; ------------------------------------------------------------
 ;;; Commands
@@ -592,6 +1001,18 @@ that looks through every symbol, so a caller that has it passes it."
         (write-region (concat line "\n") nil tuned-async-eshell-history-file
                       t 'silent)))))
 
+(defun tuned-async-eshell--type-to (process line)
+  "Give LINE, of any length, to PROCESS."
+  ;; A terminal holds only about a thousand bytes of an unfinished line;
+  ;; the end-of-input key in the middle of a line hands over what it holds.
+  (let ((from 0) (end (length line)))
+    (when (process-tty-name process)
+      (while (> (- end from) 200)
+        (process-send-string process (substring line from (+ from 200)))
+        (process-send-string process "\C-d")
+        (setq from (+ from 200))))
+    (process-send-string process (concat (substring line from) "\n"))))
+
 (defun tuned-async-eshell-send ()
   "Run the input, or give it to the program that is running."
   (interactive)
@@ -600,7 +1021,7 @@ that looks through every symbol, so a caller that has it passes it."
     (goto-char (point-max))
     (setq tuned-async-eshell--history-at -1)
     (if (process-live-p tuned-async-eshell--process)
-        (process-send-string tuned-async-eshell--process (concat line "\n"))
+        (tuned-async-eshell--type-to tuned-async-eshell--process line)
       (tuned-async-eshell--remember line)
       (if (string-blank-p line)
           (unless (tuned-async-eshell--state-running tuned-async-eshell--state)
@@ -611,16 +1032,29 @@ that looks through every symbol, so a caller that has it passes it."
 (defun tuned-async-eshell-interrupt ()
   "Stop the running command and drop what was typed ahead."
   (interactive)
-  (tuned-async-eshell--stop-processes)
-  (tuned-async-eshell--event '(stop interrupted))
+  (setq tuned-async-eshell--chain nil)
+  (cond
+   ;; The program alone: the worker is idle and keeps what it knows.
+   ((process-live-p tuned-async-eshell--process)
+    (tuned-async-eshell--kill-program)
+    (tuned-async-eshell--event '(stop interrupted)))
+   ((tuned-async-eshell--state-running tuned-async-eshell--state)
+    (tuned-async-eshell--kill-worker)
+    (tuned-async-eshell--event '(stop interrupted))
+    (tuned-async-eshell--insert-transcript
+     (tuned-async-eshell--note
+      "the worker Emacs was stopped; its variables and aliases are lost\n"))))
   (delete-region tuned-async-eshell--input (point-max)))
 
 (defun tuned-async-eshell-quit ()
-  "Delete the next character, or close the shell when there is no input."
+  "Delete the next character; with no input, end a program's input.
+With neither, close the shell."
   (interactive)
   (cond
    ((not (string-empty-p (tuned-async-eshell--input-string)))
     (delete-char 1))
+   ((process-live-p tuned-async-eshell--process)
+    (process-send-eof tuned-async-eshell--process))
    ;; A panel shows its next tab; any other window goes with the shell.
    ((window-parameter nil 'tuned-panel) (kill-buffer))
    (t (quit-window t))))

@@ -15,7 +15,7 @@
 ;; the parent runs itself
 ;; Replies:  (hello NAMES), (output EPOCH ID TEXT), (visit EPOCH ID KIND PATH),
 ;;           (call EPOCH ID NAME ARGS DIRECTORY),
-;;           (done EPOCH ID DIRECTORY STATUS)
+;;           (env ENVIRONMENT), (done EPOCH ID DIRECTORY STATUS)
 ;;
 ;; Nothing here may prompt: a prompt would read the next request from stdin.
 
@@ -137,8 +137,25 @@ has it: nobody can look at a window of this Emacs."
     (goto-char (point-max))
     (delete-region eshell-last-output-end (point-max))
     (insert line)
-    (let (sent)
-      (cl-flet ((flush ()
+    (let (sent ended alone)
+      (cl-flet ((end-inputs ()
+                  ;; Nobody can type to a program here.  In a pipeline a
+                  ;; stage with another still running is fed by it; one left
+                  ;; on its own is fed by nobody.  A line may start programs
+                  ;; one after another, so look again each time.
+                  (let ((live (seq-filter
+                               #'process-live-p
+                               (mapcar #'car (bound-and-true-p
+                                              eshell-process-list)))))
+                    ;; Twice the same one: what fed it has been passed on.
+                    (when (or (not (string-search "|" line))
+                              (and (not (cdr live)) (eq (car live) alone)))
+                      (dolist (process live)
+                        (unless (memq process ended)
+                          (push process ended)
+                          (ignore-errors (process-send-eof process)))))
+                    (setq alone (and (not (cdr live)) (car live)))))
+                (flush ()
                   (let ((from (max (or sent eshell-last-input-end)
                                    eshell-last-input-end))
                         (to eshell-last-output-start))
@@ -150,15 +167,10 @@ has it: nobody can look at a window of this Emacs."
         (condition-case err
             (progn
               (eshell-send-input)
-              ;; Nobody can type to a program here, so end its input at
-              ;; once.  A pipeline's stages are fed by eshell itself.
-              (unless (string-search "|" line)
-                (dolist (entry (bound-and-true-p eshell-process-list))
-                  (let ((process (car entry)))
-                    (when (process-live-p process)
-                      (ignore-errors (process-send-eof process))))))
+              (end-inputs)
               (while eshell-foreground-command
                 (accept-process-output nil 0.02)
+                (end-inputs)
                 (flush))
               (flush))
           (error (tuned-async-eshell-worker--send
@@ -208,6 +220,11 @@ has it: nobody can look at a window of this Emacs."
            ;; line goes, so the names come before the end.
            (tuned-async-eshell-worker--send
             `(hello ,(tuned-async-eshell-worker--names)))
+           ;; What `export' set, for the parent's own programs.
+           (tuned-async-eshell-worker--send
+            `(env ,(seq-remove
+                    (lambda (entry) (string-prefix-p "TUNED_WORKER=" entry))
+                    (buffer-local-value 'process-environment buffer))))
            (tuned-async-eshell-worker--send
             `(done ,epoch ,id
                    ,(buffer-local-value 'default-directory buffer)

@@ -562,4 +562,66 @@
 	 "tuned-async-eshell--worker-line-p"
 	 "tuned-async-eshell--word" "tuned-async-eshell--offered")
 	:fingerprint
-	"df7ea2e3d2b427caf64ba1715f9456e835fbd688a34731209f27337b047d246e"))
+	"fa48234f33a5d20a823a5bff3b9d6885cc8d87806c911e5198556a87853dc147")
+ (:lisp "tuned-async-eshell--feed" :lean "Tuned.AsyncEshellWorld.feed"
+	:theorem "Tuned.AsyncEshellWorld.feed_pieces" :spec
+	("Tuned.Spec.async_eshell_screen_ignores_cuts") :level "diff"
+	:deps ("tuned-async-eshell--feed") :fingerprint
+	"30a05febfe2b8bc1ed0a101f7945c598e944aed8abd8eb1499ffe661c3d22b14")
+ (:lisp "tuned-async-eshell--next" :lean "Tuned.AsyncEshellWorld.next"
+	:theorem "Tuned.AsyncEshellWorld.next_passes" :spec
+	("Tuned.Spec.async_eshell_chain_runs_what_passed"
+	 "Tuned.Spec.async_eshell_chain_ends")
+	:level "diff" :deps ("tuned-async-eshell--next") :fingerprint
+	"bf639cc2f3513c8aac7b65ea15771f1e360751ee8c293209247a9de519fdb049")
+ (:lisp "tuned-async-eshell-interrupt" :lean
+	"Tuned.AsyncEshellWorld.interrupt" :theorem
+	"Tuned.AsyncEshellWorld.interrupt_keeps_an_idle_worker" :spec
+	("Tuned.Spec.async_eshell_exported_is_seen"
+	 "Tuned.Spec.async_eshell_interrupt_keeps_an_idle_worker"
+	 "Tuned.Spec.async_eshell_ctrl_d_never_closes_under_a_program"
+	 "Tuned.Spec.async_eshell_transcript_bounded")
+	:level "spec" :deps
+	("tuned-async-eshell-interrupt" "tuned-async-eshell-quit"
+	 "tuned-async-eshell--environment-for"
+	 "tuned-async-eshell--insert-transcript")
+	:fingerprint
+	"694bbf9b5ceb85ad801b800ba5ae0b2ef9887f5777c112faefd70dc93f92baef")
+ (:lisp "tuned-async-eshell--scan" :lean "Tuned.AsyncEshellScan.scan"
+	:theorem "Tuned.AsyncEshellScan.marks_increase" :spec
+	("Tuned.Spec.async_eshell_comment_is_silent"
+	 "Tuned.Spec.async_eshell_quotation_is_silent"
+	 "Tuned.Spec.async_eshell_escaped_is_silent"
+	 "Tuned.Spec.async_eshell_marks_in_order"
+	 "Tuned.Spec.async_eshell_uncomment_only_drops")
+	:level "diff" :deps
+	("tuned-async-eshell--scan" "tuned-async-eshell--uncomment"
+	 "tuned-async-eshell--openers" "tuned-async-eshell--closers"
+	 "tuned-async-eshell--leads")
+	:fingerprint
+	"eb1e5d1adcba36c1ba93cd48d52339cea02e000e1adde4085bdf1708b4d2b87d")
+ (:lisp "tuned-async-eshell--chain-of" :lean
+	"Tuned.AsyncEshellGrammar.apart" :theorem
+	"Tuned.AsyncEshellGrammar.apart_is_whole" :spec
+	("Tuned.Spec.async_eshell_block_is_one_part"
+	 "Tuned.Spec.async_eshell_apart_is_whole"
+	 "Tuned.Spec.async_eshell_script_runs_as_sh")
+	:level "spec" :deps
+	("tuned-async-eshell--chain-of" "tuned-async-eshell--split"
+	 "tuned-async-eshell--finished" "tuned-async-eshell--segments")
+	:fingerprint
+	"9ce7590db8ca4d610a133a2b9d795b04942bb2821bec2c0c757ff1474f1d5d84")
+ (:lisp "tuned-async-eshell--worker-line-p" :lean
+	"Tuned.AsyncEshellRoute.routeSh" :theorem
+	"Tuned.AsyncEshellRoute.sh_lines_go_to_sh" :spec
+	("Tuned.Spec.async_eshell_only_eshell_still_reaches"
+	 "Tuned.Spec.async_eshell_sh_lines_go_to_sh")
+	:level "spec" :deps
+	("tuned-async-eshell--worker-line-p"
+	 "tuned-async-eshell--sh-syntax-p"
+	 "tuned-async-eshell--only-eshell-p"
+	 "tuned-async-eshell--state-commands"
+	 "tuned-async-eshell--parse" "tuned-async-eshell--words"
+	 "tuned-async-eshell--bare" "tuned-async-eshell--closing")
+	:fingerprint
+	"f6c034381fbe394286a086c001a6a651b8f896a1f184bb696ea97640b05ced15"))

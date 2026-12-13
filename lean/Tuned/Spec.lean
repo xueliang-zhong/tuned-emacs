@@ -51,6 +51,10 @@ import Tuned.AsyncEshell
 import Tuned.AsyncEshellCall
 import Tuned.AsyncEshellRoute
 import Tuned.AsyncEshellStall
+import Tuned.AsyncEshellWorld
+import Tuned.AsyncEshellScript
+import Tuned.AsyncEshellGrammar
+import Tuned.AsyncEshellScan
 
 namespace Tuned.Spec
 
@@ -992,5 +996,89 @@ theorem async_eshell_one_scan (chunk commands : Nat) :
 theorem async_eshell_first_man_never_waits :
     Tuned.AsyncEshellStall.Work.wait ∉ Tuned.AsyncEshellStall.loadMan true :=
   Tuned.AsyncEshellStall.preset_never_waits
+
+theorem async_eshell_exported_is_seen (v : String) (e : Tuned.AsyncEshellWorld.Envs)
+    (w : Tuned.AsyncEshellWorld.Where) : v ∈ Tuned.AsyncEshellWorld.seen (Tuned.AsyncEshellWorld.export' v e) w :=
+  Tuned.AsyncEshellWorld.exported_is_seen v e w
+
+theorem async_eshell_interrupt_keeps_an_idle_worker (p : Tuned.AsyncEshellWorld.Procs)
+    (alive : p.worker = true) (idle : p.workerBusy = false) :
+    (Tuned.AsyncEshellWorld.interrupt p).worker = true :=
+  Tuned.AsyncEshellWorld.interrupt_keeps_an_idle_worker p alive idle
+
+theorem async_eshell_ctrl_d_never_closes_under_a_program (inputEmpty : Bool) :
+    Tuned.AsyncEshellWorld.ctrlD inputEmpty true ≠ .close :=
+  Tuned.AsyncEshellWorld.never_closes_under_a_program inputEmpty
+
+theorem async_eshell_transcript_bounded (limit : Nat) (text : List Char) :
+    (Tuned.AsyncEshellWorld.keep limit text).length ≤ limit :=
+  Tuned.AsyncEshellWorld.keep_bounded limit text
+
+theorem async_eshell_screen_ignores_cuts (s : Tuned.AsyncEshellWorld.Screen) (a b : List Char) :
+    Tuned.AsyncEshellWorld.feed s (a ++ b) = Tuned.AsyncEshellWorld.feed (Tuned.AsyncEshellWorld.feed s a) b :=
+  Tuned.AsyncEshellWorld.feed_pieces s a b
+
+theorem async_eshell_chain_runs_what_passed (ok : Bool)
+    (chain rest : List (Tuned.AsyncEshellWorld.Op × String)) (part : String)
+    (h : Tuned.AsyncEshellWorld.next ok chain = some (part, rest)) :
+    ∃ op, (op, part) ∈ chain ∧ Tuned.AsyncEshellWorld.runs op ok = true :=
+  Tuned.AsyncEshellWorld.next_passes ok chain rest part h
+
+theorem async_eshell_chain_ends (ok : Bool)
+    (chain rest : List (Tuned.AsyncEshellWorld.Op × String)) (part : String)
+    (h : Tuned.AsyncEshellWorld.next ok chain = some (part, rest)) : rest.length < chain.length :=
+  Tuned.AsyncEshellWorld.next_shorter ok chain rest part h
+
+theorem async_eshell_comment_is_silent (body : List Char) (no : '\n' ∉ body)
+    (s : Tuned.AsyncEshellScan.St) (i : Nat) (inside : s.q = .comment) (go : s.skip = false) :
+    (Tuned.AsyncEshellScan.scan s i body).marks = [] :=
+  Tuned.AsyncEshellScan.comment_is_silent body no s i inside go
+
+theorem async_eshell_quotation_is_silent (body : List Char) (no : '\'' ∉ body)
+    (s : Tuned.AsyncEshellScan.St) (i : Nat) (inside : s.q = .single) (go : s.skip = false) :
+    (Tuned.AsyncEshellScan.scan s i body).marks = [] :=
+  Tuned.AsyncEshellScan.quotation_is_silent body no s i inside go
+
+theorem async_eshell_escaped_is_silent (s : Tuned.AsyncEshellScan.St) (c : Char)
+    (next : Option Char) (esc : s.q = .escTop) (go : s.skip = false) :
+    (Tuned.AsyncEshellScan.step s c next).2.1 = none :=
+  Tuned.AsyncEshellScan.escaped_is_silent s c next esc go
+
+theorem async_eshell_marks_in_order (line : List Char) (s : Tuned.AsyncEshellScan.St) (i : Nat) :
+    ((Tuned.AsyncEshellScan.scan s i line).marks.map (·.pos)).Pairwise (· < ·) :=
+  Tuned.AsyncEshellScan.marks_increase line s i
+
+theorem async_eshell_uncomment_only_drops (drop : List Nat) (line : List Char) (i : Nat) :
+    Tuned.AsyncEshellScan.strip drop i line =
+      ((line.zipIdx i).filter fun p => !drop.contains p.2).map (·.1) :=
+  Tuned.AsyncEshellScan.strip_is_filter drop line i
+
+theorem async_eshell_block_is_one_part (a b : String) (body : List Tuned.AsyncEshellGrammar.Item) :
+    (Tuned.AsyncEshellGrammar.scan 0 (Tuned.AsyncEshellGrammar.flats [.block a b body])).rest = [] :=
+  Tuned.AsyncEshellGrammar.a_block_is_one_part a b body
+
+theorem async_eshell_apart_is_whole {S L Part : Type} (fresh : L)
+    (exec : Part → Tuned.AsyncEshellGrammar.State S L → Tuned.AsyncEshellGrammar.State S L)
+    (indep : ∀ p, Tuned.AsyncEshellGrammar.Independent fresh exec p)
+    (line : List (Tuned.AsyncEshellGrammar.Op × Part)) (s : Tuned.AsyncEshellGrammar.State S L) :
+    (Tuned.AsyncEshellGrammar.apart fresh exec s line).shared =
+        (Tuned.AsyncEshellGrammar.whole exec s line).shared ∧
+      (Tuned.AsyncEshellGrammar.apart fresh exec s line).ok =
+        (Tuned.AsyncEshellGrammar.whole exec s line).ok :=
+  Tuned.AsyncEshellGrammar.apart_is_whole fresh exec indep line s s rfl rfl
+
+theorem async_eshell_script_runs_as_sh (exec : String → Bool)
+    (chain : List (Tuned.AsyncEshellScript.Op × String)) (status : Bool) :
+    Tuned.AsyncEshellScript.ours exec chain.length status chain =
+      Tuned.AsyncEshellScript.sh exec status chain :=
+  Tuned.AsyncEshellScript.ours_is_sh exec chain chain.length status (Nat.le_refl _)
+
+theorem async_eshell_only_eshell_still_reaches (sh : Bool) (base : Tuned.AsyncEshellRoute.Route) :
+    Tuned.AsyncEshellRoute.routeSh sh true base = base :=
+  Tuned.AsyncEshellRoute.only_eshell_still_reaches sh base
+
+theorem async_eshell_sh_lines_go_to_sh (base : Tuned.AsyncEshellRoute.Route) :
+    Tuned.AsyncEshellRoute.routeSh true false base = .spawn :=
+  Tuned.AsyncEshellRoute.sh_lines_go_to_sh base
 
 end Tuned.Spec

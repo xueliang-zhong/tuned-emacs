@@ -432,5 +432,313 @@ The commands offered are \"a\" and \"b\"."
       (should (string-match-p "\nmy-git" text))
       (should-not (string-match-p "git version" text)))))
 
+;;; The properties of lean/Tuned/AsyncEshellWorld.lean
+
+(defun tuned-async-eshell-test--ask (command cases)
+  "What the Lean checker says of CASES under COMMAND."
+  (let ((file (make-temp-file "tuned-world-" nil ".txt"
+                              (concat (string-join cases "\n") "\n")))
+        (default-directory (expand-file-name "lean" tuned-async-eshell-test--root)))
+    (unwind-protect
+        (with-temp-buffer
+          (should (zerop (call-process "lake" nil (list t nil) nil
+                                       "-q" "exe" "tuned-check" command file)))
+          (butlast (split-string (buffer-string) "\n")))
+      (delete-file file))))
+
+(ert-deftest tuned-async-eshell-screen-agrees-with-the-model ()
+  "Carriage returns and newlines, however the output is cut."
+  (skip-unless (executable-find "lake"))
+  (let* ((seed 11)
+         (random (lambda (n)
+                   (setq seed (logand (+ (* seed 1103515245) 12345) #x7fffffff))
+                   (mod (ash seed -8) n)))
+         cases expected)
+    (dotimes (_ 2000)
+      (let ((line "") back done pieces)
+        (dotimes (_ (1+ (funcall random 5)))
+          (let ((piece (apply #'string
+                              (cl-loop repeat (funcall random 7)
+                                       collect (aref "abnrr" (funcall random 5))))))
+            (push piece pieces)
+            (pcase-let ((`(,more ,rest ,next)
+                         (tuned-async-eshell--feed
+                          line back (string-replace
+                                     "r" "\r" (string-replace "n" "\n" piece)))))
+              (setq done (concat done more) line rest back next))))
+        ;; The checker skips an empty line: every case starts with a tab.
+        (push (concat "\t" (string-join (nreverse pieces) "\t")) cases)
+        (push (string-replace "\n" "n" (concat done line)) expected)))
+    (should (equal (tuned-async-eshell-test--ask "screen" (nreverse cases))
+                   (nreverse expected)))))
+
+(ert-deftest tuned-async-eshell-chain-agrees-with-the-model ()
+  "Every chain of up to three parts, after success and after failure."
+  (skip-unless (executable-find "lake"))
+  (let ((ops '(";" "&&" "||")) cases expected)
+    (dolist (ok '(t nil))
+      (dolist (chain (append '(nil)
+                             (cl-loop for a in ops collect (list (cons a "p")))
+                             (cl-loop for a in ops append
+                                      (cl-loop for b in ops collect
+                                               (list (cons a "p") (cons b "q"))))
+                             (cl-loop for a in ops append
+                                      (cl-loop for b in ops append
+                                               (cl-loop for c in ops collect
+                                                        (list (cons a "p") (cons b "q")
+                                                              (cons c "r")))))))
+        (push (string-join
+               (cons (if ok "1" "0")
+                     (mapcar (lambda (part)
+                               (concat (pcase (car part) (";" ";") ("&&" "&") (_ "o"))
+                                       (cdr part)))
+                             chain))
+               "\t")
+              cases)
+        (push (if-let* ((next (tuned-async-eshell--next ok chain)))
+                  (format "%s\t%d" (car next) (length (cdr next)))
+                "none")
+              expected)))
+    (should (equal (tuned-async-eshell-test--ask "chain" (nreverse cases))
+                   (nreverse expected)))))
+
+(defun tuned-async-eshell-test--until (predicate)
+  (let ((limit (+ (float-time) 10)))
+    (while (and (not (funcall predicate)) (< (float-time) limit))
+      (accept-process-output nil 0.02))
+    (funcall predicate)))
+
+(defmacro tuned-async-eshell-test--deftest-unix (name program &rest body)
+  "A test NAME with a shell, where `sh' and PROGRAM exist."
+  (declare (indent 2))
+  `(ert-deftest ,name ()
+     (skip-unless (and (not (eq system-type 'windows-nt))
+                       (executable-find ,program)))
+     (tuned-async-eshell-test--with-shell ,@body)))
+
+;; W1
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-programs-see-exports "printenv"
+  (tuned-async-eshell-test--type "export TUNED_X=seen" "printenv TUNED_X")
+  (should (string-match-p "\nseen\n" (tuned-async-eshell-test--wait))))
+
+;; W2
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-interrupting-a-program-keeps-the-worker "tail"
+  (tuned-async-eshell-test--type "export TUNED_X=kept")
+  (tuned-async-eshell-test--wait)
+  (let ((worker tuned-async-eshell--worker))
+    (tuned-async-eshell-test--type "tail -f /dev/null")
+    (should (tuned-async-eshell-test--until
+             (lambda () (process-live-p tuned-async-eshell--process))))
+    (tuned-async-eshell-interrupt)
+    (should (eq worker tuned-async-eshell--worker))
+    (tuned-async-eshell-test--type "echo $TUNED_X")
+    (should (string-match-p "\nkept\n" (tuned-async-eshell-test--wait)))))
+
+;; W3
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-ctrl-d-ends-a-programs-input "head"
+  (tuned-async-eshell-test--type "head -n 3")
+  (goto-char (point-max))
+  (tuned-async-eshell-quit)
+  (should (buffer-live-p buffer))
+  (tuned-async-eshell-test--wait))
+
+;; W4
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-a-long-line-is-cut "head"
+  (let ((tuned-async-eshell-maximum-characters 5000))
+    (tuned-async-eshell-test--type "head -c 100000 /dev/zero | tr '\\0' x")
+    (tuned-async-eshell-test--wait)
+    (should (< (buffer-size) 6000))))
+
+;; W6
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-a-later-program-gets-its-end-too "head"
+  ;; A Lisp form keeps the whole line in the worker.
+  (tuned-async-eshell-test--type "(ignore); sleep 1; head -n 1")
+  (tuned-async-eshell-test--wait))
+
+;; W7
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-a-late-window-leaves-you-where-you-are "sleep"
+  (let ((elsewhere (get-buffer-create "tuned-async-eshell-elsewhere"))
+        opened)
+    (cl-letf (((symbol-function 'eshell/tuned-test-window)
+               (lambda ()
+                 (setq opened t)
+                 (select-window (display-buffer (get-buffer-create "tuned-test-late"))))))
+      (unwind-protect
+          (progn
+            (tuned-async-eshell-test--type "(sleep-for 1); tuned-test-window")
+            (switch-to-buffer elsewhere)
+            (with-current-buffer buffer
+              (should (tuned-async-eshell-test--until (lambda () opened))))
+            (should (eq (window-buffer (selected-window)) elsewhere)))
+        (kill-buffer elsewhere)))))
+
+;; W8 and colours
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-shows-output-as-a-terminal "printf"
+  (tuned-async-eshell-test--type "/usr/bin/printf '10%%\\r99%%\\n\\033[31mred\\033[0m\\n'")
+  (let* ((text (tuned-async-eshell-test--wait))
+         ;; After the line that was typed.
+         (output (substring text (1+ (string-search "\n" text)))))
+    (should (equal output "99%\nred\n"))))
+
+;; `&' goes on by itself.
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-a-job-finishes-its-work "touch"
+  (tuned-async-eshell-test--type "sleep 1 && touch job-done &")
+  (tuned-async-eshell-test--wait)
+  (should (tuned-async-eshell-test--until (lambda () (file-exists-p "job-done")))))
+
+;; W9: eshell's `cd' and a program with a terminal, in one line.
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-a-program-after-cd-gets-your-keys "head"
+  (make-directory "sub")
+  (tuned-async-eshell-test--type "cd sub && head -n 1")
+  (should (tuned-async-eshell-test--until
+           (lambda () (process-live-p tuned-async-eshell--process))))
+  (tuned-async-eshell-test--type "typed-after-cd")
+  (should (string-match-p "typed-after-cd" (tuned-async-eshell-test--wait)))
+  (should (string-suffix-p "/sub/" default-directory)))
+
+;; The status of each part decides the next, as in `sh'.
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-chain-follows-status "false"
+  (tuned-async-eshell-test--type "cd . && false && echo no-and ; false || echo yes-or")
+  (let ((text (tuned-async-eshell-test--wait)))
+    (should (string-match-p "\nyes-or\n" text))
+    (should-not (string-match-p "\nno-and\n" text))))
+
+;; A password is read unseen, not typed into the shell's text.
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-asks-for-a-password-unseen "head"
+  (let (asked)
+    (cl-letf (((symbol-function 'read-passwd)
+               (lambda (&rest _) (setq asked t) (copy-sequence "s3cret"))))
+      (tuned-async-eshell-test--type
+       "sh -c 'printf Password:; head -n 1 >/dev/null; echo ok'")
+      (should (string-match-p "ok" (tuned-async-eshell-test--wait)))
+      (should asked)
+      (should-not (string-match-p "s3cret" (buffer-string))))))
+
+;; A command that goes to another buffer, as `man' and `vim' do, leaves the
+;; shell the current one.  An error in a timer fails no test, so call it here.
+(ert-deftest tuned-async-eshell-a-window-command-keeps-the-shell-current ()
+  (tuned-async-eshell-test--with-shell
+    (cl-letf (((symbol-function 'eshell/tuned-test-leaves)
+               (lambda ()
+                 (switch-to-buffer (get-buffer-create "tuned-test-left")))))
+      (setf (tuned-async-eshell--state-calls tuned-async-eshell--state)
+            (list (list "tuned-test-leaves" nil default-directory)))
+      (save-window-excursion
+        (switch-to-buffer buffer)
+        (tuned-async-eshell--event '(fire))
+        (should (eq (current-buffer) buffer))))))
+
+;;; The scanner and what rests on it: lean/Tuned/AsyncEshellScan.lean
+
+(ert-deftest tuned-async-eshell-scan-agrees-with-the-model ()
+  "Random lines of quotes, escapes, comments, brackets and keywords."
+  (skip-unless (executable-find "lake"))
+  (let* ((seed 23)
+         (random (lambda (n)
+                   (setq seed (logand (+ (* seed 1103515245) 12345) #x7fffffff))
+                   (mod (ash seed -8) n)))
+         (bits ["a" "b" " " " " ";" "&" "|" "(" ")" "{" "}" "'" "\"" "`" "\\"
+                "#" ">" "<" "$" "\n" "\t" "if " "fi" "for " "done" "then "
+                "do " "case " "esac" "while " "x=1 " "&&" "||"])
+         cases expected)
+    (dotimes (_ 6000)
+      (let ((line (mapconcat #'identity
+                             (cl-loop repeat (funcall random 14)
+                                      collect (aref bits (funcall random (length bits))))
+                             "")))
+        (pcase-let ((`(,marks ,comments) (tuned-async-eshell--scan line)))
+          (push (concat "^" (string-replace "\t" "T" (string-replace "\n" "N" line)))
+                cases)
+          (push (concat (mapconcat (lambda (mark)
+                                     (format "%d:%s:%d" (nth 0 mark) (nth 1 mark)
+                                             (nth 2 mark)))
+                                   marks ",")
+                        "|"
+                        (mapconcat (lambda (at) (format "%d" at)) comments ","))
+                expected))))
+    (should (equal (tuned-async-eshell-test--ask "scan" (nreverse cases))
+                   (nreverse expected)))))
+
+;; What is commented or escaped never runs.
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-comments-never-run "git"
+  (dolist (line '("git --version; echo a # ; touch pwned"
+                  "cd . && git --version # && touch pwned"
+                  "git --version; echo a\\;touch pwned"
+                  "git --version # | touch pwned"
+                  "echo 'x; touch pwned'; git --version"))
+    (tuned-async-eshell-test--type line)
+    (tuned-async-eshell-test--wait)
+    (should-not (file-exists-p "pwned"))))
+
+;; A script written for `sh' prints what `sh' prints.
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-scripts-run-as-sh "seq"
+  (dolist (line '("seq 3 | while read n; do echo n$n; done"
+                  "for i in 1 2 3; do echo $i; done | sort -r"
+                  "X=5; echo $X"
+                  "echo $((2+3))"
+                  "{ echo g1; echo g2; } | wc -l"
+                  "if true; then echo then; fi"
+                  "echo $(seq 3 | tr '\\n' ' ')"
+                  "cat <<< here"
+                  "for i in a b; do if [ $i = a ]; then echo yes; else echo no; fi; done"
+                  "case x in x) echo one;; *) echo two;; esac"
+                  "n=0; while [ $n -lt 3 ]; do n=$((n+1)); done; echo $n"))
+    (let ((from (marker-position tuned-async-eshell--transcript-end)))
+      (tuned-async-eshell-test--type line)
+      (tuned-async-eshell-test--wait)
+      (let* ((text (buffer-substring-no-properties
+                    from tuned-async-eshell--transcript-end))
+             (mine (string-trim (substring text (1+ (string-search "\n" text)))))
+             (theirs (string-trim
+                      (with-temp-buffer
+                        (call-process "/bin/sh" nil t nil "-c" line)
+                        (buffer-string)))))
+        (should (equal (list line mine) (list line theirs)))))))
+
+;; `cd' and your commands stay eshell's, in a script line too.
+(ert-deftest tuned-async-eshell-only-eshell-words-stay ()
+  (should-not (tuned-async-eshell--worker-line-p "for i in 1; do echo $i; done"))
+  (should (tuned-async-eshell--worker-line-p "cd sub" nil))
+  (should (tuned-async-eshell--only-eshell-p '("echo" "cd") nil))
+  (should (tuned-async-eshell--worker-line-p "if true; then man ls; fi" nil)))
+
+;; A quoted string of any length is read, not a regexp stack overflow.
+(ert-deftest tuned-async-eshell-any-length-of-quoted-text ()
+  (let ((long (make-string 500000 ?a)))
+    (dolist (quote '("\"" "'"))
+      (let ((line (concat "echo " quote long quote " x")))
+        (should (equal (tuned-async-eshell--bare line "_") "echo _ x"))
+        (tuned-async-eshell--worker-line-p line nil)))))
+
+(ert-deftest tuned-async-eshell-bare-keeps-unclosed-quotes ()
+  (should (equal (tuned-async-eshell--bare "a 'b' c\" d" "_") "a _ c\" d"))
+  (should (equal (tuned-async-eshell--bare "\"x\\\"y\" z" "") " z"))
+  (should (equal (tuned-async-eshell--bare "it's \"q\"" "_") "it's _")))
+
+;; A pipeline in a line of the worker does not leave a later reader waiting.
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-a-reader-after-a-pipe-ends "wc"
+  (dolist (line '("(ignore); echo a | wc -l; head -n 1"
+                  "(ignore); echo 'a|b'; head -n 1"
+                  "(ignore); seq 100000 | sort | tail -n 1; head -n 1"))
+    (tuned-async-eshell-test--type line)
+    (tuned-async-eshell-test--wait))
+  (should (string-match-p "\n99999\n" (buffer-string))))
+
+;; The main thread reads a line once, however long it is.
+(ert-deftest tuned-async-eshell-a-long-line-is-read-at-once ()
+  (skip-unless (not (and (eq system-type 'darwin) (getenv "CI"))))
+  (let ((line (concat "echo " (make-string 100000 ?x) "; echo y"))
+        (start (float-time)))
+    (tuned-async-eshell--parse line)
+    (tuned-async-eshell--split line)
+    (tuned-async-eshell--uncomment line)
+    (should (< (- (float-time) start) 2.0))))
+
+;; More than a terminal holds in one line.
+(tuned-async-eshell-test--deftest-unix tuned-async-eshell-a-long-answer-arrives "head"
+  (tuned-async-eshell-test--type "head -n 1 | wc -c")
+  (tuned-async-eshell-test--type (make-string 5000 ?y))
+  (should (string-match-p "\\b5001\\b" (tuned-async-eshell-test--wait))))
+
 (provide 'tuned-async-eshell-tests)
 ;;; tuned-async-eshell-tests.el ends here

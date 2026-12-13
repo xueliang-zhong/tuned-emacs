@@ -53,3 +53,7 @@ import Tuned.AsyncEshell
 import Tuned.AsyncEshellCall
 import Tuned.AsyncEshellRoute
 import Tuned.AsyncEshellStall
+import Tuned.AsyncEshellWorld
+import Tuned.AsyncEshellScript
+import Tuned.AsyncEshellGrammar
+import Tuned.AsyncEshellScan

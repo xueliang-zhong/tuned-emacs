@@ -90,6 +90,25 @@ theorem spawn_only_programs (l : Line) (spawned : route l = .spawn) :
   simp [Word.needsEshell] at no
   exact ⟨no.2, no.1.1.1⟩
 
+/-! ## Lines written for `sh`
+
+`for`, `$((…))`, `<<<`, `X=5`: eshell does not read these.  Such a line goes to
+`sh` whatever its words, unless one of them only eshell can run (yours, one
+that answers in a window, `cd` and the others whose effect must stay). -/
+
+def routeSh (sh onlyEshell : Bool) (base : Route) : Route :=
+  if sh && !onlyEshell then .spawn else base
+
+theorem only_eshell_still_reaches (sh : Bool) (base : Route) :
+    routeSh sh true base = base := by
+  simp [routeSh]
+
+theorem sh_lines_go_to_sh (base : Route) : routeSh true false base = .spawn :=
+  rfl
+
+theorem other_lines_are_unchanged (only : Bool) (base : Route) :
+    routeSh false only base = base := rfl
+
 /-! ## How an answer comes back -/
 
 /-- Every way a command in the worker can answer. -/

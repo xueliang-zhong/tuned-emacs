@@ -33,6 +33,8 @@ import Tuned.FunctionKeys
 import Tuned.AsyncEshell
 import Tuned.AsyncEshellCall
 import Tuned.AsyncEshellRoute
+import Tuned.AsyncEshellWorld
+import Tuned.AsyncEshellScan
 
 /-!
 # Executable checks for the pure models
@@ -68,6 +70,9 @@ per line and compare the output with the real Lisp function.  Commands:
 * `eshell`   — tab-separated events →
   `<blocks>|<running>|<queue>|<epoch>|<cwd>|<calls waiting>|<calls run>`
 * `route`    — `<lisp 0/1>\t<pipe 0/1>\t<user window builtin program text>...` → `worker` or `spawn`
+* `screen`   — pieces, tab separated, `n` for newline and `r` for return → the text
+* `chain`    — `<ok 0/1>\t<;|&|o><part>...` → `<part>\t<parts left>` or `none`
+* `scan`     — `<line, N for newline, T for tab>` → `<pos>:<kind>:<depth>,…|<comment positions>`
 * `fkeys`    — `<crowded 0/1>\t<tool>\t<windows>` → the windows after the press
 -/
 
@@ -859,6 +864,40 @@ def routeRun (line : String) : String :=
       | .spawn => "spawn"
   | _ => "bad case"
 
+open Tuned.AsyncEshellWorld in
+def screenRun (line : String) : String :=
+  let decode (c : Char) := if c = 'n' then '\n' else if c = 'r' then '\r' else c
+  let s := (splitTabs line).foldl
+    (fun s piece => feed s (piece.toList.map decode)) blank
+  String.ofList ((text s).map fun c => if c = '\n' then 'n' else c)
+
+open Tuned.AsyncEshellWorld in
+def chainRun (line : String) : String :=
+  match splitTabs line with
+  | ok :: parts =>
+      let chain := parts.filterMap fun p =>
+        match p.toList with
+        | ';' :: r => some (Op.seq, String.ofList r)
+        | '&' :: r => some (Op.and, String.ofList r)
+        | 'o' :: r => some (Op.or, String.ofList r)
+        | _ => none
+      match next (ok == "1") chain with
+      | some (part, rest) => s!"{part}\t{rest.length}"
+      | none => "none"
+  | _ => "bad case"
+
+open Tuned.AsyncEshellScan in
+def scanRun (line : String) : String :=
+  let chars := line.toList.map fun c =>
+    if c = 'N' then '\n' else if c = 'T' then '\t' else c
+  -- Every case starts with `^`, so that an empty one is still a line.
+  let out := scan start 0 (chars.drop 1)
+  let kind : Kind → String
+    | .seq => "seq" | .and => "and" | .or => "or" | .pipe => "pipe"
+    | .amp => "amp"
+  String.intercalate "," (out.marks.map fun m => s!"{m.pos}:{kind m.kind}:{m.depth}")
+    ++ "|" ++ String.intercalate "," (out.comments.map toString)
+
 def main (args : List String) : IO Unit := do
   let (command, rest) := match args with
     | c :: r => (c, r)
@@ -869,6 +908,12 @@ def main (args : List String) : IO Unit := do
       runLines text fun line => IO.println (eshellRun line)
   | "route" =>
       runLines text fun line => IO.println (routeRun line)
+  | "screen" =>
+      runLines text fun line => IO.println (screenRun line)
+  | "chain" =>
+      runLines text fun line => IO.println (chainRun line)
+  | "scan" =>
+      runLines text fun line => IO.println (scanRun line)
   | "fkeys" =>
       runLines text fun line => IO.println (fkeyRun line)
   | "truncate" =>

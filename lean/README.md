@@ -53,6 +53,12 @@ equivalent -- the differential tests are for that.
 | `tuned-async-eshell--step` | `Tuned.AsyncEshell.step` | `inv_run` | diff |
 | `tuned-async-eshell--route` | `Tuned.AsyncEshellRoute.route` | `needed_reaches_eshell` | diff |
 | `tuned-async-eshell--execute` | `Tuned.AsyncEshellStall.handle` | `one_scan` | spec |
+| `tuned-async-eshell--feed` | `Tuned.AsyncEshellWorld.feed` | `feed_pieces` | diff |
+| `tuned-async-eshell--next` | `Tuned.AsyncEshellWorld.next` | `next_passes` | diff |
+| `tuned-async-eshell-interrupt` | `Tuned.AsyncEshellWorld.interrupt` | `interrupt_keeps_an_idle_worker` | spec |
+| `tuned-async-eshell--scan` | `Tuned.AsyncEshellScan.scan` | `marks_increase` | diff |
+| `tuned-async-eshell--chain-of` | `Tuned.AsyncEshellGrammar.apart` | `apart_is_whole` | spec |
+| `tuned-async-eshell--worker-line-p` | `Tuned.AsyncEshellRoute.routeSh` | `sh_lines_go_to_sh` | spec |
 | `tuned-jobs--truncate` | `Tuned.TextWidth.truncate` | `truncate_width_le` | diff |
 | `tuned-completion--pad-right` | `Tuned.TextWidth.padRight` | `padRight_at_least_target` | diff |
 | `tuned-dired-preview--binary-text-p` | `Tuned.DiredBinary.binaryText` | `binary_text_iff` | diff |
