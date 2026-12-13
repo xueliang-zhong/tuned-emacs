@@ -453,4 +453,17 @@ open(path, "w", encoding="utf-8").write(text.replace(old, '''(list 0
 PY
 expect_caught "the tagbar keeps the text of old tag names" tuned-pure-model-tests.el \
     tuned-pure-model-tagbar-refresh-agrees
+reset_lisp
+
+# A commit's details reach its other lines.
+python3 - "$tmp/lisp/tuned-git-commands.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '''(setcdr (cdr record) (list (nth 0 details) (nth 1 details)))'''
+assert old in text, "blame lines lose their author and date: text not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, '''(ignore details)''', 1))
+PY
+expect_caught "blame lines lose their author and date" tuned-pure-model-tests.el \
+    tuned-pure-model-gblame-complete-agrees
 echo "all mutations caught"

@@ -533,4 +533,131 @@ theorem parse_round_trip (groups : List Group) (h : ∀ g ∈ groups, g.WellForm
   rw [key groups h []]
   simp
 
+/-! ## `git blame --porcelain` and `tuned-gblame--complete`
+
+`--line-porcelain` repeats a commit's author and time for every line of it.
+`--porcelain` writes them once, so `parse` gives the later lines a record with
+no time (and the author `"?"`), and `tuned-gblame--complete` copies both from
+the record of the same commit that has them. -/
+
+/-- The record of `hash` that carries the commit's details. -/
+def detailed (records : List Record) (hash : String) : Option Record :=
+  records.find? fun r => r.hash == hash && r.time.isSome
+
+def fill (records : List Record) (r : Record) : Record :=
+  if r.time.isSome then r
+  else
+    match detailed records r.hash with
+    | some known => { r with author := known.author, time := known.time }
+    | none => r
+
+def complete (records : List Record) : List Record := records.map (fill records)
+
+/-- What git knows of each commit. -/
+structure Commit where
+  author : List Char
+  time : List Char
+
+def Group.withDetails (commit : List Char → Commit) (g : Group) : Group :=
+  { g with author := some (commit g.hash).author, time := some (commit g.hash).time }
+
+/-- A group as `--porcelain` may write it: with its commit's details, or with
+none. -/
+def Group.Porcelain (commit : List Char → Commit) (g : Group) : Prop :=
+  (g.author = some (commit g.hash).author ∧ g.time = some (commit g.hash).time) ∨
+  (g.author = none ∧ g.time = none)
+
+theorem withDetails_wellFormed (commit : List Char → Commit) (g : Group)
+    (h : g.WellFormed)
+    (digitsOnly : ∀ c ∈ (commit g.hash).time, isDigit c = true) :
+    (g.withDetails commit).WellFormed := by
+  refine ⟨h.hashNe, h.hashHex, h.origNe, h.origDigits, h.finalNe, h.finalDigits,
+    h.countShape, ?_, h.before, h.between, h.after⟩
+  intro t ht
+  simp [Group.withDetails] at ht
+  subst ht
+  exact digitsOnly
+
+/-- **Completing the porcelain records gives the line-porcelain records**,
+provided every commit's details appear on at least one of its lines, as git
+guarantees. -/
+theorem complete_porcelain (commit : List Char → Commit) (groups : List Group)
+    (shape : ∀ g ∈ groups, g.Porcelain commit)
+    (once : ∀ g ∈ groups, ∃ d ∈ groups, d.hash = g.hash ∧ d.time.isSome) :
+    complete (groups.map Group.record).reverse =
+      ((groups.map (Group.withDetails commit)).map Group.record).reverse := by
+  unfold complete
+  rw [List.map_reverse, List.map_map, List.map_map]
+  congr 1
+  apply List.map_congr_left
+  intro g hg
+  simp only [Function.comp_apply]
+  rcases shape g hg with ⟨ha, ht⟩ | ⟨ha, ht⟩
+  · simp [fill, Group.record, Group.withDetails, ha, ht]
+  · obtain ⟨d, hd, hhash, htime⟩ := once g hg
+    have found : ∃ known, detailed (groups.map Group.record).reverse
+        (String.ofList g.hash) = some known := by
+      apply Option.isSome_iff_exists.mp
+      simp only [detailed, List.find?_isSome]
+      refine ⟨d.record, ?_, ?_⟩
+      · simp only [List.mem_reverse, List.mem_map]
+        exact ⟨d, hd, rfl⟩
+      · simp [Group.record, hhash, htime]
+    obtain ⟨known, hk⟩ := found
+    have props := List.find?_some hk
+    have mem := List.mem_of_find?_eq_some hk
+    simp only [List.mem_reverse, List.mem_map] at mem
+    obtain ⟨e, he, rfl⟩ := mem
+    simp only [Bool.and_eq_true, beq_iff_eq] at props
+    have same : e.hash = g.hash := String.ofList_injective props.1
+    rcases shape e he with ⟨ea, et⟩ | ⟨_, et⟩
+    · have hbare : (Group.record g).time = none := by simp [Group.record, ht]
+      have hhash' : (Group.record g).hash = String.ofList g.hash := rfl
+      simp only [fill, hbare, Option.isSome_none, Bool.false_eq_true, ite_false,
+        hhash', hk]
+      simp [Group.record, Group.withDetails, ea, et, same]
+    · simp [Group.record, et] at props
+
+/-! ## The display line is built once per commit
+
+`tuned-gblame--insert` keeps the line it formatted for a commit and uses it
+again. -/
+
+def cachedMap (format : Record → String) :
+    List (String × String) → List Record → List String
+  | _, [] => []
+  | cache, r :: rest =>
+      match cache.lookup r.hash with
+      | some line => line :: cachedMap format cache rest
+      | none => format r :: cachedMap format ((r.hash, format r) :: cache) rest
+
+/-- **The cache changes nothing** when a commit always formats the same. -/
+theorem cachedMap_eq (format : Record → String) (records : List Record)
+    (cache : List (String × String))
+    (same : ∀ a ∈ records, ∀ b ∈ records, a.hash = b.hash → format a = format b)
+    (sound : ∀ h line, cache.lookup h = some line →
+      ∀ r ∈ records, r.hash = h → format r = line) :
+    cachedMap format cache records = records.map format := by
+  induction records generalizing cache with
+  | nil => rfl
+  | cons r rest ih =>
+      have same' : ∀ a ∈ rest, ∀ b ∈ rest, a.hash = b.hash → format a = format b :=
+        fun a ha b hb => same a (by simp [ha]) b (by simp [hb])
+      simp only [cachedMap]
+      split
+      · rename_i line hit
+        have here : format r = line := sound _ _ hit r (by simp) rfl
+        rw [ih cache same' (fun h l hl x hx => sound h l hl x (by simp [hx]))]
+        simp [here]
+      · rw [ih _ same']
+        · simp
+        · intro h line hl x hx hxh
+          rw [List.lookup_cons] at hl
+          split at hl
+          · rename_i eq
+            have eq' : h = r.hash := by simpa using eq
+            cases hl
+            exact same x (by simp [hx]) r (by simp) (by rw [hxh, eq'])
+          · exact sound h line hl x (by simp [hx]) hxh
+
 end Tuned.Gblame

@@ -157,7 +157,9 @@ placeholders remain for alignment."
 
 (defun tuned-gblame--parse (output)
   "Return blame records (LINE HASH AUTHOR TIME) parsed from OUTPUT.
-OUTPUT is the text of `git blame --line-porcelain'."
+OUTPUT is the text of `git blame --porcelain' or `--line-porcelain'.  With
+the first, only one line of each commit carries AUTHOR and TIME; see
+`tuned-gblame--complete'."
   (let (records
         (line nil) (hash nil) (author nil) (time nil))
     (dolist (text (split-string output "\n"))
@@ -175,6 +177,21 @@ OUTPUT is the text of `git blame --line-porcelain'."
        ((and hash (string-prefix-p "\t" text))
         (push (list line hash (or author "?") time) records)
         (setq hash nil))))
+    records))
+
+(defun tuned-gblame--complete (records)
+  "Give every one of RECORDS the author and time of its commit.
+`git blame --porcelain' writes them once per commit, which is a fraction of
+the text `--line-porcelain' writes and parses as much faster.  RECORDS are
+changed in place and returned."
+  (let ((known (make-hash-table :test #'equal)))
+    (dolist (record records)
+      (when (and (nth 3 record) (not (gethash (nth 1 record) known)))
+        (puthash (nth 1 record) (nthcdr 2 record) known)))
+    (dolist (record records)
+      (unless (nth 3 record)
+        (when-let* ((details (gethash (nth 1 record) known)))
+          (setcdr (cdr record) (list (nth 0 details) (nth 1 details))))))
     records))
 
 (defun tuned-gblame--pad (text width)
@@ -216,7 +233,9 @@ commits are easy to see."
         (faces (vconcat tuned-gblame-hash-faces))
         (face-of (make-hash-table :test #'equal))
         (next 0)
-        (lines 0))
+        (lines 0)
+        ;; Every line of a commit reads the same: format it once.
+        (text-of (make-hash-table :test #'equal)))
     (dolist (record records)
       (puthash (car record) record table)
       (setq lines (max lines (car record))))
@@ -237,7 +256,12 @@ commits are easy to see."
                        (puthash hash face face-of)
                        face))))
              (start (point)))
-        (insert (if record (tuned-gblame--format record face) "") "\n")
+        (insert (if record
+                    (or (gethash hash text-of)
+                        (puthash hash (tuned-gblame--format record face)
+                                 text-of))
+                  "")
+                "\n")
         (when record
           (add-text-properties start (1- (point))
                                (list 'tuned-gblame-hash hash)))))))
@@ -257,7 +281,7 @@ line per source line and a loader until the output arrives."
     (tuned-async-run
      :name "tuned-gblame"
      :command (append (list (tuned-git-core-executable) "--no-pager" "-c" "core.quotepath=false"
-                        "blame" "--line-porcelain" "--")
+                        "blame" "--porcelain" "--")
                       (list (file-relative-name file root)))
      :directory root
      :slot 'blame
@@ -265,7 +289,8 @@ line per source line and a loader until the output arrives."
                 (tuned-gblame--stop-spinner)
                 (if (zerop code)
                     (progn
-                      (tuned-gblame--render (tuned-gblame--parse output))
+                      (tuned-gblame--render
+                       (tuned-gblame--complete (tuned-gblame--parse output)))
                       (tuned-gblame--resync))
                   (tuned-gblame--fail output))))))
 

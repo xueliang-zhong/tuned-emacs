@@ -8,6 +8,7 @@
 (require 'ert)
 (require 'cl-lib)
 (require 'tuned-git-core)
+(require 'tuned-git-commands)
 (require 'tuned-git-test-kit)
 (require 'tuned-jobs)
 (require 'tuned-async-test-kit)
@@ -288,3 +289,52 @@ like a status line.  Proved in lean/Tuned/GitPorcelain.lean."
               (should (string-match-p (regexp-quote name) status)))))
       (tuned-jobs-clear-history)
       (delete-directory repo t))))
+
+;; GBlame reads `--porcelain', which writes a commit's author and time once.
+(ert-deftest tuned-gblame-porcelain-reads-as-line-porcelain ()
+  "Completed `--porcelain' records are the `--line-porcelain' records."
+  (let ((repo (make-temp-file "tuned-git-blame-" t)))
+    (unwind-protect
+        (let ((file (expand-file-name "file.txt" repo)))
+          (tuned-git-test--run-ok repo "init" "-q")
+          (with-temp-file file (insert "a\nb\nc\nd\ne\n"))
+          (tuned-git-test--run-ok repo "add" "file.txt")
+          (tuned-git-test--run-ok repo "commit" "-qm" "one")
+          ;; The first commit's lines end up on both sides of the second's.
+          (with-temp-file file (insert "a\nb\nchanged\nd\ne\n"))
+          (tuned-git-test--run-ok repo "commit" "-qam" "two")
+          ;; And one line is not committed at all.
+          (with-temp-file file (insert "a\nb\nchanged\nd\nedited\n"))
+          (cl-flet ((records (format)
+                      (tuned-gblame--parse
+                       (tuned-git-test-output repo "blame" format "--"
+                                              "file.txt")))
+                    ;; An uncommitted line is dated "now", once per run.
+                    (untimed (records)
+                      (mapcar (lambda (record)
+                                (if (string-match-p "\\`0+\\'" (nth 1 record))
+                                    (seq-take record 3)
+                                  record))
+                              records)))
+            (let ((porcelain (records "--porcelain")))
+              ;; The point of the format: most lines come without details.
+              (should (seq-some (lambda (record) (not (nth 3 record)))
+                                porcelain))
+              (should (equal (untimed (tuned-gblame--complete porcelain))
+                             (untimed (records "--line-porcelain")))))))
+      (delete-directory repo t))))
+
+(ert-deftest tuned-gblame-insert-repeats-a-commit-line-for-each-of-its-lines ()
+  "A line formatted once reads the same, hash property included, each time."
+  (with-temp-buffer
+    (tuned-gblame--insert (list (list 3 "aaaaaaaaaa" "Ada" 0)
+                                (list 2 "bbbbbbbbbb" "Bo" 0)
+                                (list 1 "aaaaaaaaaa" "Ada" 0)))
+    (let ((lines (split-string (buffer-string) "\n" t)))
+      (should (= 3 (length lines)))
+      (should (equal-including-properties (nth 0 lines) (nth 2 lines)))
+      (should-not (equal (nth 0 lines) (nth 1 lines))))
+    (goto-char (point-min))
+    (dolist (hash '("aaaaaaaaaa" "bbbbbbbbbb" "aaaaaaaaaa"))
+      (should (equal hash (get-text-property (point) 'tuned-gblame-hash)))
+      (forward-line 1))))

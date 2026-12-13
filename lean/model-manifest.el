@@ -452,4 +452,14 @@
 	("tuned-tagbar--render" "tuned-tagbar--move-items"
 	 "tuned-tagbar--signature-of")
 	:fingerprint
-	"1b16d437fa72ec9fd87bee0f8bcd126b659d8db6a580093c36c5a2ae6d6f4293"))
+	"1b16d437fa72ec9fd87bee0f8bcd126b659d8db6a580093c36c5a2ae6d6f4293")
+ (:lisp "tuned-gblame--complete" :lean "Tuned.Gblame.complete"
+	:theorem "Tuned.Gblame.complete_porcelain" :spec
+	("Tuned.Spec.blame_complete_porcelain") :level "diff" :deps
+	("tuned-gblame--complete") :fingerprint
+	"0131fe15b5c20285a3ed30be367c4fda78f819087525e5f335409e4f08d96f90")
+ (:lisp "tuned-gblame--insert" :lean "Tuned.Gblame.cachedMap" :theorem
+	"Tuned.Gblame.cachedMap_eq" :spec
+	("Tuned.Spec.blame_cache_changes_nothing") :level "spec" :deps
+	("tuned-gblame--insert" "tuned-gblame--format") :fingerprint
+	"217aadcd099f505ee91ca6f39b4c6f04339eeb17f2f0c64dfcb0f8a410c8803c"))

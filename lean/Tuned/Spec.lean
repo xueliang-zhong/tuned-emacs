@@ -810,4 +810,19 @@ theorem tagbar_redraws_iff_changed (s : Tuned.TagbarRefresh.State)
     (Tuned.TagbarRefresh.step s i).2 = true ↔ s.drawn ≠ some i.key :=
   Tuned.TagbarRefresh.redraws_iff_changed s i
 
+theorem blame_complete_porcelain (commit : List Char → Tuned.Gblame.Commit)
+    (groups : List Tuned.Gblame.Group)
+    (shape : ∀ g ∈ groups, g.Porcelain commit)
+    (once : ∀ g ∈ groups, ∃ d ∈ groups, d.hash = g.hash ∧ d.time.isSome) :
+    Tuned.Gblame.complete (groups.map Tuned.Gblame.Group.record).reverse =
+      ((groups.map (Tuned.Gblame.Group.withDetails commit)).map
+        Tuned.Gblame.Group.record).reverse :=
+  Tuned.Gblame.complete_porcelain commit groups shape once
+
+theorem blame_cache_changes_nothing (format : Tuned.Gblame.Record → String)
+    (records : List Tuned.Gblame.Record)
+    (same : ∀ a ∈ records, ∀ b ∈ records, a.hash = b.hash → format a = format b) :
+    Tuned.Gblame.cachedMap format [] records = records.map format :=
+  Tuned.Gblame.cachedMap_eq format records [] same (by simp)
+
 end Tuned.Spec

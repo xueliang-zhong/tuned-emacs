@@ -619,6 +619,22 @@ def renderTagbarRefresh (line : String) : String :=
         (Tuned.TagbarRefresh.start, ([] : List String))
       ";".intercalate out
 
+/-- Records `line,hash,author,time` separated by `;`, `-` for no time. -/
+def renderBlameComplete (line : String) : String :=
+  let record (text : String) : Option Tuned.Gblame.Record :=
+    match text.splitOn "," with
+    | [n, hash, author, time] =>
+        n.toNat?.map fun n => ⟨n, hash, some author, time.toNat?⟩
+    | _ => none
+  match (line.splitOn ";").mapM record with
+  | none => "?"
+  | some records =>
+      ";".intercalate ((Tuned.Gblame.complete records).map fun r =>
+        let time := match r.time with
+          | some t => toString t
+          | none => "-"
+        s!"{r.line},{r.hash},{r.author.getD "?"},{time}")
+
 def decodeNewlines (text : String) : String := text.replace "\\n" "\n"
 
 def renderOrgTail (line : String) : String :=
@@ -770,6 +786,8 @@ def main (args : List String) : IO Unit := do
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)
   | "tagbarrefresh" =>
       runLines text fun line => IO.println (renderTagbarRefresh line)
+  | "blamecomplete" =>
+      runLines text fun line => IO.println (renderBlameComplete line)
   | "tagbar" => runLines text fun line => IO.println (renderTagbar line)
   | "clip" => runLines text fun line => IO.println (renderClip line)
   | "label" => runLines text fun line => IO.println (renderLabel line)

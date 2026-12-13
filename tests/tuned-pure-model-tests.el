@@ -378,6 +378,35 @@ and reads the same as one drawn from nothing."
     (tuned-pure-model--compare "tagbarrefresh"
                                (nreverse cases) (nreverse expected))))
 
+(ert-deftest tuned-pure-model-gblame-complete-agrees ()
+  "Missing authors and times are filled as the model fills them."
+  (tuned-pure-model--assert-source 'tuned-git-commands)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 200)
+      (let (records)
+        (dotimes (index (1+ (mod (car (tuned-pure-model--next state)) 7)))
+          (let* ((hash (tuned-pure-model--pick '("aa" "bb" "cc") state))
+                 (kind (tuned-pure-model--pick
+                        '(("?" nil) ("Ada" 5) ("Bo" 9)) (cdr hash))))
+            (setq state (cdr kind))
+            (push (list (1+ index) (car hash)
+                        (nth 0 (car kind)) (nth 1 (car kind)))
+                  records)))
+        (push (string-join
+               (mapcar (lambda (record)
+                         (format "%d,%s,%s,%s" (nth 0 record) (nth 1 record)
+                                 (nth 2 record) (or (nth 3 record) "-")))
+                       records)
+               ";")
+              cases)
+        (push (tuned-pure-model--blame-render
+               (tuned-gblame--complete (mapcar #'copy-sequence records)))
+              expected)))
+    (tuned-pure-model--compare "blamecomplete"
+                               (nreverse cases) (nreverse expected))))
+
 (defconst tuned-pure-model--blame-lines
   '("abc123 1 1" "deadbeef 2 2 1" "XYZ 3 3" "0123456789abcdef 4 4"
     "a 10 12" "author Ada" "author " "author-time 1700000000"
