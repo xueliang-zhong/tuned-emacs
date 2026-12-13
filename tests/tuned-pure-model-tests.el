@@ -287,7 +287,7 @@ The caller must delete the file."
 (defun tuned-pure-model--tagbar-edit (state)
   "Make one random edit in the current Org buffer; return the next STATE."
   (let* ((kind (tuned-pure-model--pick
-                '(body todo rename add delete nothing) state))
+                '(body todo rename add delete deeper nothing) state))
          (state (cdr kind))
          (at (tuned-pure-model--next state))
          (state (cdr at))
@@ -308,7 +308,9 @@ The caller must delete the file."
       ('todo (forward-char 2)
              (unless (looking-at-p "TODO ") (insert "TODO ")))
       ('rename (end-of-line) (insert " " (car title)))
-      ('delete (delete-region (point) (progn (forward-line 1) (point)))))
+      ('delete (delete-region (point) (progn (forward-line 1) (point))))
+      ;; The same title at another level has to be drawn again.
+      ('deeper (insert "*")))
     state))
 
 (ert-deftest tuned-pure-model-tagbar-refresh-agrees ()
@@ -342,8 +344,10 @@ and reads the same as one drawn from nothing."
                       (let (tags)
                         (goto-char (point-min))
                         (while (re-search-forward
-                                "^\\* \\(?:TODO \\)*\\(.*\\)$" nil t)
-                          (push (format "%s:%d" (match-string 1)
+                                "^\\(\\*+\\) \\(?:TODO \\)?\\(.*\\)$" nil t)
+                          (push (format "%d/%s:%d"
+                                        (length (match-string 1))
+                                        (match-string 2)
                                         (match-beginning 0))
                                 tags))
                         (push (if tags

@@ -35,6 +35,7 @@
 (require 'imenu)  ; the index the tags come from
 (require 'seq)
 (require 'subr-x)
+(require 'hl-line) ; its face marks the current tag
 
 (defgroup tuned-tagbar nil
   "Tagbar-like imenu sidebar."
@@ -61,22 +62,39 @@
   :type 'boolean
   :group 'tuned-tagbar)
 
+;; Every face inherits from one a theme already colours, so the tagbar
+;; follows light and dark themes, in a window and in a terminal.
 (defface tuned-tagbar-heading
   '((t :inherit font-lock-keyword-face :weight bold))
   "Face for section headings in the tagbar."
   :group 'tuned-tagbar)
 
 (defface tuned-tagbar-current
-  '((t :inherit highlight :extend t))
+  '((t :inherit hl-line :weight bold :extend t))
   "Face for the tag that encloses point."
   :group 'tuned-tagbar)
 
-(defcustom tuned-tagbar-icon-style 'auto
+(defface tuned-tagbar-marker
+  '((t :inherit font-lock-keyword-face :weight bold))
+  "Face for the bar at the left of the current tag."
+  :group 'tuned-tagbar)
+
+(defface tuned-tagbar-guide
+  '((t :inherit shadow))
+  "Face for the lines that show what belongs to what."
+  :group 'tuned-tagbar)
+
+(defface tuned-tagbar-count
+  '((t :inherit shadow))
+  "Face for the number of tags, in a heading and in the header line."
+  :group 'tuned-tagbar)
+
+(defcustom tuned-tagbar-icon-style 'unicode
   "Which icons to draw before tag names.
-`auto' uses the Nerd Font icons when `tuned-tagbar-nerd-font' is
-installed and the frame can display it, and plain Unicode symbols
-otherwise.  `nerd' and `unicode' force one of the two, and `none'
-shows no icons."
+`unicode', the default, draws the same plain symbols in a window and in a
+terminal, and needs no icon font.  `nerd' draws the Nerd Font icons, and
+`auto' draws those when `tuned-tagbar-nerd-font' is installed and the frame
+can display it.  `none' shows no icons."
   :type '(choice (const :tag "Auto (Nerd Font when available)" auto)
                  (const :tag "Nerd Font icons" nerd)
                  (const :tag "Unicode symbols" unicode)
@@ -95,23 +113,26 @@ Nerd Fonts; a patched programming font such as
   '((function  "\xea8c" "ƒ")
     (method    "\xea8c" "ƒ")
     (macro     "\xf12b" "μ")
-    (variable  "\xea88" "𝑥")
-    (field     "\xeb5f" "▪")
-    (property  "\xeb65" "▪")
-    (constant  "\xeb5d" "≡")
-    (type      "\xeb5b" "◈")
-    (class     "\xeb5b" "◈")
-    (interface "\xeb61" "◇")
+    (variable  "\xea88" "ν")
+    (field     "\xeb5f" "▫")
+    (property  "\xeb65" "▫")
+    (constant  "\xeb5d" "π")
+    (type      "\xeb5b" "τ")
+    (class     "\xeb5b" "■")
+    (interface "\xeb61" "○")
     (enum      "\xea95" "≡")
-    (struct    "\xea91" "◈")
-    (namespace "\xea8b" "▦")
-    (module    "\xf1b2" "▣")
-    (package   "\xf1b2" "▣")
+    (struct    "\xea91" "□")
+    (namespace "\xea8b" "◊")
+    (module    "\xf1b2" "◊")
+    (package   "\xf1b2" "◊")
+    (theorem   "\xf0c3" "√")
+    (file      "\xf15b" "≡")
     (heading   "\xf02d" "§")
     (tag       "\xf02b" "•"))
   "Icons per tag kind, as (KIND NERD-FONT UNICODE).
-The kind is chosen from the section title, or for Org from its headings.  The Nerd Font glyph is used when the icon font is
-available, and the Unicode symbol is the fallback."
+The kind is chosen from the section title, or for Org from its headings.  The
+Nerd Font glyph is used when the icon font is available, and the Unicode
+symbol is the fallback; a terminal that cannot show the symbol gets none."
   :type '(repeat (list symbol string string))
   :group 'tuned-tagbar)
 
@@ -204,13 +225,17 @@ The buffer is read-only and lists the imenu tags of the source
 buffer.  See `tuned-tagbar-toggle' for the commands."
   :group 'tuned-tagbar
   (setq-local truncate-lines t)
+  ;; A cut name ends in an ellipsis, not a `$'.
+  (setq-local buffer-display-table (make-display-table))
+  (set-display-table-slot buffer-display-table 'truncation
+                          (aref (tuned-tagbar--glyph "…" "$") 0))
+  ;; No hollow box over the text while the cursor is elsewhere.
+  (setq-local cursor-in-non-selected-windows nil)
+  (setq-local line-spacing 0.1)
   (setq-local buffer-invisibility-spec '(t))
   (setq-local tuned-tagbar--folded (make-hash-table :test #'equal))
   (setq-local tuned-tagbar--current-overlay
-              (let ((overlay (make-overlay 1 1)))
-                (overlay-put overlay 'face 'tuned-tagbar-current)
-                (overlay-put overlay 'priority 1)
-                overlay))
+              (tuned-tagbar--make-current-overlay))
   (add-hook 'kill-buffer-hook #'tuned-tagbar--release-all nil t)
   (add-hook 'kill-buffer-hook #'tuned-tagbar--buffer-killed nil t))
 (tuned-help-bind tuned-tagbar-mode-map)
@@ -300,7 +325,8 @@ index is flattened."
      ((string-match-p "method\\|procedure\\|routine" name) 'method)
      ((string-match-p "field\\|attribute" name) 'field)
      ((string-match-p "property" name) 'property)
-     ((string-match-p "function" name) 'function)
+     ((string-match-p "theorem\\|lemma\\|proof" name) 'theorem)
+     ((string-match-p "function\\|definition" name) 'function)
      ((string-match-p "variable" name) 'variable)
      ((string-match-p "macro" name) 'macro)
      ((string-match-p "constant" name) 'constant)
@@ -342,11 +368,17 @@ NERD non-nil selects the Nerd Font glyph, otherwise the Unicode
 fallback.  An empty string means that icons are turned off."
   (if (eq tuned-tagbar-icon-style 'none)
       ""
-    (let ((glyphs (cdr (assq kind tuned-tagbar-icons))))
-      (or (and nerd (nth 0 glyphs))
-          (nth 1 glyphs)
-          (nth 0 glyphs)
-          ""))))
+    (let* ((glyphs (cdr (assq kind tuned-tagbar-icons)))
+           (plain (nth 1 glyphs)))
+      (cond ((and nerd (nth 0 glyphs)))
+            ((and plain (tuned-tagbar--glyph plain nil)))
+            (t "")))))
+
+(defun tuned-tagbar--glyph (string fallback)
+  "Return STRING when the display can show it, else FALLBACK.
+A terminal whose coding system lacks the characters, such as an old Windows
+console, gets the fallback."
+  (if (seq-every-p #'char-displayable-p string) string fallback))
 
 (defun tuned-tagbar--kind-face (kind)
   "Return the colour face used by the icon and name of KIND."
@@ -356,6 +388,7 @@ fallback.  An empty string means that icons are turned off."
     ((or 'type 'class 'struct 'interface 'enum) 'font-lock-type-face)
     ((or 'constant 'package 'namespace 'module) 'font-lock-constant-face)
     ((or 'macro 'heading) 'font-lock-keyword-face)
+    ('theorem 'font-lock-string-face)
     (_ 'font-lock-comment-face)))
 
 (defun tuned-tagbar--icon-face (kind nerd)
@@ -392,12 +425,18 @@ the items are drawn."
           (let* ((start (point))
                  (title (match-string 4))
                  (name (copy-sequence
-                        (if title
-                            (string-trim
-                             (save-match-data
-                               (replace-regexp-in-string comment "" title)))
-                          ""))))
-            (put-text-property 0 (length name) 'org-imenu t name)
+                        (let ((text (if title
+                                        (string-trim
+                                         (save-match-data
+                                           (replace-regexp-in-string
+                                            comment "" title)))
+                                      "")))
+                          (if (string-empty-p text) "(untitled)" text)))))
+            (add-text-properties
+             0 (length name)
+             (list 'org-imenu t 'tagbar-section "Headings"
+                   'tagbar-level (- (match-end 1) (match-beginning 1)))
+             name)
             (push (cons name start) items))
           (forward-line 1))
         (nreverse items)))))
@@ -438,7 +477,16 @@ no title, so they are shown under \"Tags\"."
 A buffer with no usable imenu backend returns nil without asking imenu, so
 an unsupported mode does not produce a message on every refresh."
   (when (tuned-tagbar--imenu-available-p)
-    (tuned-tagbar--flatten-imenu (imenu--make-index-alist t))))
+    (let ((items (tuned-tagbar--flatten-imenu
+                  ;; imenu's own menu entry to rescan is not a tag.
+                  (remove imenu--rescan-item (imenu--make-index-alist t)))))
+      ;; In code, what imenu leaves outside any section are the functions.
+      (when (derived-mode-p 'prog-mode)
+        (dolist (item items)
+          (unless (get-text-property 0 'tagbar-section (car item))
+            (put-text-property 0 (length (car item))
+                               'tagbar-section "Functions" (car item)))))
+      items)))
 
 (defun tuned-tagbar--items ()
   "Return the tags of the current buffer, by the cheapest route.
@@ -468,6 +516,7 @@ same text."
                   (let ((name (car item)))
                     (list (substring-no-properties name)
                           (get-text-property 0 'org-imenu name)
+                          (get-text-property 0 'tagbar-level name)
                           (tuned-tagbar--item-face name)
                           (tuned-tagbar--group-title item nil))))
                 items)))
@@ -527,6 +576,100 @@ Most edits change no tag, only where the tags are; then nothing is redrawn."
         (when tuned-tagbar-follow-point
           (tuned-tagbar--update-current))))))
 
+(defun tuned-tagbar--header (source count nerd)
+  "Return the header line for SOURCE with COUNT tags, with NERD icons or not."
+  (let ((icon (tuned-tagbar--icon 'file nerd))
+        ;; A % in a header line is a format directive.
+        (name (string-replace "%" "%%" (buffer-name source))))
+    (concat " "
+            (if (string-empty-p icon)
+                ""
+              (concat (propertize icon 'face (tuned-tagbar--icon-face 'file nerd))
+                      " "))
+            (propertize name 'face 'bold)
+            (propertize (format "  %d" count) 'face 'tuned-tagbar-count))))
+
+(defun tuned-tagbar--depths (items)
+  "Return how deep each of ITEMS is below the shallowest, as a list.
+Org headings have a level; other tags are all at one."
+  (let* ((levels (mapcar (lambda (item)
+                           (or (get-text-property 0 'tagbar-level (car item)) 1))
+                         items))
+         (top (if levels (apply #'min levels) 1)))
+    (mapcar (lambda (level) (- level top)) levels)))
+
+(defun tuned-tagbar--guide (depth last outline)
+  "Return what stands before a tag: the lines that place it.
+In an OUTLINE that is one line for each of the DEPTH levels above; in a plain
+section a branch, closed for the LAST tag."
+  (propertize
+   (cond
+    (outline
+     (concat "  " (mapconcat #'identity
+                             (make-list depth
+                                        (tuned-tagbar--glyph "│ " "| "))
+                             "")))
+    (last (concat " " (tuned-tagbar--glyph "└ " "` ")))
+    (t (concat " " (tuned-tagbar--glyph "├ " "| "))))
+   'face 'tuned-tagbar-guide))
+
+(defun tuned-tagbar--insert-heading (title items index folded nerd)
+  "Insert the heading of section TITLE, number INDEX, holding ITEMS.
+FOLDED picks the arrow; NERD the icons."
+  (let* ((start (point))
+         (kind (tuned-tagbar--section-kind title items))
+         (icon (tuned-tagbar--icon kind nerd))
+         (icon-p (not (string-empty-p icon)))
+         (arrow (concat (if folded
+                            (tuned-tagbar--glyph "▸" ">")
+                          (tuned-tagbar--glyph "▾" "v"))
+                        " "))
+         (button (insert-text-button
+                  (concat arrow (if icon-p (concat icon " ") "") title)
+                  :type 'tuned-tagbar-group-button
+                  'group index)))
+    (when icon-p
+      (let ((icon-start (+ start (length arrow))))
+        (put-text-property icon-start (+ icon-start (length icon))
+                           'face (tuned-tagbar--icon-face kind nerd))))
+    (button-put button 'keymap
+                (make-composed-keymap tuned-tagbar-heading-map button-map))
+    (insert (propertize (format "  %d" (length items))
+                        'face 'tuned-tagbar-count)
+            "\n")))
+
+(defun tuned-tagbar--insert-item (item title guide nerd)
+  "Insert the line of ITEM in section TITLE after GUIDE; return its entry."
+  (let* ((start (point))
+         (display (tuned-tagbar--display-name item nil))
+         (label (substring-no-properties display))
+         (level (get-text-property 0 'tagbar-level display))
+         (kind (tuned-tagbar--item-kind item title))
+         (icon (tuned-tagbar--icon kind nerd))
+         (icon-p (not (string-empty-p icon))))
+    (insert guide)
+    (let ((button-start (point)))
+      (insert-text-button
+       (concat (if icon-p (concat icon " ") "") label)
+       :type 'tuned-tagbar-item-button
+       'item item
+       'name label
+       ;; A top heading stands out; the rest keep the face imenu gave.
+       'face (cond ((eql level 1) 'bold)
+                   (level 'default)
+                   (t (tuned-tagbar--item-face display))))
+      (when icon-p
+        (put-text-property
+         button-start (+ button-start (length icon))
+         'face (if (and level (<= level 8))
+                   (let ((face (intern (format "org-level-%d" level))))
+                     (if nerd
+                         (list (list :family tuned-tagbar-nerd-font) face)
+                       face))
+                 (tuned-tagbar--icon-face kind nerd)))))
+    (insert "\n")
+    (list :item item :name label :start start :end (point))))
+
 (defun tuned-tagbar--draw (source items nerd)
   "Draw ITEMS of SOURCE in the current tagbar buffer, with NERD icons or not."
   (let ((groups (tuned-tagbar--grouped items nil))
@@ -543,61 +686,27 @@ Most edits change no tag, only where the tags are; then nothing is redrawn."
     (setq tuned-tagbar--entries nil
           tuned-tagbar--groups nil)
     (setq header-line-format
-          (format " %s" (buffer-name source)))
+          (tuned-tagbar--header source (length items) nerd))
     (if (null groups)
         (insert (propertize "No tags in this buffer\n"
                             'face 'font-lock-comment-face))
       (dolist (section groups)
         (let* ((title (car section))
                (section-items (cdr section))
+               (outline (get-text-property 0 'tagbar-level
+                                           (car (car section-items))))
                (heading-start (point))
-               (folded (gethash title tuned-tagbar--folded))
-               (kind (tuned-tagbar--section-kind title section-items))
-               (icon (tuned-tagbar--icon kind nerd))
-               (icon-p (not (string-empty-p icon)))
-               (arrow (if folded "▸ " "▾ "))
-               (button (insert-text-button
-                        (concat arrow
-                                (if icon-p (concat icon " ") "")
-                                title)
-                        :type 'tuned-tagbar-group-button
-                        :group index)))
-          (when icon-p
-            (let ((icon-start (+ heading-start (length arrow))))
-              (put-text-property icon-start (+ icon-start (length icon))
-                                 'face (tuned-tagbar--icon-face kind nerd))))
-          (button-put button 'keymap
-                      (make-composed-keymap tuned-tagbar-heading-map
-                                            button-map))
-          (insert "\n")
-          (let ((body-start (point)))
-            (dolist (item section-items)
-              (let* ((start (point))
-                     (display (tuned-tagbar--display-name item nil))
-                     (label (substring-no-properties display))
-                     (face (tuned-tagbar--item-face display))
-                     (kind (tuned-tagbar--item-kind item title))
-                     (icon (tuned-tagbar--icon kind nerd))
-                     (icon-p (not (string-empty-p icon))))
-                (insert "  ")
-                (let ((button-start (point)))
-                  (insert-text-button
-                   (concat (if icon-p (concat icon " ") "") label)
-                   :type 'tuned-tagbar-item-button
-                   :item item
-                   :name label
-                   :face face)
-                  (when icon-p
-                    (put-text-property button-start
-                                       (+ button-start (length icon))
-                                       'face
-                                       (tuned-tagbar--icon-face kind nerd))))
-                (insert "\n")
-                (push (list :item item
-                            :name label
-                            :start start
-                            :end (point))
-                      entries)))
+               (folded (gethash title tuned-tagbar--folded)))
+          (tuned-tagbar--insert-heading title section-items index folded nerd)
+          (let ((body-start (point))
+                (tail section-items))
+            (dolist (depth (tuned-tagbar--depths section-items))
+              (push (tuned-tagbar--insert-item
+                     (car tail) title
+                     (tuned-tagbar--guide depth (null (cdr tail)) outline)
+                     nerd)
+                    entries)
+              (setq tail (cdr tail)))
             (push (list :title title
                         :start body-start
                         :end (point)
@@ -606,12 +715,16 @@ Most edits change no tag, only where the tags are; then nothing is redrawn."
                         :overlay nil
                         :arrow-overlay nil)
                   tuned-tagbar--groups))
+          ;; A blank line sets the sections apart, folded or not.
+          (insert "\n")
           (cl-incf index)))
       (setq tuned-tagbar--entries (nreverse entries)
             tuned-tagbar--groups (nreverse tuned-tagbar--groups))
       (dolist (group tuned-tagbar--groups)
         (when (plist-get group :folded)
           (tuned-tagbar--fold group t))))
+    ;; A column of air at the left, without moving any position.
+    (put-text-property (point-min) (point-max) 'line-prefix " ")
     (goto-char (point-min))
     (set-buffer-modified-p nil)))
 
@@ -635,7 +748,9 @@ Most edits change no tag, only where the tags are; then nothing is redrawn."
       (setq arrow (make-overlay (plist-get group :heading)
                                 (1+ (plist-get group :heading))))
       (plist-put group :arrow-overlay arrow))
-    (overlay-put arrow 'display (if fold "▸" "▾"))
+    (overlay-put arrow 'display (if fold
+                                    (tuned-tagbar--glyph "▸" ">")
+                                  (tuned-tagbar--glyph "▾" "v")))
     (when tuned-tagbar--folded
       (puthash title fold tuned-tagbar--folded))
     (setf (plist-get group :folded) fold)))
@@ -743,6 +858,16 @@ heading the section folds.  `l' goes the other way."
 
 ;;; Following point
 
+(defun tuned-tagbar--make-current-overlay ()
+  "Return an overlay that marks a tag line: a tint and a bar at its left."
+  (let ((overlay (make-overlay 1 1)))
+    (overlay-put overlay 'face 'tuned-tagbar-current)
+    (overlay-put overlay 'priority 1)
+    (overlay-put overlay 'line-prefix
+                 (propertize (tuned-tagbar--glyph "▎" ">")
+                             'face 'tuned-tagbar-marker))
+    overlay))
+
 (defun tuned-tagbar--entry-enclosing-point (point)
   "Return the rendered entry that encloses POINT."
   (let (best best-position)
@@ -770,10 +895,7 @@ heading the section folds.  `l' goes the other way."
             (unless (and tuned-tagbar--current-overlay
                          (overlayp tuned-tagbar--current-overlay))
               (setq tuned-tagbar--current-overlay
-                    (let ((overlay (make-overlay 1 1)))
-                      (overlay-put overlay 'face 'tuned-tagbar-current)
-                      (overlay-put overlay 'priority 1)
-                      overlay)))
+                    (tuned-tagbar--make-current-overlay)))
             (if entry
                 (let ((start (plist-get entry :start)))
                   (move-overlay tuned-tagbar--current-overlay
@@ -786,7 +908,7 @@ heading the section folds.  `l' goes the other way."
                       (with-selected-window window
                         (goto-char start)
                         (recenter)))))
-              (move-overlay tuned-tagbar--current-overlay 1 1))))))))
+              (delete-overlay tuned-tagbar--current-overlay))))))))
 
 ;;; Refresh hooks
 

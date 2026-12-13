@@ -145,10 +145,11 @@
     (let ((expected nil))
       (goto-char (point-min))
       (while (re-search-forward "^\\*+ " nil t)
-        (push (cons (substring-no-properties
-                     (string-trim (org-get-heading t t t t)))
-                    (line-beginning-position))
-              expected))
+        (let ((title (substring-no-properties
+                      (string-trim (org-get-heading t t t t)))))
+          (push (cons (if (string-empty-p title) "(untitled)" title)
+                      (line-beginning-position))
+                expected)))
       (should (equal (nreverse expected)
                      (mapcar (lambda (item)
                                (cons (substring-no-properties (car item))
@@ -218,6 +219,78 @@
                      (mapcar #'cdr tuned-tagbar--items))))
         (with-current-buffer tagbar (tuned-tagbar--release-all))
         (should-not (seq-some #'marker-buffer drawn))))))
+
+;; The look of a drawn tagbar.
+(ert-deftest tuned-tagbar-clicking-a-tag-jumps-and-a-heading-folds ()
+  (require 'org)
+  (tuned-tagbar-tests--with-org
+    (with-current-buffer tagbar
+      (goto-char (point-min))
+      (search-forward "Headings")
+      (push-button (match-beginning 0))
+      (should (plist-get (car tuned-tagbar--groups) :folded))
+      (push-button (match-beginning 0))
+      (should-not (plist-get (car tuned-tagbar--groups) :folded))
+      (search-forward "two")
+      (select-window (get-buffer-window tagbar))
+      (push-button (match-beginning 0)))
+    (should (eq (window-buffer) source))
+    (with-current-buffer source
+      (should (looking-at-p "\\* two")))))
+
+(ert-deftest tuned-tagbar-outline-shows-levels-and-sections-name-functions ()
+  (require 'org)
+  (tuned-tagbar-tests--with-org
+    (with-current-buffer source
+      (goto-char (point-max))
+      (insert "** child\n*** grandchild\n"))
+    (let ((tuned-tagbar-icon-style 'none))
+      (tuned-tagbar-refresh t))
+    (with-current-buffer tagbar
+      (let ((text (buffer-substring-no-properties (point-min) (point-max))))
+        (should (string-match-p "Headings  4" text))
+        (should (string-match-p "^  two$" text))
+        (should (string-match-p "^  [│|] child$" text))
+        (should (string-match-p "^  [│|] [│|] grandchild$" text)))
+      ;; A name carries no button underline.
+      (goto-char (point-min))
+      (search-forward "child")
+      (should (get-text-property (match-beginning 0) 'face))
+      (should-not (eq 'button (get-text-property (match-beginning 0) 'face))))))
+
+(ert-deftest tuned-tagbar-imenu-rescan-entry-is-not-a-tag ()
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (insert tuned-tagbar-tests--source)
+    (let ((items (tuned-tagbar--items)))
+      (should-not (assoc "*Rescan*" items))
+      (should (equal "Functions"
+                     (tuned-tagbar--group-title
+                      (assoc "tuned-tagbar-test-fn" items) nil))))))
+
+(ert-deftest tuned-tagbar-glyphs-fall-back-when-the-display-lacks-them ()
+  (cl-letf (((symbol-function 'char-displayable-p)
+             (lambda (char) (< char 128))))
+    (let ((tuned-tagbar-icon-style 'unicode))
+      (should (equal "" (tuned-tagbar--icon 'function nil))))
+    (should (equal "  | | "
+                   (substring-no-properties (tuned-tagbar--guide 2 nil t))))
+    (should (equal " ` "
+                   (substring-no-properties (tuned-tagbar--guide 0 t nil))))))
+
+;; A window and a terminal show the same symbols unless asked otherwise.
+(ert-deftest tuned-tagbar-default-icons-are-the-terminal-ones ()
+  (should (eq 'unicode (default-value 'tuned-tagbar-icon-style)))
+  (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
+            ((symbol-function 'find-font) (lambda (&rest _) t))
+            ((symbol-function 'char-displayable-p) (lambda (_) t)))
+    (should-not (tuned-tagbar--nerd-icons-p))
+    (should (equal "ƒ" (tuned-tagbar--icon 'function
+                                           (tuned-tagbar--nerd-icons-p))))))
+
+(ert-deftest tuned-tagbar-theorems-have-their-own-icon ()
+  (should (eq 'theorem (tuned-tagbar--kind-from-title "Theorems")))
+  (should (eq 'function (tuned-tagbar--kind-from-title "Definitions"))))
 
 (ert-deftest tuned-tagbar-help-list-keys-run-their-commands ()
   "Each key in the tagbar's ? list, RET and TAB included, runs the listed command."

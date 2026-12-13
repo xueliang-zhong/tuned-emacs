@@ -452,7 +452,7 @@
 	("tuned-tagbar--render" "tuned-tagbar--move-items"
 	 "tuned-tagbar--signature-of")
 	:fingerprint
-	"1b16d437fa72ec9fd87bee0f8bcd126b659d8db6a580093c36c5a2ae6d6f4293")
+	"d73e014478ed2907197372e8f95a120b6935799e4de477573dbebe9a644fa450")
  (:lisp "tuned-gblame--complete" :lean "Tuned.Gblame.complete"
 	:theorem "Tuned.Gblame.complete_porcelain" :spec
 	("Tuned.Spec.blame_complete_porcelain") :level "diff" :deps

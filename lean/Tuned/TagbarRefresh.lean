@@ -1,7 +1,7 @@
 /-
 # `tuned-tagbar--render`: redraw only when the text would change
 
-A refresh reads the tags of the source buffer.  When their names, faces and
+A refresh reads the tags of the source buffer.  When their names, levels, faces and
 sections are those of the last draw, the tagbar keeps its text and only moves
 the positions its tags point at (`tuned-tagbar--move-items`); otherwise it
 draws again.  The property: whatever refreshes came before, the tagbar ends as

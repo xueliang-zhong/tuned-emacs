@@ -137,7 +137,11 @@
             (string-to-list tuned-modeline-window-digits))
       (dolist (entry tuned-tagbar-icons)
         (mapc (lambda (char) (should (mapped char)))
-              (string-to-list (nth 1 entry)))))))
+              (string-to-list (nth 1 entry)))
+        ;; The default symbols: those past the Greek letters, which the main
+        ;; font lacks more often.
+        (mapc (lambda (char) (when (> char #x2000) (should (mapped char))))
+              (string-to-list (nth 2 entry)))))))
 
 (provide 'tuned-default-config-tests)
 ;;; tuned-default-config-tests.el ends here
