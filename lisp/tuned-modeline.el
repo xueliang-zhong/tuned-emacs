@@ -55,6 +55,11 @@ Set t for a terminal whose font has them, nil for text only."
 ;; The colours are set from the theme by `tuned-modeline--set-faces'.  Until
 ;; then, and on a terminal with too few colours, the blocks are inverse video.
 
+(defvar tuned-modeline-pending-state nil
+  "The Evil state to show while Evil is not loaded yet, or nil.
+A start that draws the mode line before loading Evil sets it, so that the
+mode block does not change on the way.")
+
 (defconst tuned-modeline--accents
   '((normal . font-lock-function-name-face)
     (insert . success)
@@ -221,7 +226,9 @@ This follows a checkout made outside the buffer."
 
 (defun tuned-modeline--state ()
   "A cons (KIND . LABEL) for the Evil state of the current buffer."
-  (pcase (and (bound-and-true-p evil-local-mode) evil-state)
+  (pcase (if (bound-and-true-p evil-local-mode)
+             evil-state
+           tuned-modeline-pending-state)
     ('normal '(normal . "NORMAL"))
     ('insert '(insert . "INSERT"))
     ('visual (cons 'visual (pcase evil-visual-selection

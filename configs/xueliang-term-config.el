@@ -13,7 +13,7 @@
 ;; the two differ anywhere not listed there with its reason.
 ;;
 ;; Keep the start fast.  Only what the first screen needs loads before it: the
-;; theme and the file.  Evil loads right after that screen is drawn, keys
+;; theme, the file and the mode line.  Evil loads right after that screen is drawn, keys
 ;; typed meanwhile wait in the input queue.  The rest loads on first use.
 
 ;;; Code:
@@ -243,17 +243,22 @@
 
 
 ;; ============================================================
-;; The mode line: the full profile's, loaded once idle
+;; The mode line: the full profile's, on the first screen
 ;; ============================================================
-;; It brings `tuned-spinner' along, about 30 ms in all: not on the way to the
-;; first screen, nor before the keys typed meanwhile.
+;; It is drawn before Evil loads, so it never changes its looks on the way:
+;; it shows the state Evil will start in, and Evil is not to put its own tag
+;; into it.
 (defvar tuned-modeline-icons)
+(defvar tuned-modeline-pending-state)
+(defvar evil-mode-line-format)
+(setq evil-mode-line-format nil)
 (declare-function tuned-modeline-mode "tuned-modeline")
 
 (defun xueliang-term-modeline ()
   "Turn on `tuned-modeline-mode'."
   ;; A terminal cannot say what its font has; this one has a Nerd Font.
-  (setq tuned-modeline-icons t)
+  (setq tuned-modeline-icons t
+        tuned-modeline-pending-state 'normal)
   (when (tuned-load-module 'tuned-modeline)
     (tuned-protect "tuned-modeline-mode" (lambda () (tuned-modeline-mode 1)))))
 
@@ -299,6 +304,7 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
   (if (not (tuned-load-module 'evil))
       (message "Evil is not installed; run `bin/tuned install'")
     (evil-mode 1)
+    (setq tuned-modeline-pending-state nil)
     ;; Crafted's comment keys.  Not `evilnc-default-hotkeys', which loads the
     ;; package now (30 ms) and whose `,' keys the key bindings take over.
     (keymap-global-set "M-;" #'evilnc-comment-or-uncomment-lines)
@@ -390,7 +396,6 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
   (tuned-protect "which-key-mode" (lambda () (which-key-mode 1)))
   (tuned-protect "repeat-mode" (lambda () (repeat-mode 1)))
   (xueliang-term-ivy)
-  (xueliang-term-modeline)
   ;; Personal files add their own SPC keys (SPC y).
   (xueliang-term-load-personal))
 (declare-function xueliang-leader-setup "xueliang-commands")
@@ -412,12 +417,15 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
 (defun xueliang-term-after-first-screen ()
   "Draw the file, then load the keys before any typed one is read."
   (fset 'display-startup-echo-area-message #'ignore)
+  ;; Now that the terminal has its colours.
+  (xueliang-term-modeline)
   (redisplay t)
   (xueliang-term-keys))
 
 ;; Batch Emacs has no first screen.
 (if noninteractive
-    (xueliang-term-keys)
+    (progn (xueliang-term-modeline)
+           (xueliang-term-keys))
   (add-hook 'window-setup-hook #'xueliang-term-after-first-screen))
 
 (provide 'xueliang-term-config)

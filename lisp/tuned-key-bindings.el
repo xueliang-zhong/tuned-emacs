@@ -631,7 +631,9 @@ backward search in ordinary buffers."
   (add-hook 'evil-escape-inhibit-functions #'minibufferp))
 (when (fboundp 'evil-escape-mode) (evil-escape-mode 1))
 (when (fboundp 'global-evil-surround-mode) (global-evil-surround-mode 1))
-(setq winum-auto-setup-mode-line t)
+;; `tuned-modeline' draws the number itself: when it is on already, winum must
+;; not put a second one in front.
+(setq winum-auto-setup-mode-line (not (bound-and-true-p tuned-modeline-mode)))
 (when (fboundp 'winum-mode) (winum-mode 1))
 
 (provide 'tuned-key-bindings)
