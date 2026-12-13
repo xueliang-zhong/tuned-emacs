@@ -466,4 +466,19 @@ open(path, "w", encoding="utf-8").write(text.replace(old, '''(ignore details)'''
 PY
 expect_caught "blame lines lose their author and date" tuned-pure-model-tests.el \
     tuned-pure-model-gblame-complete-agrees
+
+reset_lisp
+
+# A diff inserted later moves the sections after it.
+python3 - "$tmp/lisp/tuned-git-status.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '''(tuned-git-status--shift start length)'''
+assert old in text, "section shift not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "(ignore)", 1))
+PY
+expect_caught "a late diff leaves the later sections where they were" tuned-pure-model-tests.el \
+    tuned-pure-model-status-lazy-agrees
+
 echo "all mutations caught"

@@ -102,5 +102,74 @@
             (kill-buffer buffer))))
       (delete-directory parent t))))
 
+;;; Diffs that are inserted only when wanted
+
+(defconst tuned-git-status-tests--diff
+  (concat "diff --git a/f.c b/f.c\nindex 1..2 100644\n--- a/f.c\n+++ b/f.c\n"
+          "@@ -1 +1 @@\n-old\n+new\n@@ -9 +9 @@\n context\n+added\n"))
+
+(defun tuned-git-status-tests--render (porcelain keys)
+  "Render PORCELAIN here, with the lazy diff under each of KEYS."
+  (let ((diffs (make-hash-table :test #'equal))
+        (inhibit-message t))
+    (dolist (key keys)
+      (puthash key tuned-git-status-tests--diff diffs))
+    (tuned-git-status--render (current-buffer) "" porcelain 0 0 diffs)))
+
+(defun tuned-git-status-tests--sections ()
+  "What the section list says, order included."
+  (mapcar (lambda (section)
+            (mapcar (lambda (key) (plist-get section key))
+                    '(:key :kind :status :heading-start :content-start
+                      :content-end :patch)))
+          tuned-git-status--sections))
+
+(ert-deftest tuned-git-status-folded-diffs-are-inserted-on-demand ()
+  "A folded file has no diff text; unfolding gives what a full render has."
+  (let ((porcelain "## main\0MM f.c\0 M g.c\0")
+        (keys '("unstaged:f.c" "staged:f.c" "unstaged:g.c"))
+        lazy)
+    (with-temp-buffer
+      (tuned-git-status-mode)
+      (tuned-git-status-tests--render porcelain keys)
+      (should-not (string-match-p "@@" (buffer-string)))
+      (tuned-git-status-toggle-files)
+      (setq lazy (list (buffer-string) (tuned-git-status-tests--sections))))
+    (with-temp-buffer
+      (tuned-git-status-mode)
+      (cl-letf (((symbol-function 'tuned-git-status--wanted-p)
+                 (lambda (&rest _) t)))
+        (tuned-git-status-tests--render porcelain keys))
+      (tuned-git-status-toggle-files)
+      (should (equal (car lazy) (buffer-string)))
+      (should (equal (cadr lazy) (tuned-git-status-tests--sections))))))
+
+(ert-deftest tuned-git-status-point-follows-a-hunk-into-a-folded-file ()
+  "Staging moves a hunk into a file that was never unfolded."
+  (with-temp-buffer
+    (tuned-git-status-mode)
+    (tuned-git-status-tests--render "## main\0 M f.c\0" '("unstaged:f.c"))
+    (re-search-forward "f\\.c")
+    (tuned-git-status-toggle)
+    (re-search-forward "^@@ -9")
+    (beginning-of-line)
+    (tuned-git-status--save-point)
+    (tuned-git-status-tests--render "## main\0M  f.c\0" '("staged:f.c"))
+    (should (looking-at-p "@@ -9 "))
+    (should-not (invisible-p (point)))))
+
+(ert-deftest tuned-git-status-nearest-section-counts-lines-once ()
+  "The one-pass line numbers are those of `line-number-at-pos'."
+  (with-temp-buffer
+    (tuned-git-status-mode)
+    (tuned-git-status-tests--render "## main\0MM f.c\0 M g.c\0?? h\0"
+                                    '("unstaged:f.c" "staged:f.c"
+                                      "unstaged:g.c"))
+    (tuned-git-status-toggle-files)
+    (let ((lines (tuned-git-status--heading-lines)))
+      (dolist (section tuned-git-status--sections)
+        (should (= (line-number-at-pos (plist-get section :heading-start))
+                   (gethash section lines)))))))
+
 (provide 'tuned-git-status-tests)
 ;;; tuned-git-status-tests.el ends here

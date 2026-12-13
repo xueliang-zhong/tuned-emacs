@@ -56,7 +56,11 @@ Each plist has :key, :kind (`section', `file' or `hunk'), :status
 :content-start and :content-end.  File sections add :path; hunk
 sections add :patch and :hunk-text (the hunk without the diff
 header, used to follow a hunk across sections); change sections
-add :files.")
+add :files.  A file whose diff was not inserted keeps it in :diff;
+see `tuned-git-status--wanted-p'.")
+
+(defvar-local tuned-git-status--loaded nil
+  "Keys of the file sections whose diff the last render had inserted.")
 
 (defvar-local tuned-git-status--overlays nil
   "Invisibility overlays that fold sections in this buffer.")
@@ -137,6 +141,50 @@ relabelled."
 ;; Sections and folding
 ;; ============================================================
 
+(defun tuned-git-status--wanted-p (section diff)
+  "Non-nil when the DIFF of the file SECTION belongs in the buffer now.
+Most file diffs are folded, and inserting them all made up most of a
+render.  A diff is inserted when its file is unfolded, when it was in the
+buffer before this render (the line numbers point is restored by count its
+lines), or when point has to come back into it."
+  (or (tuned-git-status--expanded-p section)
+      (member (plist-get section :key) tuned-git-status--loaded)
+      (when-let* ((old tuned-git-status--restore-section)
+                  ((equal (plist-get old :path) (plist-get section :path))))
+        (pcase (plist-get old :kind)
+          ('hunk (string-search (plist-get old :hunk-text) diff))
+          ('file (plist-get old :point-offset))))))
+
+(defun tuned-git-status--shift (position amount)
+  "Move every section position at or after POSITION on by AMOUNT."
+  (dolist (section tuned-git-status--sections)
+    (dolist (key '(:heading-start :content-start :content-end))
+      (when (>= (plist-get section key) position)
+        (plist-put section key (+ (plist-get section key) amount))))))
+
+(defun tuned-git-status--load-diff (section)
+  "Insert the diff that the file SECTION left out, if it left one out.
+The text goes in where a full render would have put it, and the sections
+after it move on, so point and the window stay where they are."
+  (when-let* ((diff (plist-get section :diff)))
+    (let ((inhibit-read-only t)
+          (start (plist-get section :content-start))
+          hunks length)
+      (save-excursion
+        (goto-char start)
+        (setq hunks (tuned-git-show-insert-diff
+                     (plist-get section :status) (plist-get section :path) diff)
+              length (- (point) start)))
+      ;; SECTION ends where the next one starts: move the others, then set it.
+      (let ((others (remq section tuned-git-status--sections)))
+        (let ((tuned-git-status--sections others))
+          (tuned-git-status--shift start length)))
+      (plist-put section :content-end (+ start length))
+      (plist-put section :diff nil)
+      ;; The list is newest first, a file just before its own hunks.
+      (let ((cell (memq section tuned-git-status--sections)))
+        (setcdr cell (append hunks (cdr cell)))))))
+
 (defun tuned-git-status--insert-file (status label path diff)
   "Insert a file line for PATH, then its DIFF when there is one.
 STATUS is the section the file belongs to and LABEL its porcelain
@@ -152,9 +200,11 @@ status."
             "\n")
     (plist-put section :content-start (point))
     (when diff
-      (setq tuned-git-status--sections
-            (append (tuned-git-show-insert-diff status path diff)
-                    tuned-git-status--sections)))
+      (if (tuned-git-status--wanted-p section diff)
+          (setq tuned-git-status--sections
+                (append (tuned-git-show-insert-diff status path diff)
+                        tuned-git-status--sections))
+        (setq section (plist-put section :diff diff))))
     (plist-put section :content-end (point))
     (push section tuned-git-status--sections)))
 
@@ -217,17 +267,23 @@ diff text."
   (when (invisible-p (point))
     (goto-char (point-min))))
 
+(defun tuned-git-status--foldable-p (section)
+  "Non-nil when SECTION has something to fold, inserted or not."
+  (or (< (plist-get section :content-start) (plist-get section :content-end))
+      (plist-get section :diff)))
+
 (defun tuned-git-status-toggle ()
   "Fold or unfold the section at point."
   (interactive)
   (let ((section (tuned-git-status--section-at-point)))
     (unless section
       (user-error "No section at point"))
-    (when (= (plist-get section :content-start)
-             (plist-get section :content-end))
+    (unless (tuned-git-status--foldable-p section)
       (user-error "Nothing to fold here"))
     (let ((expanded (not (tuned-git-status--expanded-p section))))
       (puthash (plist-get section :key) expanded tuned-git-status--expanded)
+      (when expanded
+        (tuned-git-status--load-diff section))
       (tuned-git-status--apply-folds)
       (unless expanded
         (goto-char (plist-get section :heading-start))))))
@@ -237,8 +293,7 @@ diff text."
   (interactive)
   (let ((files (seq-filter (lambda (section)
                              (and (eq (plist-get section :kind) 'file)
-                                  (< (plist-get section :content-start)
-                                     (plist-get section :content-end))))
+                                  (tuned-git-status--foldable-p section)))
                            tuned-git-status--sections)))
     (unless files
       (user-error "No file changes to fold"))
@@ -247,7 +302,9 @@ diff text."
                               (not (tuned-git-status--expanded-p section)))
                             files)))
       (dolist (section files)
-        (puthash (plist-get section :key) expand tuned-git-status--expanded)))
+        (puthash (plist-get section :key) expand tuned-git-status--expanded)
+        (when expand
+          (tuned-git-status--load-diff section))))
     (tuned-git-status--apply-folds)
     (tuned-git-status--move-out-of-hidden)))
 
@@ -265,11 +322,29 @@ diff text."
                           (when (and content (>= (point) content))
                             (- (point) content))))))))
 
+(defun tuned-git-status--heading-lines ()
+  "Return a table from each section to the line number of its heading.
+The headings are visited top to bottom and each stretch between two is
+counted once; `line-number-at-pos' for each would count from the top again."
+  (let ((lines (make-hash-table :test #'eq))
+        (previous (point-min))
+        (line 1))
+    (dolist (section (sort (copy-sequence tuned-git-status--sections)
+                           (lambda (a b)
+                             (< (plist-get a :heading-start)
+                                (plist-get b :heading-start)))))
+      (let ((start (plist-get section :heading-start)))
+        (setq line (+ line (count-lines previous start))
+              previous start)
+        (puthash section line lines)))
+    lines))
+
 (defun tuned-git-status--nearest-section (line)
   "Return the section whose heading line is closest to LINE."
-  (let (best distance)
+  (let ((lines (tuned-git-status--heading-lines))
+        best distance)
     (dolist (section tuned-git-status--sections best)
-      (let ((current (line-number-at-pos (plist-get section :heading-start))))
+      (let ((current (gethash section lines)))
         (when (or (null best) (< (abs (- current line)) distance))
           (setq best section
                 distance (abs (- current line))))))))
@@ -799,6 +874,15 @@ LOG-CODE and STATUS-CODE are the exit codes of the git commands."
             (entries (tuned-git-core-entries status))
             (branch (tuned-git-core-branch status))
             (subject (tuned-git-core-subject log)))
+        ;; Which diffs are in the buffer now, before it is emptied.
+        (setq tuned-git-status--loaded
+              (delq nil
+                    (mapcar (lambda (section)
+                              (and (eq (plist-get section :kind) 'file)
+                                   (< (plist-get section :content-start)
+                                      (plist-get section :content-end))
+                                   (plist-get section :key)))
+                            tuned-git-status--sections)))
         (erase-buffer)
         (setq tuned-git-status--sections nil
               tuned-git-status--overlays nil

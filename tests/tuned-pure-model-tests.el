@@ -457,6 +457,121 @@ and reads the same as one drawn from nothing."
                (tuned-gblame--parse (string-join lines "\n")))
               expected)))
     (tuned-pure-model--compare "blame" (nreverse cases) (nreverse expected))))
+;;; Git status: diffs inserted only when wanted
+
+(defun tuned-pure-model--status-diff (path lines)
+  "A one-hunk-or-two diff of PATH with LINES changed lines each."
+  (concat (format "diff --git a/%s b/%s\nindex 1..2 100644\n--- a/%s\n+++ b/%s\n"
+                  path path path path)
+          (mapconcat (lambda (hunk)
+                       (concat (format "@@ -%d +%d @@\n" hunk hunk)
+                               (mapconcat (lambda (n)
+                                            (format "+%s %d %d\n" path hunk n))
+                                          (number-sequence 1 lines) "")))
+                     (number-sequence 1 (1+ (mod lines 2))) "")))
+
+(defconst tuned-pure-model--status-files
+  '("a.c" "b.c" "c.c" "d.c")
+  "The files of the status fixture, all unstaged.")
+
+(defun tuned-pure-model--status-render ()
+  "Draw the fixture status into the current buffer."
+  (let ((diffs (make-hash-table :test #'equal))
+        (porcelain "## main\0"))
+    (cl-loop for path in tuned-pure-model--status-files
+             for lines from 1
+             do (setq porcelain (concat porcelain " M " path "\0"))
+             (puthash (concat "unstaged:" path)
+                      (tuned-pure-model--status-diff path lines) diffs))
+    (let ((inhibit-message t))
+      (tuned-git-status--render (current-buffer) "" porcelain 0 0 diffs))))
+
+(defun tuned-pure-model--status-files-sections ()
+  "The file sections of the current status buffer, top to bottom."
+  (sort (seq-filter (lambda (section) (eq (plist-get section :kind) 'file))
+                    tuned-git-status--sections)
+        (lambda (a b)
+          (< (plist-get a :heading-start) (plist-get b :heading-start)))))
+
+(defun tuned-pure-model--status-visible ()
+  "The text of the current buffer that no fold hides."
+  (let ((pos (point-min))
+        parts)
+    (while (< pos (point-max))
+      (let ((next (next-single-char-property-change pos 'invisible)))
+        (unless (invisible-p pos)
+          (push (buffer-substring-no-properties pos next) parts))
+        (setq pos next)))
+    (apply #'concat (nreverse parts))))
+
+(defun tuned-pure-model--status-eager (expanded)
+  "What inserting every diff shows, with the EXPANDED table."
+  (let ((table (copy-hash-table expanded)))
+    (with-temp-buffer
+      (tuned-git-status-mode)
+      (setq tuned-git-status--expanded table
+            tuned-git-status--loaded
+            (mapcar (lambda (path) (format "file:unstaged:%s" path))
+                    tuned-pure-model--status-files))
+      ;; Sections from a previous draw decide nothing here.
+      (setq tuned-git-status--sections nil)
+      (cl-letf (((symbol-function 'tuned-git-status--wanted-p)
+                 (lambda (&rest _) t)))
+        (tuned-pure-model--status-render))
+      (tuned-pure-model--status-visible))))
+
+(ert-deftest tuned-pure-model-status-lazy-agrees ()
+  "Over random folds and refreshes, the same diffs are inserted as in the
+model, and the buffer shows what inserting every diff would."
+  (tuned-pure-model--assert-source 'tuned-git-status)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 60)
+      (let (events rows)
+        (with-temp-buffer
+          (tuned-git-status-mode)
+          (tuned-pure-model--status-render)
+          (dotimes (_ 8)
+            (let* ((pick (tuned-pure-model--pick '(tab tab tab all refresh) state))
+                   (number (tuned-pure-model--next (cdr pick)))
+                   (index (mod (car number)
+                               (length tuned-pure-model--status-files)))
+                   (section (nth index (tuned-pure-model--status-files-sections))))
+              (setq state (cdr number))
+              (pcase (car pick)
+                ('tab
+                 (goto-char (plist-get section :heading-start))
+                 (tuned-git-status-toggle)
+                 (push (format "t%d" index) events))
+                ('all
+                 (goto-char (point-min))
+                 (tuned-git-status-toggle-files)
+                 (push "a" events))
+                ('refresh
+                 ;; Point on a file line: nothing has to be brought back.
+                 (goto-char (plist-get section :heading-start))
+                 (tuned-git-status--save-point)
+                 (tuned-pure-model--status-render)
+                 (push "r" events)))
+              (push (mapconcat
+                     (lambda (section)
+                       (format "%d%d"
+                               (if (tuned-git-status--expanded-p section) 1 0)
+                               (if (< (plist-get section :content-start)
+                                      (plist-get section :content-end))
+                                   1 0)))
+                     (tuned-pure-model--status-files-sections) ",")
+                    rows)
+              (should (equal (tuned-pure-model--status-visible)
+                             (tuned-pure-model--status-eager
+                              tuned-git-status--expanded))))))
+        (push (format "%d|%s" (length tuned-pure-model--status-files)
+                      (mapconcat #'identity (nreverse events) ";"))
+              cases)
+        (push (mapconcat #'identity (nreverse rows) ";") expected)))
+    (tuned-pure-model--compare "statuslazy"
+                               (nreverse cases) (nreverse expected))))
 
 ;;; Org Babel output: the tail and the fixed-width block
 

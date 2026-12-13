@@ -29,6 +29,7 @@ import Tuned.PanelAdopt
 import Tuned.Quickfix
 import Tuned.Gblame
 import Tuned.TagbarRefresh
+import Tuned.GitStatusLazy
 import Tuned.OrgBabelOutput
 import Tuned.WorkerSeed
 import Tuned.HelpEntries
@@ -824,5 +825,25 @@ theorem blame_cache_changes_nothing (format : Tuned.Gblame.Record → String)
     (same : ∀ a ∈ records, ∀ b ∈ records, a.hash = b.hash → format a = format b) :
     Tuned.Gblame.cachedMap format [] records = records.map format :=
   Tuned.Gblame.cachedMap_eq format records [] same (by simp)
+
+theorem git_status_lazy_shows_as_eager (n : Nat)
+    (events : List Tuned.GitStatusLazy.Event) (f : Tuned.GitStatusLazy.File)
+    (hf : f ∈ events.foldl Tuned.GitStatusLazy.step (Tuned.GitStatusLazy.start n))
+    (diff : List String) :
+    Tuned.GitStatusLazy.shown f diff = Tuned.GitStatusLazy.shownEager f diff :=
+  Tuned.GitStatusLazy.shows_as_eager n events f hf diff
+
+theorem git_status_lazy_skips_folded (needed : List Nat) (i : Nat)
+    (files : List Tuned.GitStatusLazy.File)
+    (quiet : ∀ f ∈ files, f.expanded = false ∧ f.loaded = false)
+    (unneeded : ∀ j, i ≤ j → needed.contains j = false) :
+    Tuned.GitStatusLazy.redraw needed i files = files :=
+  Tuned.GitStatusLazy.refresh_skips_folded needed i files quiet unneeded
+
+theorem git_status_line_walk (text : List Char) (prev : Nat)
+    (positions : List Nat) (h : Tuned.GitStatusLazy.Ascending prev positions) :
+    Tuned.GitStatusLazy.walk text prev (Tuned.GitStatusLazy.lineOf text prev)
+        positions = positions.map (Tuned.GitStatusLazy.lineOf text) :=
+  Tuned.GitStatusLazy.walk_lineOf text prev positions h
 
 end Tuned.Spec

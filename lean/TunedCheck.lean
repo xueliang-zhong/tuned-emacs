@@ -13,6 +13,7 @@ import Tuned.TmuxSync
 import Tuned.Modeline
 import Tuned.Gblame
 import Tuned.TagbarRefresh
+import Tuned.GitStatusLazy
 import Tuned.OrgBabelOutput
 import Tuned.WorkerSeed
 import Tuned.HelpEntries
@@ -635,6 +636,33 @@ def renderBlameComplete (line : String) : String :=
           | none => "-"
         s!"{r.line},{r.hash},{r.author.getD "?"},{time}")
 
+/-- `<files>|<event>;…` with events `tN`, `a` and `rN.N…`; after each event one
+`<expanded><loaded>` pair per file. -/
+def renderStatusLazy (line : String) : String :=
+  let event (text : String) : Option Tuned.GitStatusLazy.Event :=
+    if text = "a" then some .toggleAll
+    else
+      let rest := (text.drop 1).toString
+      if text.startsWith "t" then rest.toNat?.map .toggle
+      else if text.startsWith "r" then
+        if rest.isEmpty then some (.refresh [])
+        else ((rest.splitOn ".").mapM String.toNat?).map .refresh
+      else none
+  match line.splitOn "|" with
+  | [count, events] =>
+      match count.toNat?, (events.splitOn ";").mapM event with
+      | some n, some events =>
+          let bit (b : Bool) := if b then "1" else "0"
+          let (_, out) := events.foldl
+            (fun (state, out) e =>
+              let next := Tuned.GitStatusLazy.step state e
+              let row := ",".intercalate (next.map fun f => bit f.expanded ++ bit f.loaded)
+              (next, out ++ [row]))
+            (Tuned.GitStatusLazy.start n, ([] : List String))
+          ";".intercalate out
+      | _, _ => "?"
+  | _ => "?"
+
 def decodeNewlines (text : String) : String := text.replace "\\n" "\n"
 
 def renderOrgTail (line : String) : String :=
@@ -784,6 +812,8 @@ def main (args : List String) : IO Unit := do
   | "age" => runLines text fun line => IO.println (renderAge line)
   | "diffpath" => runLines text fun line => IO.println (renderDiffPath line)
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)
+  | "statuslazy" =>
+      runLines text fun line => IO.println (renderStatusLazy line)
   | "tagbarrefresh" =>
       runLines text fun line => IO.println (renderTagbarRefresh line)
   | "blamecomplete" =>

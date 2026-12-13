@@ -462,4 +462,29 @@
 	"Tuned.Gblame.cachedMap_eq" :spec
 	("Tuned.Spec.blame_cache_changes_nothing") :level "spec" :deps
 	("tuned-gblame--insert" "tuned-gblame--format") :fingerprint
-	"217aadcd099f505ee91ca6f39b4c6f04339eeb17f2f0c64dfcb0f8a410c8803c"))
+	"217aadcd099f505ee91ca6f39b4c6f04339eeb17f2f0c64dfcb0f8a410c8803c")
+ (:lisp "tuned-git-status--load-diff" :lean "Tuned.GitStatusLazy.step"
+	:theorem "Tuned.GitStatusLazy.shows_as_eager" :spec
+	("Tuned.Spec.git_status_lazy_shows_as_eager") :level "diff"
+	:deps
+	("tuned-git-status--load-diff" "tuned-git-status--shift"
+	 "tuned-git-status--foldable-p" "tuned-git-status-toggle"
+	 "tuned-git-status-toggle-files")
+	:fingerprint
+	"22ba9ad793522da9bab69cb2f72f6291877cb33d4ec34c8d7180c11f7a51e200")
+ (:lisp "tuned-git-status--wanted-p" :lean
+	"Tuned.GitStatusLazy.redraw" :theorem
+	"Tuned.GitStatusLazy.refresh_skips_folded" :spec
+	("Tuned.Spec.git_status_lazy_skips_folded") :level "diff"
+	:deps
+	("tuned-git-status--wanted-p" "tuned-git-status--insert-file")
+	:fingerprint
+	"67cf0791fbe34840ca961796b4e28f212bf9e7a84ad3e223d157541e8c57491c")
+ (:lisp "tuned-git-status--heading-lines" :lean
+	"Tuned.GitStatusLazy.walk" :theorem
+	"Tuned.GitStatusLazy.walk_lineOf" :spec
+	("Tuned.Spec.git_status_line_walk") :level "spec" :deps
+	("tuned-git-status--heading-lines"
+	 "tuned-git-status--nearest-section")
+	:fingerprint
+	"c9eb610bd52a10906313f5bf3081fe9c76c9d4b1dff87643fb255564ee6b27f0"))

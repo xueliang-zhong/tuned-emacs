@@ -125,3 +125,6 @@ Tuned.Spec.tagbar_history_ends_fresh
 Tuned.Spec.tagbar_redraws_iff_changed
 Tuned.Spec.blame_complete_porcelain
 Tuned.Spec.blame_cache_changes_nothing
+Tuned.Spec.git_status_lazy_shows_as_eager
+Tuned.Spec.git_status_lazy_skips_folded
+Tuned.Spec.git_status_line_walk
