@@ -36,7 +36,8 @@
     tuned-panel-mode tuned-windows-mode max-mini-window-height
     switch-to-buffer-obey-display-actions switch-to-buffer-in-dedicated-window
     tab-always-indent completion-cycle-threshold dired-dwim-target
-    which-key-mode repeat-mode)
+    which-key-mode repeat-mode
+    native-comp-jit-compilation native-comp-enable-subr-trampolines)
   "Variables whose values both configurations should agree on.")
 
 (defun tuned-parity-kit--keys ()
@@ -185,7 +186,11 @@ directory, CRAFTED the Crafted Emacs checkout and HOME an empty
         (setq package-user-dir packages)
         (load (expand-file-name "init" root) nil t)
         (run-hooks 'after-init-hook 'emacs-startup-hook))
+    ;; What a terminal start runs before the config: early-init.el and the
+    ;; head of init.el.
+    (load (expand-file-name "early-init" root) nil t)
     (require 'tuned-core)
+    (tuned-disable-native-compilation)
     (setq package-user-dir packages)
     (load (expand-file-name "configs/xueliang-term-config" root) nil t))
   (let ((lines (tuned-parity-kit--collect (file-name-as-directory home)))

@@ -356,7 +356,7 @@ cmd_sync() {
     progress_step "Generate autoloads" run_quiet cmd_autoloads
     progress_step "Install Emacs packages" run_progress cmd_smoke
     progress_step "Byte-compile own Lisp" run_quiet cmd_compile_lisp
-    progress_step "Build trampolines" run_quiet cmd_trampolines
+    progress_step "Load idle packages" run_quiet cmd_trampolines
     progress_finish "Sync complete"
 }
 
@@ -502,31 +502,19 @@ cmd_install() {
     esac
 }
 
-# When config advises a C primitive (evil: select-window, read-key-sequence,
-# ...), a native-built Emacs compiles a trampoline for it on the main thread,
-# about 1 s each, if none is cached: a cold cache gave a white frame for 12 s.
-# This loads the profile (so it is a smoke test too), then runs the idle-timer
-# loads (org, magit, eshell, diff-hl, ...) so their advice gets a trampoline.
+# Native compilation is off for now (lisp/tuned-early.el), so no trampolines
+# are built.  Loading the profile once more, with its idle-timer loads, is
+# still the last check of an install.
 cmd_trampolines() {
     require_emacs
     require_profile
     emacs_batch --eval '
-(if (not (native-comp-available-p))
-    (if (equal (getenv "TUNED_PROGRESS") "1")
-        (princ "trampolines: native compilation not available\n")
-      (message "profile ok; this Emacs has no native compilation, so no trampolines to build"))
-  (let ((timers (copy-sequence timer-idle-list))
-        (total (length timer-idle-list))
-        (index 0))
-    (dolist (timer timers)
-      (setq index (1+ index))
-      (when (equal (getenv "TUNED_PROGRESS") "1")
-        (princ (format "trampolines %d/%d\n" index total)))
-      (ignore-errors (timer-event-handler timer)))
-    (let ((count (length (directory-files (expand-file-name comp-native-version-dir (car native-comp-eln-load-path)) nil "\\`subr--trampoline-"))))
-      (if (equal (getenv "TUNED_PROGRESS") "1")
-          (princ (format "trampolines cached: %d\n" count))
-        (message "profile ok; subr trampolines cached: %d" count)))))
+(let ((timers (copy-sequence timer-idle-list)))
+  (dolist (timer timers)
+    (ignore-errors (timer-event-handler timer)))
+  (if (equal (getenv "TUNED_PROGRESS") "1")
+      (princ "native compilation is off: no trampolines built\n")
+    (message "profile ok; native compilation is off")))
 '
 }
 
@@ -570,7 +558,7 @@ cmd_setup_macos() {
     progress_step "Install Emacs packages" run_progress cmd_smoke
     progress_step "Generate autoloads" run_quiet cmd_autoloads
     progress_step "Byte-compile own Lisp" run_quiet cmd_compile_lisp
-    progress_step "Build trampolines" run_quiet cmd_trampolines
+    progress_step "Load idle packages" run_quiet cmd_trampolines
     progress_step "Make Crafted the default Emacs" cmd_make_default
     progress_finish "macOS setup complete"
 }
@@ -587,7 +575,7 @@ cmd_setup_linux() {
     progress_step "Install Emacs packages" run_progress cmd_smoke
     progress_step "Generate autoloads" run_quiet cmd_autoloads
     progress_step "Byte-compile own Lisp" run_quiet cmd_compile_lisp
-    progress_step "Build trampolines" run_quiet cmd_trampolines
+    progress_step "Load idle packages" run_quiet cmd_trampolines
     progress_step "Make Crafted the default Emacs" cmd_make_default
     progress_finish "Linux setup complete"
 }
@@ -642,7 +630,7 @@ cmd_setup_windows() {
     PROFILE_DIR="$d" progress_step "Install Emacs packages" run_progress cmd_smoke
     progress_step "Generate autoloads" run_quiet cmd_autoloads
     PROFILE_DIR="$d" progress_step "Byte-compile own Lisp" run_quiet cmd_compile_lisp
-    PROFILE_DIR="$d" progress_step "Build trampolines" run_quiet cmd_trampolines
+    PROFILE_DIR="$d" progress_step "Load idle packages" run_quiet cmd_trampolines
     progress_finish "Done. Start Emacs from the Start menu or run: runemacs"
 }
 

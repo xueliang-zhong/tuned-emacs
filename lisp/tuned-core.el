@@ -66,6 +66,38 @@ author's font and theme)."
   (or tuned-load-author-config
       (member (getenv "TUNED_AUTHOR_CONFIG") '("1" "true" "yes"))))
 
+(defvar native-comp-jit-compilation)
+(defvar native-comp-enable-subr-trampolines)
+(defvar package-native-compile)
+
+(defun tuned-native-compile-disabled (&rest _)
+  "Say that native compilation is turned off for now, in a buffer."
+  (interactive)
+  (with-current-buffer (get-buffer-create "*Native Compile*")
+    (let ((inhibit-read-only t))
+      (erase-buffer)
+      (insert "Native compilation is turned off for now; nothing was compiled.\n"))
+    (special-mode)
+    (goto-char (point-min))
+    (display-buffer (current-buffer))
+    nil))
+
+(defconst tuned-native-compile-commands
+  '(emacs-lisp-native-compile emacs-lisp-native-compile-and-load
+    tuned-native-compile-selection tuned-async-native-compile)
+  "Commands that only say native compilation is off.")
+
+(defun tuned-disable-native-compilation ()
+  "Turn native compilation off: its settings, functions and commands."
+  (setq native-comp-jit-compilation nil
+        native-comp-enable-subr-trampolines nil
+        package-native-compile nil)
+  (dolist (command tuned-native-compile-commands)
+    (advice-add command :override #'tuned-native-compile-disabled))
+  ;; Called by other code too: they do nothing, without a buffer.
+  (dolist (function '(native-compile native-compile-async))
+    (advice-add function :override #'ignore)))
+
 (defun tuned-term-session-p (display daemon batch switch)
   "Non-nil when this start should load the light terminal editor.
 DISPLAY is `initial-window-system', DAEMON is (daemonp), BATCH is

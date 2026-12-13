@@ -119,9 +119,18 @@ Returns the file written, or nil."
 ;; Crafted sets `load-prefer-newer' to t while its modules load, so an edited
 ;; .el wins over an older .elc.  init.el sets it the same way, after Crafted,
 ;; so this holds for every start.
-(setq native-comp-jit-compilation nil  ; no on-the-fly compiles: they block the main thread
-      package-native-compile nil          ; do not pre-compile packages nobody uses
+(defvar native-comp-enable-subr-trampolines)
+;; Native compilation is off altogether for now: nothing is compiled, neither
+;; on the fly nor the trampolines advice on a C primitive would ask for.  The
+;; commands say so, see `tuned-disable-native-compilation'.
+(setq native-comp-jit-compilation nil
+      native-comp-enable-subr-trampolines nil
+      package-native-compile nil
       native-comp-async-report-warnings-errors 'silent)
+;; Emacs loads a few of its own libraries before this file and queues them
+;; for compilation then, whatever the settings say later; C runs the queue
+;; through this function, which does not look at them.
+(advice-add 'native--compile-async :override #'ignore)
 
 ;; Compiled packages are not portable across Emacs versions.
 (setq package-user-dir

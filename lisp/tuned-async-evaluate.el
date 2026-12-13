@@ -133,7 +133,10 @@ order of its parts exist once."
                   (plist-get args :before-init)
                   (list "-l" (expand-file-name "init.el" dir))
                   tail))
-      (append (list program "-Q" "--batch") tail))))
+      ;; A bare child would compile on the fly; see `tuned-early'.
+      (append (list program "-Q" "--batch"
+                    "--eval" "(setq native-comp-jit-compilation nil native-comp-enable-subr-trampolines nil)")
+              tail))))
 
 (defun tuned-async-evaluate--command (nonce &optional init-directory)
   "The command line of a child with NONCE that serves requests on stdin.

@@ -5,6 +5,7 @@
 ;;        -f ert-run-tests-batch-and-exit
 
 (require 'ert)
+(require 'tuned-core)
 (require 'cl-lib)
 (require 'tuned-native-compile)
 
@@ -208,6 +209,37 @@ It defines a function returning VALUE.  Return its path."
             (delete-window window))
           (when-let* ((buffer (get-buffer "*tuned-async-compile*")))
             (kill-buffer buffer)))))))
+
+(defvar package-native-compile)
+(defvar native-comp-jit-compilation)
+(defvar native-comp-enable-subr-trampolines)
+
+(ert-deftest tuned-native-compile-off-says-so-and-compiles-nothing ()
+  "With native compilation off, the commands only write that it is."
+  (let ((native-comp-jit-compilation t)
+        (native-comp-enable-subr-trampolines t)
+        (package-native-compile t))
+    (unwind-protect
+        (save-window-excursion
+          (tuned-disable-native-compilation)
+          (should-not native-comp-jit-compilation)
+          (should-not native-comp-enable-subr-trampolines)
+          (should-not package-native-compile)
+          (with-temp-buffer
+            (emacs-lisp-mode)
+            (insert "(defun f ())")
+            (emacs-lisp-native-compile)
+            (should (equal (buffer-string) "(defun f ())")))
+          (with-current-buffer "*Native Compile*"
+            (should (string-match-p "turned off for now" (buffer-string))))
+          (should-not (native-compile 'car))
+          (should-not (native-compile-async "no-such-file.el")))
+      (dolist (command tuned-native-compile-commands)
+        (advice-remove command #'tuned-native-compile-disabled))
+      (dolist (function '(native-compile native-compile-async))
+        (advice-remove function #'ignore))
+      (when (get-buffer "*Native Compile*")
+        (kill-buffer "*Native Compile*")))))
 
 (provide 'tuned-native-compile-tests)
 ;;; tuned-native-compile-tests.el ends here

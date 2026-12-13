@@ -7,6 +7,9 @@
 (require 'tuned-core)
 (require 'cl-lib)
 
+;; Off for now, in a window and in a terminal alike.
+(tuned-disable-native-compilation)
+
 ;; `emacs -nw' is the light terminal editor in configs/, and nothing below
 ;; loads: no Crafted, no package activation, no modules.  TUNED_TERM=0 asks
 ;; for the full profile.
