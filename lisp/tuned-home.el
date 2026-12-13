@@ -142,13 +142,15 @@ are the tool's initial, not an order.  The compile links are in
   "The compile links, shown below the quick links, as (KEY LABEL COMMAND HELP).
 The native compilation selection has no link here; M-x runs it.")
 
-(defconst tuned-home--panel-help
+(defcustom tuned-home-panel-help
   '("SPC o h    show or hide the left panel"
     "SPC o j    show or hide the bottom panel"
     "SPC o l    show or hide the right panel"
     "SPC o o    go to the source window")
-  "The side-panel keys shown under \"Side Panels:\", while `tuned-panel-mode' is on.
-They are text only: the home screen binds none of them.")
+  "The lines shown under \"Side Panels:\", while `tuned-panel-mode' is on.
+A configuration with its own keys for the panel's tools lists them here.
+They are text only: the home screen binds none of them."
+  :type '(repeat string))
 
 (defvar tuned-panel-mode)
 
@@ -476,7 +478,7 @@ otherwise it is popped up as before."
                          (format "\n%s" tuned-home--separator))
     (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)
                          "\nSide Panels:")
-    (dolist (line tuned-home--panel-help)
+    (dolist (line tuned-home-panel-help)
       (fancy-splash-insert :face 'variable-pitch (format "\n%s" line))))
   (insert "\n")
   (fancy-splash-insert :face '(variable-pitch font-lock-string-face italic)

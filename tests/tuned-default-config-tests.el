@@ -59,6 +59,48 @@
     (should-not (plist-get settings :truncate))
     (should-not (plist-get settings :tmux))))
 
+;; What shows the distribution off: the panels, one key per tool.
+(ert-deftest tuned-default-config-function-keys-toggle-the-tools ()
+  (let* ((root tuned-default-config-test--root)
+         (form
+          `(progn
+             (require 'tuned-windows)
+             (require 'tuned-panel)
+             (require 'tuned-tagbar)
+             (require 'tuned-home)
+             (tuned-windows-mode 1)
+             (load ,(expand-file-name "configs/config.el" root) nil t)
+             (switch-to-buffer "new-user.el")
+             (emacs-lisp-mode)
+             (insert "(defun hello () 1)\n")
+             (let (seen)
+               (dotimes (_ 3)
+                 (call-interactively (keymap-lookup global-map "<f7>"))
+                 (push (buffer-name) seen))
+               (prin1 (nreverse seen))
+               (prin1 (seq-remove
+                       (lambda (key)
+                         (commandp (keymap-lookup global-map key)))
+                       '("<f5>" "<f6>" "<f7>" "<f8>" "<f9>")))
+               (princ " ")
+               (with-current-buffer (tuned-home)
+                 (prin1 (and (string-match-p "F8    show or hide Git status"
+                                             (buffer-string))
+                             t)))))))
+    (with-temp-buffer
+      (should (zerop (call-process
+                      (expand-file-name invocation-name invocation-directory)
+                      nil (list t nil) nil "-Q" "--batch"
+                      "-L" (expand-file-name "lisp" root)
+                      "--eval" (prin1-to-string form))))
+      (goto-char (point-min))
+      ;; Opened with the cursor in it, hidden again, opened again.
+      (should (equal (read (current-buffer))
+                     '("*Tagbar*" "new-user.el" "*Tagbar*")))
+      ;; Every tool key is bound, and the home screen names them.
+      (should-not (read (current-buffer)))
+      (should (read (current-buffer))))))
+
 (ert-deftest tuned-default-config-keeps-a-saved-theme ()
   "A theme already on, from custom.el, is not replaced."
   (let ((settings (cdr (tuned-default-config-test--load

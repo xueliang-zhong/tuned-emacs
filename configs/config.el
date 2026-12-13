@@ -4,8 +4,16 @@
 
 ;; This is your file.  The distribution loads it last, after its own modules,
 ;; so anything here wins over the defaults.  It starts with a few settings
-;; most people expect: change or delete any of them.  Settings that are a
-;; matter of taste are at the end, commented out.
+;; most people expect, then turns on what makes this distribution its own:
+;; change or delete any of them.  Settings that are a matter of taste are at
+;; the end, commented out.
+;;
+;; Try these first (each tool key opens it, and pressed again hides it):
+;;   F5  shell            F8  Git status: s stage, u unstage, TAB fold, ? help
+;;   F6  files (Dired)    F9  the home screen
+;;   F7  tags (tagbar)    SPC .  hide or show every panel
+;;   SPC ?  find any key  ?  the keys of the tool you are in
+;;   C-<tab> or gt        the next tab of a panel
 ;;
 ;; The user folder is looked up in this order:
 ;;   1. the profile stub's `tuned-user-dir';
@@ -64,6 +72,88 @@
 
 ;; Escape leaves any prompt, as it leaves insert state.
 (keymap-set minibuffer-local-map "<escape>" #'abort-recursive-edit)
+
+;; A file changed on disk, by Git or another program, is read again.
+(global-auto-revert-mode 1)
+
+;; ============================================================
+;; Panels: tools around your code, as in an IDE
+;; ============================================================
+;; Files and tags on the left, the shell and the quickfix list (C-c C-o in a
+;; search, then ]q and [q) at the bottom, Git status and the rest on the right.
+;; Each panel has a tab per tool; + opens a page of all of them.
+(setq switch-to-buffer-obey-display-actions t   ; buffers keep to their panels
+      switch-to-buffer-in-dedicated-window 'pop)
+(when (fboundp 'tuned-panel-mode)
+  (setq tuned-tagbar-side 'left
+        tuned-panel-layout
+        '((left dired tagbar)
+          (bottom quickfix eshell async-compile)
+          (right git-status scratch jobs doctor byte-compile native-compile)))
+  (tuned-panel-mode 1))
+
+;; One key per tool.  It opens the tool with the cursor in it; while the tool
+;; is showing, the same key hides it.
+(defun my-toggle-tool (mode open)
+  "Hide the window showing a MODE buffer, else call OPEN and go there."
+  (let ((showing (lambda ()
+                   (seq-find (lambda (window)
+                               (with-current-buffer (window-buffer window)
+                                 (derived-mode-p mode)))
+                             (window-list nil 'nomini)))))
+    (if-let* ((window (funcall showing)))
+        (if-let* ((side (window-parameter window 'window-side)))
+            (tuned-panel-toggle-side side)
+          (quit-window nil window))
+      (call-interactively open)
+      (when-let* ((window (funcall showing)))
+        (select-window window)))))
+
+(defun my-toggle-shell ()
+  "Show or hide the shell of this folder."
+  (interactive)
+  (my-toggle-tool 'eshell-mode #'tuned-eshell))
+
+(defun my-toggle-files ()
+  "Show or hide Dired."
+  (interactive)
+  (my-toggle-tool 'tuned-dired-mode #'tuned-panel-dired))
+
+(defun my-toggle-tags ()
+  "Show or hide the tags of this file."
+  (interactive)
+  (my-toggle-tool 'tuned-tagbar-mode #'tuned-tagbar-toggle))
+
+(defun my-toggle-git-status ()
+  "Show or hide the Git status of this repository."
+  (interactive)
+  (my-toggle-tool 'tuned-git-status-mode #'tuned-git-status))
+
+(keymap-global-set "<f5>" #'my-toggle-shell)
+(keymap-global-set "<f6>" #'my-toggle-files)
+(keymap-global-set "<f7>" #'my-toggle-tags)
+(keymap-global-set "<f8>" #'my-toggle-git-status)
+(keymap-global-set "<f9>" #'tuned-home)
+
+;; The home screen lists these under "Side Panels:".
+(setq tuned-home-panel-help
+      '("F5    show or hide the shell"
+    "F6    show or hide the files"
+    "F7    show or hide the tags"
+    "F8    show or hide Git status"
+    "F9    this home screen"))
+
+;; ============================================================
+;; Help while typing
+;; ============================================================
+;; A small completion menu, two characters into a word; C-n, C-p and TAB move.
+(when (fboundp 'tuned-completion-mode)
+  (setopt tuned-completion-style 'prefix
+          tuned-completion-auto-prefix 2)
+  (tuned-completion-mode 1))
+(which-key-mode 1)                      ; wait after SPC to see what follows
+(repeat-mode 1)                         ; repeat a command with its last key
+(winner-mode 1)                         ; SPC w u undoes a window change
 
 ;; ============================================================
 ;; In a terminal (emacs -nw)
