@@ -225,22 +225,10 @@
                              (= (plist-get state :interval) tuned-spinner-bounce-interval))))
           (tuned-spinner-stop))))))
 
-(ert-deftest tuned-spinner-counter-walks-a-dot-under-each-digit ()
-  "The counter shows 0 through 3 and X, each with a dot that steps right and back."
-  (let ((tuned-spinner-style 'counter))
-    (should (equal (tuned-spinner-default-frames) tuned-spinner-counter-frames))
-    (should (= 25 (length tuned-spinner-counter-frames)))
-    (should (equal '("0.  " "0 . " "0  ." "0 . " "0.  ")
-                   (seq-take tuned-spinner-counter-frames 5)))
-    (should (equal '("X.  " "X . " "X  ." "X . " "X.  ")
-                   (last tuned-spinner-counter-frames 5)))
-    (should (seq-every-p (lambda (f) (= 4 (length f))) tuned-spinner-counter-frames))
-    (should (= tuned-spinner-counter-interval (tuned-spinner-default-interval)))))
-
 (ert-deftest tuned-spinner-frames-pad-to-the-same-pixel-width ()
   "On a graphical display every frame is padded to the widest frame's pixel width."
   (skip-unless (display-graphic-p))
-  (dolist (frame (append tuned-spinner-bounce-frames tuned-spinner-counter-frames))
+  (dolist (frame (append tuned-spinner-bounce-frames tuned-spinner-spin-frames))
     (should (= (tuned-spinner--slot-pixel-width)
                (string-pixel-width (tuned-spinner--pad-frame frame))))))
 
@@ -262,7 +250,7 @@
 
 (ert-deftest tuned-spinner-mode-line-frame-keeps-every-cell ()
   "A frame put in a mode line by hand has no run of plain spaces to compact."
-  (dolist (frame (append tuned-spinner-bounce-frames tuned-spinner-counter-frames))
+  (dolist (frame (append tuned-spinner-bounce-frames tuned-spinner-spin-frames))
     (let ((ready (tuned-spinner-mode-line-frame frame)))
       (should-not (string-search "  " ready))
       (should (<= (string-width frame) (string-width ready))))))

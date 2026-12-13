@@ -54,9 +54,8 @@
 `auto' (the default) is the dot wave when the display can draw it from the
 mode line's own font (or, in a terminal, over UTF-8), and the ASCII bar
 otherwise.  `dots' forces the dot wave.  `pacman' is the Pac-Man chase and
-`bounce' a bar bouncing in a box, `spin' a three-character rotor
-[-] [\\] [|] [/], and `counter' a digit with a dot walking beside it
-(0. 0 . 0  . ... X.); all are plain ASCII and draw everywhere.  `ascii' is the
+`bounce' a bar bouncing in a box, and `spin' a three-character rotor
+[-] [\\] [|] [/]; all are plain ASCII and draw everywhere.  `ascii' is the
 same rotor in its older order, kept as the fallback for a terminal.
 `random' picks one of `tuned-spinner-random-styles' each time a loader starts,
 so each animation can differ from the last."
@@ -65,7 +64,6 @@ so each animation can differ from the last."
                  (const :tag "Pac-Man" pacman)
                  (const :tag "Bouncing bar" bounce)
                  (const :tag "Spinning rotor" spin)
-                 (const :tag "Counter with a walking dot" counter)
                  (const :tag "ASCII bar" ascii)
                  (const :tag "Random, a different one each time" random))
   :group 'tuned-spinner)
@@ -100,16 +98,6 @@ tint.  Terminals with fewer than 256 colours get no tint."
 (defvar tuned-spinner-spin-frames '("[-]" "[\\]" "[|]" "[/]")
   "A three-character rotor turning - \\ | /, for the `spin' style.
 Every frame is three cells wide, so text beside it never moves.")
-
-(defvar tuned-spinner-counter-frames
-  (seq-mapcat (lambda (digit)
-                (mapcar (lambda (dot) (concat digit dot))
-                        '(".  " " . " "  ." " . " ".  ")))
-              '("0" "1" "2" "3" "X"))
-  "A digit with a dot walking beside it, for the `counter' style.
-For each of 0, 1, 2, 3 and X the dot steps right and back: 0.  0 . 0  . 0 . 0.
-Five frames a digit, twenty-five in all, every frame four cells wide, so text
-beside it never moves.")
 
 (defvar tuned-spinner-dot-frames '("●··" "·●·" "··●" "·●·")
   "Dot-wave frames, used when the display draws them from its own font.
@@ -169,9 +157,6 @@ redraws cheap over ssh.")
 (defvar tuned-spinner-bounce-interval 0.15
   "Seconds between frames of the bouncing bar.")
 
-(defvar tuned-spinner-counter-interval 0.12
-  "Seconds between frames of the counter: a digit every 0.6 s.")
-
 ;; ============================================================
 ;; Frames
 ;; ============================================================
@@ -197,12 +182,12 @@ redraws cheap over ssh.")
                (delete-dups (string-to-list
                              (apply #'concat tuned-spinner-dot-frames)))))
 
-(defcustom tuned-spinner-random-styles '(dots pacman bounce spin counter)
+(defcustom tuned-spinner-random-styles '(dots pacman bounce spin)
   "The styles `random' chooses from, each time a loader starts.
 `dots' is left out on a display that cannot draw its dots.  `ascii' is not
 here: `spin' is the same rotor."
   :type '(repeat (choice (const dots) (const pacman) (const bounce)
-                         (const spin) (const counter) (const ascii))))
+                         (const spin) (const ascii))))
 
 (defun tuned-spinner--resolve-style ()
   "Return the concrete style a loader that starts now uses.
@@ -226,7 +211,6 @@ here: `spin' is the same rotor."
     ('pacman tuned-spinner-pacman-frames)
     ('bounce tuned-spinner-bounce-frames)
     ('spin tuned-spinner-spin-frames)
-    ('counter tuned-spinner-counter-frames)
     (_ tuned-spinner-frames)))
 
 (defun tuned-spinner--interval-for (style)
@@ -234,7 +218,6 @@ here: `spin' is the same rotor."
   (pcase style
     ('pacman tuned-spinner-pacman-interval)
     ('bounce tuned-spinner-bounce-interval)
-    ('counter tuned-spinner-counter-interval)
     (_ tuned-spinner-interval)))
 
 (defun tuned-spinner-default-frames ()
@@ -436,7 +419,7 @@ line's text after it."
   (seq-max (mapcar #'string-pixel-width
                    (append tuned-spinner-frames tuned-spinner-dot-frames
                            tuned-spinner-pacman-frames tuned-spinner-bounce-frames
-                           tuned-spinner-spin-frames tuned-spinner-counter-frames
+                           tuned-spinner-spin-frames
                            tuned-spinner-two-dot-frames tuned-spinner-one-dot-frames))))
 
 (defun tuned-spinner--blank (&optional width)
