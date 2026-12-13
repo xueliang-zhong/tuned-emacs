@@ -11,8 +11,8 @@
 ;;   NORMAL | branch | name [+] loader ...     utf-8  os  type | Top | 1:49
 ;;
 ;; The mode block and the branch take the colour of the Evil state; all
-;; colours come from the theme that is on.  An unselected window shows the
-;; name and the position only, dimmed.
+;; colours come from the theme that is on.  An unselected window shows its
+;; number, the name and the position only, dimmed.
 ;;
 ;; Speed.  The mode line is drawn on nearly every command, in every window,
 ;; so drawing it does no I/O and calls no VC: the branch is read from
@@ -48,6 +48,13 @@ Set t for a terminal whose font has them, nil for text only."
 (defcustom tuned-modeline-minor-modes '(org-indent-mode)
   "Minor modes whose lighter is shown; the lighters of the others are not."
   :type '(repeat symbol))
+
+(defcustom tuned-modeline-window-digits "❶❷❸❹❺❻❼❽❾"
+  "The characters that stand for the window numbers 1, 2 and so on.
+A number past the end of the string, or a character the display cannot show,
+gives the plain number.  Set to \"\" for plain numbers always.  These are
+Unicode symbols, not Nerd Font icons: the usual system fonts have them."
+  :type 'string)
 
 ;; ============================================================
 ;; Faces
@@ -240,6 +247,21 @@ This follows a checkout made outside the buffer."
     ('motion '(other . "MOTION"))
     (_ '(other . "EMACS"))))
 
+(defun tuned-modeline--number ()
+  "The window's `winum' number and a space, or an empty string.
+Empty too when there is only one window: there is nothing to tell apart."
+  (let ((number (and (bound-and-true-p winum-mode)
+                     (not (one-window-p t))
+                     (fboundp 'winum-get-number)
+                     (winum-get-number))))
+    (if (not number)
+        ""
+      (let ((digit (and (< 0 number (1+ (length tuned-modeline-window-digits)))
+                        (aref tuned-modeline-window-digits (1- number)))))
+        (format "%s " (if (and digit (char-displayable-p digit))
+                          (string digit)
+                        number))))))
+
 (defun tuned-modeline--text (string &optional face)
   "STRING with FACE, its `%' kept from being read as a directive."
   (let ((string (string-replace "%" "%%" string)))
@@ -319,18 +341,16 @@ This follows a checkout made outside the buffer."
   "The mode line of the window being drawn."
   (let ((width (window-total-width)))
     (if (not (mode-line-window-selected-p))
-        (list (tuned-modeline--name width)
+        ;; The name brings its own space: none is left without a number.
+        (list (string-trim-right (concat " " (tuned-modeline--number)))
+              (tuned-modeline--name width)
               tuned-spinner-mode-line
               (tuned-modeline--align (list " %l:%C ")))
       (pcase-let* ((`(,kind . ,label) (tuned-modeline--state))
                    (block (intern-soft (format "tuned-modeline-%s" kind)))
-                   (section (intern-soft (format "tuned-modeline-%s-section" kind)))
-                   (number (and (bound-and-true-p winum-mode)
-                                (not (one-window-p t))
-                                (fboundp 'winum-get-number)
-                                (winum-get-number))))
+                   (section (intern-soft (format "tuned-modeline-%s-section" kind))))
         (list
-         (propertize (concat " " (if number (format "%s " number) "") label " ")
+         (propertize (concat " " (tuned-modeline--number) label " ")
                      'face block)
          (tuned-modeline--branch-section section width)
          (tuned-modeline--name width)

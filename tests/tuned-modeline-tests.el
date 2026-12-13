@@ -123,6 +123,35 @@ show one element of the list and lose the rest."
           (should-not (string-match-p "EMACS\\|main" text))
           (should (string-match-p "Pushing" text)))))))
 
+(ert-deftest tuned-modeline-numbers-every-window ()
+  "With several windows each line shows its window's number."
+  (defvar winum-mode)
+  (tuned-modeline-test--with-mode
+    (with-temp-buffer
+      (rename-buffer "numbered" t)
+      (let ((winum-mode t))
+        (cl-letf (((symbol-function 'one-window-p) #'ignore)
+                  ((symbol-function 'winum-get-number) (lambda (&rest _) 2))
+                  ((symbol-function 'char-displayable-p) #'always))
+          (dolist (selected '(t nil))
+            (cl-letf (((symbol-function 'mode-line-window-selected-p)
+                       (lambda () selected)))
+              (should (string-match-p
+                       (if selected "\\` ❷ EMACS " "\\` ❷ numbered")
+                       (tuned-modeline-test--text
+                        (tuned-modeline--render)))))))))))
+
+(ert-deftest tuned-modeline-number-falls-back-to-digits ()
+  "A character the display lacks, or a number past the last, stays plain."
+  (defvar winum-mode)
+  (let ((winum-mode t))
+    (cl-letf (((symbol-function 'one-window-p) #'ignore))
+      (cl-letf (((symbol-function 'winum-get-number) (lambda (&rest _) 2))
+                ((symbol-function 'char-displayable-p) #'ignore))
+        (should (equal (tuned-modeline--number) "2 ")))
+      (cl-letf (((symbol-function 'winum-get-number) (lambda (&rest _) 12)))
+        (should (equal (tuned-modeline--number) "12 "))))))
+
 (ert-deftest tuned-modeline-draws-the-only-loader-slot ()
   "A loader adds no second slot, to a new buffer or one wrapped earlier."
   (with-temp-buffer
