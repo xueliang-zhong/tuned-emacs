@@ -21,6 +21,7 @@
 (require 'tuned-modeline)
 (require 'tuned-tmux-terminal)
 (require 'tuned-parity)
+(require 'tuned-quickfix)
 (require 'tuned-windows)
 (require 'tuned-panel)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
@@ -835,6 +836,150 @@ BUFFERS maps a role to a buffer.  Return (LINE . RESULT), or nil."
       (mapc #'kill-buffer (list file other stray)))
     (should (> (length cases) 80))
     (tuned-pure-model--compare "left" (nreverse cases) (nreverse expected))))
+
+;;; Quickfix: the real commands against the model
+
+(defun tuned-pure-model--quickfix-window (window)
+  "WINDOW as the model writes it: list shown, side, panel."
+  (format "%d,%d,%d"
+          (if (eq (window-buffer window) (tuned-quickfix--buffer)) 1 0)
+          (if (window-parameter window 'window-side) 1 0)
+          (if (window-parameter window 'tuned-panel) 1 0)))
+
+(defun tuned-pure-model--quickfix-case (command panel mains side selected file)
+  "Build a layout, run COMMAND on it and return (LINE . RESULT), or nil.
+MAINS says which editing windows show the list; SIDE is `none', `qf' or
+`tool' for the bottom side window, or `maximized' for a panel filling the
+frame; PANEL turns `tuned-panel-mode' on; SELECTED is the selected window and
+FILE the other buffer."
+  (tuned-pure-model--one-window)
+  (let ((windows (list (selected-window)))
+        (tool (tuned-pure-model--window-buffer "*eshell: model*" 'special-mode)))
+    (dotimes (_ (1- (length mains)))
+      (setq windows (append windows (list (split-window (car (last windows))
+                                                        nil 'right)))))
+    (cl-mapc (lambda (window list)
+               (set-window-buffer window (if list (tuned-quickfix--buffer) file))
+               (set-window-prev-buffers window nil)
+               (set-window-next-buffers window nil))
+             windows mains)
+    (pcase side
+      ('maximized
+       ;; As SPC w m leaves a panel: it fills the frame.
+       (tuned-panel-show (tuned-quickfix--buffer) t)
+       (tuned-panel-maximize)
+       (setq windows (list (selected-window))))
+      ((or 'qf 'tool)
+       (let ((buffer (if (eq side 'qf) (tuned-quickfix--buffer) tool)))
+         (if panel
+             (tuned-panel-show buffer)
+           (display-buffer-in-side-window
+            buffer '((side . bottom) (slot . 0) (window-height . 6)
+                     (dedicated . t)))))))
+    (prog1
+        (when (< selected (length windows))
+          (select-window (nth selected windows))
+          (let ((line (format
+                       "%s\t%d\t%d\t%s" command (if panel 1 0)
+                       (if (and panel (> (length (tuned-panel--buffers 'bottom))
+                                         1))
+                           1
+                         0)
+                       (mapconcat #'tuned-pure-model--quickfix-window
+                                  (window-list nil 'nomini (selected-window))
+                                  ";"))))
+            (cons line
+                  (condition-case nil
+                      (progn
+                        (if (equal command "open")
+                            (tuned-quickfix-open)
+                          (tuned-quickfix-close))
+                        (mapconcat
+                         #'identity
+                         (sort (mapcar #'tuned-pure-model--quickfix-window
+                                       (window-list nil 'nomini))
+                               #'string<)
+                         ";"))
+                    (error "error")))))
+      (setq tuned-panel--maximized nil
+            tuned-panel--maximized-previous nil
+            tuned-panel--maximized-others nil
+            tuned-panel--reopen nil)
+      (kill-buffer tool))))
+
+(ert-deftest tuned-pure-model-quickfix-windows-agree ()
+  "Over every small layout :copen and :cclose do what the model says."
+  (tuned-pure-model--assert-source 'tuned-quickfix)
+  (let ((file (tuned-pure-model--window-buffer "model-file.el"
+                                               'emacs-lisp-mode))
+        (was-on tuned-panel-mode)
+        (tuned-quickfix--current nil)
+        cases expected)
+    (unwind-protect
+        (progn
+          (tuned-quickfix--fill (lambda () (insert "x")) "model")
+          (dolist (panel '(nil t))
+            (tuned-panel-mode (if panel 1 -1))
+            (dolist (mains '((nil) (t) (nil nil) (t nil) (nil t) (t t)
+                             (nil nil t)))
+              (dolist (side (if (and panel (equal mains '(t)))
+                                '(none qf tool maximized)
+                              '(none qf tool)))
+                (dotimes (selected 2)
+                  (dolist (command '("open" "close"))
+                    (when-let* ((case (tuned-pure-model--quickfix-case
+                                       command panel mains side selected file)))
+                      (push (car case) cases)
+                      (push (cdr case) expected))))))))
+      (tuned-pure-model--one-window)
+      (tuned-panel-mode (if was-on 1 -1))
+      (when (tuned-quickfix--buffer)
+        (kill-buffer (tuned-quickfix--buffer)))
+      (kill-buffer file))
+    (should (> (length cases) 100))
+    (tuned-pure-model--compare "qf" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-quickfix-name-agrees ()
+  "swiper's regexp reads back from the name what the model reads back."
+  (tuned-pure-model--assert-source 'tuned-quickfix)
+  (let (cases expected)
+    (dolist (search '("defun" "" "a\"b" "\"" "\"\"" "foo bar" "中文 \"x\""
+                      "*quickfix \"y\"*" "a<2>" "x\"*<2>" "two\nlines" "\n"))
+      (dolist (suffix '("" "<2>" "<13>"))
+        (let ((name (concat (tuned-quickfix--name search) suffix)))
+          (push (string-replace "\n" "\\n" name) cases)
+          ;; The regexp `swiper--occur-buffer' callers use on `buffer-name'.
+          (push (if (string-match "\"\\(.*\\)\"" name)
+                    (concat "some:" (match-string 1 name))
+                  "none")
+                expected))))
+    (tuned-pure-model--compare "qfname" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-quickfix-steps-the-list ()
+  "]q steps through the list, whatever error buffer is current or was last."
+  (tuned-pure-model--assert-source 'tuned-quickfix)
+  (let ((tuned-quickfix--current nil)
+        (other (get-buffer-create "*model-other-errors*"))
+        chosen)
+    (unwind-protect
+        (let ((list (tuned-quickfix--fill (lambda () (insert "x\n")) "model")))
+          (with-current-buffer list
+            (setq-local next-error-function
+                        (lambda (&rest _) (setq chosen 'list))))
+          (with-current-buffer other
+            (setq-local next-error-function
+                        (lambda (&rest _) (setq chosen 'other))))
+          (dolist (command (list #'tuned-quickfix-next
+                                 #'tuned-quickfix-previous))
+            (dolist (last (list nil other list))
+              (let ((next-error-last-buffer last))
+                (setq chosen nil)
+                (with-current-buffer other
+                  (funcall command 1))
+                (should (eq chosen 'list))))))
+      (when (tuned-quickfix--buffer)
+        (kill-buffer (tuned-quickfix--buffer)))
+      (kill-buffer other))))
 
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

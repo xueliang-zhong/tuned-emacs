@@ -27,7 +27,7 @@
 ;; The quickfix list is also the buffer that `next-error' steps through, so
 ;; the Vim commands work from any window:
 ;;   :copen, :cwindow  show and select the quickfix window
-;;   :cclose           close it
+;;   :cclose           close it, wherever the list is shown
 ;;   :cn, :cp          go to the next and previous item (Evil's own)
 ;;   ]q, [q            the same, as in vim-unimpaired
 ;; M-x tuned-quickfix-toggle shows or hides the window.
@@ -36,6 +36,8 @@
 ;; list, and only the ivy remap waits for ivy.
 
 ;;; Code:
+
+(require 'seq)
 
 (defgroup tuned-quickfix nil
   "One quickfix list and window, as in Vim."
@@ -92,6 +94,7 @@ mode, so it is cleared before FILL inserts the new list."
 (defvar tuned-panel-mode)
 (declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
 (declare-function tuned-panel-hide-buffer "tuned-panel" (buffer))
+(declare-function tuned-panel-restore-buffer "tuned-panel" (buffer))
 
 (defun tuned-quickfix--show ()
   "Show the quickfix buffer at the bottom of the frame and return its window.
@@ -111,21 +114,46 @@ on, the list is a tab of its panel, the bottom one unless
 
 ;;;###autoload
 (defun tuned-quickfix-open ()
-  "Show the quickfix window and select it, as Vim's :copen."
+  "Show the quickfix window and select it, as Vim's :copen.
+A window already showing the list is selected, not joined by a second one."
   (interactive)
-  (select-window (tuned-quickfix--show)))
+  (select-window (or (tuned-quickfix--window) (tuned-quickfix--show))))
+
+(defun tuned-quickfix--remove (window buffer)
+  "Stop showing the list BUFFER in WINDOW.
+A panel shows its other tab or closes; another window is closed.  The only
+editing window stays, with the buffer it showed before."
+  (cond
+   ((and (bound-and-true-p tuned-panel-mode)
+         (window-parameter window 'tuned-panel))
+    (tuned-panel-hide-buffer buffer))
+   ((or (window-parameter window 'window-side)
+        (seq-some (lambda (other)
+                    (and (not (eq other window))
+                         (not (window-parameter other 'window-side))))
+                  (window-list nil 'nomini)))
+    (delete-window window))
+   (t
+    (set-window-dedicated-p window nil)
+    (switch-to-prev-buffer window)
+    (when (eq (window-buffer window) buffer)
+      (set-window-buffer window (get-scratch-buffer-create))))))
 
 ;;;###autoload
 (defun tuned-quickfix-close ()
   "Close the quickfix window, as Vim's :cclose.  The list is kept.
-In a panel (`tuned-panel-mode'), the panel shows another of its tabs, or
-closes when the list was its only one."
+Every window of the frame stops showing it.  A panel maximized on the list
+goes back to its side first, with the other panels (`tuned-panel-mode')."
   (interactive)
-  (when-let* ((window (tuned-quickfix--window)))
-    (if (and (bound-and-true-p tuned-panel-mode)
-             (window-parameter window 'tuned-panel))
-        (tuned-panel-hide-buffer (window-buffer window))
-      (delete-window window))))
+  (when (tuned-quickfix--window)
+    (let ((buffer (tuned-quickfix--buffer)))
+      (when (bound-and-true-p tuned-panel-mode)
+        (tuned-panel-restore-buffer buffer))
+      (dolist (window (get-buffer-window-list buffer 'nomini))
+        ;; Hiding one panel tab may already have dealt with the next.
+        (when (and (window-live-p window)
+                   (eq (window-buffer window) buffer))
+          (tuned-quickfix--remove window buffer))))))
 
 ;;;###autoload
 (defun tuned-quickfix-toggle ()

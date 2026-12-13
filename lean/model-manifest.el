@@ -210,4 +210,28 @@
 	 "tuned-panel--own-previous" "tuned-panel--placeholder-p"
 	 "tuned-panel--editing-window-besides")
 	:fingerprint
-	"5643994de1420aeb8a9d31ec3c8e42714d16a0751e66b98d2fe889acf21a61da"))
+	"5643994de1420aeb8a9d31ec3c8e42714d16a0751e66b98d2fe889acf21a61da")
+ (:lisp "tuned-quickfix-close" :lean "Tuned.Quickfix.close'" :theorem
+	"Tuned.Quickfix.close'_hides" :spec
+	("Tuned.Spec.quickfix_close_hides"
+	 "Tuned.Spec.quickfix_close_keeps_editing"
+	 "Tuned.Spec.quickfix_open_one_window"
+	 "Tuned.Spec.quickfix_open_shows"
+	 "Tuned.Spec.quickfix_open_then_close")
+	:level "diff" :deps
+	("tuned-quickfix-close" "tuned-quickfix--remove"
+	 "tuned-quickfix-open" "tuned-quickfix--show"
+	 "tuned-quickfix--window" "tuned-panel-restore-buffer")
+	:fingerprint
+	"2533d329d32abde18a97bf262f8d2aebaae04c08e1fbd9d313883d8fa3143d75")
+ (:lisp "tuned-quickfix--name" :lean "Tuned.Quickfix.nameOf" :theorem
+	"Tuned.Quickfix.search_round_trips" :spec
+	("Tuned.Spec.quickfix_search_round_trips") :level "diff" :deps
+	("tuned-quickfix--name") :fingerprint
+	"d13ff1e3de1e194a731a8923810666563b71d63a1b6744c8a7a1b77c38da15ec")
+ (:lisp "tuned-quickfix-next" :lean "Tuned.Quickfix.errorBuffer"
+	:theorem "Tuned.Quickfix.the_list_is_stepped" :spec
+	("Tuned.Spec.quickfix_the_list_is_stepped") :level "diff"
+	:deps ("tuned-quickfix-next" "tuned-quickfix-previous")
+	:fingerprint
+	"7b86873a5c5babfe266397e5011167746cc9e0980990ad93b04c5e763cb0be78"))

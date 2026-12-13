@@ -1,5 +1,6 @@
 import Tuned.OpenWindow
 import Tuned.PanelAdopt
+import Tuned.Quickfix
 import Tuned.Parity
 import Tuned.TextWidth
 import Tuned.WrapIndex
@@ -288,6 +289,29 @@ def renderLeft (line : String) : String :=
     | .file => "file"
     | .placeholder => "placeholder")
 
+def parseQfWin (text : String) : Option Tuned.Quickfix.Win :=
+  match text.splitOn "," with
+  | [q, s, p] => some ⟨q == "1", s == "1", p == "1"⟩
+  | _ => none
+
+def renderQfWin (w : Tuned.Quickfix.Win) : String :=
+  s!"{renderBit w.qf},{renderBit w.side},{renderBit w.panel}"
+
+/-- The frame as a sorted list: the order of the windows is not compared. -/
+def renderQfFrame (ws : Tuned.Quickfix.Frame) : String :=
+  ";".intercalate ((ws.map renderQfWin).toArray.qsort (· < ·)).toList
+
+/-- `open|close\t<panel>\t<tabs>\t<win>;…` → the frame after. -/
+def renderQf (line : String) : String :=
+  match splitTabs line with
+  | [which, panel, tabs, wins] =>
+      let ws := (wins.splitOn ";").filterMap parseQfWin
+      if which == "open" then
+        renderQfFrame (Tuned.Quickfix.open' (panel == "1") ws)
+      else
+        renderQfFrame (Tuned.Quickfix.close' (panel == "1") (tabs == "1") ws)
+  | _ => "?"
+
 def readInput (args : List String) : IO String :=
   match args with
   | f :: _ => IO.FS.readFile f
@@ -357,4 +381,11 @@ def main (args : List String) : IO Unit := do
   | "open" => runLines text fun line => IO.println (renderOpen line)
   | "adopt" => runLines text fun line => IO.println (renderAdopt line)
   | "left" => runLines text fun line => IO.println (renderLeft line)
+  | "qf" => runLines text fun line => IO.println (renderQf line)
+  | "qfname" =>
+      -- A name per line, its newlines written as a backslash and an n.
+      runLines text fun line =>
+        match Tuned.Quickfix.readBack (line.replace "\\n" "\n").toList with
+        | some search => IO.println ("some:" ++ String.ofList search)
+        | none => IO.println "none"
   | _ => IO.println "unknown command"

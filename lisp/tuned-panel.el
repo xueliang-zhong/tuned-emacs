@@ -627,6 +627,12 @@ Such a panel shows another of its tabs, or closes when it has none."
          ((window-parameter window 'window-side)
           (ignore-errors (delete-window window))))))))
 
+(defun tuned-panel-restore-buffer (buffer)
+  "Put the side panels back when a panel filling the frame shows BUFFER."
+  (when (and (tuned-panel--maximized-p)
+             (eq (window-buffer tuned-panel--maximized) buffer))
+    (tuned-panel--restore)))
+
 (defun tuned-panel-hide-buffer (buffer)
   "Stop showing the tab BUFFER; its panel shows another tab, or closes.
 The buffer stays a tab, as the quickfix list does after :cclose."

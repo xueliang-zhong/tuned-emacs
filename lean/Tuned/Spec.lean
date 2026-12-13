@@ -26,6 +26,7 @@ import Tuned.Modeline
 import Tuned.Parity
 import Tuned.OpenWindow
 import Tuned.PanelAdopt
+import Tuned.Quickfix
 
 namespace Tuned.Spec
 
@@ -344,5 +345,45 @@ theorem panel_nothing_you_had_is_closed (ws : List Tuned.PanelAdopt.Editing)
     (Tuned.PanelAdopt.leftAfter ws).length =
       (ws.filter fun w => !w.hole).length :=
   Tuned.PanelAdopt.nothing_you_had_is_closed ws h
+
+/-! ## Quickfix -/
+
+theorem quickfix_close_hides (panel tabs : Bool) (ws : Tuned.Quickfix.Frame) :
+    Tuned.Quickfix.visible (Tuned.Quickfix.close' panel tabs ws) = false :=
+  Tuned.Quickfix.close'_hides panel tabs ws
+
+theorem quickfix_close_keeps_editing (panel tabs : Bool)
+    (ws : Tuned.Quickfix.Frame) (h : ∃ w ∈ ws, w.side = false) :
+    ∃ w ∈ Tuned.Quickfix.close' panel tabs ws, w.side = false :=
+  Tuned.Quickfix.close'_keeps_editing panel tabs ws h
+
+theorem quickfix_open_one_window (panel : Bool) (ws : Tuned.Quickfix.Frame)
+    (h : Tuned.Quickfix.shown ws ≤ 1)
+    (oneSlot : ws.countP (Tuned.Quickfix.slot panel) ≤ 1) :
+    Tuned.Quickfix.shown (Tuned.Quickfix.open' panel ws) = 1 :=
+  Tuned.Quickfix.open'_one_window panel ws h oneSlot
+
+theorem quickfix_open_shows (panel : Bool) (ws : Tuned.Quickfix.Frame) :
+    Tuned.Quickfix.visible (Tuned.Quickfix.«open» panel ws) = true :=
+  Tuned.Quickfix.open_shows panel ws
+
+theorem quickfix_open_then_close (ws : Tuned.Quickfix.Frame)
+    (hide : Tuned.Quickfix.visible ws = false)
+    (noSide : ws.any (·.side) = false) :
+    Tuned.Quickfix.close false false (Tuned.Quickfix.«open» false ws) =
+      .ok ws :=
+  Tuned.Quickfix.open_then_close ws hide noSide
+
+theorem quickfix_search_round_trips (search suffix : List Char)
+    (noQuote : '"' ∉ suffix) (oneLine : '\n' ∉ search)
+    (plain : '\n' ∉ suffix) :
+    Tuned.Quickfix.readBack (Tuned.Quickfix.nameOf search ++ suffix) =
+      some search :=
+  Tuned.Quickfix.search_round_trips search suffix noQuote oneLine plain
+
+theorem quickfix_the_list_is_stepped {α : Type} (list : α)
+    (current any : Option α) :
+    Tuned.Quickfix.errorBuffer none (some list) current any = some list :=
+  Tuned.Quickfix.the_list_is_stepped list current any
 
 end Tuned.Spec

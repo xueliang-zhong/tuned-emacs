@@ -208,5 +208,31 @@ assert old in text, "hole closing not found"
 open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
 PY
 expect_caught "a placeholder window is left behind" tuned-pure-model-tests.el
+reset_lisp
+
+# The quoted search in the quickfix buffer's name, which swiper reads back.
+python3 - "$tmp/lisp/tuned-quickfix.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(format "*quickfix \\"%s\\"*" search)'
+new = '(format "*quickfix %s*" search)'
+assert old in text, "quickfix name format not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught "the quickfix name loses its quotes" tuned-pure-model-tests.el
+reset_lisp
+
+# :cclose on a maximized panel must put the panels back first.
+python3 - "$tmp/lisp/tuned-quickfix.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "(tuned-panel-restore-buffer buffer))"
+new = "nil)"
+assert old in text, "panel restore not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, new, 1))
+PY
+expect_caught ":cclose leaves a maximized list" tuned-pure-model-tests.el
 
 echo "all mutations caught"

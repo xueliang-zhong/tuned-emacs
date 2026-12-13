@@ -32,5 +32,6 @@ import Tuned.Modeline
 import Tuned.Parity
 import Tuned.OpenWindow
 import Tuned.PanelAdopt
+import Tuned.Quickfix
 
 import Tuned.Spec

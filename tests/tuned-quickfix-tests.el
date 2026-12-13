@@ -7,6 +7,7 @@
 ;; a list here is filled with plain text and a stand-in `next-error-function'.
 
 (require 'ert)
+(require 'seq)
 (require 'tuned-quickfix)
 
 (defvar tuned-quickfix-tests--stale nil
@@ -113,6 +114,68 @@ directory and similar variables only when they turn their mode on."
         (tuned-quickfix-next 2)
         (tuned-quickfix-previous))
       (should (equal '(-1 2) steps)))))
+
+;;; The cases lean/Tuned/Quickfix.lean found: close and open everywhere
+
+(defun tuned-quickfix-tests--shown ()
+  "How many windows of the frame show the list."
+  (length (get-buffer-window-list (tuned-quickfix--buffer) 'nomini)))
+
+(ert-deftest tuned-quickfix-close-when-the-list-is-the-only-window ()
+  "No error: the window goes back to another buffer."
+  (tuned-quickfix-tests--clean
+    (switch-to-buffer (tuned-quickfix-tests--fill "item\n"))
+    (tuned-quickfix-close)
+    (should (= 0 (tuned-quickfix-tests--shown)))
+    (should (one-window-p))))
+
+(ert-deftest tuned-quickfix-close-removes-every-view ()
+  "In an editing window and at the bottom: both go, the list is off screen."
+  (tuned-quickfix-tests--clean
+    (let ((list (tuned-quickfix-tests--fill "item\n")))
+      (split-window)
+      (switch-to-buffer list)
+      (display-buffer-in-side-window list '((side . bottom) (slot . 0)))
+      (tuned-quickfix-close)
+      (should (= 0 (tuned-quickfix-tests--shown)))
+      (should-not (seq-some (lambda (window)
+                              (window-parameter window 'window-side))
+                            (window-list))))))
+
+(ert-deftest tuned-quickfix-open-goes-to-the-window-already-showing-it ()
+  "No second window of the list."
+  (tuned-quickfix-tests--clean
+    (let ((list (tuned-quickfix-tests--fill "item\n"))
+          (other (split-window)))
+      (set-window-buffer other list)
+      (tuned-quickfix-open)
+      (should (eq (selected-window) other))
+      (should (= 1 (tuned-quickfix-tests--shown))))))
+
+(defvar tuned-panel-mode)
+(declare-function tuned-panel-mode "tuned-panel")
+(declare-function tuned-panel-maximize "tuned-panel")
+(declare-function tuned-panel--maximized-p "tuned-panel")
+
+(ert-deftest tuned-quickfix-close-on-a-maximized-panel-restores-it ()
+  "After SPC w m on the list, :cclose gives the editing window back."
+  (require 'tuned-panel)
+  (let ((was-on tuned-panel-mode)
+        (source (get-buffer-create "quickfix-source.el")))
+    (unwind-protect
+        (tuned-quickfix-tests--clean
+          (tuned-panel-mode 1)
+          (switch-to-buffer source)
+          (tuned-quickfix-tests--fill "item\n")
+          (tuned-quickfix-open)
+          (tuned-panel-maximize)
+          (should (tuned-panel--maximized-p))
+          (tuned-quickfix-close)
+          (should-not (tuned-panel--maximized-p))
+          (should (= 0 (tuned-quickfix-tests--shown)))
+          (should (eq (window-buffer (selected-window)) source)))
+      (unless was-on (tuned-panel-mode -1))
+      (kill-buffer source))))
 
 (provide 'tuned-quickfix-tests)
 ;;; tuned-quickfix-tests.el ends here

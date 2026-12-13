@@ -46,3 +46,10 @@ Tuned.Spec.panel_no_tool_stays
 Tuned.Spec.panel_placeholder_only_alone
 Tuned.Spec.panel_an_editing_window_stays
 Tuned.Spec.panel_nothing_you_had_is_closed
+Tuned.Spec.quickfix_open_shows
+Tuned.Spec.quickfix_open_then_close
+Tuned.Spec.quickfix_search_round_trips
+Tuned.Spec.quickfix_the_list_is_stepped
+Tuned.Spec.quickfix_close_hides
+Tuned.Spec.quickfix_close_keeps_editing
+Tuned.Spec.quickfix_open_one_window
