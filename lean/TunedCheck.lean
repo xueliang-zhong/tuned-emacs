@@ -13,6 +13,7 @@ import Tuned.TmuxSync
 import Tuned.Modeline
 import Tuned.Gblame
 import Tuned.OrgBabelOutput
+import Tuned.WorkerSeed
 
 /-!
 # Executable checks for the pure models
@@ -40,6 +41,7 @@ per line and compare the output with the real Lisp function.  Commands:
 * `blame`    — porcelain lines joined with U+001F → records, oldest last
 * `orgtail`  — `<count>\t<text, newline as \\n>` → `<n>|` and the last lines
 * `orgformat`— `<n>\t<lines joined with U+001F>` → `<n>|` and the text, newline as `\\n`
+* `workerrow`— `<n>\t<s:text and i:number fields>` → `<0/1>`
 -/
 
 namespace Tuned.Check
@@ -362,6 +364,26 @@ def renderOrgFormat (line : String) : String :=
       | none => "?"
   | _ => "?"
 
+def parseWorkerValue (text : String) : Option Tuned.WorkerSeed.Value :=
+  if text.startsWith "s:" then
+    some (.str (String.ofList (text.toList.drop 2)))
+  else if text.startsWith "i:" then
+    ((String.ofList (text.toList.drop 2)).toInt?).map .int
+  else
+    none
+
+def renderWorkerRow (line : String) : String :=
+  match splitTabs line with
+  | [] => "?"
+  | count :: fields =>
+      match parseNat count with
+      | some n =>
+          let texts := if n = 0 then [] else fields.take n
+          match texts.mapM parseWorkerValue with
+          | some row => if Tuned.WorkerSeed.validRow row then "1" else "0"
+          | none => "?"
+      | none => "?"
+
 def readInput (args : List String) : IO String :=
   match args with
   | f :: _ => IO.FS.readFile f
@@ -440,6 +462,7 @@ def main (args : List String) : IO Unit := do
   | "blame" => runLines text fun line => IO.println (renderBlame line)
   | "orgtail" => runLines text fun line => IO.println (renderOrgTail line)
   | "orgformat" => runLines text fun line => IO.println (renderOrgFormat line)
+  | "workerrow" => runLines text fun line => IO.println (renderWorkerRow line)
   | "qfname" =>
       -- A name per line, its newlines written as a backslash and an n.
       runLines text fun line =>

@@ -260,4 +260,21 @@
 	"Tuned.OrgBabelOutput.parseFormat_formatLines" :spec
 	("Tuned.Spec.org_format_round_trip") :level "diff" :deps
 	("tuned-org-babel--format-lines") :fingerprint
-	"1d73e7e23ff1f58efba808685e115242bb4690d829cb2f10b98d8776e95f28c6"))
+	"1d73e7e23ff1f58efba808685e115242bb4690d829cb2f10b98d8776e95f28c6")
+ (:lisp "tuned-worker--valid-row-p" :lean "Tuned.WorkerSeed.validRow"
+	:theorem "Tuned.WorkerSeed.validRow_length" :spec
+	("Tuned.Spec.worker_valid_row_accepts"
+	 "Tuned.Spec.worker_valid_row_rejects_relative"
+	 "Tuned.Spec.worker_valid_row_length")
+	:level "diff" :deps ("tuned-worker--valid-row-p") :fingerprint
+	"dacb4efc6da77f0f0dfca6ee695bcc6545eae3a46882e2c7611866399beb5462")
+ (:lisp "tuned-worker-seed" :lean "Tuned.WorkerSeed.seed" :theorem
+	"Tuned.WorkerSeed.seedAux_preserves_mem" :spec
+	("Tuned.Spec.worker_seed_preserves_mem"
+	 "Tuned.Spec.worker_seed_added_le"
+	 "Tuned.Spec.worker_seed_ignores_invalid")
+	:level "spec" :deps
+	("tuned-worker-seed" "tuned-worker--valid-row-p"
+	 "tuned-worker--stamp")
+	:fingerprint
+	"a1d97a3b9866f40f32bcd2b5b5711ba6cc074af60d227ada6c2d6c0f3f0c076f"))

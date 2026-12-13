@@ -62,3 +62,9 @@ Tuned.Spec.org_tail_length_le
 Tuned.Spec.org_tail_is_suffix
 Tuned.Spec.org_tail_keeps_the_last
 Tuned.Spec.org_format_round_trip
+Tuned.Spec.worker_valid_row_accepts
+Tuned.Spec.worker_valid_row_rejects_relative
+Tuned.Spec.worker_valid_row_length
+Tuned.Spec.worker_seed_preserves_mem
+Tuned.Spec.worker_seed_added_le
+Tuned.Spec.worker_seed_ignores_invalid

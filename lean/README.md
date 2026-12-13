@@ -29,8 +29,8 @@ Each line of `traces.txt` is one queue operation trace (`pN` push, `qN` a
 synchronous push, `f` finish, `c` clear, `k` polite clear, `s` the stopped
 process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
-`typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail` or `orgformat`
-and one case per line.  The ERT tests write random traces/cases, run both the
+`typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`
+or `workerrow` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -74,6 +74,8 @@ equivalent -- the differential tests are for that.
 | `tuned-gblame--parse` | `Tuned.Gblame.parse` | `parse_complete` | diff |
 | `tuned-org-babel--tail` | `Tuned.OrgBabelOutput.tail` | `tail_is_suffix` | diff |
 | `tuned-org-babel--format-lines` | `Tuned.OrgBabelOutput.formatLines` | `parseFormat_formatLines` | diff |
+| `tuned-worker--valid-row-p` | `Tuned.WorkerSeed.validRow` | `validRow_length` | diff |
+| `tuned-worker-seed` | `Tuned.WorkerSeed.seed` | `seedAux_preserves_mem` | spec |
 
 | `tuned-modeline--parse-head` | `Tuned.Modeline.parseHead` | `parse_ref` | diff |
 | `tuned-modeline--text` | `Tuned.Modeline.escape` | `escape_is_drawn_literally` | diff |
@@ -165,6 +167,7 @@ mutation check.
 | `Tuned.TmuxSync` | `tuned-tmux--foreign-text`, `tuned-tmux--stale-p` | A paste is never empty, our own copy or a failed command's output, and is unaltered; a buffer with unsaved edits is never read again from disk. |
 | `Tuned.Gblame` | `tuned-gblame--pad`, `tuned-gblame--parse` | Padding reaches the requested columns without losing the text, and padding twice changes nothing.  A complete porcelain group reads back its line, hash, author and time; a tab line without a header and an input without any tab line produce no record, so a record is never invented. |
 | `Tuned.OrgBabelOutput` | `tuned-org-babel--tail`, `--format-lines` | The tail keeps at most `count` lines and is a suffix of the output, so the live redraw cannot invent, reorder or duplicate a line; when there is a line it keeps the output's last one.  A fixed-width block made by `--format-lines` parses back to exactly the lines it was written from, empty lines included. |
+| `Tuned.WorkerSeed` | `tuned-worker--valid-row-p`, `tuned-worker-seed` | A valid row has exactly five fields, three strings and two integers, and an absolute path; anything else is refused.  Seeding keeps every name already in the cache, adds at most one entry per offered row, and lets a wholly invalid file leave both the cache and the count unchanged. |
 | `Tuned.Modeline` | `tuned-modeline.el`, `tuned-spinner-mode-line-install` | A HEAD line gives back the branch that was written, or seven characters of a detached head; a name with `%` is drawn as it is; a wider window never shows less; through any order of the mode going on and off, loaders, major modes and Evil's copies, a buffer has at most one loader slot and a running loader is drawn (turning the mode off used to lose it, pinned by a theorem); the right part's list draws every element; a blended colour stays between its two colours. |
 
 ## Modeling notes

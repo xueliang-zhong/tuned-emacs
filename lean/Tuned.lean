@@ -35,5 +35,6 @@ import Tuned.PanelAdopt
 import Tuned.Quickfix
 import Tuned.Gblame
 import Tuned.OrgBabelOutput
+import Tuned.WorkerSeed
 
 import Tuned.Spec

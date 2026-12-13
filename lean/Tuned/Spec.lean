@@ -29,6 +29,7 @@ import Tuned.PanelAdopt
 import Tuned.Quickfix
 import Tuned.Gblame
 import Tuned.OrgBabelOutput
+import Tuned.WorkerSeed
 
 namespace Tuned.Spec
 
@@ -82,6 +83,50 @@ theorem org_format_round_trip (lines : List (List Char))
     Tuned.OrgBabelOutput.parseFormat (Tuned.OrgBabelOutput.formatLines lines) =
       some lines :=
   Tuned.OrgBabelOutput.parseFormat_formatLines lines h
+
+/-! ## The worker documentation cache -/
+
+theorem worker_valid_row_accepts (row : Tuned.WorkerSeed.Row)
+    (h : Tuned.WorkerSeed.isAbsolute row.path = true) :
+    Tuned.WorkerSeed.validRow
+      [.str row.name, .str row.doc, .str row.path,
+       .int row.mtime, .int row.size] = true :=
+  Tuned.WorkerSeed.validRow_accepts row h
+
+theorem worker_valid_row_rejects_relative (name doc path : String) (mtime size : Int)
+    (h : Tuned.WorkerSeed.isAbsolute path = false) :
+    Tuned.WorkerSeed.validRow
+      [.str name, .str doc, .str path, .int mtime, .int size] = false :=
+  Tuned.WorkerSeed.validRow_rejects_relative name doc path mtime size h
+
+theorem worker_valid_row_length (row : List Tuned.WorkerSeed.Value)
+    (h : Tuned.WorkerSeed.validRow row = true) :
+    row.length = 5 :=
+  Tuned.WorkerSeed.validRow_length row h
+
+theorem worker_seed_preserves_mem (known : String → Bool)
+    (stampOk : String → Int → Int → Bool)
+    (rows : List (List Tuned.WorkerSeed.Value)) (added : Nat)
+    (cache : Tuned.WorkerSeed.Cache) (name : String)
+    (h : Tuned.WorkerSeed.mem name cache = true) :
+    Tuned.WorkerSeed.mem name
+      (Tuned.WorkerSeed.seedAux known stampOk rows added cache).2 = true :=
+  Tuned.WorkerSeed.seedAux_preserves_mem known stampOk rows added cache name h
+
+theorem worker_seed_added_le (known : String → Bool)
+    (stampOk : String → Int → Int → Bool)
+    (rows : List (List Tuned.WorkerSeed.Value))
+    (cache : Tuned.WorkerSeed.Cache) :
+    (Tuned.WorkerSeed.seed known stampOk rows cache).1 ≤ rows.length :=
+  Tuned.WorkerSeed.seed_added_le known stampOk rows cache
+
+theorem worker_seed_ignores_invalid (known : String → Bool)
+    (stampOk : String → Int → Int → Bool)
+    (rows : List (List Tuned.WorkerSeed.Value)) (added : Nat)
+    (cache : Tuned.WorkerSeed.Cache)
+    (h : ∀ row ∈ rows, Tuned.WorkerSeed.toRow row = none) :
+    Tuned.WorkerSeed.seedAux known stampOk rows added cache = (added, cache) :=
+  Tuned.WorkerSeed.seedAux_ignores_invalid known stampOk rows added cache h
 
 /-! ## Async queue -/
 

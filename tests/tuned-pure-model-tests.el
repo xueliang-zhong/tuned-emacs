@@ -26,6 +26,7 @@
 (require 'tuned-panel)
 (require 'tuned-git-commands)
 (require 'tuned-org-babel-async)
+(require 'tuned-worker)
 ;; tuned-home turns recentf on, which reads and, at exit, writes its save
 ;; file.  Point it at a temporary file so the tests never touch the real list.
 (defvar recentf-save-file)
@@ -385,6 +386,34 @@ The caller must delete the file."
         (push (format "%d\t%s" (length lines) (string-join lines "\x1f")) cases)
         (push (tuned-pure-model--org-format lines) expected)))
     (tuned-pure-model--compare "orgformat" (nreverse cases) (nreverse expected))))
+
+;;; The worker row shape
+
+(defun tuned-pure-model--worker-token (value)
+  "Encode VALUE as the Lean checker's field."
+  (if (stringp value)
+      (concat "s:" value)
+    (format "i:%d" value)))
+
+(ert-deftest tuned-pure-model-worker-row-agrees ()
+  "The Lean row validator accepts exactly what the Lisp accepts."
+  (tuned-pure-model--assert-source 'tuned-worker)
+  (let ((state tuned-pure-model--seed)
+        (pool '("/a" "/a/b" "a" "" "x y" 0 1 -2))
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 360)
+      (let (row)
+        (dotimes (_ (mod (car (tuned-pure-model--next state)) 7))
+          (let ((step (tuned-pure-model--pick pool state)))
+            (push (car step) row)
+            (setq state (cdr step))))
+        (setq row (nreverse row))
+        (push (format "%d\t%s" (length row)
+                      (mapconcat #'tuned-pure-model--worker-token row "\t"))
+              cases)
+        (push (if (tuned-worker--valid-row-p row) "1" "0") expected)))
+    (tuned-pure-model--compare "workerrow" (nreverse cases) (nreverse expected))))
 
 ;;; Recent files
 
