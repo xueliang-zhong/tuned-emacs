@@ -216,29 +216,32 @@ would be whole sentences, and in buffers larger than
 (declare-function tuned-scratch-buffer "tuned-scratch-buffer" ())
 
 ;; ============================================================
-;; org-indent spinner - a single dot after org-indent's lighter while it works
+;; org-indent spinner - a single dot after the buffer name while it works
 ;; ============================================================
 ;; org-indent initializes a buffer in idle slices (see `org-indent-agent-active-delay'
 ;; in config.el).  While a buffer is still on its list, a single-dot spinner
-;; follows the lighter in the minor-mode list, so the work is visible.
+;; is its `tuned-modeline-busy' mark, so the work is visible.
 ;; Spinner animation for the loaders: 'random (a different one each start), 'auto (dot wave), 'dots, 'pacman, 'bounce, 'spin, 'ascii.
 (defvar tuned-spinner-style)
 (setq tuned-spinner-style 'random)
 (defvar org-indent-agentized-buffers)
 
-(defvar-local xueliang-org-indent--glyph nil
-  "Single-dot spinner frame shown after org-indent's lighter, or nil.")
+(defvar org-indent-mode)
+(defvar tuned-modeline-busy)
 
 (defun xueliang-org-indent--draw (frame)
-  "Show FRAME after org-indent's lighter; nil clears it."
-  (setq xueliang-org-indent--glyph frame)
+  "Make FRAME this buffer's busy mark in the mode line; nil clears it."
+  (setq-local tuned-modeline-busy frame)
   (force-mode-line-update))
 
 (defun xueliang-org-indent--around (original buffer delay)
   "Run ORIGINAL on BUFFER for DELAY, with a spinner while org-indent is busy."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
-      (unless (tuned-spinner-running-p nil #'xueliang-org-indent--draw)
+      ;; With the mode off org-indent indexes nothing, yet keeps the buffer
+      ;; on its list: a spinner started then would never stop.
+      (when (and org-indent-mode
+                 (not (tuned-spinner-running-p nil #'xueliang-org-indent--draw)))
         (tuned-spinner-start #'xueliang-org-indent--draw
                           :frames tuned-spinner-one-dot-frames
                           :interval tuned-spinner-one-dot-interval))))
@@ -249,18 +252,16 @@ would be whole sentences, and in buffers larger than
         (unless (memq buffer org-indent-agentized-buffers)
           (tuned-spinner-stop nil #'xueliang-org-indent--draw))))))
 
+(defun xueliang-org-indent--stop ()
+  "Stop the spinner when `org-indent-mode' goes off: no later slice would."
+  (unless org-indent-mode
+    (tuned-spinner-stop nil #'xueliang-org-indent--draw)))
+
 (defun xueliang-org-indent-spinner-install ()
-  "Advise org-indent's buffer initialization and extend its lighter with the spinner."
+  "Show a spinner while org-indent initializes a buffer."
   (require 'tuned-spinner)
   (advice-add 'org-indent-initialize-buffer :around #'xueliang-org-indent--around)
-  (let* ((entry (assq 'org-indent-mode minor-mode-alist))
-         (lighter (cadr entry)))
-    (when entry
-      (setcdr entry
-              (list `(:eval (concat ,lighter
-                                    (if xueliang-org-indent--glyph
-                                        (concat " " xueliang-org-indent--glyph)
-                                      ""))))))))
+  (add-hook 'org-indent-mode-hook #'xueliang-org-indent--stop))
 
 ;; ============================================================
 ;; Big org files skip folding at startup

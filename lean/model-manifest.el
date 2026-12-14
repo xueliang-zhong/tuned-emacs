@@ -171,7 +171,7 @@
 	("Tuned.Spec.modeline_all_drawn") :level "spec" :deps
 	("tuned-modeline--render" "tuned-modeline--align")
 	:fingerprint
-	"40d4ef273cf630796732c4f8d3ba1c3998f0a484928643e6eae77bebd19abcf8")
+	"8d53e48ae033007621b8799e770b91b85ead1b9f8c055df9534cfc841b9e6cbf")
  (:lisp "tuned-modeline--blend" :lean "Tuned.Modeline.blend" :theorem
 	"Tuned.Modeline.blend_between" :spec
 	("Tuned.Spec.modeline_blend_between") :level "spec" :deps
@@ -355,7 +355,7 @@
 	 "tuned-modeline--render" "tuned-modeline--branch-section"
 	 "tuned-modeline--number")
 	:fingerprint
-	"433a46407c030ef43549a3980208f44eab55bf4b166732d1e51dcd7ef39430d0")
+	"4fa1d70ebce2fb2b5ca98bf499e498ef4dab6b23a5a392b1876ee125bf71e8f7")
  (:lisp "tuned-jobs--format-age" :lean "Tuned.JobsAge.ageShownFixed"
 	:theorem "Tuned.JobsAge.fixed_seconds_below_sixty" :spec
 	("Tuned.Spec.jobs_age_fixed_seconds_below_sixty"
@@ -523,4 +523,24 @@
 	 "xueliang-eshell-popup" "my-toggle-shell" "my-toggle-files"
 	 "my-toggle-tags" "my-toggle-git-status")
 	:fingerprint
-	"1e75f1dcd9041c7a705dd98b7793edb92d2bf1c6efd607894ef15aa5639b660c"))
+	"1e75f1dcd9041c7a705dd98b7793edb92d2bf1c6efd607894ef15aa5639b660c")
+ (:lisp "xueliang-org-indent--around" :lean "Tuned.ModelineBusy.fixed"
+	:theorem "Tuned.ModelineBusy.fixed_honest" :spec
+	("Tuned.Spec.busy_disable_leaves_it_spinning"
+	 "Tuned.Spec.busy_major_mode_spins_for_ever"
+	 "Tuned.Spec.busy_fixed_honest"
+	 "Tuned.Spec.busy_fixed_shows_unfinished")
+	:level "diff" :deps
+	("xueliang-org-indent--around" "xueliang-org-indent--stop"
+	 "xueliang-org-indent--draw" "xueliang-org-indent-spinner-install")
+	:fingerprint "778e75dc98ac4f334829c2e31ca024288ea6cccc008150212b0ac3c3ea984200")
+ (:lisp "tuned-modeline--marks" :lean "Tuned.ModelineBusy.lineEnd"
+	:theorem "Tuned.ModelineBusy.all_seen" :spec
+	("Tuned.Spec.busy_marks_all_seen"
+	 "Tuned.Spec.busy_marks_unchanged_when_it_fits"
+	 "Tuned.Spec.busy_marks_idle_is_today"
+	 "Tuned.Spec.busy_lighter_is_cut_off")
+	:level "diff" :deps
+	("tuned-modeline--marks" "tuned-modeline--render"
+	 "tuned-modeline--name" "tuned-modeline--columns")
+	:fingerprint "3d5cdcc1cab52cd7aa2c8186ef87c38e800a30f87e33c4181b832e989074a280"))

@@ -594,3 +594,24 @@ window.
 
 Not covered: a frame too narrow for one side panel even alone gets an error
 and no change.
+
+## 20. The org-indent spinner could run for ever
+
+`xueliang-org-indent--around` started the spinner for any live buffer and
+stopped it only when the buffer left `org-indent-agentized-buffers`.  Two
+sequences never got there:
+
+* `org-indent-mode` turned off during indexing: the buffer leaves the list
+  without another call to the advised function
+  (`Tuned.ModelineBusy.disable_leaves_it_spinning`);
+* a new major mode during indexing: the buffer stays on the list, and every
+  later slice leaves the spinner running
+  (`Tuned.ModelineBusy.major_mode_spins_for_ever`).
+
+Both were reproduced in batch Emacs.  Nothing showed it, because the dot was
+part of the ` Ind` lighter, which went with the mode; the timer kept running.
+
+Fixed: the advice starts the spinner only with the mode on, and
+`org-indent-mode-hook` stops it when the mode goes off
+(`Tuned.ModelineBusy.fixed_honest`).  The dot is now `tuned-modeline-busy`,
+whose room is set aside before the name's (`Tuned.ModelineBusy.all_seen`).

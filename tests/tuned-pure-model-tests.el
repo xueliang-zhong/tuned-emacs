@@ -782,28 +782,118 @@ model, and the buffer shows what inserting every diff would."
 ;;; Where the loader lands in the mode line
 
 (ert-deftest tuned-pure-model-modeline-columns-agree ()
-  "The columns before the end of the loader are those of the real mode line."
+  "The columns up to the end of the marks and the loader are the real line's."
   (tuned-pure-model--assert-source 'tuned-modeline)
   (let (cases expected)
     (dolist (width '(1 12 13 23 24 30 40 49 50 60 80 99 100 120 143 144 200))
       (dolist (branch '(0 4 16 17 32 40))
         (dolist (name '(3 12 21 80))
-          (with-temp-buffer
-            (rename-buffer (make-string name ?n) t)
-            (let ((tuned-modeline-icons nil)
-                  (tuned-modeline--branch (and (> branch 0) (make-string branch ?b)))
-                  (tuned-spinner-mode-line (make-string 12 ?s)))
-              (cl-letf (((symbol-function 'window-total-width) (lambda (&rest _) width))
-                        ((symbol-function 'mode-line-window-selected-p) (lambda () t)))
-                (let* ((parts (tuned-modeline--render))
-                       (block (string-width (nth 0 parts))))
-                  (push (format "%d\t%d\t%d\t%d\t0\t12\t0" width block branch
-                                (string-width (buffer-name)))
-                        cases)
-                  (push (number-to-string
-                         (apply #'+ (mapcar #'string-width (seq-take parts 4))))
-                        expected))))))))
+          (pcase-dolist (`(,loader ,busy ,narrow)
+                         '((0 nil nil) (12 nil nil) (0 "●" nil)
+                           (0 nil t) (12 "●" t)))
+            (with-temp-buffer
+              (rename-buffer (make-string name ?n) t)
+              (insert "a\nb\n")
+              (when narrow (narrow-to-region 1 3))
+              ;; The narrowing is not a change to save.
+              (set-buffer-modified-p nil)
+              (let ((tuned-modeline-icons nil)
+                    (tuned-modeline-busy busy)
+                    (tuned-modeline--branch
+                     (and (> branch 0) (make-string branch ?b)))
+                    (tuned-spinner-mode-line
+                     (and (> loader 0) (make-string loader ?s))))
+                (cl-letf (((symbol-function 'window-total-width)
+                           (lambda (&rest _) width))
+                          ((symbol-function 'mode-line-window-selected-p)
+                           (lambda () t)))
+                  (let* ((parts (tuned-modeline--render))
+                         (block (string-width (nth 0 parts))))
+                    (push (format "%d\t%d\t%d\t%d\t0\t%d\t%d\t%d\t0"
+                                  width block branch (string-width (buffer-name))
+                                  loader (if busy 2 0) (if narrow 7 0))
+                          cases)
+                    (push (number-to-string
+                           (apply #'+ (mapcar #'tuned-modeline--columns
+                                              (seq-take parts 5))))
+                          expected)))))))))
     (tuned-pure-model--compare "columns" (nreverse cases) (nreverse expected))))
+
+;;; The busy mark of an org buffer that is being indented
+
+(defun tuned-pure-model--load-org-indent-spinner ()
+  "Define the org-indent spinner from the configuration, without the rest."
+  (with-temp-buffer
+    (insert-file-contents
+     (expand-file-name "../configs/xueliang-config.el" tuned-pure-model--lean-dir))
+    (goto-char (point-min))
+    (condition-case nil
+        (while t
+          (let ((form (read (current-buffer))))
+            (when (and (eq (car-safe form) 'defun)
+                       (string-prefix-p "xueliang-org-indent"
+                                        (symbol-name (cadr form))))
+              (eval form t))))
+      (end-of-file nil))))
+
+(defun tuned-pure-model--busy-event (event)
+  "Do EVENT in this buffer, as the user or the agent of org-indent would."
+  (pcase event
+    ("enable" (org-indent-mode 1))
+    ("disable" (org-indent-mode -1))
+    ("major" (fundamental-mode))
+    (_ (when (memq (current-buffer) org-indent-agentized-buffers)
+         (cl-letf (((symbol-function 'org-indent-add-properties)
+                    (lambda (&rest _)
+                      (when (equal event "slice") (throw 'interrupt 1)))))
+           (org-indent-initialize-buffer (current-buffer) '(0 0 1000)))))))
+
+(ert-deftest tuned-pure-model-busy-mark-agrees ()
+  "The spinner runs when the model says so, after every event."
+  (require 'org)
+  (require 'org-indent)
+  (defvar org-indent-agentized-buffers)
+  (defvar org-indent-mode-hook)
+  (defvar org-indent-agent-timer)
+  (tuned-pure-model--load-org-indent-spinner)
+  (let ((state tuned-pure-model--seed)
+        (org-indent-mode-hook nil)
+        (org-indent-agentized-buffers nil)
+        (org-indent-agent-timer nil)
+        (cases nil)
+        (expected nil))
+    (unwind-protect
+        (progn
+          (xueliang-org-indent-spinner-install)
+          (dotimes (_ 200)
+            (with-temp-buffer
+              (let ((org-inhibit-startup t)) (org-mode))
+              (insert "* h\ntext\n")
+              (let (events states)
+                (dotimes (_ (1+ (mod (car (tuned-pure-model--next state)) 12)))
+                  (setq state (cdr (tuned-pure-model--next state)))
+                  (let ((event (nth (mod (/ state 17) 7)
+                                    '("enable" "enable" "disable" "slice"
+                                      "slice" "finish" "major"))))
+                    (push event events)
+                    (tuned-pure-model--busy-event event)
+                    (push (format "%d,%d,%d"
+                                  (if (bound-and-true-p org-indent-mode) 1 0)
+                                  (if (memq (current-buffer)
+                                            org-indent-agentized-buffers)
+                                      1 0)
+                                  (if (tuned-spinner-running-p
+                                       nil #'xueliang-org-indent--draw)
+                                      1 0))
+                          states)))
+                (tuned-spinner-stop)
+                (org-indent-mode -1)
+                (push (string-join (nreverse events) ",") cases)
+                (push (string-join (nreverse states) ";") expected)))))
+      (advice-remove 'org-indent-initialize-buffer #'xueliang-org-indent--around)
+      (when (timerp org-indent-agent-timer)
+        (cancel-timer org-indent-agent-timer)))
+    (tuned-pure-model--compare "busy" (nreverse cases) (nreverse expected))))
 
 ;;; Models that had no differential test
 

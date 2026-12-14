@@ -11,6 +11,7 @@ import Tuned.TermSession
 import Tuned.TmuxNav
 import Tuned.TmuxSync
 import Tuned.Modeline
+import Tuned.ModelineBusy
 import Tuned.Gblame
 import Tuned.TagbarRefresh
 import Tuned.LoadPathFilter
@@ -414,13 +415,34 @@ def renderLoader (line : String) : String :=
         (Tuned.Composition.Loader.start, ([] : List String))
       ";".intercalate out
 
-/-- `width, block, branch, name, mark, loader, icon` → the loader's end. -/
+/-- `width, block, branch, name, mark, loader, busy, narrow, icon` → the end
+of the loader and the marks. -/
 def renderColumns (line : String) : String :=
   match (splitTabs line).mapM String.toNat? with
-  | some [width, block, branch, name, mark, loader, icon] =>
-      toString (Tuned.Composition.Width.Design.loaderEnd
-        ⟨block, branch, name, mark, loader, icon⟩ width)
+  | some [width, block, branch, name, mark, loader, busy, narrow, icon] =>
+      toString (Tuned.ModelineBusy.lineEnd
+        ⟨⟨block, branch, name, mark, loader, icon⟩, busy, narrow⟩ width)
   | _ => "?"
+
+/-- Events of one org buffer → `mode listed spinning` after each. -/
+def renderBusy (line : String) : String :=
+  let parse : String → Option Tuned.ModelineBusy.Event
+    | "enable" => some .enable
+    | "disable" => some .disable
+    | "slice" => some (.slice false)
+    | "finish" => some (.slice true)
+    | "major" => some .major
+    | _ => none
+  let bit (b : Bool) := if b then "1" else "0"
+  match (line.splitOn ",").mapM parse with
+  | none => "?"
+  | some events =>
+      let (_, out) := events.foldl
+        (fun (b, out) event =>
+          let next := Tuned.ModelineBusy.fixed event b
+          (next, out ++ [s!"{bit next.mode},{bit next.listed},{bit next.spinning}"]))
+        (Tuned.ModelineBusy.start, ([] : List String))
+      ";".intercalate out
 
 /-! Fields are separated by tabs, list items by U+001F, and a newline or a
 tab inside a field is written `\n` or `\t`. -/
@@ -863,6 +885,7 @@ def main (args : List String) : IO Unit := do
   | "helpcollect" => runLines text fun line => IO.println (renderCollect line)
   | "loader" => runLines text fun line => IO.println (renderLoader line)
   | "columns" => runLines text fun line => IO.println (renderColumns line)
+  | "busy" => runLines text fun line => IO.println (renderBusy line)
   | "age" => runLines text fun line => IO.println (renderAge line)
   | "diffpath" => runLines text fun line => IO.println (renderDiffPath line)
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)

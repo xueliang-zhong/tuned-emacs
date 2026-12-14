@@ -44,6 +44,7 @@ import Tuned.GitPorcelain
 import Tuned.GitShow
 import Tuned.SpellLocate
 import Tuned.Composition
+import Tuned.ModelineBusy
 import Tuned.GitStatusFlow
 import Tuned.PanelFill
 import Tuned.FunctionKeys
@@ -312,6 +313,51 @@ theorem comp_width_design_unchanged_when_it_fits (l : Tuned.Composition.Width.Li
     Tuned.Composition.Width.Design.branchColumns l width = Tuned.Composition.Width.branchColumns l width ∧
       Tuned.Composition.Width.Design.nameColumns l width = Tuned.Composition.Width.nameColumns l width :=
   Tuned.Composition.Width.Design.unchanged_when_it_fits l width h
+
+/-! ## The busy mark and `Narrow` -/
+
+theorem busy_disable_leaves_it_spinning :
+    ¬ Tuned.ModelineBusy.Honest (Tuned.ModelineBusy.run Tuned.ModelineBusy.now
+      [.enable, .slice false, .disable]) :=
+  Tuned.ModelineBusy.disable_leaves_it_spinning
+
+theorem busy_major_mode_spins_for_ever (n : Nat) :
+    (Tuned.ModelineBusy.run Tuned.ModelineBusy.now ([.enable, .major, .slice true] ++
+      List.replicate n (.slice true))).spinning = true :=
+  Tuned.ModelineBusy.major_mode_spins_for_ever n
+
+theorem busy_fixed_honest (events : List Tuned.ModelineBusy.Event) :
+    Tuned.ModelineBusy.Honest (Tuned.ModelineBusy.run Tuned.ModelineBusy.fixed events) :=
+  Tuned.ModelineBusy.fixed_honest events
+
+theorem busy_fixed_shows_unfinished (b : Tuned.ModelineBusy.Buffer)
+    (hl : b.listed = true) (hm : b.mode = true) :
+    (Tuned.ModelineBusy.fixed (.slice false) b).spinning = true :=
+  Tuned.ModelineBusy.fixed_shows_unfinished b hl hm
+
+theorem busy_marks_all_seen (l : Tuned.ModelineBusy.Line) (width : Nat)
+    (has : 0 < Tuned.ModelineBusy.reserved l)
+    (h : l.base.block + 1 + l.base.mark + Tuned.ModelineBusy.reserved l ≤ width) :
+    Tuned.ModelineBusy.lineEnd l width ≤ width :=
+  Tuned.ModelineBusy.all_seen l width has h
+
+theorem busy_marks_unchanged_when_it_fits (l : Tuned.ModelineBusy.Line) (width : Nat)
+    (h : Tuned.Composition.Width.LoaderSeen (Tuned.ModelineBusy.joined l) width) :
+    Tuned.Composition.Width.Design.branchColumns (Tuned.ModelineBusy.joined l) width
+        = Tuned.Composition.Width.branchColumns (Tuned.ModelineBusy.joined l) width ∧
+      Tuned.Composition.Width.Design.nameColumns (Tuned.ModelineBusy.joined l) width
+        = Tuned.Composition.Width.nameColumns (Tuned.ModelineBusy.joined l) width :=
+  Tuned.ModelineBusy.unchanged_when_it_fits l width h
+
+theorem busy_marks_idle_is_today (l : Tuned.ModelineBusy.Line) (width : Nat)
+    (hb : l.busy = 0) (hn : l.narrow = 0) :
+    Tuned.ModelineBusy.lineEnd l width
+      = Tuned.Composition.Width.Design.loaderEnd l.base width :=
+  Tuned.ModelineBusy.idle_is_today l width hb hn
+
+theorem busy_lighter_is_cut_off (lighter : Nat) :
+    60 < Tuned.Composition.Width.loaderEnd ⟨10, 16, 30, 0, 0, 2⟩ 60 + lighter :=
+  Tuned.ModelineBusy.lighter_is_cut_off lighter
 
 /-! ## Parsers and views -/
 

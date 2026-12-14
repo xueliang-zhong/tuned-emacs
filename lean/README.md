@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarrefresh`, `blamecomplete` or
-`statuslazy`, `loadpath` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `loadpath`, `columns`, `busy` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -107,6 +107,8 @@ equivalent -- the differential tests are for that.
 | `tuned-modeline--adopt` | `Tuned.Modeline.adopt` | `at_most_one_slot` | diff |
 | `tuned-modeline--render` | `Tuned.Modeline.draw` | `all_drawn` | spec |
 | `tuned-modeline--blend` | `Tuned.Modeline.blend` | `blend_between` | spec |
+| `tuned-modeline--marks` | `Tuned.ModelineBusy.lineEnd` | `all_seen` | diff |
+| `xueliang-org-indent--around` | `Tuned.ModelineBusy.fixed` | `fixed_honest` | diff |
 
 The fingerprints themselves are in `model-manifest.el`; the table is the
 human-readable view.  The completion entries also pin their callers:

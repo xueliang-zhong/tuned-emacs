@@ -8,19 +8,24 @@
 ;;; Commentary:
 ;; Flat blocks, as in Neovim's lualine:
 ;;
-;;   NORMAL | branch | name [+] loader ...     utf-8  os  type | Top | 1:49
+;;   NORMAL | branch | name [+] busy Narrow loader ...  utf-8  os  type | Top | 1:49
 ;;
 ;; The mode block and the branch take the colour of the Evil state; all
 ;; colours come from the theme that is on.  An unselected window shows its
-;; number, the name and the position only, dimmed.
+;; number, the name and the position, dimmed, with the marks and the loader.
+;;
+;; The line shows state, not features: no minor mode is named unless it is in
+;; `tuned-modeline-minor-modes'.  A buffer at work sets `tuned-modeline-busy';
+;; a narrowed one says so.
 ;;
 ;; Speed.  The mode line is drawn on nearly every command, in every window,
 ;; so drawing it does no I/O and calls no VC: the branch is read from
 ;; .git/HEAD when a file is visited, saved or shown, and kept in the buffer.
 ;; Position is left to the display engine (`%p', `%l', `%C').
 ;;
-;; The loader of `tuned-spinner' is part of the format, after the branch, so
-;; a narrow window does not cut it off.
+;; The marks and the loader of `tuned-spinner' are part of the format, after
+;; the name, and their room is set aside first, so a narrow window does not
+;; cut them off.
 ;;
 ;; `tuned-modeline-mode' turns it on; turning it off restores the old mode
 ;; line.
@@ -45,7 +50,7 @@
 Set t for a terminal whose font has them, nil for text only."
   :type '(choice (const auto) (const :tag "Yes" t) (const :tag "No" nil)))
 
-(defcustom tuned-modeline-minor-modes '(org-indent-mode)
+(defcustom tuned-modeline-minor-modes nil
   "Minor modes whose lighter is shown; the lighters of the others are not."
   :type '(repeat symbol))
 
@@ -273,6 +278,17 @@ Empty too when there is only one window: there is nothing to tell apart."
       (string-width (string-replace "%%" "%" construct))
     0))
 
+(defvar-local tuned-modeline-busy nil
+  "Mark of work going on in this buffer, a string, or nil.
+Every window that shows the buffer draws it, after the name.")
+
+(defun tuned-modeline--marks ()
+  "The busy mark and the note of a narrowed buffer, or an empty string.
+The note is not `%n': that measures two columns and draws as seven."
+  (concat (and tuned-modeline-busy
+               (concat " " (string-replace "%" "%%" tuned-modeline-busy)))
+          (and (buffer-narrowed-p) " Narrow")))
+
 (defun tuned-modeline--name (width &optional room)
   "The buffer name, cut to fit a window of WIDTH, and its state marks.
 ROOM, the columns this part may take, cuts the name further."
@@ -351,17 +367,21 @@ ROOM, the columns this part may take, cuts the name further."
 
 (defun tuned-modeline--render ()
   "The mode line of the window being drawn.
-The loader keeps its place in a narrow window: the name is cut to leave it
-room, and the branch goes when it no longer fits beside them."
-  (let ((width (window-total-width))
-        (loader (tuned-modeline--columns tuned-spinner-mode-line)))
+The marks and the loader keep their place in a narrow window: the name is
+cut to leave them room, and the branch goes when it no longer fits beside
+them."
+  (let* ((width (window-total-width))
+         (marks (tuned-modeline--marks))
+         (kept (+ (tuned-modeline--columns marks)
+                  (tuned-modeline--columns tuned-spinner-mode-line))))
     (if (not (mode-line-window-selected-p))
         ;; The name brings its own space: none is left without a number.
         (let ((number (string-trim-right (concat " " (tuned-modeline--number)))))
           (list number
                 (tuned-modeline--name
-                 width (and (> loader 0)
-                            (- width (string-width number) loader)))
+                 width (and (> kept 0)
+                            (- width (string-width number) kept)))
+                marks
                 tuned-spinner-mode-line
                 (tuned-modeline--align (list " %l:%C "))))
       (pcase-let* ((`(,kind . ,label) (tuned-modeline--state))
@@ -370,8 +390,8 @@ room, and the branch goes when it no longer fits beside them."
                    (state (propertize
                            (concat " " (tuned-modeline--number) label " ")
                            'face block))
-                   (room (and (> loader 0)
-                              (- width (string-width state) loader)))
+                   (room (and (> kept 0)
+                              (- width (string-width state) kept)))
                    (name (tuned-modeline--name width room))
                    (branch (tuned-modeline--branch-section section width)))
         (list
@@ -381,6 +401,7 @@ room, and the branch goes when it no longer fits beside them."
              ""
            branch)
          name
+         marks
          ;; The loader goes early, where a narrow window keeps it.
          tuned-spinner-mode-line
          (tuned-modeline--lighters)

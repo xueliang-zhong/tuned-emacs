@@ -185,7 +185,6 @@ show one element of the list and lose the rest."
     (let ((tuned-modeline-test--minor nil))
       (should-not (tuned-modeline--lighters)))))
 
-(provide 'tuned-modeline-tests)
 (ert-deftest tuned-modeline-loader-stays-in-a-narrow-window ()
   "A long branch and name never push the loader past the window's edge."
   (with-temp-buffer
@@ -201,7 +200,34 @@ show one element of the list and lose the rest."
             (let* ((parts (tuned-modeline--render))
                    (end (apply #'+ (mapcar #'tuned-modeline--columns
                                            (seq-take parts
-                                                     (if selected 4 3))))))
+                                                     (if selected 5 4))))))
               (should (<= end width)))))))))
 
+(ert-deftest tuned-modeline-names-no-minor-mode-by-default ()
+  "`org-indent-mode' and the rest stay out of the line."
+  (should-not (default-value 'tuned-modeline-minor-modes)))
+
+(ert-deftest tuned-modeline-shows-busy-and-narrow-in-every-window ()
+  "Both marks, selected or not, and nothing once the work and narrowing end."
+  (with-temp-buffer
+    (rename-buffer (make-string 60 ?n) t)
+    (insert "a\nb\n")
+    (let ((tuned-modeline--branch (make-string 40 ?b)))
+      (dolist (selected '(t nil))
+        (cl-letf (((symbol-function 'window-total-width) (lambda (&rest _) 40))
+                  ((symbol-function 'mode-line-window-selected-p)
+                   (lambda () selected)))
+          (setq tuned-modeline-busy "●")
+          (narrow-to-region 1 3)
+          (let* ((parts (tuned-modeline--render))
+                 (head (seq-take parts (if selected 4 3))))
+            (should (string-match-p " ● Narrow" (tuned-modeline-test--text head)))
+            (should (<= (apply #'+ (mapcar #'tuned-modeline--columns head)) 40)))
+          (setq tuned-modeline-busy nil)
+          (widen)
+          (should-not (string-match-p
+                       "●\\|Narrow"
+                       (tuned-modeline-test--text (tuned-modeline--render)))))))))
+
+(provide 'tuned-modeline-tests)
 ;;; tuned-modeline-tests.el ends here
