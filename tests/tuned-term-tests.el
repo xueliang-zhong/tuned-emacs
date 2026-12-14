@@ -163,7 +163,8 @@
                (prin1 (list (buffer-file-name (window-buffer))
                             (window-point)
                             (file-exists-p tuned-sk-restart-file)
-                            (tuned-sk-restore-restart))))))
+                            (tuned-sk-restore-restart)
+                            (and tuned-ready-time t))))))
       (unwind-protect
           (with-temp-buffer
             (with-temp-file file (insert "one\ntwo\nthree\n"))
@@ -176,7 +177,7 @@
             (goto-char (point-min))
             (let ((result (read (current-buffer))))
               (should (file-equal-p file (nth 0 result)))
-              (should (equal (cdr result) '(9 nil nil)))))
+              (should (equal (cdr result) '(9 nil nil t)))))
         (delete-directory home t)))))
 
 ;; A compile without Evil must not leave a call to one of its macros.

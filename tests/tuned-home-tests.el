@@ -67,6 +67,15 @@
         (should (string-match-p "Startup Time:\nEmacs started in 1\\.234 seconds[ \t\n]*\\'"
                                 (buffer-string)))))))
 
+(ert-deftest tuned-home-counts-the-start-until-the-keys-are-ready ()
+  "A terminal loads its keys after the first screen: the time includes that."
+  (tuned-home-test--with-recent nil
+    (let ((after-init-time (time-add before-init-time 0.04))
+          (tuned-ready-time (time-add before-init-time 0.25)))
+      (with-current-buffer (tuned-home)
+        (should (string-match-p "Emacs started in 0\\.250 seconds"
+                                (buffer-string)))))))
+
 (ert-deftest tuned-home-revert-redraws ()
   "`g' (revert) draws the screen again from the current recent files."
   (tuned-home-test--with-recent '("/tmp/first.txt")

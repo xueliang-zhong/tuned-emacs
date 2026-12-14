@@ -1198,7 +1198,9 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
   ;; SPC q r comes back to its file.  The keys load too late for the hooks
   ;; that do this in the full profile.
   (when (fboundp 'tuned-sk-restore-restart)
-    (tuned-protect "restart place" #'tuned-sk-restore-restart)))
+    (tuned-protect "restart place" #'tuned-sk-restore-restart))
+  ;; The start the home screen reports ends here, where typed keys are read.
+  (setq tuned-ready-time (current-time)))
 
 (defun xueliang-term-start ()
   "Set the terminal editor up.  The order is the order of the start."

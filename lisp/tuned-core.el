@@ -101,6 +101,11 @@ author's font and theme)."
 (defvar tuned-term-session nil
   "Non-nil when this start is the light terminal editor.  init.el sets it.")
 
+(defvar tuned-ready-time nil
+  "When the keys could first be used, if that was after `after-init-time'.
+The terminal editor loads them after its first screen and sets this; the
+home screen then counts the start up to here.")
+
 (defun tuned-term-session-p (display daemon batch switch)
   "Non-nil when this start should load the light terminal editor.
 DISPLAY is `initial-window-system', DAEMON is (daemonp), BATCH is
