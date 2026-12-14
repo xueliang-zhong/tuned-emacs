@@ -1,10 +1,9 @@
 ;;; tuned-config-parity-tests.el --- the window and terminal configs agree -*- lexical-binding: t; -*-
 
-;; The last test loads configs/xueliang-config.el and
-;; configs/xueliang-term-config.el in two child Emacs, writes down what each
-;; does (tests/tuned-parity-kit.el) and fails on any difference that is not
-;; listed below with its reason.  They are the author's configurations, so it
-;; needs the author's packages and Crafted, and is skipped without them.
+;; The last test loads configs/xueliang-config.el in two child Emacs, as a
+;; window and as a terminal, writes down what each does
+;; (tests/tuned-parity-kit.el) and fails on any difference that is not listed
+;; below with its reason.  It is the author's configuration, so it needs the author's packages and Crafted, and is skipped without them.
 
 ;;; Code:
 
@@ -27,7 +26,7 @@
     (("evil-window-up" . "tuned-tmux-up"))
     (("evil-window-down" . "tuned-tmux-down"))
     (("evil-window-next" . "tuned-tmux-next"))
-    ;; A terminal does not send ESC by itself, so the terminal config makes
+    ;; A terminal does not send ESC by itself, so the terminal editor makes
     ;; it leave the prompt, as Vim does.
     (("-" . "abort-recursive-edit"))
     ;; F2 turns on pyim, which is not loaded in a terminal: there the

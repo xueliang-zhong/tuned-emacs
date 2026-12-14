@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Loaded by xueliang-config.el and by xueliang-term-config.el, so typing
+;; Loaded by xueliang-config.el in a window and in a terminal, so typing
 ;; does the same thing in both: the Evil settings and keys, the minibuffer
 ;; keys, history, and what happens on save.  `xueliang-editing-setup' needs
 ;; Evil loaded.  What only one of them can do stays in that file.

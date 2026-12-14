@@ -10,13 +10,15 @@
 ;; Off for now, in a window and in a terminal alike.
 (tuned-disable-native-compilation)
 
-;; `emacs -nw' is the light terminal editor in configs/, and nothing below
-;; loads: no Crafted, no package activation, no modules.  TUNED_TERM=0 asks
+;; `emacs -nw' is the light terminal editor, the last section of
+;; configs/xueliang-config.el, and nothing below loads: no Crafted, no package activation, no modules.  TUNED_TERM=0 asks
 ;; for the full profile.
 (if (tuned-term-session-p initial-window-system (daemonp) noninteractive
                           (getenv "TUNED_TERM"))
-    (tuned-load-file (expand-file-name "configs/xueliang-term-config" tuned-root)
-                     "xueliang-term-config.el")
+    (progn
+      (setq tuned-term-session t)
+      (tuned-load-file (expand-file-name "configs/xueliang-config" tuned-root)
+                       "xueliang-config.el"))
 
   ;; Every load below goes through `tuned-load-module', `tuned-load-file' or
   ;; `tuned-protect': a broken module or user file is recorded and startup

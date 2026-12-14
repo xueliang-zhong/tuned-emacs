@@ -52,7 +52,9 @@
                      user-emacs-directory ,(file-name-as-directory home)
                      package-user-dir ,packages)
                (require 'tuned-core)
-               (load (expand-file-name "configs/xueliang-term-config" tuned-root)
+               (setq tuned-term-session t
+                     load-prefer-newer t)
+               (load (expand-file-name "configs/xueliang-config" tuned-root)
                      nil t)
                (prin1
                 (list :failures tuned-load-failures
@@ -136,7 +138,9 @@
                      user-emacs-directory ,(file-name-as-directory home)
                      package-user-dir ,packages)
                (require 'tuned-core)
-               (load (expand-file-name "configs/xueliang-term-config" tuned-root)
+               (setq tuned-term-session t
+                     load-prefer-newer t)
+               (load (expand-file-name "configs/xueliang-config" tuned-root)
                      nil t)
                (find-file ,file)
                (goto-char 9)

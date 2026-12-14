@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; Loaded by xueliang-config.el and by xueliang-term-config.el, so the two
+;; Loaded by xueliang-config.el in a window and in a terminal, so the two
 ;; have the same keys.  The Spacemacs-position keys are in
 ;; lisp/tuned-key-bindings.el, which must be loaded before
 ;; `xueliang-leader-setup' is called.

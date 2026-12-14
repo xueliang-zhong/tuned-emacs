@@ -98,6 +98,9 @@ author's font and theme)."
   (dolist (function '(native-compile native-compile-async))
     (advice-add function :override #'ignore)))
 
+(defvar tuned-term-session nil
+  "Non-nil when this start is the light terminal editor.  init.el sets it.")
+
 (defun tuned-term-session-p (display daemon batch switch)
   "Non-nil when this start should load the light terminal editor.
 DISPLAY is `initial-window-system', DAEMON is (daemonp), BATCH is
