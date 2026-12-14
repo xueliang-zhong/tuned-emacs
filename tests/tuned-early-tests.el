@@ -125,5 +125,24 @@
               (should (load "tuned-y" t t)))))
       (delete-directory root t))))
 
+;; The model is lean/Tuned/StartupLoads.lean: a call loads nothing, and
+;; `comp-run', whoever loads it, does not bring the compiler back.
+(ert-deftest tuned-early-native-compile-queue-loads-no-compiler ()
+  (let ((lisp (file-name-directory (locate-library "tuned-early")))
+        (form '(progn
+                 (setq load-prefer-newer t)
+                 (require 'tuned-early)
+                 (native--compile-async nil)
+                 (prin1 (featurep 'comp-run))
+                 (require 'comp-run)
+                 (prin1 (and (advice-member-p #'ignore 'native--compile-async) t))
+                 (prin1 (native--compile-async "no-such-file.el")))))
+    (with-temp-buffer
+      (should (zerop (call-process
+                      (expand-file-name invocation-name invocation-directory)
+                      nil (list t nil) nil "-Q" "--batch" "-L" lisp
+                      "--eval" (prin1-to-string form))))
+      (should (equal (buffer-string) "niltnil")))))
+
 (provide 'tuned-early-tests)
 ;;; tuned-early-tests.el ends here

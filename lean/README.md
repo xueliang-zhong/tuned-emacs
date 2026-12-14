@@ -109,6 +109,9 @@ equivalent -- the differential tests are for that.
 | `tuned-modeline--blend` | `Tuned.Modeline.blend` | `blend_between` | spec |
 | `tuned-modeline--marks` | `Tuned.ModelineBusy.lineEnd` | `all_seen` | diff |
 | `xueliang-org-indent--around` | `Tuned.ModelineBusy.fixed` | `fixed_honest` | diff |
+| `tuned-early--silence-native-queue` | `Tuned.StartupLoads.install` | `both_never_compiles` | spec |
+| `xueliang-editing-setup` | `Tuned.StartupLoads.start` | `y_to_eol` | spec |
+| `xueliang-term-completion` | `Tuned.StartupLoads.enable` | `setq_then_enable` | spec |
 
 The fingerprints themselves are in `model-manifest.el`; the table is the
 human-readable view.  The completion entries also pin their callers:

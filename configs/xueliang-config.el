@@ -889,6 +889,7 @@ built-in mode such as `text-mode' costs nothing and is kept."
 (defvar evil-want-integration)
 (defvar evil-respect-visual-line-mode)
 (defvar evil-want-C-i-jump)
+(defvar evil-want-Y-yank-to-eol)
 (defvar evil-undo-system)
 (defvar evil-intercept-esc)
 (defvar ivy-minibuffer-map)
@@ -1043,7 +1044,9 @@ built-in mode such as `text-mode' costs nothing and is kept."
 ;; Evil and the keys
 ;; ============================================================
 ;; The same start as Crafted gives the full profile.
-(setq evil-want-keybinding nil
+;; Evil reads this as it loads (see `xueliang-editing-setup').
+(setq evil-want-Y-yank-to-eol t
+      evil-want-keybinding nil
       evil-want-integration t
       evil-want-C-i-jump nil            ; TAB indents, as in the full profile
       evil-respect-visual-line-mode t
@@ -1058,8 +1061,10 @@ The menu opens by itself two characters into a word; C-n, C-p and TAB move
 in it; its insert-state keys are in `xueliang-editing-setup'."
   (require 'tuned-completion)
   (setq tuned-completion-tab-fallback #'xueliang-tab-indent)
-  (setopt tuned-completion-style 'prefix
-          tuned-completion-auto-prefix 2)
+  ;; `setq', not `setopt', which loads Customize: the mode installs the
+  ;; style's hook.
+  (setq tuned-completion-style 'prefix
+        tuned-completion-auto-prefix 2)
   (tuned-completion-mode 1))
 (defvar tuned-completion-tab-fallback)
 (defvar tuned-completion-style)
@@ -1105,7 +1110,6 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
     (autoload 'evilnc-comment-operator "evil-nerd-commenter-operator" nil t)
     ;; SPC n s: the full profile has Org loaded by now, a terminal on demand.
     (autoload 'org-narrow-to-subtree "org" nil t)
-    (tuned-protect "winner-mode" (lambda () (winner-mode 1)))
     ;; The home screen is SPC b h; a terminal starts in *scratch* or the file.
     (setq initial-buffer-choice nil)
     ;; SPC . and SPC o: the panels, as in the full profile.
@@ -1166,6 +1170,8 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
   (tuned-load-module 'tuned-quickfix)        ; :copen, [q, ]q
   (tuned-protect "global-auto-revert-mode"
                  (lambda () (global-auto-revert-mode 1)))
+  ;; winner.el loads Customize, so not before the first key.
+  (tuned-protect "winner-mode" (lambda () (winner-mode 1)))
   (tuned-protect "which-key-mode" (lambda () (which-key-mode 1)))
   (tuned-protect "repeat-mode" (lambda () (repeat-mode 1)))
   (xueliang-term-ivy)

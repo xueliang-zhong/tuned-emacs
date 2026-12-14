@@ -532,8 +532,10 @@
 	 "Tuned.Spec.busy_fixed_shows_unfinished")
 	:level "diff" :deps
 	("xueliang-org-indent--around" "xueliang-org-indent--stop"
-	 "xueliang-org-indent--draw" "xueliang-org-indent-spinner-install")
-	:fingerprint "778e75dc98ac4f334829c2e31ca024288ea6cccc008150212b0ac3c3ea984200")
+	 "xueliang-org-indent--draw"
+	 "xueliang-org-indent-spinner-install")
+	:fingerprint
+	"778e75dc98ac4f334829c2e31ca024288ea6cccc008150212b0ac3c3ea984200")
  (:lisp "tuned-modeline--marks" :lean "Tuned.ModelineBusy.lineEnd"
 	:theorem "Tuned.ModelineBusy.all_seen" :spec
 	("Tuned.Spec.busy_marks_all_seen"
@@ -543,4 +545,27 @@
 	:level "diff" :deps
 	("tuned-modeline--marks" "tuned-modeline--render"
 	 "tuned-modeline--name" "tuned-modeline--columns")
-	:fingerprint "3d5cdcc1cab52cd7aa2c8186ef87c38e800a30f87e33c4181b832e989074a280"))
+	:fingerprint
+	"3d5cdcc1cab52cd7aa2c8186ef87c38e800a30f87e33c4181b832e989074a280")
+ (:lisp "tuned-early--silence-native-queue" :lean
+	"Tuned.StartupLoads.install" :theorem
+	"Tuned.StartupLoads.both_never_compiles" :spec
+	("Tuned.Spec.startup_never_compiles"
+	 "Tuned.Spec.startup_calls_never_load"
+	 "Tuned.Spec.startup_advice_loads_on_a_call"
+	 "Tuned.Spec.startup_fset_compiles_after_a_load")
+	:level "spec" :deps ("tuned-early--silence-native-queue")
+	:fingerprint
+	"5262452ee921735e4fd8da95446feaf2038067036671d0dfa71a0d8802fa0b64")
+ (:lisp "xueliang-editing-setup" :lean "Tuned.StartupLoads.start"
+	:theorem "Tuned.StartupLoads.y_to_eol" :spec
+	("Tuned.Spec.startup_y_to_eol"
+	 "Tuned.Spec.startup_late_setq_loses_Y")
+	:level "spec" :deps ("xueliang-editing-setup") :fingerprint
+	"d2871103548079edfbf7bc12ab237326f71609c4f80b03f050a8aa3b0a56383a")
+ (:lisp "xueliang-term-completion" :lean "Tuned.StartupLoads.enable"
+	:theorem "Tuned.StartupLoads.setq_then_enable" :spec
+	("Tuned.Spec.startup_setq_then_enable"
+	 "Tuned.Spec.startup_enable_installs_the_hook")
+	:level "spec" :deps ("xueliang-term-completion") :fingerprint
+	"f1067aa21aa65c3de8a53cebaa195166bd3b206d2bffc85bbcbd9a387466267e"))

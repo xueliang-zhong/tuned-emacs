@@ -146,3 +146,11 @@ Tuned.Spec.busy_marks_all_seen
 Tuned.Spec.busy_marks_unchanged_when_it_fits
 Tuned.Spec.busy_marks_idle_is_today
 Tuned.Spec.busy_lighter_is_cut_off
+Tuned.Spec.startup_never_compiles
+Tuned.Spec.startup_calls_never_load
+Tuned.Spec.startup_advice_loads_on_a_call
+Tuned.Spec.startup_fset_compiles_after_a_load
+Tuned.Spec.startup_y_to_eol
+Tuned.Spec.startup_late_setq_loses_Y
+Tuned.Spec.startup_setq_then_enable
+Tuned.Spec.startup_enable_installs_the_hook

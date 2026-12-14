@@ -167,7 +167,15 @@ For `load-path-filter-function'."
 ;; Emacs loads a few of its own libraries before this file and queues them
 ;; for compilation then, whatever the settings say later; C runs the queue
 ;; through this function, which does not look at them.
-(advice-add 'native--compile-async :override #'ignore)
+(defun tuned-early--silence-native-queue ()
+  "Make the native compiler's queue do nothing, without loading the compiler.
+`native--compile-async' is an autoload here, and advice on an autoload waits
+for the load: the first call would load the compiler only to do nothing.  So
+`fset' it first.  The advice is for later: it survives `comp-run' defining
+the function again."
+  (fset 'native--compile-async #'ignore)
+  (advice-add 'native--compile-async :override #'ignore))
+(tuned-early--silence-native-queue)
 
 ;; Compiled packages are not portable across Emacs versions.
 (setq package-user-dir

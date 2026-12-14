@@ -52,7 +52,7 @@ so it is a dependency the model has to pin.")
 
 (defconst tuned-fingerprint--config-files
   '("../configs/xueliang-commands.el" "../configs/config.el"
-    "../configs/xueliang-config.el")
+    "../configs/xueliang-config.el" "../configs/xueliang-editing.el")
   "The files outside lisp/ whose definitions a model pins, relative to it.")
 
 (defun tuned-fingerprint--table (directory)

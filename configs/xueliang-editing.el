@@ -168,7 +168,11 @@ Safe to call again, after something else has bound the same keys."
         evil-motion-state-modes nil
         evil-shift-width 2
         evil-want-fine-undo t)          ; undo in small steps, not whole inserts
-  (customize-set-variable 'evil-want-Y-yank-to-eol t) ; Y yanks to end of line
+  ;; Y yanks to end of line.  A terminal sets this before Evil loads, and
+  ;; does without Customize; in a window Evil is loaded, and only the setter
+  ;; moves the key.
+  (unless (bound-and-true-p tuned-term-session)
+    (customize-set-variable 'evil-want-Y-yank-to-eol t))
   ;; * and # take the whole symbol: foo-bar is one word, not foo
   (setq-default evil-symbol-word-search t)
 

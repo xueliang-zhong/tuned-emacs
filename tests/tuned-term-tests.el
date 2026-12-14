@@ -58,12 +58,24 @@
                              (when (eq theme-fix-first 'never)
                                (setq theme-fix-first
                                      (featurep 'tuned-themes)))))
+               ;; Batch loads the rest at once: look just before it does,
+               ;; where the first typed key would be read.
+               (defvar customize-at-keys 'unseen)
+               (advice-add 'xueliang-term-load-rest :before
+                           (lambda ()
+                             (setq customize-at-keys (featurep 'cus-edit))))
                (setq tuned-term-session t
-                     load-prefer-newer t)
+                     load-prefer-newer t
+                     ;; A start runs .elc.  Loading source would expand the
+                     ;; window half's `setopt' and load Customize for that.
+                     macroexp--pending-eager-loads '(skip))
                (load (expand-file-name "configs/xueliang-config" tuned-root)
                      nil t)
                (prin1
                 (list :failures tuned-load-failures
+                      :customize-at-keys customize-at-keys
+                      :y (evil-get-command-property 'evil-yank-line :motion)
+                      :winner (bound-and-true-p winner-mode)
                       :evil (bound-and-true-p evil-mode)
                       :keys (length (tuned-leader--collect tuned-leader-map "SPC"))
                       :status (eq (keymap-lookup tuned-leader-map "g g")
@@ -117,6 +129,10 @@
             (let ((result (read (current-buffer))))
               (should-not (plist-get result :failures))
               (should (plist-get result :evil))
+              (should-not (plist-get result :customize-at-keys))
+              (should (eq (plist-get result :y)
+                          'evil-end-of-line-or-visual-line))
+              (should (plist-get result :winner))
               (should (plist-get result :status))
               (should-not (plist-get result :commands))
               (should (> (plist-get result :keys) 100))

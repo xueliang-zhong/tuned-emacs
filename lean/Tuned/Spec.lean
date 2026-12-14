@@ -48,6 +48,7 @@ import Tuned.ModelineBusy
 import Tuned.GitStatusFlow
 import Tuned.PanelFill
 import Tuned.FunctionKeys
+import Tuned.StartupLoads
 
 namespace Tuned.Spec
 
@@ -954,5 +955,41 @@ theorem fkeys_keep_other_windows (home : Tuned.FunctionKeys.Tool → Tuned.Funct
 theorem load_path_filter_finishes (loaded : Bool) (fuel : Nat) :
     Tuned.LoadPathFilter.depth true loaded (fuel + 2) true = some 1 :=
   Tuned.LoadPathFilter.guarded_finishes loaded fuel
+
+/-! ## What a start must not load -/
+
+theorem startup_never_compiles (es : List Tuned.StartupLoads.Event) :
+    (Tuned.StartupLoads.run .both es).compiled = false :=
+  Tuned.StartupLoads.both_never_compiles es
+
+theorem startup_calls_never_load (n : Nat) :
+    (Tuned.StartupLoads.run .both (List.replicate n .call)).loaded = false :=
+  Tuned.StartupLoads.both_calls_never_load n
+
+theorem startup_advice_loads_on_a_call :
+    (Tuned.StartupLoads.run .advice [.call]).loaded = true :=
+  Tuned.StartupLoads.advice_loads_on_a_call
+
+theorem startup_fset_compiles_after_a_load :
+    (Tuned.StartupLoads.run .fset [.load, .call]).compiled = true :=
+  Tuned.StartupLoads.fset_compiles_after_a_load
+
+theorem startup_y_to_eol (term : Bool) (n : Nat) :
+    (Tuned.StartupLoads.yRun (Tuned.StartupLoads.start term n)).toEol = true ∧
+    (Tuned.StartupLoads.yRun (Tuned.StartupLoads.start term n)).customizeLoaded = !term :=
+  Tuned.StartupLoads.y_to_eol term n
+
+theorem startup_late_setq_loses_Y :
+    (Tuned.StartupLoads.yRun [.loadEvil, .setq]).toEol = false :=
+  Tuned.StartupLoads.late_setq_loses_Y
+
+theorem startup_setq_then_enable (s : Tuned.StartupLoads.Style) :
+    Tuned.StartupLoads.enable (Tuned.StartupLoads.setqPrefix s) =
+      Tuned.StartupLoads.enable (Tuned.StartupLoads.setoptPrefix s) :=
+  Tuned.StartupLoads.setq_then_enable s
+
+theorem startup_enable_installs_the_hook (s : Tuned.StartupLoads.Style) :
+    (Tuned.StartupLoads.enable (Tuned.StartupLoads.setqPrefix s)).hook = true :=
+  Tuned.StartupLoads.enable_installs_the_hook s
 
 end Tuned.Spec
