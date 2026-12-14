@@ -505,7 +505,7 @@ otherwise it is popped up as before."
                        "\nStartup Time:")
   (fancy-splash-insert
    :face '(variable-pitch font-lock-comment-face italic)
-   (format "\nEmacs started in %.2f seconds\n"
+   (format "\nEmacs started in %.3f seconds\n"
            (float-time (time-subtract after-init-time before-init-time)))))
 
 ;; ============================================================

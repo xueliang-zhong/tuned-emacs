@@ -64,7 +64,7 @@
   (tuned-home-test--with-recent nil
     (let ((after-init-time (time-add before-init-time 1.234)))
       (with-current-buffer (tuned-home)
-        (should (string-match-p "Startup Time:\nEmacs started in 1\\.23 seconds[ \t\n]*\\'"
+        (should (string-match-p "Startup Time:\nEmacs started in 1\\.234 seconds[ \t\n]*\\'"
                                 (buffer-string)))))))
 
 (ert-deftest tuned-home-revert-redraws ()
