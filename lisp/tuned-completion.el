@@ -183,8 +183,8 @@ TAB itself, for example by expanding an Org structure template."
   :type '(choice (const :tag "None" nil) function))
 
 (defcustom tuned-completion-excluded-modes
-  '(eshell-mode tuned-async-eshell-mode comint-mode inferior-emacs-lisp-mode
-    shell-mode term-mode dired-mode)
+  '(eshell-mode comint-mode inferior-emacs-lisp-mode shell-mode
+    term-mode dired-mode)
   "Modes where completion never starts."
   :type '(repeat symbol))
 

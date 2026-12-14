@@ -46,7 +46,6 @@
 (declare-function tuned-panel-toggle-tool "tuned-panel")
 (declare-function evil-append-line "evil-commands")
 (declare-function tuned-eshell "tuned-eshell")
-(declare-function tuned-async-eshell "tuned-async-eshell")
 
 ;; Splits, project search and snippets are tuned-key-bindings' commands, which
 ;; every user has; these are the names my other code calls them by.
@@ -292,21 +291,11 @@ so opening it never deletes, reuses or replaces another window."
     (evil-next-line 1)
     (outline-up-heading 1 t) (org-sort-entries nil ?o)))
 
-(defun xueliang-async-eshell-open ()
-  "Open the async shell of the current file's directory, ready to type."
-  (interactive)
-  (xueliang-cd-current-dir)
-  (tuned-async-eshell)
-  (goto-char (point-max))
-  (evil-insert-state))
-
 (defun xueliang-eshell-popup ()
-  "Open my async shell in the current file's directory, or hide it.
-See `tuned-panel-toggle-tool'; the + page only opens.  SPC \=' still opens
-eshell itself."
+  "Open eshell in the current file's directory, or hide it.
+See `tuned-panel-toggle-tool'; the + page only opens."
   (interactive)
-  (tuned-panel-toggle-tool 'tuned-async-eshell-mode
-                           #'xueliang-async-eshell-open))
+  (tuned-panel-toggle-tool 'eshell-mode #'xueliang-eshell-open))
 
 (add-hook 'eshell-mode-hook #'xueliang-eshell-setup)
 

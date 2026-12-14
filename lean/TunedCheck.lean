@@ -30,12 +30,6 @@ import Tuned.Composition
 import Tuned.GitStatusFlow
 import Tuned.PanelFill
 import Tuned.FunctionKeys
-import Tuned.AsyncEshell
-import Tuned.AsyncEshellCall
-import Tuned.AsyncEshellRoute
-import Tuned.AsyncEshellWorld
-import Tuned.AsyncEshellScan
-import Tuned.AsyncEshellInput
 
 /-!
 # Executable checks for the pure models
@@ -68,12 +62,6 @@ per line and compare the output with the real Lisp function.  Commands:
 * `helpitems`— `<n>\t<titles and specs>` → `<n>|` and the flattened items
 * `workerseed`— `<known>\t<stamps>\t<cache>\t<rows>\t<names>` → `<added>|` and each name's doc
 * `helpcollect`— `<reserved>\t<maps>` → `<key>:<command>,...`
-* `eshell`   — tab-separated events →
-  `<blocks>|<running>|<queue>|<epoch>|<cwd>|<calls waiting>|<calls run>`
-* `route`    — `<lisp 0/1>\t<pipe 0/1>\t<user window builtin program text>...` → `worker` or `spawn`
-* `screen`   — pieces, tab separated, `n` for newline and `r` for return → the text
-* `chain`    — `<ok 0/1>\t<;|&|o><part>...` → `<part>\t<parts left>` or `none`
-* `scan`     — `<line, N for newline, T for tab>` → `<pos>:<kind>:<depth>,…|<comment positions>`
 * `fkeys`    — `<crowded 0/1>\t<tool>\t<windows>` → the windows after the press
 -/
 
@@ -819,114 +807,12 @@ def fkeyRun (line : String) : String :=
       | none => "bad case"
   | _ => "bad case"
 
-open Tuned.AsyncEshell Tuned.AsyncEshellCall in
-def eshellEvent (text : String) : Option Tuned.AsyncEshellCall.Event :=
-  match text.splitOn ":" with
-  | ["s", c] => some (.core (.submit c))
-  | ["o", e, i, t] =>
-      some (.core (.output (e.toNat?.getD 0) (i.toNat?.getD 0) t))
-  | ["d", e, i, d] =>
-      some (.core (.done (e.toNat?.getD 0) (i.toNat?.getD 0) d))
-  | ["c", e, i, n] => some (.call (e.toNat?.getD 0) (i.toNat?.getD 0) n)
-  | ["f"] => some .fire
-  | ["k", w] =>
-      some (.core (.stop (if w == "died" then .died else .interrupted)))
-  | _ => none
-
-open Tuned.AsyncEshell Tuned.AsyncEshellCall in
-def eshellRun (line : String) : String :=
-  -- The test offers `a` and `b`.
-  let shell := Tuned.AsyncEshellCall.run (fun n => n == "a" || n == "b")
-    (Tuned.AsyncEshellCall.init "/") ((splitTabs line).filterMap eshellEvent)
-  let s := shell.core
-  let status : Status → String
-    | .running => "running" | .ok => "ok" | .interrupted => "interrupted"
-    | .died => "died"
-  let blocks := String.intercalate ";" (s.blocks.map fun b =>
-    s!"{b.id},{String.join b.out},{status b.status}")
-  let running := match s.running with | some i => toString i | none => "-"
-  let queue := String.intercalate "," (s.queue.map fun q => toString q.1)
-  let waiting := String.intercalate "," shell.pending
-  let ran := String.intercalate "," shell.ran
-  s!"{blocks}|{running}|{queue}|{s.epoch}|{s.cwd}|{waiting}|{ran}"
-
-open Tuned.AsyncEshellRoute in
-def routeWord (bits : String) : Option Word :=
-  match bits.toList.map (· == '1') with
-  | [u, w, b, p, t] => some ⟨u, w, b, p, t⟩
-  | _ => none
-
-open Tuned.AsyncEshellRoute in
-def routeRun (line : String) : String :=
-  match splitTabs line with
-  | lisp :: pipe :: words =>
-      match route ⟨words.filterMap routeWord, lisp == "1", pipe == "1"⟩ with
-      | .worker => "worker"
-      | .spawn => "spawn"
-  | _ => "bad case"
-
-open Tuned.AsyncEshellWorld in
-def screenRun (line : String) : String :=
-  let decode (c : Char) := if c = 'n' then '\n' else if c = 'r' then '\r' else c
-  let s := (splitTabs line).foldl
-    (fun s piece => feed s (piece.toList.map decode)) blank
-  String.ofList ((text s).map fun c => if c = '\n' then 'n' else c)
-
-open Tuned.AsyncEshellWorld in
-def chainRun (line : String) : String :=
-  match splitTabs line with
-  | ok :: parts =>
-      let chain := parts.filterMap fun p =>
-        match p.toList with
-        | ';' :: r => some (Op.seq, String.ofList r)
-        | '&' :: r => some (Op.and, String.ofList r)
-        | 'o' :: r => some (Op.or, String.ofList r)
-        | _ => none
-      match next (ok == "1") chain with
-      | some (part, rest) => s!"{part}\t{rest.length}"
-      | none => "none"
-  | _ => "bad case"
-
-open Tuned.AsyncEshellScan in
-def scanRun (line : String) : String :=
-  let chars := line.toList.map fun c =>
-    if c = 'N' then '\n' else if c = 'T' then '\t' else c
-  -- Every case starts with `^`, so that an empty one is still a line.
-  let out := scan start 0 (chars.drop 1)
-  let kind : Kind → String
-    | .seq => "seq" | .and => "and" | .or => "or" | .pipe => "pipe"
-    | .amp => "amp"
-  String.intercalate "," (out.marks.map fun m => s!"{m.pos}:{kind m.kind}:{m.depth}")
-    ++ "|" ++ String.intercalate "," (out.comments.map toString)
-
-open Tuned.AsyncEshellInput in
-def keysRun (line : String) : String :=
-  -- Every case starts with `^`, so that no arguments is still a line.
-  let args := (line.toList.drop 1).map fun
-    | 'o' => Arg.option
-    | 'd' => Arg.dash
-    | 'D' => Arg.dashDash
-    | _ => Arg.file
-  if reads args then "1" else "0"
-
 def main (args : List String) : IO Unit := do
   let (command, rest) := match args with
     | c :: r => (c, r)
     | [] => ("", [])
   let text ← readInput rest
   match command with
-  | "eshell" =>
-      runLines text fun line => IO.println (eshellRun line)
-  | "route" =>
-      runLines text fun line => IO.println (routeRun line)
-  | "screen" =>
-      runLines text fun line => IO.println (screenRun line)
-  | "chain" =>
-      runLines text fun line => IO.println (chainRun line)
-  | "keys" =>
-      runLines text fun line => IO.println (keysRun line)
-  | "scan" =>
-      runLines text fun line => IO.println (scanRun line)
   | "fkeys" =>
       runLines text fun line => IO.println (fkeyRun line)
   | "truncate" =>

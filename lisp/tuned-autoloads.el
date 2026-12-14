@@ -10,22 +10,6 @@
 (register-definition-prefixes "tuned-async" '("tuned-async-"))
 
 
-;;; Generated autoloads from tuned-async-eshell.el
-
-(autoload 'tuned-async-eshell "tuned-async-eshell"
-"Show the async shell of the current folder, making one when there is none.
-With NEW, a prefix argument, always make one.  With `tuned-panel-mode' on
-the shell is a tab of the side panel, as `tuned-eshell' makes one.
-
-(fn &optional NEW)" t)
-(register-definition-prefixes "tuned-async-eshell" '("tuned-async-eshell-"))
-
-
-;;; Generated autoloads from tuned-async-eshell-worker.el
-
-(register-definition-prefixes "tuned-async-eshell-worker" '("tuned-async-eshell-worker-"))
-
-
 ;;; Generated autoloads from tuned-async-evaluate.el
 
 (autoload 'tuned-async-evaluate "tuned-async-evaluate"

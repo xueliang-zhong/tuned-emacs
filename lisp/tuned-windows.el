@@ -165,8 +165,7 @@ monitors are not source buffers."
                               'messages-buffer-mode 'tuned-jobs-mode
                               'tuned-jobs-log-mode
                               'tuned-native-compile-mode
-                              'tuned-package-install-mode 'eshell-mode
-                              'tuned-async-eshell-mode))
+                              'tuned-package-install-mode 'eshell-mode))
          (not (derived-mode-p 'special-mode))
          (or buffer-file-name
              (eq major-mode 'lisp-interaction-mode)
@@ -196,9 +195,8 @@ The named roles are `source', `git-status', `git-show', `dired',
        ((or (derived-mode-p 'tuned-dired-mode 'dired-mode)
             (string-prefix-p "*tuned-dired:" name))
         'dired)
-       ((or (derived-mode-p 'eshell-mode 'tuned-async-eshell-mode)
-            (string-prefix-p "*eshell" name)
-            (string-prefix-p "*async-eshell" name))
+       ((or (derived-mode-p 'eshell-mode)
+            (string-prefix-p "*eshell" name))
         'eshell)
        ((or (derived-mode-p 'tuned-lookup-mode)
             (string-prefix-p "*lookup: " name))
