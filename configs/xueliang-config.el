@@ -1267,17 +1267,12 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
                (or (seq-find (lambda (dir) (string-match-p "doom-themes" dir))
                              load-path)
                    data-directory))
-  ;; `load-theme' returns nil even when it works, so test for the error.
-  (condition-case nil
-      (progn
-        (load-theme 'doom-moonlight t)
-        ;; The theme boxes Customize's buttons with `:style none', which Emacs
-        ;; 31 rejects when the faces are declared: `winner-mode' failed on it.
-        (dolist (face '(custom-button custom-button-mouse custom-button-pressed
-                        custom-button-unraised custom-button-pressed-unraised))
-          (custom-theme-set-faces 'doom-moonlight
-                                  `(,face ((t :inverse-video t))))))
-    (error (load-theme 'wombat t)))
+  ;; On Emacs 31 a doom theme stops half way at a `:style none' box unless
+  ;; `tuned-themes' drops it.  A theme that fails is reported, not only
+  ;; replaced.
+  (tuned-load-module 'tuned-themes)
+  (unless (tuned-protect "theme" (lambda () (load-theme 'doom-moonlight t)))
+    (load-theme 'wombat t))
 
   (keymap-set minibuffer-local-map "<escape>" #'abort-recursive-edit)
   (with-eval-after-load 'ivy

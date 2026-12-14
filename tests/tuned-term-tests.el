@@ -52,6 +52,12 @@
                      user-emacs-directory ,(file-name-as-directory home)
                      package-user-dir ,packages)
                (require 'tuned-core)
+               (defvar theme-fix-first 'never)
+               (advice-add 'load-theme :before
+                           (lambda (&rest _)
+                             (when (eq theme-fix-first 'never)
+                               (setq theme-fix-first
+                                     (featurep 'tuned-themes)))))
                (setq tuned-term-session t
                      load-prefer-newer t)
                (load (expand-file-name "configs/xueliang-config" tuned-root)
@@ -69,6 +75,9 @@
                          "<f11>" "<f12>" "C-<f4>"))
                       :truncate (default-value 'truncate-lines)
                       :modeline (bound-and-true-p tuned-modeline-mode)
+                      ;; Without its fix a doom theme fails on a real terminal,
+                      ;; which batch Emacs does not show: the fix comes first.
+                      :theme-fix theme-fix-first
                       :completion
                       (list (bound-and-true-p tuned-completion-mode)
                             (bound-and-true-p tuned-completion-style)
@@ -121,6 +130,7 @@
               (should-not (plist-get result :keys-f))
               (should (plist-get result :truncate))
               (should (plist-get result :modeline))
+              (should (eq (plist-get result :theme-fix) t))
               (should-not (plist-get result :heavy))))
         (delete-directory home t)))))
 
