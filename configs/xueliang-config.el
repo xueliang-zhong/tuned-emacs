@@ -376,10 +376,10 @@ would be whole sentences, and in buffers larger than
         (ignore-errors (load-theme 'doom-tokyo-night t))))
 
   (when xueliang-linux-p
-    (or (ignore-errors (load-theme 'doom-moonlight t))
+    (or (ignore-errors (load-theme 'doom-tokyo-night t))
+        (ignore-errors (load-theme 'doom-moonlight t))
         (ignore-errors (load-theme 'doom-dark+ t))
-        (ignore-errors (load-theme 'spacemacs-dark t))
-        (ignore-errors (load-theme 'doom-tokyo-night t))))
+        (ignore-errors (load-theme 'spacemacs-dark t))))
 
   ;; Remove the muddy background strip behind comments in `spacemacs-dark'
   (set-face-attribute 'font-lock-comment-face nil :background 'unspecified)
@@ -1279,7 +1279,12 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
   ;; `tuned-themes' drops it.  A theme that fails is reported, not only
   ;; replaced.
   (tuned-load-module 'tuned-themes)
-  (unless (tuned-protect "theme" (lambda () (load-theme 'doom-moonlight t)))
+  (unless (tuned-protect "theme"
+                         (lambda ()
+                           (load-theme (if xueliang-linux-p
+                                           'doom-tokyo-night
+                                         'doom-moonlight)
+                                       t)))
     (load-theme 'wombat t))
 
   (keymap-set minibuffer-local-map "<escape>" #'abort-recursive-edit)
