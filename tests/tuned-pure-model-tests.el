@@ -2341,5 +2341,98 @@ that line without its newline.  Small caps make the search give up often."
       (kill-buffer b))
     (tuned-pure-model--compare "gutter" (nreverse cases) (nreverse expected))))
 
+;;; Where the Git keys put point
+
+(ert-deftest tuned-pure-model-land-agrees ()
+  "The Lean landing model and the status view's aim at a file agree.
+A file the status does not list gives `none': point is then at the top."
+  (tuned-pure-model--assert-source 'tuned-git-status)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 300)
+      (let (lists)
+        (dotimes (_ 3)
+          (let (names)
+            (dolist (name '("a" "b" "d/c" "d/"))
+              (let ((step (tuned-pure-model--next state)))
+                (setq state (cdr step))
+                (when (zerop (mod (/ (car step) 7) 3))
+                  (push name names))))
+            (push (nreverse names) lists)))
+        (pcase-let ((`(,untracked ,unstaged ,staged) (nreverse lists))
+                    (path (let ((step (tuned-pure-model--pick '("a" "b" "d/c") state)))
+                            (setq state (cdr step))
+                            (car step))))
+          (push (mapconcat #'identity
+                           (list path (string-join untracked ",")
+                                 (string-join unstaged ",") (string-join staged ","))
+                           "\t")
+                cases)
+          (with-temp-buffer
+            (setq tuned-git-status--expanded (make-hash-table :test #'equal))
+            (insert "Head:\n")
+            (cl-loop for (title status names) in
+                     `(("Untracked" untracked ,untracked)
+                       ("Unstaged" unstaged ,unstaged)
+                       ("Staged" staged ,staged))
+                     do (tuned-git-status--insert-files
+                         title status
+                         (mapcar (lambda (name) (cons "modified" name)) names)
+                         (make-hash-table :test #'equal)))
+            (tuned-git-status--aim-at-file path)
+            (tuned-git-status--apply-folds)
+            (tuned-git-status--restore-point)
+            (let ((section (tuned-git-status--section-at-point)))
+              (push (cond ((eq (plist-get section :kind) 'file)
+                           (format "%s:%s" (plist-get section :status)
+                                   (plist-get section :path)))
+                          ((= (point) (point-min)) "none")
+                          (t "a heading"))
+                    expected))))))
+    (tuned-pure-model--compare "land" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-next-hunk-agrees ()
+  "The Lean model and `tuned-git-gutter-next-hunk' stop on the same lines."
+  (tuned-pure-model--assert-source 'tuned-git-gutter)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 400)
+      (let (signs point)
+        (dotimes (line 12)
+          (let ((step (tuned-pure-model--pick '(nil nil add change delete) state)))
+            (setq state (cdr step))
+            (when (car step)
+              (push (cons line (car step)) signs))))
+        (setq signs (nreverse signs))
+        (let ((step (tuned-pure-model--next state)))
+          (setq state (cdr step)
+                point (mod (/ (car step) 7) 12)))
+        (push (format "%d\t%s" point
+                      (mapconcat (lambda (sign)
+                                   (format "%d:%c" (car sign)
+                                           (aref (symbol-name (cdr sign)) 0)))
+                                 signs ","))
+              cases)
+        (with-temp-buffer
+          (dotimes (_ 12) (insert "x\n"))
+          (setq tuned-git-gutter--overlays
+                (mapcar (lambda (sign)
+                          (goto-char (point-min))
+                          (forward-line (car sign))
+                          (let ((overlay (make-overlay (point) (1+ (point)))))
+                            (overlay-put overlay 'tuned-git-gutter-kind (cdr sign))
+                            overlay))
+                        signs))
+          (goto-char (point-min))
+          (forward-line point)
+          (push (condition-case nil
+                    (progn (tuned-git-gutter-next-hunk)
+                           (number-to-string (1- (line-number-at-pos))))
+                  (user-error "none"))
+                expected))))
+    (tuned-pure-model--compare "nexthunk" (nreverse cases) (nreverse expected))))
+
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

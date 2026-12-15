@@ -27,6 +27,7 @@ import Tuned.DiredPreview
 import Tuned.GitPorcelain
 import Tuned.GitShow
 import Tuned.GitGutter
+import Tuned.GitLanding
 import Tuned.SpellLocate
 import Tuned.Composition
 import Tuned.GitStatusFlow
@@ -795,6 +796,37 @@ def renderGutter (line : String) : String :=
     ";".intercalate hunks ++ "|" ++ ",".intercalate signs
   | _ => "?"
 
+/-- `path TAB untracked TAB unstaged TAB staged`, names joined by `,`. -/
+def renderLand (line : String) : String :=
+  let names (s : String) := if s.isEmpty then [] else s.splitOn ","
+  match line.splitOn "\t" with
+  | [path, u, m, s] =>
+    match Tuned.GitLanding.land path (Tuned.GitLanding.drawn (names u) (names m) (names s)) with
+    | some e =>
+      let status := match e.status with
+        | .untracked => "untracked"
+        | .unstaged => "unstaged"
+        | .staged => "staged"
+      s!"{status}:{e.path}"
+    | none => "none"
+  | _ => "?"
+
+/-- `point TAB line:kind,...`, the kind `a`, `c` or `d`. -/
+def renderNextHunk (line : String) : String :=
+  match line.splitOn "\t" with
+  | [point, signs] =>
+    let signs := (signs.splitOn ",").filterMap fun s =>
+      match s.splitOn ":" with
+      | [l, k] =>
+        let kind : Tuned.GitGutter.Kind :=
+          if k == "a" then .add else if k == "c" then .change else .delete
+        l.toNat?.map (·, kind)
+      | _ => none
+    match Tuned.GitLanding.next (point.toNat?.getD 0) signs with
+    | some l => toString l
+    | none => "none"
+  | _ => "?"
+
 def runLines (text : String) (f : String → IO Unit) : IO Unit := do
   for line in text.splitOn "\n" do
     if !line.isEmpty then
@@ -904,6 +936,8 @@ def main (args : List String) : IO Unit := do
   | "columns" => runLines text fun line => IO.println (renderColumns line)
   | "busy" => runLines text fun line => IO.println (renderBusy line)
   | "age" => runLines text fun line => IO.println (renderAge line)
+  | "land" => runLines text fun line => IO.println (renderLand line)
+  | "nexthunk" => runLines text fun line => IO.println (renderNextHunk line)
   | "gutter" => runLines text fun line => IO.println (renderGutter line)
   | "diffpath" => runLines text fun line => IO.println (renderDiffPath line)
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)

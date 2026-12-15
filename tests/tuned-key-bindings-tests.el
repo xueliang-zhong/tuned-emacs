@@ -156,5 +156,10 @@
   (should (eq (keymap-lookup tuned-leader-map "g h")
               #'tuned-git-gutter-next-hunk)))
 
+;; The file diff is the status view's, not Magit's.
+(ert-deftest tuned-key-bindings-spc-g-d-is-the-file-diff ()
+  (should (eq (keymap-lookup tuned-leader-map "g d")
+              #'tuned-git-status-file-diff)))
+
 (provide 'tuned-key-bindings-tests)
 ;;; tuned-key-bindings-tests.el ends here

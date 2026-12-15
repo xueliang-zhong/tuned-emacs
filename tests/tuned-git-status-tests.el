@@ -449,5 +449,83 @@ core, nothing leaves the screen or goes back, and it ends on the newest load."
     (goto-char (point-min))
     (should (equal "" (car (tuned-git-status-tests--highlight))))))
 
+;;; The diff of one file
+
+(ert-deftest tuned-git-status-file-diff-goes-to-the-file ()
+  "The file's diff is unfolded and point is on it, though others come first;
+a file with staged changes only is found too."
+  (skip-unless (executable-find "git"))
+  (let* ((repo (file-name-as-directory
+                (tuned-git-test-repo :modified 3 :untracked t)))
+         (process-environment (tuned-git-test--environment))
+         (vc-handled-backends nil)
+         (status nil))
+    (unwind-protect
+        (cl-flet ((diff-of (name)
+                    (with-current-buffer
+                        (find-file-noselect (expand-file-name name repo))
+                      (tuned-git-status-file-diff))
+                    (setq status (tuned-git-status--buffer-for-root repo))
+                    (tuned-git-test-wait-for-status status)
+                    (with-current-buffer status
+                      (let ((section (tuned-git-status--section-at-point)))
+                        (list (plist-get section :status)
+                              (plist-get section :path)
+                              (< (plist-get section :content-start)
+                                 (plist-get section :content-end))
+                              (tuned-git-status--expanded-p section))))))
+          (should (equal (diff-of "file-2.txt")
+                         '(unstaged "file-2.txt" t t)))
+          ;; Asked again with the status already drawn.
+          (tuned-git-test--run-ok repo "add" "file-1.txt")
+          (should (equal (diff-of "file-1.txt")
+                         '(staged "file-1.txt" t t))))
+      (dolist (buffer (buffer-list))
+        (when (or (eq buffer status)
+                  (and (buffer-file-name buffer)
+                       (file-in-directory-p (buffer-file-name buffer) repo)))
+          (kill-buffer buffer)))
+      (delete-directory repo t))))
+
+(ert-deftest tuned-git-status-file-diff-survives-a-refresh-and-finds-folders ()
+  "A refresh before the render keeps the aim; a file in a new folder is found
+at the folder; a file without changes leaves point at the top."
+  (skip-unless (executable-find "git"))
+  (let* ((repo (file-name-as-directory
+                (tuned-git-test-repo :modified 3 :untracked nil)))
+         (process-environment (tuned-git-test--environment))
+         (vc-handled-backends nil)
+         (status nil))
+    (unwind-protect
+        (cl-flet ((diff-of (name &optional refresh)
+                    (with-current-buffer
+                        (find-file-noselect (expand-file-name name repo))
+                      (tuned-git-status-file-diff))
+                    (setq status (tuned-git-status--buffer-for-root repo))
+                    ;; What the file watch does.
+                    (when refresh
+                      (with-current-buffer status
+                        (tuned-git-status t)))
+                    (tuned-git-test-wait-for-status status)
+                    (with-current-buffer status
+                      (if (= (point) (point-min))
+                          'top
+                        (plist-get (tuned-git-status--section-at-point) :path)))))
+          (make-directory (expand-file-name "new" repo))
+          (write-region "x\n" nil (expand-file-name "new/a.txt" repo) nil 'silent)
+          (should (equal (diff-of "file-2.txt" t) "file-2.txt"))
+          (should (equal (diff-of "new/a.txt") "new/"))
+          (should (eq (diff-of "file-5.txt") 'top)))
+      (dolist (buffer (buffer-list))
+        (when (or (eq buffer status)
+                  (and (buffer-file-name buffer)
+                       (file-in-directory-p (buffer-file-name buffer) repo)))
+          (kill-buffer buffer)))
+      (delete-directory repo t))))
+
+(ert-deftest tuned-git-status-file-diff-needs-a-file ()
+  (with-temp-buffer
+    (should-error (tuned-git-status-file-diff) :type 'user-error)))
+
 (provide 'tuned-git-status-tests)
 ;;; tuned-git-status-tests.el ends here

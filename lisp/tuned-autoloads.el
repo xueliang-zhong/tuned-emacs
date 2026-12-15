@@ -223,6 +223,12 @@ the upstream and `e' elsewhere.  `F' opens the pull menu, with the same keys.  `
 or shows the commit at point.
 
 (fn &optional NO-DISPLAY)" t)
+(autoload 'tuned-git-status-file-diff "tuned-git-status"
+"Show the Git status at the changes of the file in this buffer.
+Its diffs are unfolded and point goes to the unstaged one, else the staged
+one, where `s', `u', `X' and `RET' act on a hunk.  A file in a new folder is
+found at the folder.  A file without changes is not listed: point goes to
+the top." t)
 (register-definition-prefixes "tuned-git-status" '("tuned-git-status-"))
 
 

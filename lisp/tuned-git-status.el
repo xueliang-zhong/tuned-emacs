@@ -30,6 +30,7 @@
 ;;; Code:
 
 (require 'tuned-help) ; the ? key
+(require 'cl-lib)
 (require 'subr-x)       ; string-trim-right
 (require 'seq)          ; seq-find, seq-remove
 (require 'tuned-async)  ; the shared loading indicator and write queue
@@ -60,6 +61,11 @@ sections add :patch and :hunk-text (the hunk without the diff
 header, used to follow a hunk across sections); change sections
 add :files.  A file whose diff was not inserted keeps it in :diff;
 see `tuned-git-status--wanted-p'.")
+
+(defvar-local tuned-git-status--aim nil
+  "The file the next render goes to, as git prints it, or nil.
+It is kept apart from `tuned-git-status--restore-section', which every
+refresh overwrites with the line point is on.")
 
 (defvar-local tuned-git-status--loaded nil
   "Keys of the file sections whose diff the last render had inserted.")
@@ -581,14 +587,39 @@ OLD was."
         (min (+ start offset) (max start (1- (plist-get section :content-end))))
       (plist-get section :heading-start))))
 
+(defun tuned-git-status--aimed-section (path)
+  "Return the section that shows PATH, or nil.
+Its unstaged diff, else another line of it, else the untracked folder that
+holds it: git lists a new folder and not the files in it.  See
+lean/Tuned/GitLanding.lean."
+  (cl-flet ((file (test)
+              (seq-find (lambda (section)
+                          (and (eq (plist-get section :kind) 'file)
+                               (funcall test section)))
+                        tuned-git-status--sections)))
+    (or (file (lambda (section)
+                (and (eq (plist-get section :status) 'unstaged)
+                     (equal (plist-get section :path) path))))
+        (file (lambda (section) (equal (plist-get section :path) path)))
+        (file (lambda (section)
+                (let ((folder (plist-get section :path)))
+                  (and (eq (plist-get section :status) 'untracked)
+                       (string-suffix-p "/" folder)
+                       (string-prefix-p folder path))))))))
+
 (defun tuned-git-status--restore-point ()
-  "Move point back to the section marked for restore, else to the start."
-  (let* ((old tuned-git-status--restore-section)
-         (section (and old (tuned-git-status--matching-section old)))
-         (target (if section
-                     (tuned-git-status--restore-target section old)
-                   (point-min))))
-    (setq tuned-git-status--restore-section nil)
+  "Move point to the file aimed at, else back to the section marked for restore.
+Without either, or when it is not there, to the start."
+  (let* ((aim tuned-git-status--aim)
+         (old tuned-git-status--restore-section)
+         (section (if aim
+                      (tuned-git-status--aimed-section aim)
+                    (and old (tuned-git-status--matching-section old))))
+         (target (cond ((not section) (point-min))
+                       (aim (plist-get section :heading-start))
+                       (t (tuned-git-status--restore-target section old)))))
+    (setq tuned-git-status--aim nil
+          tuned-git-status--restore-section nil)
     ;; Staging a hunk moves it into a file diff that starts folded.
     (when (invisible-p target)
       (tuned-git-status--reveal target))
@@ -1580,6 +1611,37 @@ or shows the commit at point."
       (display-buffer buffer))
     (tuned-git-status--ensure-watching buffer root)
     (tuned-git-status--load buffer root)))
+
+(defun tuned-git-status--aim-at-file (path)
+  "Have the next render of this status buffer unfold PATH and go to it.
+PATH is as git prints it.  Its unstaged diff is where point goes, else
+the staged one, else its line among the untracked files."
+  (dolist (status '(untracked unstaged staged))
+    (puthash (format "file:%s:%s" status path) t tuned-git-status--expanded))
+  (setq tuned-git-status--aim path))
+
+;;;###autoload
+(defun tuned-git-status-file-diff ()
+  "Show the Git status at the changes of the file in this buffer.
+Its diffs are unfolded and point goes to the unstaged one, else the staged
+one, where `s', `u', `X' and `RET' act on a hunk.  A file in a new folder is
+found at the folder.  A file without changes is not listed: point goes to
+the top."
+  (interactive)
+  (unless buffer-file-name
+    (user-error "This buffer visits no file"))
+  (let* ((file (file-truename buffer-file-name))
+         (default-directory (file-name-directory file))
+         (root (or (tuned-git-status--root)
+                   (user-error "Not inside a Git repository")))
+         (path (file-relative-name file (file-truename root))))
+    (tuned-git-status)
+    (let ((buffer (tuned-git-status--buffer-for-root root)))
+      ;; The render comes later, when git has answered.
+      (with-current-buffer buffer
+        (tuned-git-status--aim-at-file path))
+      (when-let* ((window (get-buffer-window buffer)))
+        (select-window window)))))
 
 (require 'evil nil t) ; evil-define-key* below is a function, safe in compiled code
 ;; Evil's normal state would otherwise take TAB, s, u, X, S, U, p, P and RET first.

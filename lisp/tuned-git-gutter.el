@@ -551,14 +551,21 @@ At most LIMIT signs, if given."
 ;;; Moving between changes
 
 (defun tuned-git-gutter--starts ()
-  "Return the position where each run of signs begins, top to bottom."
+  "Return the position where each change begins, top to bottom.
+A sign continues the change of the sign before it when their lines are
+adjacent and neither marks a deletion: a deletion is one sign, and two
+other changes have an unchanged line between them.  See
+lean/Tuned/GitLanding.lean."
   (let (starts last)
     (dolist (overlay tuned-git-gutter--overlays)
-      (let ((start (overlay-start overlay)))
-        (unless (and last (= start (save-excursion (goto-char last)
-                                                   (line-beginning-position 2))))
-          (push start starts))
-        (setq last start)))
+      (unless (and last
+                   (not (eq (overlay-get overlay 'tuned-git-gutter-kind) 'delete))
+                   (not (eq (overlay-get last 'tuned-git-gutter-kind) 'delete))
+                   (= (overlay-start overlay)
+                      (save-excursion (goto-char (overlay-start last))
+                                      (line-beginning-position 2))))
+        (push (overlay-start overlay) starts))
+      (setq last overlay))
     (nreverse starts)))
 
 ;;;###autoload

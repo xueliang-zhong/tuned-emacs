@@ -256,6 +256,19 @@ no more lines than a dynamic programme does."
     (tuned-git-gutter-previous-hunk)
     (should (= (line-number-at-pos) 1))))
 
+;; A deletion mark and the next change sit on adjacent lines.
+(ert-deftest tuned-git-gutter-stops-at-a-change-next-to-a-deletion ()
+  (tuned-git-gutter-test--with-file "a\nb\nc\nd\n"
+    (tuned-git-gutter-test--settle)
+    (erase-buffer)
+    (insert "a\nc\nD\n")
+    (tuned-git-gutter-test--settle)
+    (goto-char (point-min))
+    (tuned-git-gutter-next-hunk)
+    (should (= (line-number-at-pos) 2))
+    (tuned-git-gutter-next-hunk)
+    (should (= (line-number-at-pos) 3))))
+
 ;;; Time
 
 (ert-deftest tuned-git-gutter-an-update-is-quick ()

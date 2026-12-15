@@ -595,4 +595,31 @@
 	("tuned-git-gutter--receive" "tuned-git-gutter--check"
 	 "tuned-git-gutter--request" "tuned-git-gutter--index-stamp")
 	:fingerprint
-	"525e16318a1dc63c367b6918539c8b313d9a86e1d5b892e67ac4d8dbe887d687"))
+	"525e16318a1dc63c367b6918539c8b313d9a86e1d5b892e67ac4d8dbe887d687")
+ (:lisp "tuned-git-status-file-diff" :lean "Tuned.GitLanding.land"
+	:theorem "Tuned.GitLanding.unstaged_first" :spec
+	("Tuned.Spec.landing_never_another_file"
+	 "Tuned.Spec.landing_unstaged_first"
+	 "Tuned.Spec.landing_then_staged"
+	 "Tuned.Spec.landing_then_untracked"
+	 "Tuned.Spec.landing_unlisted_nowhere"
+	 "Tuned.Spec.landing_new_folder_is_found"
+	 "Tuned.Spec.landing_aim_survives_refreshes"
+	 "Tuned.Spec.landing_without_an_aim")
+	:level "diff" :deps
+	("tuned-git-status-file-diff"
+	 "tuned-git-status--aimed-section"
+	 "tuned-git-status--aim-at-file"
+	 "tuned-git-status--matching-section"
+	 "tuned-git-status--restore-point"
+	 "tuned-git-status--restore-target")
+	:fingerprint
+	"e9261ba0e9bfcf267251a43b5c5846dfaa3dd80a60b908499865d467bbbeb743")
+ (:lisp "tuned-git-gutter-next-hunk" :lean "Tuned.GitLanding.next"
+	:theorem "Tuned.GitLanding.next_moves_down_onto_a_sign" :spec
+	("Tuned.Spec.hunk_next_moves_down_onto_a_sign"
+	 "Tuned.Spec.hunk_every_change_has_a_stop")
+	:level "diff" :deps
+	("tuned-git-gutter-next-hunk" "tuned-git-gutter--starts")
+	:fingerprint
+	"d8953e3939a731322ac1057cfcde3cfe277b86c5b625ef9ca8df3fa0a5f50c70"))

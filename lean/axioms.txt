@@ -164,3 +164,13 @@ Tuned.Spec.gutter_sign_in_range
 Tuned.Spec.gutter_signs_nil_iff
 Tuned.Spec.gutter_settled_is_current
 Tuned.Spec.gutter_late_stamp_stays_stale
+Tuned.Spec.landing_never_another_file
+Tuned.Spec.landing_unstaged_first
+Tuned.Spec.landing_then_staged
+Tuned.Spec.landing_then_untracked
+Tuned.Spec.landing_unlisted_nowhere
+Tuned.Spec.hunk_next_moves_down_onto_a_sign
+Tuned.Spec.landing_new_folder_is_found
+Tuned.Spec.landing_aim_survives_refreshes
+Tuned.Spec.landing_without_an_aim
+Tuned.Spec.hunk_every_change_has_a_stop

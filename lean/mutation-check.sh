@@ -496,4 +496,32 @@ PY
 expect_caught "a deletion at the end marks a line that is not there" tuned-pure-model-tests.el \
     tuned-pure-model-gutter-agrees
 
+reset_lisp
+
+# SPC g d aims at the unstaged diff, not the staged one.
+python3 - "$tmp/lisp/tuned-git-status.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '''(eq (plist-get section :status) 'unstaged)'''
+assert old in text, "aim status not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, '''(eq (plist-get section :status) 'staged)''', 1))
+PY
+expect_caught "the file diff goes to the staged changes first" tuned-pure-model-tests.el \
+    tuned-pure-model-land-agrees
+
+reset_lisp
+
+# A deletion mark does not glue the change below it.
+python3 - "$tmp/lisp/tuned-git-gutter.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '''(not (eq (overlay-get last 'tuned-git-gutter-kind) 'delete))'''
+assert old in text, "deletion rule not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "t", 1))
+PY
+expect_caught "next-hunk skips the change after a deletion" tuned-pure-model-tests.el \
+    tuned-pure-model-next-hunk-agrees
+
 echo "all mutations caught"

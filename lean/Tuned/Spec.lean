@@ -38,6 +38,7 @@ import Tuned.HelpEntries
 import Tuned.JobsAge
 import Tuned.GitDiffPath
 import Tuned.GitGutter
+import Tuned.GitLanding
 import Tuned.LookupClean
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
@@ -1042,5 +1043,58 @@ theorem gutter_late_stamp_stays_stale :
   Tuned.GitGutter.late_stamp_stays_stale
 
 end GitGutter
+
+/-! ## Where the Git keys put point -/
+
+section GitLanding
+open Tuned.GitLanding
+
+theorem landing_never_another_file (path : String) (es : List Entry) (e : Entry)
+    (h : land path es = some e) : e ∈ es ∧ (e.path = path ∨ holds e path = true) :=
+  Tuned.GitLanding.never_another_file path es e h
+
+theorem landing_unstaged_first (path : String) (u m s : List String) (h : path ∈ m) :
+    land path (drawn u m s) = some ⟨.unstaged, path⟩ :=
+  Tuned.GitLanding.unstaged_first path u m s h
+
+theorem landing_then_staged (path : String) (u m s : List String) (hm : path ∉ m)
+    (hs : path ∈ s) : land path (drawn u m s) = some ⟨.staged, path⟩ :=
+  Tuned.GitLanding.then_staged path u m s hm hs
+
+theorem landing_then_untracked (path : String) (u m s : List String) (hm : path ∉ m)
+    (hs : path ∉ s) (hu : path ∈ u) :
+    land path (drawn u m s) = some ⟨.untracked, path⟩ :=
+  Tuned.GitLanding.then_untracked path u m s hm hs hu
+
+theorem landing_unlisted_nowhere (path : String) (es : List Entry)
+    (h : ∀ e ∈ es, e.path ≠ path ∧ holds e path = false) : land path es = none :=
+  Tuned.GitLanding.unlisted_lands_nowhere path es h
+
+theorem landing_new_folder_is_found (path : String) (es : List Entry) (x : Entry)
+    (hx : x ∈ es) (hh : holds x path = true) (hn : ∀ e ∈ es, e.path ≠ path) :
+    ∃ e, land path es = some e ∧ holds e path = true :=
+  Tuned.GitLanding.a_new_folder_is_found path es x hx hh hn
+
+theorem landing_aim_survives_refreshes (s : View) (p : String)
+    (unders : List (Option String)) :
+    (Tuned.GitLanding.run s (.aim p :: unders.map .refresh ++ [.render])).point = some p :=
+  Tuned.GitLanding.the_aim_survives_refreshes s p unders
+
+theorem landing_without_an_aim (s : View) (h : s.aim = none) (u : Option String) :
+    (Tuned.GitLanding.run s [.refresh u, .render]).point = u :=
+  Tuned.GitLanding.without_an_aim_point_is_restored s h u
+
+theorem hunk_next_moves_down_onto_a_sign (point l : Nat)
+    (ss : List (Nat × Tuned.GitGutter.Kind)) (h : next point ss = some l) :
+    point < l ∧ l ∈ ss.map (·.1) :=
+  Tuned.GitLanding.next_moves_down_onto_a_sign point l ss h
+
+theorem hunk_every_change_has_a_stop {α : Type} [DecidableEq α]
+    (ops : List (Tuned.GitGutter.Op α)) :
+    stops none (Tuned.GitGutter.signs ops) =
+      (Tuned.GitGutter.hunks ops).map (firstLine (Tuned.GitGutter.target ops).length) :=
+  Tuned.GitLanding.every_change_has_a_stop ops
+
+end GitLanding
 
 end Tuned.Spec
