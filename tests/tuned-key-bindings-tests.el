@@ -151,5 +151,10 @@
         (setq tuned-key-bindings--candidates nil)
         (should (equal sliced (tuned-key-bindings--candidate-alist)))))))
 
+;; The change signs are reached from the leader.
+(ert-deftest tuned-key-bindings-spc-g-h-is-the-next-change ()
+  (should (eq (keymap-lookup tuned-leader-map "g h")
+              #'tuned-git-gutter-next-hunk)))
+
 (provide 'tuned-key-bindings-tests)
 ;;; tuned-key-bindings-tests.el ends here

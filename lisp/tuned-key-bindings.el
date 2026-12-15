@@ -169,7 +169,7 @@ INITIAL is the text the search starts with."
   "g" "git" nil
   "g s" "status" #'magit-status  "g b" "blame" #'magit-blame
   "g l" "file log" #'magit-log-buffer-file  "g d" "file diff" #'magit-diff-buffer-file
-  "g m" "dispatch" #'magit-dispatch
+  "g m" "dispatch" #'magit-dispatch  "g h" "next hunk" #'tuned-git-gutter-next-hunk
 
   "h" "help" nil
   "h i" "info" #'info  "h m" "man" #'man
