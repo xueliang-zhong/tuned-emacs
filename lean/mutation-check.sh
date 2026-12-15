@@ -524,4 +524,32 @@ PY
 expect_caught "next-hunk skips the change after a deletion" tuned-pure-model-tests.el \
     tuned-pure-model-next-hunk-agrees
 
+reset_lisp
+
+# An older run must not write into the new log.
+python3 - "$tmp/lisp/tuned-git-log.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '''(= run tuned-git-log--run)'''
+assert old in text, "run check not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "run", 1))
+PY
+expect_caught "an older run writes into the new log" tuned-pure-model-tests.el \
+    tuned-pure-model-git-log-agrees
+
+reset_lisp
+
+# The half line at the end of a chunk must be kept for the next one.
+python3 - "$tmp/lisp/tuned-git-log.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '''(cons (butlast parts) rest)'''
+assert old in text, "kept half line not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, '''(cons (butlast parts) "")''', 1))
+PY
+expect_caught "a line cut by the pipe loses its first half" tuned-pure-model-tests.el \
+    tuned-pure-model-git-log-agrees
+
 echo "all mutations caught"

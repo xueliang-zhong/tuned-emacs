@@ -68,6 +68,9 @@ Each item links to the report that describes the measurement and the change.
   works like magit-status, so opening it does not block the UI. The
   git commands run in parallel, and only the render runs on the UI
   thread. See [magit-status-perf-tuning](reports/magit-status-perf-tuning.md).
+- **Async file log (`tuned-git-log`).** The commits that touched a file,
+  renames followed, drawn as git prints them.  See
+  [lisp/tuned-git-log.el](lisp/tuned-git-log.el).
 - **Git change signs (`tuned-git-gutter`).** Added, changed and deleted
   lines, in the fringe or the terminal margin, against the Git index.
   Opening a file starts nothing until Emacs is idle, git runs only when the

@@ -193,6 +193,14 @@ disabled.
 (register-definition-prefixes "tuned-git-gutter" '("tuned-git-gutter-"))
 
 
+;;; Generated autoloads from tuned-git-log.el
+
+(autoload 'tuned-git-log-file "tuned-git-log"
+"Show the commits that touched the file in this buffer.
+The log opens at once and fills as git prints it." t)
+(register-definition-prefixes "tuned-git-log" '("tuned-git-log-"))
+
+
 ;;; Generated autoloads from tuned-git-show.el
 
 (register-definition-prefixes "tuned-git-show" '("tuned-git-show-"))

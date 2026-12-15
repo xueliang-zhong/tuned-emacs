@@ -174,3 +174,9 @@ Tuned.Spec.landing_new_folder_is_found
 Tuned.Spec.landing_aim_survives_refreshes
 Tuned.Spec.landing_without_an_aim
 Tuned.Spec.hunk_every_change_has_a_stop
+Tuned.Spec.gitlog_chunking_is_irrelevant
+Tuned.Spec.gitlog_drawn_is_a_prefix
+Tuned.Spec.gitlog_lines_round_trip
+Tuned.Spec.gitlog_stale_events_change_nothing
+Tuned.Spec.gitlog_the_newest_run_is_shown
+Tuned.Spec.gitlog_unguarded_shows_old_output

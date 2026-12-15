@@ -11,6 +11,7 @@ import Tuned.OrgIndent
 import Tuned.GitShow
 import Tuned.GitGutter
 import Tuned.GitLanding
+import Tuned.GitLog
 import Tuned.JobsAge
 import Tuned.GitPorcelain
 import Tuned.DiredProbe

@@ -39,6 +39,7 @@ import Tuned.JobsAge
 import Tuned.GitDiffPath
 import Tuned.GitGutter
 import Tuned.GitLanding
+import Tuned.GitLog
 import Tuned.LookupClean
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
@@ -1096,5 +1097,39 @@ theorem hunk_every_change_has_a_stop {α : Type} [DecidableEq α]
   Tuned.GitLanding.every_change_has_a_stop ops
 
 end GitLanding
+
+/-! ## A log drawn while git prints it -/
+
+section GitLog
+open Tuned.GitLog
+
+theorem gitlog_chunking_is_irrelevant (chunks : List Str) :
+    flush (chunks.foldl feed ⟨[], []⟩) = linesOf chunks.flatten :=
+  Tuned.GitLog.chunking_is_irrelevant chunks
+
+theorem gitlog_drawn_is_a_prefix (seen rest : Str) :
+    (feed ⟨[], []⟩ seen).lines <+: linesOf (seen ++ rest) :=
+  Tuned.GitLog.drawn_is_a_prefix seen rest
+
+theorem gitlog_lines_round_trip (ls : List Str) (h : ∀ l ∈ ls, '\n' ∉ l) :
+    linesOf (printed ls) = ls :=
+  Tuned.GitLog.lines_round_trip ls h
+
+theorem gitlog_stale_events_change_nothing (s : Screen) (e : Event)
+    (h : stale s.run e = true) : step s e = s :=
+  Tuned.GitLog.stale_events_change_nothing s e h
+
+theorem gitlog_the_newest_run_is_shown (s : Screen) (es : List Event)
+    (h : ∀ e ∈ es, during (s.run + 1) e = true) :
+    (Tuned.GitLog.run s (.start :: es ++ [.done (s.run + 1)])).acc.lines =
+      linesOf (chunksOf (s.run + 1) es).flatten :=
+  Tuned.GitLog.the_newest_run_is_shown s es h
+
+theorem gitlog_unguarded_shows_old_output :
+    ([Event.start, .start, .chunk 1 ['o', '\n'], .chunk 2 ['n', '\n']].foldl
+        unguarded ⟨0, ⟨[], []⟩, false⟩).acc.lines = [['o'], ['n']] :=
+  Tuned.GitLog.unguarded_shows_old_output
+
+end GitLog
 
 end Tuned.Spec

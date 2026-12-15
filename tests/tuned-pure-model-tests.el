@@ -33,6 +33,7 @@
 (require 'tuned-git-status)
 (require 'tuned-git-show)
 (require 'tuned-git-gutter)
+(require 'tuned-git-log)
 (require 'tuned-lookup)
 (require 'tuned-spell)
 (require 'tuned-tagbar)
@@ -2433,6 +2434,48 @@ A file the status does not list gives `none': point is then at the top."
                   (user-error "none"))
                 expected))))
     (tuned-pure-model--compare "nexthunk" (nreverse cases) (nreverse expected))))
+
+;;; The log drawn while git prints it
+
+(ert-deftest tuned-pure-model-git-log-agrees ()
+  "The Lean log screen and `tuned-git-log' draw the same lines through any
+order of new runs, chunks of old and new runs, and ends."
+  (tuned-pure-model--assert-source 'tuned-git-log)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (cl-flet ((next (limit)
+                (let ((step (tuned-pure-model--next state)))
+                  (setq state (cdr step))
+                  (mod (/ (car step) 7) limit))))
+      (dotimes (_ 400)
+        (with-temp-buffer
+          (tuned-git-log-mode)
+          (tuned-git-log--begin)
+          (let ((events (list "s")))
+            (dotimes (_ (next 14))
+              ;; Mostly the current run, sometimes the one before.
+              (let ((run (max 0 (- tuned-git-log--run (if (zerop (next 4)) 1 0)))))
+                (pcase (next 8)
+                  (0 (tuned-git-log--begin) (push "s" events))
+                  (1 (tuned-git-log--finish run 0)
+                     (push (format "d%d" run) events))
+                  (_ (let ((text (let (parts)
+                                   (dotimes (_ (next 5))
+                                     (push (nth (next 4) '("a" "b" "/" "中"))
+                                           parts))
+                                   (apply #'concat parts))))
+                       (tuned-git-log--chunk run (string-replace "/" "\n" text))
+                       (push (format "c%d:%s" run text) events))))))
+            (push (string-join (nreverse events) ";") cases)
+            (push (concat
+                   (string-join
+                    (seq-take (cdr (split-string (buffer-string) "\n"))
+                              tuned-git-log--count)
+                    "|")
+                   "#" (if tuned-git-log--finished "true" "false"))
+                  expected)))))
+    (tuned-pure-model--compare "gitlog" (nreverse cases) (nreverse expected))))
 
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

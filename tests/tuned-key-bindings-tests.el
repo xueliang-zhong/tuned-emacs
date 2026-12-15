@@ -161,5 +161,20 @@
   (should (eq (keymap-lookup tuned-leader-map "g d")
               #'tuned-git-status-file-diff)))
 
+;; The file log is our own, not Magit's.
+(ert-deftest tuned-key-bindings-spc-g-l-is-the-file-log ()
+  (should (eq (keymap-lookup tuned-leader-map "g l") #'tuned-git-log-file)))
+
+;; The log loads only on first use, and with Evil there: a key in its help
+;; menu once took the `g' that `gr' begins with, and the load failed.
+(ert-deftest tuned-key-bindings-git-log-loads-with-evil ()
+  (skip-unless (require 'evil nil t))
+  (require 'tuned-git-log)
+  (with-temp-buffer
+    (tuned-git-log-mode)
+    (evil-normal-state)
+    (should (eq (key-binding (kbd "g r")) #'tuned-git-log-refresh))
+    (should (eq (key-binding (kbd "RET")) #'tuned-git-log-visit))))
+
 (provide 'tuned-key-bindings-tests)
 ;;; tuned-key-bindings-tests.el ends here

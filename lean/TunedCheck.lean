@@ -28,6 +28,7 @@ import Tuned.GitPorcelain
 import Tuned.GitShow
 import Tuned.GitGutter
 import Tuned.GitLanding
+import Tuned.GitLog
 import Tuned.SpellLocate
 import Tuned.Composition
 import Tuned.GitStatusFlow
@@ -827,6 +828,22 @@ def renderNextHunk (line : String) : String :=
     | none => "none"
   | _ => "?"
 
+/-- Events joined by `;`: `s`, `c<run>:<text>` with `/` for a newline,
+`d<run>`. -/
+def renderGitLog (line : String) : String :=
+  let events := (line.splitOn ";").filterMap fun w =>
+    match w.toList with
+    | ['s'] => some Tuned.GitLog.Event.start
+    | 'd' :: r => (String.ofList r).toNat?.map .done
+    | 'c' :: r =>
+      match (String.ofList r).splitOn ":" with
+      | [n, text] =>
+        n.toNat?.map (.chunk · (text.toList.map fun c => if c = '/' then '\n' else c))
+      | _ => none
+    | _ => none
+  let s := Tuned.GitLog.run ⟨0, ⟨[], []⟩, false⟩ events
+  "|".intercalate (s.acc.lines.map String.ofList) ++ "#" ++ toString s.finished
+
 def runLines (text : String) (f : String → IO Unit) : IO Unit := do
   for line in text.splitOn "\n" do
     if !line.isEmpty then
@@ -938,6 +955,7 @@ def main (args : List String) : IO Unit := do
   | "age" => runLines text fun line => IO.println (renderAge line)
   | "land" => runLines text fun line => IO.println (renderLand line)
   | "nexthunk" => runLines text fun line => IO.println (renderNextHunk line)
+  | "gitlog" => runLines text fun line => IO.println (renderGitLog line)
   | "gutter" => runLines text fun line => IO.println (renderGutter line)
   | "diffpath" => runLines text fun line => IO.println (renderDiffPath line)
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)

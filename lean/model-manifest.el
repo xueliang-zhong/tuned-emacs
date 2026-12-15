@@ -622,4 +622,19 @@
 	:level "diff" :deps
 	("tuned-git-gutter-next-hunk" "tuned-git-gutter--starts")
 	:fingerprint
-	"d8953e3939a731322ac1057cfcde3cfe277b86c5b625ef9ca8df3fa0a5f50c70"))
+	"d8953e3939a731322ac1057cfcde3cfe277b86c5b625ef9ca8df3fa0a5f50c70")
+ (:lisp "tuned-git-log--chunk" :lean "Tuned.GitLog.step" :theorem
+	"Tuned.GitLog.the_newest_run_is_shown" :spec
+	("Tuned.Spec.gitlog_chunking_is_irrelevant"
+	 "Tuned.Spec.gitlog_drawn_is_a_prefix"
+	 "Tuned.Spec.gitlog_lines_round_trip"
+	 "Tuned.Spec.gitlog_stale_events_change_nothing"
+	 "Tuned.Spec.gitlog_the_newest_run_is_shown"
+	 "Tuned.Spec.gitlog_unguarded_shows_old_output")
+	:level "diff" :deps
+	("tuned-git-log--chunk" "tuned-git-log--split"
+	 "tuned-git-log--begin" "tuned-git-log--finish"
+	 "tuned-git-log--current-p" "tuned-git-log--insert"
+	 "tuned-git-log-refresh")
+	:fingerprint
+	"28e181d5117401a4fa83f231dd6acdc7b559b1058fa31fe8038e111aa815faf7"))
