@@ -74,6 +74,7 @@
                (prin1
                 (list :failures tuned-load-failures
                       :customize-at-keys customize-at-keys
+                      :themes custom-enabled-themes
                       :y (evil-get-command-property 'evil-yank-line :motion)
                       :winner (bound-and-true-p winner-mode)
                       :evil (bound-and-true-p evil-mode)
@@ -127,7 +128,19 @@
                             "--eval" (prin1-to-string form))))
             (goto-char (point-min))
             (let ((result (read (current-buffer))))
-              (should-not (plist-get result :failures))
+              ;; The theme comes from doom-themes, which a CI profile does
+              ;; not install: then the start reports it and falls back.
+              (if (directory-files packages nil "\\`doom-themes-[0-9]")
+                  (progn (should-not (plist-get result :failures))
+                         ;; The author's choice differs by platform.
+                         (should (string-prefix-p
+                                  "doom-"
+                                  (symbol-name
+                                   (car (plist-get result :themes))))))
+                (should (equal (mapcar (lambda (f) (plist-get f :label))
+                                       (plist-get result :failures))
+                               '("theme")))
+                (should (equal (plist-get result :themes) '(wombat))))
               (should (plist-get result :evil))
               (should-not (plist-get result :customize-at-keys))
               (should (eq (plist-get result :y)
