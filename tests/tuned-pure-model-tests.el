@@ -32,6 +32,7 @@
 (require 'tuned-git-core)
 (require 'tuned-git-status)
 (require 'tuned-git-show)
+(require 'tuned-git-gutter)
 (require 'tuned-lookup)
 (require 'tuned-spell)
 (require 'tuned-tagbar)
@@ -2281,6 +2282,64 @@ FILE the other buffer."
       (when (tuned-quickfix--buffer)
         (kill-buffer (tuned-quickfix--buffer)))
       (kill-buffer other))))
+
+;;; Change signs
+
+(ert-deftest tuned-pure-model-gutter-agrees ()
+  "The Lean diff, hunks and signs are those of `tuned-git-gutter--diff'.
+A lower-case letter is a line of its own; a capital can only be last and is
+that line without its newline.  Small caps make the search give up often."
+  (tuned-pure-model--assert-source 'tuned-git-gutter)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil)
+        (a (generate-new-buffer " *gutter-a*"))
+        (b (generate-new-buffer " *gutter-b*")))
+    (unwind-protect
+        (cl-labels
+            ((next (limit)
+               (let ((step (tuned-pure-model--next state)))
+                 (setq state (cdr step))
+                 (mod (/ (car step) 7) limit)))
+             (text ()
+               (let ((step (tuned-pure-model--string
+                            '("a" "b" "c" "d") (next 12) state)))
+                 (setq state (cdr step))
+                 (concat (car step) (nth (next 4) '("" "" "A" "B")))))
+             (fill (buffer code)
+               (with-current-buffer buffer
+                 (erase-buffer)
+                 (let ((case-fold-search nil))
+                   (dolist (char (string-to-list code))
+                     (if (<= ?a char ?z)
+                         (insert char ?\n)
+                       (insert (downcase char))))))))
+          (dotimes (index 1500)
+            (let* ((old (text))
+                   ;; Every other case is an edit of the old text, so that
+                   ;; long equal heads and tails occur.
+                   (new (if (cl-evenp index)
+                            (text)
+                          (let ((at (next (1+ (length old)))))
+                            (concat (downcase (substring old 0 at))
+                                    (nth (next 3) '("" "c" "dd"))
+                                    (substring old (min (length old) (+ at (next 3))))))))
+                   (cap (nth (next 6) '(0 1 2 4 8 400))))
+              (fill a old)
+              (fill b new)
+              (let ((hunks (tuned-git-gutter--diff a b cap)))
+                (push (format "%d\t%s\t%s" cap old new) cases)
+                (push (concat
+                       (mapconcat (lambda (hunk) (mapconcat #'number-to-string hunk ","))
+                                  hunks ";")
+                       "|"
+                       (mapconcat (lambda (sign) (format "%d:%s" (car sign) (cdr sign)))
+                                  (tuned-git-gutter--signs hunks (length new))
+                                  ","))
+                      expected)))))
+      (kill-buffer a)
+      (kill-buffer b))
+    (tuned-pure-model--compare "gutter" (nreverse cases) (nreverse expected))))
 
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

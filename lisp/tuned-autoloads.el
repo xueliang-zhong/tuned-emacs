@@ -158,6 +158,41 @@ unchanged." t)
 (register-definition-prefixes "tuned-git-core" '("tuned-git-core-"))
 
 
+;;; Generated autoloads from tuned-git-gutter.el
+
+(defvar tuned-git-gutter-mode nil
+"Non-nil if Tuned-Git-Gutter mode is enabled.
+See the `tuned-git-gutter-mode' command
+for a description of this minor mode.
+Setting this variable directly does not take effect;
+either customize it (see the info node `Easy Customization')
+or call the function `tuned-git-gutter-mode'.")
+(custom-autoload 'tuned-git-gutter-mode "tuned-git-gutter" nil)
+(autoload 'tuned-git-gutter-mode "tuned-git-gutter"
+"Show beside the text which lines differ from the Git index.
+
+This is a global minor mode.  If called interactively, toggle the
+`Tuned-Git-Gutter mode' mode.  If the prefix argument is positive,
+enable the mode, and if it is zero or negative, disable the mode.
+
+If called from Lisp, toggle the mode if ARG is `toggle'.  Enable the
+mode if ARG is nil, omitted, or is a positive number.  Disable the mode
+if ARG is a negative number.
+
+To check whether the minor mode is enabled in the current buffer,
+evaluate `(default-value \\='tuned-git-gutter-mode)'.
+
+The mode's hook is called both when the mode is enabled and when it is
+disabled.
+
+(fn &optional ARG)" t)
+(autoload 'tuned-git-gutter-next-hunk "tuned-git-gutter"
+"Go to the next change." t)
+(autoload 'tuned-git-gutter-previous-hunk "tuned-git-gutter"
+"Go to the previous change." t)
+(register-definition-prefixes "tuned-git-gutter" '("tuned-git-gutter-"))
+
+
 ;;; Generated autoloads from tuned-git-show.el
 
 (register-definition-prefixes "tuned-git-show" '("tuned-git-show-"))

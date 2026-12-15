@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarrefresh`, `blamecomplete` or
-`statuslazy`, `loadpath`, `columns`, `busy` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `loadpath`, `columns`, `busy`, `gutter` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -97,6 +97,8 @@ equivalent -- the differential tests are for that.
 | `tuned-dired-preview--clip` | `Tuned.DiredPreview.clip` | `clip_length_le` | diff |
 | `tuned-git-core-subject` | `Tuned.GitPorcelain.subjectTabs` | `subjectTabs_exact` | diff |
 | `tuned-git-show--split-diff` | `Tuned.GitShow.splitDiff` | `splitDiff_partition` | diff |
+| `tuned-git-gutter--diff` | `Tuned.GitGutter.trimmed` | `trimmed_minimal` | diff |
+| `tuned-git-gutter--receive` | `Tuned.GitGutter.Screen.step` | `settled_is_current` | spec |
 | `tuned-spell--locate-words` | `Tuned.SpellLocate.locateFixed` | `search_sound` | diff |
 
 | `tuned-modeline--parse-head` | `Tuned.Modeline.parseHead` | `parse_ref` | diff |
@@ -131,7 +133,7 @@ confirms that every Lean constant and theorem named by the manifest exists.
 `verify-axioms.sh` runs `#print axioms` on the spec theorems and accepts only
 `propext`, `Classical.choice` and `Quot.sound`; `sorryAx` fails.
 
-`mutation-check.sh` breaks a source-only copy of `lisp/` in twenty-eight places (the
+`mutation-check.sh` breaks a source-only copy of `lisp/` in thirty-two places (the
 truncate zero guard, the binary NUL clause, the dead-file filter of the home
 screen, the polite-stop guard, the unsaved-edits guard of the tmux file
 check, the save before leaving for a tmux pane, the loader slot of the
@@ -140,7 +142,7 @@ guard, the Org tail newline, the worker's absolute path, the help printable
 range, padding by characters, overwriting a cached doc, listing a key
 twice, a hidden loader's clock, the buffer name's cut, a newer run leaving the
 older one, an exited task taken for finished, a busy queue's label left
-behind, a visited file dropped with a filled frame) and fails
+behind, a visited file dropped with a filled frame, a sign past the last line) and fails
 unless the
 one test written for that place fails.  The differential tests require Lean in
 CI (`TUNED_REQUIRE_LEAN=1`) and refuse to run from `.elc`.  The truncate test
@@ -204,6 +206,7 @@ mutation check.
 | `Tuned.HelpEntries` | `tuned-help--printable-p`, `--written-items`, `--collect` | The automatic list shows each key once, in order, and shows a command for a key exactly when pressing it runs that command and the key may be shown. |
 | `Tuned.GitStatusFlow` | status loads, write queue, buffers | A render is never of an older load; once writes and loads are over the screen has seen every write; a busy queue keeps its label; each repository has its own status buffer. |
 | `Tuned.PanelFill` | `tuned-panel-maximize` and leaving it | The editing area keeps the file visited last, after any order of maximizing, toggling and deleting windows. |
+| `Tuned.GitGutter` | `tuned-git-gutter.el` | The script turns the old text into the new one for every cap; none is cheaper than the distance, and within the cap Myers' search, keeping only the furthest path of each diagonal, returns one that costs exactly that, also after the common head and tail are cut off; the hunks rebuild the new text; signs stay inside the buffer and are absent exactly for equal texts.  For the asynchronous blob: after any history the settled screen shows the current index against the current buffer, while filing a blob under the stamp seen on arrival stays stale for good (`late_stamp_stays_stale`). |
 | `Tuned.Composition` | loader slot, shared clock, async `:slot`, mode-line columns | Event sequences, not single calls: what holds in every order is proved, what does not is a shortest sequence that breaks it.  See [COMPOSITION.md](COMPOSITION.md). |
 | `Tuned.Modeline` | `tuned-modeline.el`, `tuned-spinner-mode-line-install` | A HEAD line gives back the branch that was written, or seven characters of a detached head; a name with `%` is drawn as it is; a wider window never shows less; through any order of the mode going on and off, loaders, major modes and Evil's copies, a buffer has at most one loader slot and a running loader is drawn (turning the mode off used to lose it, pinned by a theorem); the right part's list draws every element; a blended colour stays between its two colours. |
 

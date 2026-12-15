@@ -54,7 +54,7 @@
 
   (defconst tuned-packages
     '(evil-escape evil-surround winum avy yasnippet yasnippet-snippets
-		  magit evil-org diff-hl golden-ratio))
+		  magit evil-org golden-ratio))
   (dolist (pkg (append tuned-packages tuned-user-packages))
     (add-to-list 'package-selected-packages pkg))
 
@@ -119,6 +119,9 @@
   (tuned-load-module 'tuned-home)       ; recentf must record files from the start
   (tuned-load-module 'tuned-git-status)
   (tuned-load-module 'tuned-git-commands)
+  (tuned-load-module 'tuned-git-gutter) ; change signs; runs nothing until idle
+  (when (featurep 'tuned-git-gutter)
+    (tuned-protect "tuned-git-gutter-mode" (lambda () (tuned-git-gutter-mode 1))))
   (with-eval-after-load 'org
     (tuned-load-module 'tuned-org-babel-async))
   (with-eval-after-load 'eshell

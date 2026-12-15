@@ -67,6 +67,7 @@ jobs:
             tests/tuned-themes-tests.el \
             tests/tuned-modeline-tests.el \
             tests/tuned-dired-tests.el \
+            tests/tuned-git-gutter-tests.el \
             tests/tuned-git-core-tests.el \
             tests/tuned-jobs-tests.el \
             tests/tuned-lookup-tests.el \

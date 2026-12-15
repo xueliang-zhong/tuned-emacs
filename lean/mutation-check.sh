@@ -481,4 +481,19 @@ PY
 expect_caught "a late diff leaves the later sections where they were" tuned-pure-model-tests.el \
     tuned-pure-model-status-lazy-agrees
 
+reset_lisp
+
+# A deletion at the end of the buffer must mark the last line, not the one
+# after it.
+python3 - "$tmp/lisp/tuned-git-gutter.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '''(max 0 (min start (1- lines)))'''
+assert old in text, "deletion clamp not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "start", 1))
+PY
+expect_caught "a deletion at the end marks a line that is not there" tuned-pure-model-tests.el \
+    tuned-pure-model-gutter-agrees
+
 echo "all mutations caught"

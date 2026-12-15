@@ -154,3 +154,13 @@ Tuned.Spec.startup_y_to_eol
 Tuned.Spec.startup_late_setq_loses_Y
 Tuned.Spec.startup_setq_then_enable
 Tuned.Spec.startup_enable_installs_the_hook
+Tuned.Spec.gutter_diff_sound
+Tuned.Spec.gutter_diff_minimal
+Tuned.Spec.gutter_no_script_is_cheaper
+Tuned.Spec.gutter_trimmed_sound
+Tuned.Spec.gutter_trimmed_minimal
+Tuned.Spec.gutter_patch_hunks
+Tuned.Spec.gutter_sign_in_range
+Tuned.Spec.gutter_signs_nil_iff
+Tuned.Spec.gutter_settled_is_current
+Tuned.Spec.gutter_late_stamp_stays_stale

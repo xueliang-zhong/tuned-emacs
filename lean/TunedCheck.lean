@@ -26,6 +26,7 @@ import Tuned.TagbarFlatten
 import Tuned.DiredPreview
 import Tuned.GitPorcelain
 import Tuned.GitShow
+import Tuned.GitGutter
 import Tuned.SpellLocate
 import Tuned.Composition
 import Tuned.GitStatusFlow
@@ -778,6 +779,22 @@ def readInput (args : List String) : IO String :=
       let stdin ← IO.getStdin
       stdin.readToEnd
 
+/-- `cap TAB old TAB new`, one character per line of text. -/
+def renderGutter (line : String) : String :=
+  match line.splitOn "\t" with
+  | [cap, a, b] =>
+    let ops := Tuned.GitGutter.trimmed (cap.toNat?.getD 0) a.toList b.toList
+    let hunks := (Tuned.GitGutter.hunks ops).map fun h =>
+      s!"{h.oldStart},{h.oldLen},{h.newStart},{h.newLen}"
+    let signs := (Tuned.GitGutter.signs ops).map fun s =>
+      let kind := match s.2 with
+        | .add => "add"
+        | .change => "change"
+        | .delete => "delete"
+      s!"{s.1}:{kind}"
+    ";".intercalate hunks ++ "|" ++ ",".intercalate signs
+  | _ => "?"
+
 def runLines (text : String) (f : String → IO Unit) : IO Unit := do
   for line in text.splitOn "\n" do
     if !line.isEmpty then
@@ -887,6 +904,7 @@ def main (args : List String) : IO Unit := do
   | "columns" => runLines text fun line => IO.println (renderColumns line)
   | "busy" => runLines text fun line => IO.println (renderBusy line)
   | "age" => runLines text fun line => IO.println (renderAge line)
+  | "gutter" => runLines text fun line => IO.println (renderGutter line)
   | "diffpath" => runLines text fun line => IO.println (renderDiffPath line)
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)
   | "statuslazy" =>

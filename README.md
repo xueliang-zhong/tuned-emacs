@@ -68,6 +68,11 @@ Each item links to the report that describes the measurement and the change.
   works like magit-status, so opening it does not block the UI. The
   git commands run in parallel, and only the render runs on the UI
   thread. See [magit-status-perf-tuning](reports/magit-status-perf-tuning.md).
+- **Git change signs (`tuned-git-gutter`).** Added, changed and deleted
+  lines, in the fringe or the terminal margin, against the Git index.
+  Opening a file starts nothing until Emacs is idle, git runs only when the
+  index has changed, and an edit is diffed inside Emacs, with no process.
+  See [lisp/tuned-git-gutter.el](lisp/tuned-git-gutter.el).
 - **Background package install.** `tuned-package-install` - a
   `package-install` rewrite, which runs the install in a child Emacs,
   so the network wait and unpacking no longer freeze the editor.  See

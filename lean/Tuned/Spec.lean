@@ -37,6 +37,7 @@ import Tuned.WorkerSeed
 import Tuned.HelpEntries
 import Tuned.JobsAge
 import Tuned.GitDiffPath
+import Tuned.GitGutter
 import Tuned.LookupClean
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
@@ -991,5 +992,55 @@ theorem startup_setq_then_enable (s : Tuned.StartupLoads.Style) :
 theorem startup_enable_installs_the_hook (s : Tuned.StartupLoads.Style) :
     (Tuned.StartupLoads.enable (Tuned.StartupLoads.setqPrefix s)).hook = true :=
   Tuned.StartupLoads.enable_installs_the_hook s
+
+/-! ## The change signs -/
+
+section GitGutter
+variable {α : Type} [DecidableEq α]
+
+open Tuned.GitGutter
+
+theorem gutter_diff_sound (cap : Nat) (a b : List α) :
+    source (diff cap a b) = a ∧ target (diff cap a b) = b :=
+  Tuned.GitGutter.diff_sound cap a b
+
+theorem gutter_diff_minimal (cap : Nat) (a b : List α) (h : dist a b ≤ cap) :
+    cost (diff cap a b) = dist a b :=
+  Tuned.GitGutter.diff_minimal cap a b h
+
+theorem gutter_no_script_is_cheaper (ops : List (Op α)) (ra rb : List α) :
+    dist (source ops ++ ra) (target ops ++ rb) ≤ cost ops + dist ra rb :=
+  Tuned.GitGutter.dist_le_cost ops ra rb
+
+theorem gutter_trimmed_sound (cap : Nat) (a b : List α) :
+    source (trimmed cap a b) = a ∧ target (trimmed cap a b) = b :=
+  Tuned.GitGutter.trimmed_sound cap a b
+
+theorem gutter_trimmed_minimal (cap : Nat) (a b : List α) (h : dist a b ≤ cap) :
+    cost (trimmed cap a b) = dist a b :=
+  Tuned.GitGutter.trimmed_minimal cap a b h
+
+theorem gutter_patch_hunks (ops : List (Op α)) :
+    patch (source ops) (target ops) 0 (hunks ops) = target ops :=
+  Tuned.GitGutter.patch_hunks ops
+
+theorem gutter_sign_in_range (ops : List (Op α)) (s : Nat × Kind) (h : s ∈ signs ops) :
+    s.1 < max 1 (target ops).length :=
+  Tuned.GitGutter.sign_in_range ops s h
+
+theorem gutter_signs_nil_iff (cap : Nat) (a b : List α) (h : dist a b ≤ cap) :
+    signs (trimmed cap a b) = [] ↔ a = b :=
+  Tuned.GitGutter.signs_nil_iff cap a b h
+
+theorem gutter_settled_is_current (es : List Event) :
+    (settle (run es)).shown = some ((run es).index, (run es).buffer) :=
+  Tuned.GitGutter.settled_is_current es
+
+theorem gutter_late_stamp_stays_stale :
+    ([Event.check, .write, .reply 0, .check, .reply 1, .idle].foldl
+        Screen.lateStamp start).shown = some (0, 0) :=
+  Tuned.GitGutter.late_stamp_stays_stale
+
+end GitGutter
 
 end Tuned.Spec

@@ -568,4 +568,31 @@
 	("Tuned.Spec.startup_setq_then_enable"
 	 "Tuned.Spec.startup_enable_installs_the_hook")
 	:level "spec" :deps ("xueliang-term-completion") :fingerprint
-	"f1067aa21aa65c3de8a53cebaa195166bd3b206d2bffc85bbcbd9a387466267e"))
+	"f1067aa21aa65c3de8a53cebaa195166bd3b206d2bffc85bbcbd9a387466267e")
+ (:lisp "tuned-git-gutter--diff" :lean "Tuned.GitGutter.trimmed"
+	:theorem "Tuned.GitGutter.trimmed_minimal" :spec
+	("Tuned.Spec.gutter_diff_sound"
+	 "Tuned.Spec.gutter_diff_minimal"
+	 "Tuned.Spec.gutter_no_script_is_cheaper"
+	 "Tuned.Spec.gutter_trimmed_sound"
+	 "Tuned.Spec.gutter_trimmed_minimal"
+	 "Tuned.Spec.gutter_patch_hunks"
+	 "Tuned.Spec.gutter_sign_in_range"
+	 "Tuned.Spec.gutter_signs_nil_iff")
+	:level "diff" :deps
+	("tuned-git-gutter--diff" "tuned-git-gutter--myers"
+	 "tuned-git-gutter--hunks" "tuned-git-gutter--lines"
+	 "tuned-git-gutter--same" "tuned-git-gutter--common-tail"
+	 "tuned-git-gutter--line-start-p" "tuned-git-gutter--signs")
+	:fingerprint
+	"1b6d208ecce6e644ef34adc25939f492cb1701e36f52795294bb3231a53daf08")
+ (:lisp "tuned-git-gutter--receive" :lean
+	"Tuned.GitGutter.Screen.step" :theorem
+	"Tuned.GitGutter.settled_is_current" :spec
+	("Tuned.Spec.gutter_settled_is_current"
+	 "Tuned.Spec.gutter_late_stamp_stays_stale")
+	:level "spec" :deps
+	("tuned-git-gutter--receive" "tuned-git-gutter--check"
+	 "tuned-git-gutter--request" "tuned-git-gutter--index-stamp")
+	:fingerprint
+	"525e16318a1dc63c367b6918539c8b313d9a86e1d5b892e67ac4d8dbe887d687"))
