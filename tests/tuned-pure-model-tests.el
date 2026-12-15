@@ -2477,5 +2477,60 @@ order of new runs, chunks of old and new runs, and ends."
                   expected)))))
     (tuned-pure-model--compare "gitlog" (nreverse cases) (nreverse expected))))
 
+(ert-deftest tuned-pure-model-git-log-place-agrees ()
+  "The Lean model of the bottom window and the real windows agree, through any
+order of logs shown, another list in the window, and `q'."
+  (tuned-pure-model--assert-source 'tuned-git-log)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil)
+        (tuned-panel-mode nil)
+        (edit (get-buffer-create "edit"))
+        (names '("log1" "log2" "list")))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (name names)
+            (with-current-buffer (get-buffer-create name)
+              (unless (equal name "list")
+                (tuned-git-log-mode)
+                (setq tuned-git-log--file name))))
+          (dotimes (_ 120)
+            ;; Back to the one editing window: the last case may have left
+            ;; the bottom window selected, and it must not be the one kept.
+            (select-window (seq-find (lambda (window)
+                                       (not (window-parameter window 'window-side)))
+                                     (window-list nil 'nomini)))
+            (let ((ignore-window-parameters t))
+              (delete-other-windows))
+            (set-window-dedicated-p nil nil)
+            (switch-to-buffer edit)
+            (let (events)
+              (dotimes (_ 8)
+                (let* ((step (tuned-pure-model--pick
+                              '("slog1" "slog2" "slist" "q") state))
+                       (event (car step))
+                       (below (seq-find (lambda (window)
+                                          (window-parameter window 'window-side))
+                                        (window-list nil 'nomini))))
+                  (setq state (cdr step))
+                  (pcase event
+                    ("q" (when below (quit-window nil below)))
+                    ("slist" (display-buffer-in-side-window
+                              (get-buffer "list")
+                              '((side . bottom) (slot . 0) (dedicated . t))))
+                    (_ (tuned-git-log--show (get-buffer (substring event 1)))))
+                  (push event events)))
+              (push (string-join (nreverse events) ";") cases)
+              (push (mapconcat
+                     (lambda (window)
+                       (format "%s:%s"
+                               (if (window-parameter window 'window-side) "v" "e")
+                               (buffer-name (window-buffer window))))
+                     (window-list nil 'nomini (frame-first-window))
+                     "|")
+                    expected))))
+      (mapc #'kill-buffer (cons edit (mapcar #'get-buffer names))))
+    (tuned-pure-model--compare "place" (nreverse cases) (nreverse expected))))
+
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

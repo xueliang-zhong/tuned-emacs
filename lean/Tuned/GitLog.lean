@@ -202,4 +202,109 @@ theorem unguarded_shows_old_output :
         unguarded ⟨0, ⟨[], []⟩, false⟩).acc.lines = [['o'], ['n']] := by
   decide
 
+/-! ## Where the log is shown, without the panel
+
+The bottom side window is the quickfix list's: the log takes it over, or makes
+it.  `q` deletes it. -/
+
+structure Win where
+  bottom : Bool
+  buffer : String
+deriving DecidableEq, Repr
+
+inductive Placing where
+  /-- the log or the quickfix list is shown at the bottom -/
+  | show (buffer : String)
+  /-- `q` in the bottom window -/
+  | quit
+
+def place (ws : List Win) : Placing → List Win
+  | .show b =>
+    if ws.any (·.bottom) then
+      ws.map fun w => if w.bottom then ⟨true, b⟩ else w
+    else ws ++ [⟨true, b⟩]
+  | .quit => ws.filter fun w => !w.bottom
+
+def editing (ws : List Win) : List Win := ws.filter fun w => !w.bottom
+def below (ws : List Win) : List Win := ws.filter (·.bottom)
+
+theorem editing_replace (ws : List Win) (b : String) :
+    editing (ws.map fun w => if w.bottom then ⟨true, b⟩ else w) = editing ws := by
+  induction ws with
+  | nil => rfl
+  | cons w ws ih =>
+    unfold editing at ih ⊢
+    cases hw : w.bottom <;> simp [hw, ih]
+
+/-- **No editing window changes**, whatever is shown and closed. -/
+theorem editing_windows_are_kept (ws : List Win) (es : List Placing) :
+    editing (es.foldl place ws) = editing ws := by
+  induction es generalizing ws with
+  | nil => rfl
+  | cons e es ih =>
+    rw [List.foldl_cons, ih]
+    cases e with
+    | «show» b =>
+      simp only [place]
+      split
+      · exact editing_replace ws b
+      · simp [editing]
+    | quit => simp [editing, place, List.filter_filter]
+
+theorem below_length_replace (ws : List Win) (b : String) :
+    (below (ws.map fun w => if w.bottom then ⟨true, b⟩ else w)).length =
+      (below ws).length := by
+  induction ws with
+  | nil => rfl
+  | cons w ws ih =>
+    unfold below at ih ⊢
+    cases hw : w.bottom <;> simp [hw, ih]
+
+/-- **Never a second bottom window.** -/
+theorem at_most_one_bottom_window (ws : List Win) (es : List Placing)
+    (h : (below ws).length ≤ 1) : (below (es.foldl place ws)).length ≤ 1 := by
+  induction es generalizing ws with
+  | nil => exact h
+  | cons e es ih =>
+    rw [List.foldl_cons]
+    apply ih
+    cases e with
+    | «show» b =>
+      simp only [place]
+      split
+      · rw [below_length_replace]; exact h
+      · rename_i hn
+        have : below ws = [] := by
+          apply List.filter_eq_nil_iff.mpr
+          intro w hw hb
+          exact hn (List.any_eq_true.mpr ⟨w, hw, hb⟩)
+        unfold below at this ⊢
+        simp [this]
+    | quit =>
+      have : below (place ws .quit) = [] := by
+        apply List.filter_eq_nil_iff.mpr
+        intro w hw hb
+        simp [place] at hw
+        simp [hw.2] at hb
+      simp [this]
+
+/-- What is shown is at the bottom, and only that. -/
+theorem shown_is_at_the_bottom (ws : List Win) (b : String) :
+    ∀ w ∈ below (place ws (.show b)), w.buffer = b := by
+  intro w hw
+  simp only [below, List.mem_filter, place] at hw
+  split at hw
+  · obtain ⟨hm, hb⟩ := hw
+    obtain ⟨v, _, hv⟩ := List.mem_map.mp hm
+    split at hv
+    · rw [← hv]
+    · rename_i hn
+      rw [← hv] at hb
+      exact absurd hb hn
+  · rename_i hn
+    obtain ⟨hm, hb⟩ := hw
+    rcases List.mem_append.mp hm with hm | hm
+    · exact absurd (List.any_eq_true.mpr ⟨w, hm, hb⟩) hn
+    · simp at hm; rw [hm]
+
 end Tuned.GitLog

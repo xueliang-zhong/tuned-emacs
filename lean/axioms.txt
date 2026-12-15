@@ -180,3 +180,6 @@ Tuned.Spec.gitlog_lines_round_trip
 Tuned.Spec.gitlog_stale_events_change_nothing
 Tuned.Spec.gitlog_the_newest_run_is_shown
 Tuned.Spec.gitlog_unguarded_shows_old_output
+Tuned.Spec.gitlog_editing_windows_are_kept
+Tuned.Spec.gitlog_at_most_one_bottom_window
+Tuned.Spec.gitlog_shown_is_at_the_bottom

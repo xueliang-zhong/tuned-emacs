@@ -637,4 +637,11 @@
 	 "tuned-git-log--current-p" "tuned-git-log--insert"
 	 "tuned-git-log-refresh")
 	:fingerprint
-	"28e181d5117401a4fa83f231dd6acdc7b559b1058fa31fe8038e111aa815faf7"))
+	"28e181d5117401a4fa83f231dd6acdc7b559b1058fa31fe8038e111aa815faf7")
+ (:lisp "tuned-git-log--show" :lean "Tuned.GitLog.place" :theorem
+	"Tuned.GitLog.editing_windows_are_kept" :spec
+	("Tuned.Spec.gitlog_editing_windows_are_kept"
+	 "Tuned.Spec.gitlog_at_most_one_bottom_window"
+	 "Tuned.Spec.gitlog_shown_is_at_the_bottom")
+	:level "diff" :deps ("tuned-git-log--show") :fingerprint
+	"4db160fb79bd94fa6fadb1d8a74df9ecdb160bad17fbd9a29e25820d88387eda"))

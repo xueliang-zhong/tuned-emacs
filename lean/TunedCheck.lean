@@ -844,6 +844,16 @@ def renderGitLog (line : String) : String :=
   let s := Tuned.GitLog.run ⟨0, ⟨[], []⟩, false⟩ events
   "|".intercalate (s.acc.lines.map String.ofList) ++ "#" ++ toString s.finished
 
+/-- Placings joined by `;`: `s<buffer>` or `q`, on one editing window. -/
+def renderPlace (line : String) : String :=
+  let es := (line.splitOn ";").filterMap fun w =>
+    match w.toList with
+    | ['q'] => some Tuned.GitLog.Placing.quit
+    | 's' :: r => some (.show (String.ofList r))
+    | _ => none
+  let ws := es.foldl Tuned.GitLog.place [⟨false, "edit"⟩]
+  "|".intercalate (ws.map fun w => (if w.bottom then "v:" else "e:") ++ w.buffer)
+
 def runLines (text : String) (f : String → IO Unit) : IO Unit := do
   for line in text.splitOn "\n" do
     if !line.isEmpty then
@@ -955,6 +965,7 @@ def main (args : List String) : IO Unit := do
   | "age" => runLines text fun line => IO.println (renderAge line)
   | "land" => runLines text fun line => IO.println (renderLand line)
   | "nexthunk" => runLines text fun line => IO.println (renderNextHunk line)
+  | "place" => runLines text fun line => IO.println (renderPlace line)
   | "gitlog" => runLines text fun line => IO.println (renderGitLog line)
   | "gutter" => runLines text fun line => IO.println (renderGutter line)
   | "diffpath" => runLines text fun line => IO.println (renderDiffPath line)

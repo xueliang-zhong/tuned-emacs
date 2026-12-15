@@ -23,6 +23,11 @@
 (require 'tuned-spinner)
 (require 'tuned-git-core)
 (require 'tuned-git-show)
+(require 'tuned-quickfix) ; the log is shown as the quickfix list is
+
+(defvar tuned-panel-mode)
+(declare-function tuned-panel-pin "tuned-panel" (buffer role label))
+(declare-function tuned-panel-show "tuned-panel" (buffer &optional select))
 
 (defgroup tuned-git-log nil
   "The Git log of a file."
@@ -160,10 +165,35 @@ LINES are the whole lines, without newlines; REST is what follows the last."
    ("<" "Go to the beginning" beginning-of-buffer)
    (">" "Go to the end" end-of-buffer)))
 
+;;; The window
+
+(defun tuned-git-log--show (buffer)
+  "Show the log BUFFER where the quickfix list is shown, and select it.
+With `tuned-panel-mode' on it is a tab of the quickfix list's panel, the
+bottom one unless `tuned-panel-layout' says otherwise.  Without, it takes
+the bottom side window, at the quickfix list's height."
+  (if (bound-and-true-p tuned-panel-mode)
+      (progn
+        (tuned-panel-pin buffer 'quickfix
+                         (format "Log %s"
+                                 (file-name-nondirectory
+                                  (buffer-local-value 'tuned-git-log--file
+                                                      buffer))))
+        (tuned-panel-show buffer t))
+    (select-window
+     (display-buffer-in-side-window
+      buffer
+      `((side . bottom)
+        (slot . 0)
+        (window-height . ,tuned-quickfix-height)
+        (preserve-size . (nil . t))
+        (dedicated . t))))))
+
 ;;;###autoload
 (defun tuned-git-log-file ()
   "Show the commits that touched the file in this buffer.
-The log opens at once and fills as git prints it."
+The log opens at once at the bottom, as the quickfix list does, and fills
+as git prints it."
   (interactive)
   (unless buffer-file-name
     (user-error "This buffer visits no file"))
@@ -183,7 +213,7 @@ The log opens at once and fills as git prints it."
         (setq tuned-git-log--file file
               default-directory (file-name-directory file))
         (tuned-git-log-refresh))
-      (pop-to-buffer buffer))))
+      (tuned-git-log--show buffer))))
 
 (require 'evil nil t) ; evil-define-key* below is a function, safe in compiled code
 (with-eval-after-load 'evil

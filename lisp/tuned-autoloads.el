@@ -197,7 +197,8 @@ disabled.
 
 (autoload 'tuned-git-log-file "tuned-git-log"
 "Show the commits that touched the file in this buffer.
-The log opens at once and fills as git prints it." t)
+The log opens at once at the bottom, as the quickfix list does, and fills
+as git prints it." t)
 (register-definition-prefixes "tuned-git-log" '("tuned-git-log-"))
 
 

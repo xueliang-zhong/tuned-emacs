@@ -552,4 +552,18 @@ PY
 expect_caught "a line cut by the pipe loses its first half" tuned-pure-model-tests.el \
     tuned-pure-model-git-log-agrees
 
+reset_lisp
+
+# The log takes the bottom window, not one beside it.
+python3 - "$tmp/lisp/tuned-git-log.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '''(slot . 0)'''
+assert old in text, "slot not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "(slot . 1)", 1))
+PY
+expect_caught "the log opens beside the quickfix list" tuned-pure-model-tests.el \
+    tuned-pure-model-git-log-place-agrees
+
 echo "all mutations caught"

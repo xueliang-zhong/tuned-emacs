@@ -1130,6 +1130,18 @@ theorem gitlog_unguarded_shows_old_output :
         unguarded ⟨0, ⟨[], []⟩, false⟩).acc.lines = [['o'], ['n']] :=
   Tuned.GitLog.unguarded_shows_old_output
 
+theorem gitlog_editing_windows_are_kept (ws : List Win) (es : List Placing) :
+    editing (es.foldl place ws) = editing ws :=
+  Tuned.GitLog.editing_windows_are_kept ws es
+
+theorem gitlog_at_most_one_bottom_window (ws : List Win) (es : List Placing)
+    (h : (below ws).length ≤ 1) : (below (es.foldl place ws)).length ≤ 1 :=
+  Tuned.GitLog.at_most_one_bottom_window ws es h
+
+theorem gitlog_shown_is_at_the_bottom (ws : List Win) (b : String) :
+    ∀ w ∈ below (place ws (.show b)), w.buffer = b :=
+  Tuned.GitLog.shown_is_at_the_bottom ws b
+
 end GitLog
 
 end Tuned.Spec

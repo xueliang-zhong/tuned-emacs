@@ -8,6 +8,7 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'tuned-git-log)
+(require 'tuned-panel)
 (require 'tuned-git-test-kit)
 
 (ert-deftest tuned-git-log-split-keeps-the-half-line ()
@@ -100,6 +101,54 @@ returns before git has answered; RET shows the commit at point."
                        (file-in-directory-p (buffer-file-name buffer) repo)))
           (kill-buffer buffer)))
       (delete-directory repo t))))
+
+;;; The window
+
+(defmacro tuned-git-log-test--with-logs (&rest body)
+  "Run BODY with `log' and `list' buffers in a frame of one window."
+  `(let ((log (generate-new-buffer "*git-log: f*"))
+         (list (generate-new-buffer "*quickfix*")))
+     (unwind-protect
+         (save-window-excursion
+           (delete-other-windows)
+           (with-current-buffer log
+             (tuned-git-log-mode)
+             (setq tuned-git-log--file "/repo/f"))
+           ,@body)
+       (kill-buffer log)
+       (kill-buffer list))))
+
+(ert-deftest tuned-git-log-is-shown-at-the-bottom ()
+  "The log takes the quickfix list's window; the file's window stays; `q'
+closes the log's."
+  (let ((tuned-panel-mode nil))
+    (tuned-git-log-test--with-logs
+     (let ((source (selected-window))
+           (shown (window-buffer)))
+       (display-buffer-in-side-window
+        list '((side . bottom) (slot . 0) (dedicated . t)))
+       (tuned-git-log--show log)
+       (should (eq (window-buffer) log))
+       (should (eq (window-parameter nil 'window-side) 'bottom))
+       (should (= (count-windows) 2))
+       (should (eq (window-buffer source) shown))
+       (quit-window)
+       (should (= (count-windows) 1))
+       (should (eq (window-buffer source) shown))))))
+
+(ert-deftest tuned-git-log-is-a-tab-of-the-bottom-panel ()
+  "With the panel on, the log is a tab beside the quickfix list."
+  (let ((mode tuned-panel-mode)
+        (tuned-panel--pins nil))
+    (tuned-panel-mode 1)
+    (unwind-protect
+        (tuned-git-log-test--with-logs
+         (tuned-git-log--show log)
+         (should (eq (window-buffer) log))
+         (should (eq (window-parameter nil 'tuned-panel) 'bottom))
+         (should (memq log (tuned-panel--buffers 'bottom)))
+         (should (equal (tuned-panel--tab-name log) " Log f ")))
+      (unless mode (tuned-panel-mode -1)))))
 
 (ert-deftest tuned-git-log-needs-a-file ()
   (with-temp-buffer
