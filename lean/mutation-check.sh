@@ -302,6 +302,30 @@ expect_caught "org tail counts the trailing newline" tuned-pure-model-tests.el \
 reset_lisp
 
 # A row with a relative path must not enter the cache.
+python3 - "$tmp/lisp/tuned-completion.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = r'(truncate-string-to-width text column 0 ?\s)'
+assert old in text, "mutation site not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, '(truncate-string-to-width text column)', 1))
+PY
+expect_caught "a covered line loses its menu column" tuned-pure-model-tests.el \
+    tuned-pure-model-compose-agrees
+reset_lisp
+
+python3 - "$tmp/lisp/tuned-completion.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(if (bolp) 0 (current-column))'
+assert old in text, "mutation site not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, '0', 1))
+PY
+expect_caught "a continued line counts tab stops from the screen line" tuned-pure-model-tests.el \
+    tuned-pure-model-expand-agrees
+reset_lisp
+
 python3 - "$tmp/lisp/tuned-worker.el" <<'PY'
 import sys
 path = sys.argv[1]

@@ -198,3 +198,9 @@ Tuned.Spec.context_three_passes_settle
 Tuned.Spec.context_settled_is_honest
 Tuned.Spec.context_below_the_top_is_irrelevant
 Tuned.Spec.context_a_look_is_current
+Tuned.Spec.completion_covered_line_width
+Tuned.Spec.completion_row_at_column
+Tuned.Spec.completion_draw_moves_nothing
+Tuned.Spec.completion_draw_keeps_the_rest
+Tuned.Spec.completion_side_fits
+Tuned.Spec.completion_expand_has_no_tab

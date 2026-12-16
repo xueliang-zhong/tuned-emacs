@@ -15,7 +15,7 @@
 	("Tuned.Spec.text_padright_at_least_target") :level "diff"
 	:deps ("tuned-completion--pad-right" "tuned-completion--show")
 	:fingerprint
-	"4cb2896e5e16adf8d116db1c82cadd4995d6cb6ca2091da5363f489900f229ae")
+	"ed5fac3f3540a002ba60103091b458fde139bcf699020720940f942fa0b4d855")
  (:lisp "tuned-dired-preview--binary-text-p" :lean
 	"Tuned.DiredBinary.binaryText" :theorem
 	"Tuned.DiredBinary.binary_text_iff" :spec
@@ -59,13 +59,42 @@
 	("tuned-completion--wrap-index" "tuned-completion--move")
 	:fingerprint
 	"20e4abfe860c4f387aefcb006bb67eda81ee8950b1edefa044a3ecfc41a171e1")
+ (:lisp "tuned-completion--compose" :lean "Tuned.OverlayMenu.compose"
+	:theorem "Tuned.OverlayMenu.compose_width" :spec
+	("Tuned.Spec.completion_covered_line_width"
+	 "Tuned.Spec.completion_row_at_column")
+	:level "diff" :deps ("tuned-completion--compose") :fingerprint
+	"fa62e499ff29a245d7180511be2cabc3652d29bddd9a6b235713399be8685dcf")
+ (:lisp "tuned-completion--draw-overlay" :lean
+	"Tuned.OverlayMenu.draw" :theorem
+	"Tuned.OverlayMenu.draw_moves_nothing" :spec
+	("Tuned.Spec.completion_draw_moves_nothing"
+	 "Tuned.Spec.completion_draw_keeps_the_rest")
+	:level "diff" :deps
+	("tuned-completion--draw-overlay"
+	 "tuned-completion--line-starts"
+	 "tuned-completion--make-overlay")
+	:fingerprint
+	"2c286d049a63785bd338a370ad38067aff02afdac4c31b8604be639ad7be9409")
+ (:lisp "tuned-completion--side" :lean "Tuned.OverlayMenu.side"
+	:theorem "Tuned.OverlayMenu.side_fits" :spec
+	("Tuned.Spec.completion_side_fits") :level "diff" :deps
+	("tuned-completion--side" "tuned-completion--placement")
+	:fingerprint
+	"0e007b8329386fbcace720c6bdcfe87ba11a53045bd6b1b10651f2691257fbdf")
+ (:lisp "tuned-completion--visible-text" :lean
+	"Tuned.OverlayMenu.expand" :theorem
+	"Tuned.OverlayMenu.expand_has_no_tab" :spec
+	("Tuned.Spec.completion_expand_has_no_tab") :level "diff"
+	:deps ("tuned-completion--visible-text") :fingerprint
+	"2b7ff7e1c3d5aab0d97b336999082b0fc3355e953fb5e0b7e8bcce61055fbc9f")
  (:lisp "tuned-completion--window" :lean
 	"Tuned.CompletionWindow.firstRow" :theorem
 	"Tuned.CompletionWindow.rows_in_range" :spec
 	("Tuned.Spec.completion_rows_in_range") :level "diff" :deps
 	("tuned-completion--window" "tuned-completion--show")
 	:fingerprint
-	"6100bbe9c3c43af52680e503bdeeeb14001a3433aae61ff04d018774829425b3")
+	"4e32b024fdc58b4763d6fde252a3dc083523c8aaaa58ee283a7903f43451622f")
  (:lisp "tuned-home--recent-files" :lean "Tuned.StartupRecent.recent"
 	:theorem "Tuned.StartupRecent.screen_is_unchanged" :spec
 	("Tuned.Spec.startup_screen_is_unchanged"

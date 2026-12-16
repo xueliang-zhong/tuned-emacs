@@ -229,6 +229,130 @@ The caller must delete the file."
     (setq expected (nreverse expected))
     (tuned-pure-model--compare "window" cases expected)))
 
+;;; Overlay menu
+
+(defun tuned-pure-model--random-texts (count alphabet max state)
+  "Return (TEXTS . NEXT-STATE): COUNT strings from ALPHABET under MAX long."
+  (let (texts)
+    (dotimes (_ count)
+      (let* ((length (tuned-pure-model--next state))
+             (step (tuned-pure-model--string
+                    alphabet (mod (/ (car length) 65536) max) (cdr length))))
+        (push (car step) texts)
+        (setq state (cdr step))))
+    (cons (nreverse texts) state)))
+
+(ert-deftest tuned-pure-model-compose-agrees ()
+  "The Lean menu line and `tuned-completion--compose' agree."
+  (tuned-pure-model--assert-source 'tuned-completion)
+  (let ((state tuned-pure-model--seed) cases expected)
+    (dotimes (_ 200)
+      (let* ((step (tuned-pure-model--random-texts
+                    2 '("a" "b" " " "中" "文") 12 state))
+             (text (car (car step)))
+             (row (cadr (car step))))
+        (setq state (cdr step))
+        (dotimes (column 9)
+          (push (format "%d\t%s\t%s" column row text) cases)
+          (push (concat "[" (tuned-completion--compose text column row) "]")
+                expected))))
+    (tuned-pure-model--compare "compose" (nreverse cases)
+                               (nreverse expected))))
+
+(ert-deftest tuned-pure-model-side-agrees ()
+  "The Lean placement and `tuned-completion--side' agree."
+  (tuned-pure-model--assert-source 'tuned-completion)
+  (let (cases expected)
+    (cl-loop for wanted from 1 to 8 do
+             (cl-loop for row from 0 to 10 do
+                      (cl-loop for below from -1 to 10 do
+                               (push (format "%d\t%d\t%d" wanted row below) cases)
+                               (let ((side (tuned-completion--side
+                                            wanted row below)))
+                                 (push (format "%d\t%d" (if (car side) 1 0)
+                                               (cdr side))
+                                       expected)))))
+    (tuned-pure-model--compare "side" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-expand-agrees ()
+  "The Lean tab expansion and `tuned-completion--visible-text' agree.
+Some characters are invisible, and the text may start inside a line."
+  (tuned-pure-model--assert-source 'tuned-completion)
+  (let ((state tuned-pure-model--seed) cases expected)
+    (dotimes (index 300)
+      (let* ((step (tuned-pure-model--random-texts
+                    1 '("a" "b" " " "中" ">") 10 state))
+             (text (car (car step)))
+             (column (mod index 11))
+             (tab (nth (mod index 3) '(2 4 8))))
+        (setq state (cdr step))
+        (let ((bits (tuned-pure-model--string
+                     '("0" "0" "0" "1") (length text) state)))
+          (setq state (cdr bits))
+          (push (format "%d\t%d\t%s\t%s" column tab (car bits) text) cases)
+          (with-temp-buffer
+            (setq tab-width tab)
+            (insert (make-string column ?x) (string-replace ">" "\t" text))
+            (dotimes (i (length text))
+              (when (eq (aref (car bits) i) ?1)
+                (put-text-property (+ 1 column i) (+ 2 column i) 'invisible t)))
+            (push (concat "[" (tuned-completion--visible-text
+                               (1+ column) (point-max))
+                          "]")
+                  expected)))))
+    (tuned-pure-model--compare "expand" (nreverse cases) (nreverse expected))))
+
+(defun tuned-pure-model--drawn (overlays)
+  "The current buffer as OVERLAYS make it look, lines joined with a bar."
+  (let ((position (point-min))
+        parts)
+    (dolist (overlay (sort (copy-sequence overlays)
+                           (lambda (a b) (< (overlay-start a) (overlay-start b)))))
+      (push (buffer-substring position (overlay-start overlay)) parts)
+      (push (or (overlay-get overlay 'display)
+                (overlay-get overlay 'before-string)
+                (overlay-get overlay 'after-string))
+            parts)
+      (setq position (if (overlay-get overlay 'display)
+                         (overlay-end overlay)
+                       (overlay-start overlay))))
+    (push (buffer-substring position (point-max)) parts)
+    (string-replace "\n" "|" (substring-no-properties
+                              (apply #'concat (nreverse parts))))))
+
+(ert-deftest tuned-pure-model-cover-agrees ()
+  "The Lean screen and the overlays of `tuned-completion--draw-overlay' agree.
+The menu starts on the line after the first, at the first line's width."
+  (tuned-pure-model--assert-source 'tuned-completion)
+  (let ((state tuned-pure-model--seed) cases expected)
+    (save-window-excursion
+      (dotimes (index 120)
+        (let* ((column (mod index 7))
+               (below (tuned-pure-model--random-texts
+                       (1+ (mod index 5)) '("a" " " "中") 9 state))
+               (rows (tuned-pure-model--random-texts
+                      (1+ (mod (/ index 5) 4)) '("m" "n" "文") 5 (cdr below)))
+               (rows-text (mapcar (lambda (row) (concat row "|"))
+                                  (car rows))))
+          (setq state (cdr rows))
+          ;; A bar ends every row here and is not part of it.
+          (setq rows-text (mapcar (lambda (row) (string-remove-suffix "|" row))
+                                  rows-text))
+          (setq rows-text (mapcar (lambda (row) (concat "[" row "]")) rows-text))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert (make-string column ?x) "\n" (string-join (car below) "\n"))
+            (goto-char (point-min))
+            (end-of-line)
+            (push (format "%d\t%s\t%s" column (string-join rows-text "|")
+                          (string-join (car below) "|"))
+                  cases)
+            (let ((drawn (tuned-pure-model--drawn
+                          (tuned-completion--draw-overlay
+                           rows-text nil (point)))))
+              (push (substring drawn (1+ column)) expected))))))
+    (tuned-pure-model--compare "cover" (nreverse cases) (nreverse expected))))
+
 ;;; Binary
 
 (defconst tuned-pure-model--binary-alphabet

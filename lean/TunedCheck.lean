@@ -5,6 +5,7 @@ import Tuned.Parity
 import Tuned.TextWidth
 import Tuned.WrapIndex
 import Tuned.CompletionWindow
+import Tuned.OverlayMenu
 import Tuned.DiredBinary
 import Tuned.StartupRecent
 import Tuned.TermSession
@@ -110,6 +111,48 @@ def renderWindow (index height count : Int) : String :=
   let rows := Tuned.CompletionWindow.menuRows height count
   let first := Tuned.CompletionWindow.firstRow index rows count
   s!"{first}\t{rows}"
+
+def renderCompose (line : String) : String :=
+  match splitTabs line with
+  | [column, row, text] =>
+      match parseNat column with
+      | some n =>
+          "[" ++ String.ofList (Tuned.OverlayMenu.compose text.toList n row.toList) ++ "]"
+      | none => "?"
+  | _ => "?"
+
+def renderSide (line : String) : String :=
+  match splitTabs line with
+  | [wanted, row, below] =>
+      match parseInt wanted, parseInt row, parseInt below with
+      | some w, some r, some b =>
+          let (above, rows) := Tuned.OverlayMenu.side w r b
+          s!"{if above then 1 else 0}\t{rows}"
+      | _, _, _ => "?"
+  | _ => "?"
+
+/-- A case line cannot hold a tab, so `>` stands for one. -/
+def renderExpand (line : String) : String :=
+  match splitTabs line with
+  | [column, tab, mask, text] =>
+      match parseNat column, parseNat tab with
+      | some c, some t =>
+          let chars := text.toList.map fun x => if x == '>' then '\t' else x
+          let seen := chars.zip (mask.toList.map (· == '1'))
+          "[" ++ String.ofList (Tuned.OverlayMenu.expand t c seen) ++ "]"
+      | _, _ => "?"
+  | _ => "?"
+
+def renderCover (line : String) : String :=
+  match splitTabs line with
+  | [column, rows, lines] =>
+      match parseNat column with
+      | some n =>
+          let split := fun (s : String) => (s.splitOn "|").map String.toList
+          let drawn := Tuned.OverlayMenu.cover n (split lines) (split rows)
+          "|".intercalate (drawn.map String.ofList)
+      | none => "?"
+  | _ => "?"
 
 def parseBinary (line : String) : Option (Bool × Nat × Nat) :=
   match splitTabs line with
@@ -984,6 +1027,10 @@ def main (args : List String) : IO Unit := do
         match parseWindow line with
         | some (index, height, count) => IO.println (renderWindow index height count)
         | none => IO.println "?"
+  | "compose" => runLines text fun line => IO.println (renderCompose line)
+  | "side" => runLines text fun line => IO.println (renderSide line)
+  | "expand" => runLines text fun line => IO.println (renderExpand line)
+  | "cover" => runLines text fun line => IO.println (renderCover line)
   | "binary" =>
       runLines text fun line =>
         match parseBinary line with

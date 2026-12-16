@@ -18,6 +18,7 @@ import Tuned.GitPorcelain
 import Tuned.DiredProbe
 import Tuned.OrgIndentRuns
 import Tuned.CompletionWindow
+import Tuned.OverlayMenu
 import Tuned.DiredBinary
 import Tuned.GitDiffPath
 import Tuned.FetchJobs

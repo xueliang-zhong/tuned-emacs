@@ -28,8 +28,9 @@
 ;; is available without reading that whole file.
 ;;
 ;; On a graphical display the menu is a posframe child frame, so it floats
-;; over the text and the lines below the cursor do not move.  A terminal uses
-;; an inline overlay instead; see `tuned-completion-renderer'.
+;; over the text and the lines below the cursor do not move.  A terminal draws
+;; it with overlays on top of the lines next to the cursor, so nothing moves
+;; there either; see `tuned-completion-renderer'.
 ;;
 ;; This deliberately does not use a CAPF popup or
 ;; completion-at-point: a candidate scan is bounded to
@@ -201,7 +202,7 @@ TAB itself, for example by expanding an Org structure template."
 (defvar tuned-completion--session nil
   "Active completion session, a plist, or nil.
 Keys: :buffer, :window, :start (marker), :prefix, :all, :candidates,
-:index, :preview and :overlay.")
+:index, :preview and :overlay, the list of overlays drawing the menu.")
 
 (defvar tuned-completion--timer nil
   "Pending idle timer that opens the `prefix' style preview.")
@@ -366,9 +367,7 @@ the current buffer.  DEADLINE bounds the whole scan."
   (setq tuned-completion--pending nil)
   (let ((session tuned-completion--session))
     (when session
-      (let ((overlay (plist-get session :overlay)))
-        (when (and (overlayp overlay) (overlay-buffer overlay))
-          (delete-overlay overlay)))
+      (mapc #'delete-overlay (plist-get session :overlay))
       (let ((start (plist-get session :start)))
         (when (markerp start)
           (set-marker start nil)))
@@ -482,19 +481,189 @@ HEIGHT is the configured menu height and COUNT the number of candidates."
          (first (max 0 (min (- index (/ rows 2)) (- count rows)))))
     (cons first rows)))
 
+;; ============================================================
+;; Overlay menu, drawn over the text
+;; ============================================================
+(defun tuned-completion--text-width ()
+  "Columns a screen line of the selected window can show.
+The last column is left for the continuation or truncation mark."
+  (max 1 (- (window-body-width)
+            (if (bound-and-true-p display-line-numbers)
+                (+ 2 (line-number-display-width))
+              0)
+            1)))
+
+(defun tuned-completion--side (wanted row below)
+  "Return (ABOVE . ROWS) for a menu of WANTED rows.
+ROW and BELOW are the screen lines above and below point's.  The menu goes
+below when it fits there, otherwise on the side with more room."
+  (let ((above (and (> wanted below) (> row below))))
+    (cons above (max 1 (min wanted (if above row below))))))
+
+(defun tuned-completion--placement (wanted)
+  "Return (ABOVE . ROWS) for a menu of WANTED rows next to point."
+  (let* ((bol (save-excursion (vertical-motion 0) (point)))
+         (row (if (< (window-start) bol)
+                  (count-screen-lines (window-start) bol nil (selected-window))
+                0))
+         (below (- (floor (window-screen-lines)) row 1)))
+    (tuned-completion--side wanted row below)))
+
+(defun tuned-completion--line-starts (above rows)
+  "Return the starts of up to ROWS screen lines next to point's, top first.
+ABOVE non-nil takes the lines before point's screen line, otherwise those
+after it.  Fewer are returned where the buffer ends."
+  (save-excursion
+    (vertical-motion 0)
+    (let (starts)
+      (if above
+          (dotimes (_ rows)
+            (when (/= (vertical-motion -1) 0)
+              (push (point) starts)))
+        (dotimes (_ rows)
+          (let ((from (point)))
+            (vertical-motion 1)
+            (when (and (> (point) from)
+                       ;; The end of the last line is not a line of its own.
+                       (or (< (point) (point-max)) (eq (char-before) ?\n)))
+              (push (point) starts))))
+        (setq starts (nreverse starts)))
+      starts)))
+
+(defun tuned-completion--line-prefix (position)
+  "Return the width of the prefix drawn before the screen line at POSITION."
+  (let ((prefix (get-char-property
+                 position
+                 (if (or (= position (point-min))
+                         (eq (char-before position) ?\n))
+                     'line-prefix
+                   'wrap-prefix))))
+    (if (stringp prefix) (string-width prefix) 0)))
+
+(defun tuned-completion--visible-text (beg end)
+  "Return the text from BEG to END as it looks, keeping its faces.
+Invisible text is left out and tabs become spaces.  On a continued line the
+tab stops count from the start of the whole line, as Emacs draws them."
+  (let ((column (save-excursion
+                  (goto-char beg)
+                  (if (bolp) 0 (current-column))))
+        (position beg)
+        parts)
+    (while (< position end)
+      (let ((next (next-single-char-property-change position 'invisible nil end)))
+        (unless (invisible-p position)
+          (let ((pieces (split-string (buffer-substring position next) "\t")))
+            (while pieces
+              (let ((piece (pop pieces)))
+                (push piece parts)
+                (setq column (+ column (string-width piece)))
+                (when pieces
+                  (let ((spaces (- tab-width (% column tab-width))))
+                    (push (make-string spaces ?\s) parts)
+                    (setq column (+ column spaces))))))))
+        (setq position next)))
+    (let ((text (apply #'concat (nreverse parts))))
+      ;; The covered line still draws its own prefix.  A copy of it in the
+      ;; overlay string would be drawn a second time.
+      (remove-text-properties 0 (length text)
+                              '(line-prefix nil wrap-prefix nil) text)
+      text)))
+
+(defun tuned-completion--compose (text column row)
+  "Return TEXT with ROW drawn over it from display column COLUMN."
+  (let ((width (string-width text))
+        (end (+ column (string-width row))))
+    (concat (truncate-string-to-width text column 0 ?\s)
+            row
+            (if (> width end)
+                (truncate-string-to-width text width end ?\s)
+              ""))))
+
+(defun tuned-completion--make-overlay (beg end property string)
+  "Return an overlay from BEG to END showing STRING through PROPERTY.
+The default face goes under STRING's own faces, so that the faces of the
+covered text do not show through."
+  (let ((overlay (make-overlay beg end)))
+    (add-face-text-property 0 (length string) 'default t string)
+    (overlay-put overlay 'priority 100)
+    (overlay-put overlay 'window (selected-window))
+    (overlay-put overlay property string)
+    overlay))
+
+(defun tuned-completion--draw-overlay (rows above start)
+  "Draw the menu ROWS over the lines next to point and return the overlays.
+ABOVE non-nil draws them over the lines before point.  START is where the
+word begins, which gives the menu its column.  Rows that fall after the end
+of the buffer are added there; no text follows them that could move."
+  (let* ((width (apply #'max (mapcar #'string-width rows)))
+         (column (save-excursion
+                   (goto-char start)
+                   (vertical-motion 0)
+                   (+ (tuned-completion--line-prefix (point))
+                      (string-width
+                       (tuned-completion--visible-text (point) start)))))
+         ;; A truncated line may be scrolled sideways.
+         (column (max 0 (min column (- (+ (window-hscroll)
+                                          (tuned-completion--text-width))
+                                       width))))
+         (starts (tuned-completion--line-starts above (length rows)))
+         overlays)
+    (while (and rows starts)
+      (let* ((beg (pop starts))
+             (end (save-excursion
+                    (goto-char beg)
+                    (vertical-motion 1)
+                    (if (eq (char-before) ?\n) (max beg (1- (point))) (point))))
+             (prefix (tuned-completion--line-prefix beg))
+             (string (and (< beg (point-max))
+                          (tuned-completion--compose
+                           (tuned-completion--visible-text beg end)
+                           (max 0 (- column prefix))
+                           (pop rows)))))
+        (when string
+          (push (tuned-completion--make-overlay
+                 beg end
+                 ;; An empty line has no text to replace.
+                 (if (= beg end) 'before-string 'display)
+                 string)
+                overlays))))
+    (when rows
+      (let* ((max (point-max))
+             (own-line (and (> max (point-min))
+                            (eq (char-before max) ?\n)
+                            (not (= (point) max))))
+             (pad (make-string column ?\s))
+             (string (concat (if own-line "" "\n")
+                             (mapconcat (lambda (row) (concat pad row))
+                                        rows "\n"))))
+        ;; Keep the cursor at the typed text.  Without this, an
+        ;; after-string at point puts the cursor after the whole menu.
+        (put-text-property 0 1 'cursor t string)
+        (push (tuned-completion--make-overlay max max 'after-string string)
+              overlays)))
+    overlays))
+
 (defun tuned-completion--show ()
   "Draw or refresh the completion menu in the selected window."
   (let* ((session tuned-completion--session)
          (candidates (plist-get session :candidates))
          (count (length candidates)))
     (when (> count 0)
+      ;; The overlays of the last draw would change what a screen line is.
+      (mapc #'delete-overlay (plist-get session :overlay))
+      (tuned-completion--set :overlay nil)
       (let* ((index (plist-get session :index))
-             (geometry (tuned-completion--window
-                        index tuned-completion-menu-height count))
-             (height (cdr geometry))
-             (first (car geometry))
              (start (plist-get session :start))
              (use-posframe (tuned-completion--posframe-p))
+             (placement (and (not use-posframe)
+                             (tuned-completion--placement
+                              (min count tuned-completion-menu-height))))
+             (geometry (tuned-completion--window
+                        index
+                        (if placement (cdr placement) tuned-completion-menu-height)
+                        count))
+             (height (cdr geometry))
+             (first (car geometry))
              (max-width (min tuned-completion-max-width
                              (max 10 (- (window-width) 4))))
              (lines nil))
@@ -510,53 +679,23 @@ HEIGHT is the configured menu height and COUNT the number of candidates."
         (let* ((width (apply #'max
                              (mapcar (lambda (line) (string-width (cdr line)))
                                      lines)))
-               ;; A posframe is positioned at point itself; only the overlay
-               ;; needs to indent to the word's column.
-               (indent (if use-posframe
-                           0
-                         (max 0 (min (if (marker-position start)
-                                         (save-excursion
-                                           (goto-char start)
-                                           (current-column))
-                                       0)
-                                     (max 0 (- (window-width) width 2))))))
-               (pad (make-string indent ?\s))
-               (body (mapconcat
+               (rows (mapcar
                       (lambda (line)
-                        ;; The indent stays outside the face, so the menu
-                        ;; starts at the word instead of painting the margin.
-                        (concat pad
-                                (propertize
-                                 (concat (tuned-completion--pad-right
-                                          (cdr line) width)
-                                         " ")
-                                 'face (if (car line)
-                                           'tuned-completion-selected
-                                         'tuned-completion-menu))))
-                      lines "\n")))
+                        (propertize
+                         (concat (tuned-completion--pad-right (cdr line) width)
+                                 " ")
+                         'face (if (car line)
+                                   'tuned-completion-selected
+                                 'tuned-completion-menu)))
+                      lines))
+               (begin (or (and (markerp start) (marker-position start))
+                          (point))))
           (if use-posframe
               (tuned-completion--show-posframe
-               body
-               (if (marker-position start)
-                   (marker-position start)
-                 (point))
-               (plist-get session :window))
-            (let ((overlay (plist-get session :overlay)))
-              (unless (and (overlayp overlay) (overlay-buffer overlay))
-                (setq overlay (make-overlay (line-end-position)
-                                            (line-end-position)))
-                (overlay-put overlay 'priority 100)
-                (overlay-put overlay 'window (selected-window))
-                (tuned-completion--set :overlay overlay))
-              ;; Typing at point leaves a zero-width overlay behind the new
-              ;; text, so put it back at the end of the line before drawing.
-              (move-overlay overlay (line-end-position) (line-end-position)
-                            (current-buffer))
-              (let ((string (concat "\n" body)))
-                ;; Keep the cursor at the typed text.  Without this, an
-                ;; after-string at point puts the cursor after the whole menu.
-                (put-text-property 0 1 'cursor t string)
-                (overlay-put overlay 'after-string string)))))))))
+               (string-join rows "\n") begin (plist-get session :window))
+            (tuned-completion--set
+             :overlay (tuned-completion--draw-overlay
+                       rows (car placement) begin))))))))
 
 ;; ============================================================
 ;; Starting and stepping

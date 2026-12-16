@@ -233,5 +233,107 @@ The first candidate is selected, as after a C-n start."
     (should (equal (tuned-completion--drop-anchor '("^caret")) '("^caret")))
     (should (equal (tuned-completion--drop-anchor '("alpha")) '("alpha")))))
 
+;;; The overlay menu draws over the text
+
+(defmacro tuned-completion-tests-overlay (text &rest body)
+  "Show TEXT in the selected window, point after its `al', and run BODY.
+The menu, three candidates, is drawn by the overlay renderer."
+  (declare (indent 1))
+  `(save-window-excursion
+     (with-temp-buffer
+       (switch-to-buffer (current-buffer))
+       (insert ,text)
+       (goto-char (point-min))
+       (search-forward "al|")
+       (delete-char -1)
+       (let ((tuned-completion-renderer 'overlay))
+         (setq tuned-completion--session
+               (list :buffer (current-buffer)
+                     :window (selected-window)
+                     :start (copy-marker (- (point) 2))
+                     :candidates '("alpha" "alpine" "alto")
+                     :index 0
+                     :overlay nil))
+         (unwind-protect
+             (progn (tuned-completion--show)
+                    ,@body)
+           (tuned-completion--quit))))))
+
+(defun tuned-completion-tests-screen ()
+  "The buffer as the overlays make it look, one string for each line."
+  (let ((position (point-min))
+        parts)
+    (dolist (overlay (sort (copy-sequence
+                            (plist-get tuned-completion--session :overlay))
+                           (lambda (a b) (< (overlay-start a) (overlay-start b)))))
+      (push (buffer-substring position (overlay-start overlay)) parts)
+      (push (or (overlay-get overlay 'display)
+                (overlay-get overlay 'before-string)
+                (overlay-get overlay 'after-string))
+            parts)
+      (setq position (if (overlay-get overlay 'display)
+                         (overlay-end overlay)
+                       (overlay-start overlay))))
+    (push (buffer-substring position (point-max)) parts)
+    (split-string (substring-no-properties (apply #'concat (nreverse parts)))
+                  "\n")))
+
+(ert-deftest tuned-completion-overlay-covers-text-without-adding-lines ()
+  "The menu replaces the lines below point; no line moves down."
+  (tuned-completion-tests-overlay
+      "x al|\n0123456789012345\n\nshort\nlast\n"
+    (should (equal '("x al"
+                     "01> alpha  12345"
+                     "    alpine "
+                     "sh  alto   "
+                     "last"
+                     "")
+                   (tuned-completion-tests-screen)))))
+
+(ert-deftest tuned-completion-overlay-adds-lines-only-after-the-end ()
+  "Where the buffer ends there is no text to push, so rows are added."
+  (tuned-completion-tests-overlay "al|"
+    (should (equal '("al" "> alpha  " "  alpine " "  alto   ")
+                   (tuned-completion-tests-screen)))))
+
+(ert-deftest tuned-completion-overlay-goes-above-at-the-window-bottom ()
+  "With no room below point, the menu covers the lines above it."
+  (tuned-completion-tests-overlay
+      (concat (make-string (floor (window-screen-lines)) ?\n) "al|")
+    (goto-char (point-max))
+    (let ((end (line-beginning-position)))
+      (should (= 3 (length (plist-get tuned-completion--session :overlay))))
+      (dolist (overlay (plist-get tuned-completion--session :overlay))
+        (should (< (overlay-start overlay) end))))))
+
+(ert-deftest tuned-completion-overlay-goes-when-the-menu-closes ()
+  "Closing the menu leaves no overlay behind."
+  (tuned-completion-tests-overlay "al|\none\ntwo\nthree\nfour\n"
+    (tuned-completion--show)
+    (should (= 3 (length (overlays-in (point-min) (point-max)))))
+    (tuned-completion--quit)
+    (should-not (overlays-in (point-min) (point-max)))))
+
+(ert-deftest tuned-completion-continued-line-keeps-its-tab-stops ()
+  "On a continued line a tab stops where the whole line says it does."
+  (with-temp-buffer
+    (setq tab-width 4)
+    (insert "xxxxxa\tb")
+    (should (equal "a  b" (tuned-completion--visible-text 6 (point-max))))))
+
+(ert-deftest tuned-completion-compose-keeps-the-columns ()
+  "Tabs and wide characters cut by the menu are filled with spaces."
+  (should (equal "ab  [] " (tuned-completion--compose "ab" 4 "[] ")))
+  (should (equal " [] 文" (tuned-completion--compose "中中文" 1 "[]")))
+  (with-temp-buffer
+    (setq tab-width 4)
+    (insert "a\tb")
+    (should (equal "a   b" (tuned-completion--visible-text 1 (point-max))))
+    ;; The covered line keeps its prefix; the copy must not add another.
+    (put-text-property 1 (point-max) 'line-prefix "  ")
+    (should-not (get-text-property
+                 0 'line-prefix
+                 (tuned-completion--visible-text 1 (point-max))))))
+
 (provide 'tuned-completion-tests)
 ;;; tuned-completion-tests.el ends here

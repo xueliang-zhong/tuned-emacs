@@ -16,6 +16,7 @@ import Tuned.DiredBinary
 import Tuned.IvyOrderless
 import Tuned.WrapIndex
 import Tuned.CompletionWindow
+import Tuned.OverlayMenu
 import Tuned.StartupRecent
 import Tuned.StartupPackages
 import Tuned.LazyLanguages
@@ -579,6 +580,45 @@ theorem completion_rows_in_range (index menuHeight count : Int)
           (Tuned.CompletionWindow.menuRows menuHeight count) count +
         Tuned.CompletionWindow.menuRows menuHeight count ≤ count :=
   Tuned.CompletionWindow.rows_in_range index menuHeight count hc hm
+
+/-! ## Completion menu over the text -/
+
+theorem completion_covered_line_width (text : List Char) (column : Nat)
+    (row : List Char) :
+    Tuned.TextWidth.textWidth (Tuned.OverlayMenu.compose text column row)
+      = max (Tuned.TextWidth.textWidth text)
+          (column + Tuned.TextWidth.textWidth row) :=
+  Tuned.OverlayMenu.compose_width text column row
+
+theorem completion_row_at_column (text : List Char) (column : Nat)
+    (row : List Char) :
+    ∃ before after,
+      Tuned.OverlayMenu.compose text column row = before ++ row ++ after ∧
+        Tuned.TextWidth.textWidth before = column ∧
+        Tuned.TextWidth.cutColumns text column <+: before :=
+  Tuned.OverlayMenu.compose_row_at_column text column row
+
+theorem completion_draw_moves_nothing (column first : Nat)
+    (lines rows : List (List Char)) (h : first + rows.length ≤ lines.length) :
+    (Tuned.OverlayMenu.draw column first lines rows).length = lines.length :=
+  Tuned.OverlayMenu.draw_moves_nothing column first lines rows h
+
+theorem completion_draw_keeps_the_rest (column first : Nat)
+    (lines rows : List (List Char)) (h : first + rows.length ≤ lines.length) :
+    (Tuned.OverlayMenu.draw column first lines rows).drop (first + rows.length)
+      = lines.drop (first + rows.length) :=
+  Tuned.OverlayMenu.draw_after column first lines rows h
+
+theorem completion_side_fits (wanted row below : Int) (hr : 0 ≤ row)
+    (hb : 0 ≤ below) (hw : 0 < wanted) (room : 0 < row ∨ 0 < below) :
+    (Tuned.OverlayMenu.side wanted row below).2 ≤
+      if (Tuned.OverlayMenu.side wanted row below).1 then row else below :=
+  Tuned.OverlayMenu.side_fits wanted row below hr hb hw room
+
+theorem completion_expand_has_no_tab (tab column : Nat)
+    (text : List Tuned.OverlayMenu.Seen) :
+    '\t' ∉ Tuned.OverlayMenu.expand tab column text :=
+  Tuned.OverlayMenu.expand_has_no_tab tab column text
 
 /-! ## Start-up: the recent files -/
 

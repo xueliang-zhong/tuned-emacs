@@ -59,6 +59,10 @@ equivalent -- the differential tests are for that.
 | `tuned-async-queue-clear` | `Tuned.AsyncQueue.Step` (`.clear`) | `no_clear_twice` | diff |
 | `tuned-completion--wrap-index` | `Tuned.WrapIndex.move` | `move_bounds` | diff |
 | `tuned-completion--window` | `Tuned.CompletionWindow.firstRow` | `rows_in_range` | diff |
+| `tuned-completion--compose` | `Tuned.OverlayMenu.compose` | `compose_width` | diff |
+| `tuned-completion--draw-overlay` | `Tuned.OverlayMenu.draw` | `draw_moves_nothing` | diff |
+| `tuned-completion--side` | `Tuned.OverlayMenu.side` | `side_fits` | diff |
+| `tuned-completion--visible-text` | `Tuned.OverlayMenu.expand` | `expand_has_no_tab` | diff |
 | `tuned-home--recent-files` | `Tuned.StartupRecent.recent` | `screen_is_unchanged` | diff |
 | `tuned-install-missing-packages` | `Tuned.StartupPackages.new` | `same_installs` | spec |
 | `tuned-languages-enable-on-first-file` | `Tuned.LazyLanguages.step` | `files_see_the_same_mapping` | spec |
@@ -142,7 +146,7 @@ confirms that every Lean constant and theorem named by the manifest exists.
 `verify-axioms.sh` runs `#print axioms` on the spec theorems and accepts only
 `propext`, `Classical.choice` and `Quot.sound`; `sorryAx` fails.
 
-`mutation-check.sh` breaks a source-only copy of `lisp/` in forty-one places (the
+`mutation-check.sh` breaks a source-only copy of `lisp/` in forty-three places (the
 truncate zero guard, the binary NUL clause, the dead-file filter of the home
 screen, the polite-stop guard, the unsaved-edits guard of the tmux file
 check, the save before leaving for a tmux pane, the loader slot of the
@@ -151,7 +155,7 @@ guard, the Org tail newline, the worker's absolute path, the help printable
 range, padding by characters, overwriting a cached doc, listing a key
 twice, a hidden loader's clock, the buffer name's cut, a newer run leaving the
 older one, an exited task taken for finished, a busy queue's label left
-behind, a visited file dropped with a filled frame, a sign past the last line, the file diff at the staged changes, a change skipped after a deletion, an old run writing into a new log, a half line lost, a log beside the quickfix list, a wait opened twice, a slow buffer looked at early, a sibling taken for an enclosing block, a header outliving an edit it read) and fails
+behind, a visited file dropped with a filled frame, a sign past the last line, the file diff at the staged changes, a change skipped after a deletion, an old run writing into a new log, a half line lost, a log beside the quickfix list, a wait opened twice, a slow buffer looked at early, a sibling taken for an enclosing block, a header outliving an edit it read, a covered line losing its column, a tab counted from the wrong column) and fails
 unless the
 one test written for that place fails.  The differential tests require Lean in
 CI (`TUNED_REQUIRE_LEAN=1`) and refuse to run from `.elc`.  The truncate test
@@ -192,6 +196,7 @@ mutation check.
 | `Tuned.DiredBinary` | `tuned-dired-preview--binary-text-p` | A NUL byte is binary; otherwise "binary" is exactly "more than one control character in twenty": the floor in `total / 20` loses nothing, stopping the count early does not change the verdict, and exactly 5 % is still text. |
 | `Tuned.GitDiffPath` | `tuned-git-show--diff-path` | Every non-empty path round-trips through `a/X b/X`, spaces and `b/` included; what is returned is always the path named twice; differing names and the empty path give none. |
 | `Tuned.CompletionWindow` | `tuned-completion--show` | Every drawn row is a candidate; the selected candidate is always drawn; a list that fits starts at row 0; the first and the last candidate are at the top and bottom; the window moves by at most one row per step. |
+| `Tuned.OverlayMenu` | `tuned-completion--draw-overlay`, `--compose`, `--side`, `--visible-text` | The terminal menu is drawn over the text: a covered line is as wide as before or ends where the menu ends, so it does not start to wrap; the row starts at the menu column after the line's own text; where there are lines to cover the line count and every line outside the menu are unchanged; the menu fits the side of point it is drawn on; no tab is left and each ends on a tab stop. |
 | `Tuned.FetchJobs` | `tuned-fetch--run` | The rounds cover every job; the old launch guard started nothing at a limit of 0 (budget `count + 1` timeouts); the new guard starts the first job for every setting and never runs more than `max 1 jobs`. |
 | `Tuned.OrgIndentRuns` | `tuned-org-indent-add-properties` | The runs of equal line pairs expand back to exactly the lines (none lost, duplicated or reordered); no run is empty; never more calls than lines; two slices flushed at their boundary cover the same lines as one pass. |
 | `Tuned.SpellLocate` | `tuned-spell--locate-words` | A found position is in range and the word is really there; the next search starts after the match; the old plain-text fallback found `foo` inside an earlier `snafoo` instead of in `foo-bar` (pinned by a theorem); the rule now tries the symbol, then the word, then plain text, and keeps every symbol match the old rule found. |
