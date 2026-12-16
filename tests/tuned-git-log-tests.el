@@ -59,12 +59,17 @@ returns before git has answered; RET shows the commit at point."
   (let* ((repo (file-name-as-directory (make-temp-file "tuned-log-" t)))
          (process-environment (tuned-git-test--environment))
          (vc-handled-backends nil)
+         (said (make-temp-file "tuned-log-message-"))
          (log nil))
     (unwind-protect
         (cl-flet ((commit (file text message)
                     (write-region text nil (expand-file-name file repo) nil 'silent)
                     (tuned-git-test--run-ok repo "add" "-A")
-                    (tuned-git-test--run-ok repo "commit" "-qm" message)))
+                    ;; The message goes through a file: Windows Emacs passes
+                    ;; only its ANSI code page on a command line.
+                    (let ((coding-system-for-write 'utf-8-unix))
+                      (write-region message nil said nil 'silent))
+                    (tuned-git-test--run-ok repo "commit" "-qF" said)))
           (tuned-git-test--run-ok repo "init" "-q")
           (commit "old name.txt" "one\ntwo\nthree\n" "first 中文")
           (commit "other.txt" "x\n" "unrelated")
@@ -100,6 +105,7 @@ returns before git has answered; RET shows the commit at point."
                   (and (buffer-file-name buffer)
                        (file-in-directory-p (buffer-file-name buffer) repo)))
           (kill-buffer buffer)))
+      (delete-file said)
       (delete-directory repo t))))
 
 ;;; The window

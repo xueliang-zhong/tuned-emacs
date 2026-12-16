@@ -127,7 +127,12 @@ no more lines than a dynamic programme does."
   "Run BODY in a buffer visiting a committed file of CONTENT, the mode on."
   (declare (indent 1))
   `(let* ((repo (file-name-as-directory (make-temp-file "tuned-gutter-" t)))
-          (file (expand-file-name "some file 中.txt" repo))
+          ;; Windows Emacs passes only its ANSI code page on a command line,
+          ;; so there the name stays in ASCII.
+          (file (expand-file-name (if (eq system-type 'windows-nt)
+                                      "some file.txt"
+                                    "some file 中.txt")
+                                  repo))
           (process-environment (tuned-git-test--environment))
           (vc-handled-backends nil)
           (tuned-git-gutter--pending nil)
@@ -195,7 +200,14 @@ no more lines than a dynamic programme does."
 (ert-deftest tuned-git-gutter-survives-a-major-mode-change ()
   (tuned-git-gutter-test--with-file "a\n"
     (tuned-git-gutter-test--settle)
+    ;; Each step on its own, so that a failure says which one it was.
+    (should tuned-git-gutter--base)
+    (should (memq #'tuned-git-gutter--changed after-change-functions))
     (text-mode)
+    (ert-info ((format "after-change-functions %S, permanent-local %S"
+                       after-change-functions
+                       (get 'after-change-functions 'permanent-local)))
+      (should (memq #'tuned-git-gutter--changed after-change-functions)))
     (goto-char (point-max))
     (insert "b\n")
     (should (timerp tuned-git-gutter--timer))
