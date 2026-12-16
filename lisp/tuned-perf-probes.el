@@ -7,7 +7,7 @@
 
 ;;; Commentary:
 ;; Probes for packages outside Emacs core: tuned-async, ivy,
-;; tuned-completion and pyim.  The recorder loads this file when a recording starts, so the core works
+;; tuned-completion, tuned-git-gutter and pyim.  The recorder loads this file when a recording starts, so the core works
 ;; without it, and a package that loads during a recording installs its probe
 ;; at that moment.  The ring, JSON output and built-in probes stay in
 ;; tuned-perf-trace.el.
@@ -246,6 +246,172 @@ Records its status, exit code and output size."
 
 (tuned-perf-define-probe tuned-completion 'completion
   #'tuned-perf--completion-install)
+
+;;; ============================================================
+;;; The change signs (tuned-git-gutter)
+;;; ============================================================
+
+;; The git-gutter track answers "is it slow?" twice over.  A span for each
+;; stage says where Emacs was busy, with `:slow' set, and a mark named
+;; "gutter SLOW ..." added, when the stage took longer than a frame.  And
+;; "gutter wait" runs from the moment a buffer is noted to the moment its
+;; signs are drawn: what the user waits for, the idle delay and git included,
+;; though Emacs is free for most of it.  See lean/Tuned/GitGutter.lean.
+
+(defvar tuned-git-gutter--pending)
+(defvar tuned-git-gutter--asked)
+(defvar tuned-git-gutter--base)
+(defvar tuned-git-gutter--overlays)
+(defvar tuned-perf-trace-record-names)
+(defvar tuned-perf-trace-frame-budget)
+
+(defconst tuned-perf--gutter-tid 14
+  "The track of the change signs.")
+
+(defvar tuned-perf--gutter-waits nil
+  "Alist of (BUFFER . ID) for the buffers whose signs are still to be drawn.")
+
+(defun tuned-perf--gutter-buffer-args (buffer)
+  "Describe BUFFER for a gutter event."
+  (append (list :chars (buffer-size buffer))
+          (when tuned-perf-trace-record-names
+            (list :buffer (buffer-name buffer)))))
+
+(defun tuned-perf--gutter-span (name thunk args-function)
+  "Call THUNK, record it as a span NAME and return its value.
+ARGS-FUNCTION gets that value and returns the span's arguments.  A span
+longer than `tuned-perf-trace-frame-budget' is marked slow."
+  (if (or (not tuned-perf--recording) tuned-perf--inside)
+      (funcall thunk)
+    (let ((start (tuned-perf--elapsed))
+          (slice (tuned-perf--main-push name (list :kind "span")))
+          value)
+      (setq tuned-perf--frame-echo nil)
+      (unwind-protect
+          (setq value (funcall thunk))
+        (let* ((duration (- (tuned-perf--elapsed) start))
+               (ms (/ duration 1000.0))
+               (slow (> ms (* 1000 tuned-perf-trace-frame-budget)))
+               (args (append (list :ms ms :slow (if slow t :false))
+                             (funcall args-function value))))
+          (tuned-perf--main-close slice name args)
+          (tuned-perf--record "X" name "git-gutter" start duration
+                              tuned-perf--gutter-tid args)
+          (when slow
+            (tuned-perf--record "i" (format "gutter SLOW: %s %.1f ms" name ms)
+                                "git-gutter" start nil
+                                tuned-perf--gutter-tid args))))
+      value)))
+
+(defun tuned-perf--gutter-open (buffer)
+  "Note that BUFFER's signs are now to be drawn, unless that is noted."
+  (when (and tuned-perf--recording (not (assq buffer tuned-perf--gutter-waits)))
+    (let ((id (format "gutter-%d" (cl-incf tuned-perf--async-counter))))
+      (push (cons buffer id) tuned-perf--gutter-waits)
+      (tuned-perf--record
+       "b" "gutter wait" "git-gutter" (tuned-perf--elapsed) nil
+       tuned-perf--gutter-tid
+       (append (list :after (if (and (buffer-live-p buffer)
+                                     (buffer-local-value
+                                      'tuned-git-gutter--base buffer))
+                                "edit" "open"))
+               (and (buffer-live-p buffer)
+                    (tuned-perf--gutter-buffer-args buffer)))
+       id))))
+
+(defun tuned-perf--gutter-close (buffer)
+  "End the wait for BUFFER's signs, if there is one."
+  (when-let* ((wait (assq buffer tuned-perf--gutter-waits)))
+    (setq tuned-perf--gutter-waits (delq wait tuned-perf--gutter-waits))
+    (when tuned-perf--recording
+      (tuned-perf--record
+       "e" "gutter wait" "git-gutter" (tuned-perf--elapsed) nil
+       tuned-perf--gutter-tid
+       (and (buffer-live-p buffer)
+            (list :signs (length (buffer-local-value
+                                  'tuned-git-gutter--overlays buffer))))
+       (cdr wait)))))
+
+(defun tuned-perf--gutter-schedule-after (&optional buffer)
+  "Start the wait for BUFFER, default the current one."
+  (tuned-perf--gutter-open (or buffer (current-buffer))))
+
+(defun tuned-perf--gutter-run-around (original)
+  "End the waits that `tuned-git-gutter--run', ORIGINAL, settles.
+A buffer it asked git about waits on, for the reply."
+  (let ((buffers tuned-git-gutter--pending))
+    (prog1 (funcall original)
+      (dolist (buffer buffers)
+        (unless (and (buffer-live-p buffer)
+                     (buffer-local-value 'tuned-git-gutter--asked buffer))
+          (tuned-perf--gutter-close buffer))))))
+
+(defun tuned-perf--gutter-receive-around (original &rest args)
+  "Record ORIGINAL, `tuned-git-gutter--receive', on ARGS; end the wait."
+  (let ((buffer (current-buffer)))
+    (prog1 (tuned-perf--gutter-span
+            "gutter receive"
+            (lambda () (apply original args))
+            (lambda (_)
+              (append (list :bytes (length (nth 1 args)) :exit (nth 2 args))
+                      (tuned-perf--gutter-buffer-args buffer))))
+      (tuned-perf--gutter-close buffer))))
+
+(defun tuned-perf--gutter-check-around (original)
+  "Record ORIGINAL, `tuned-git-gutter--check': the stat of the index."
+  (tuned-perf--gutter-span
+   "gutter check" original
+   (lambda (_) (tuned-perf--gutter-buffer-args (current-buffer)))))
+
+(defun tuned-perf--gutter-request-around (original &rest args)
+  "Record ORIGINAL, `tuned-git-gutter--request', on ARGS: starting git."
+  (tuned-perf--gutter-span
+   "gutter spawn git" (lambda () (apply original args)) #'ignore))
+
+(defun tuned-perf--gutter-update-around (original)
+  "Record ORIGINAL, `tuned-git-gutter-update'."
+  (tuned-perf--gutter-span
+   "gutter update" original
+   (lambda (_)
+     (append (list :signs (length tuned-git-gutter--overlays))
+             (tuned-perf--gutter-buffer-args (current-buffer))))))
+
+(defun tuned-perf--gutter-diff-around (original &rest args)
+  "Record ORIGINAL, `tuned-git-gutter--diff', on ARGS."
+  (tuned-perf--gutter-span
+   "gutter diff" (lambda () (apply original args))
+   (lambda (hunks) (list :hunks (length hunks)))))
+
+(defun tuned-perf--gutter-draw-around (original signs)
+  "Record ORIGINAL, `tuned-git-gutter--draw', on SIGNS."
+  (tuned-perf--gutter-span
+   "gutter draw" (lambda () (funcall original signs))
+   (lambda (_) (list :signs (length signs)))))
+
+(defconst tuned-perf--gutter-advice
+  '((tuned-git-gutter--schedule :after tuned-perf--gutter-schedule-after)
+    (tuned-git-gutter--run :around tuned-perf--gutter-run-around)
+    (tuned-git-gutter--receive :around tuned-perf--gutter-receive-around)
+    (tuned-git-gutter--check :around tuned-perf--gutter-check-around)
+    (tuned-git-gutter--request :around tuned-perf--gutter-request-around)
+    (tuned-git-gutter-update :around tuned-perf--gutter-update-around)
+    (tuned-git-gutter--diff :around tuned-perf--gutter-diff-around)
+    (tuned-git-gutter--draw :around tuned-perf--gutter-draw-around))
+  "What the gutter probe advises.")
+
+(defun tuned-perf--install-gutter ()
+  "Advise `tuned-git-gutter'."
+  (setq tuned-perf--gutter-waits nil)
+  (pcase-dolist (`(,function ,how ,advice) tuned-perf--gutter-advice)
+    (advice-add function how advice))
+  (push (lambda ()
+          (setq tuned-perf--gutter-waits nil)
+          (pcase-dolist (`(,function ,_ ,advice) tuned-perf--gutter-advice)
+            (advice-remove function advice)))
+        tuned-perf--installed))
+
+(tuned-perf-define-probe tuned-git-gutter 'git-gutter
+                         #'tuned-perf--install-gutter)
 
 ;;; ============================================================
 ;;; Chinese input (pyim)

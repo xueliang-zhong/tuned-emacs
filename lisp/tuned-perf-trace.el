@@ -81,7 +81,7 @@
 
 (defcustom tuned-perf-trace-categories
   '(main commands keys timers processes tuned-async gc redisplay functions
-    modes completion input files counters)
+    modes completion input files counters git-gutter)
   "Categories of events a recording collects.
 `main' is the band that shows what holds the main thread, one slice at a
 time; it is the track to read first, and the gaps in it are the idle time."
@@ -89,7 +89,7 @@ time; it is the track to read first, and the gaps in it are the idle time."
               (const processes) (const tuned-async) (const gc)
               (const redisplay) (const functions) (const modes)
               (const completion) (const input) (const files)
-              (const counters))
+              (const counters) (const git-gutter))
   :group 'tuned-perf)
 
 (defcustom tuned-perf-marker-file
@@ -201,7 +201,8 @@ the tracer's."
     (10 . "files")
     (11 . "input")
     (12 . "main")
-    (13 . "keys"))
+    (13 . "keys")
+    (14 . "git-gutter"))
   "Track number and name, as written into the trace metadata.")
 
 (defconst tuned-perf--main-tid 12

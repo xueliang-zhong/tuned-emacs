@@ -183,3 +183,9 @@ Tuned.Spec.gitlog_unguarded_shows_old_output
 Tuned.Spec.gitlog_editing_windows_are_kept
 Tuned.Spec.gitlog_at_most_one_bottom_window
 Tuned.Spec.gitlog_shown_is_at_the_bottom
+Tuned.Spec.gutter_waits_are_balanced
+Tuned.Spec.gutter_a_settled_buffer_is_not_waiting
+Tuned.Spec.gutter_delay_at_most_slow
+Tuned.Spec.gutter_a_slow_buffer_waits
+Tuned.Spec.gutter_the_timer_is_exact
+Tuned.Spec.gutter_first_come_runs_a_slow_buffer_early

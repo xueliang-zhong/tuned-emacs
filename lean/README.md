@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarrefresh`, `blamecomplete` or
-`statuslazy`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -102,6 +102,8 @@ equivalent -- the differential tests are for that.
 | `tuned-git-gutter-next-hunk` | `Tuned.GitLanding.next` | `next_moves_down_onto_a_sign` | diff |
 | `tuned-git-log--chunk` | `Tuned.GitLog.step` | `the_newest_run_is_shown` | diff |
 | `tuned-git-log--show` | `Tuned.GitLog.place` | `editing_windows_are_kept` | diff |
+| `tuned-perf--gutter-open` | `Tuned.GitGutter.Waits.step` | `waits_are_balanced` | diff |
+| `tuned-git-gutter--schedule` | `Tuned.GitGutter.Timer.step` | `the_timer_is_exact` | diff |
 | `tuned-git-gutter--receive` | `Tuned.GitGutter.Screen.step` | `settled_is_current` | spec |
 | `tuned-spell--locate-words` | `Tuned.SpellLocate.locateFixed` | `search_sound` | diff |
 
@@ -137,7 +139,7 @@ confirms that every Lean constant and theorem named by the manifest exists.
 `verify-axioms.sh` runs `#print axioms` on the spec theorems and accepts only
 `propext`, `Classical.choice` and `Quot.sound`; `sorryAx` fails.
 
-`mutation-check.sh` breaks a source-only copy of `lisp/` in thirty-seven places (the
+`mutation-check.sh` breaks a source-only copy of `lisp/` in thirty-nine places (the
 truncate zero guard, the binary NUL clause, the dead-file filter of the home
 screen, the polite-stop guard, the unsaved-edits guard of the tmux file
 check, the save before leaving for a tmux pane, the loader slot of the
@@ -146,7 +148,7 @@ guard, the Org tail newline, the worker's absolute path, the help printable
 range, padding by characters, overwriting a cached doc, listing a key
 twice, a hidden loader's clock, the buffer name's cut, a newer run leaving the
 older one, an exited task taken for finished, a busy queue's label left
-behind, a visited file dropped with a filled frame, a sign past the last line, the file diff at the staged changes, a change skipped after a deletion, an old run writing into a new log, a half line lost, a log beside the quickfix list) and fails
+behind, a visited file dropped with a filled frame, a sign past the last line, the file diff at the staged changes, a change skipped after a deletion, an old run writing into a new log, a half line lost, a log beside the quickfix list, a wait opened twice, a slow buffer looked at early) and fails
 unless the
 one test written for that place fails.  The differential tests require Lean in
 CI (`TUNED_REQUIRE_LEAN=1`) and refuse to run from `.elc`.  The truncate test

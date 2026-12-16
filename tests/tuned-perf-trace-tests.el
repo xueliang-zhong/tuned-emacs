@@ -1374,5 +1374,51 @@ parses as JSON."
       (should (string-match-p "\n  \"metadata\": {\n    \"emacs-version\": " text))
       (should (json-parse-string text :object-type 'hash-table)))))
 
+(ert-deftest tuned-perf-trace-writes-a-stage-that-was-not-slow ()
+  "A trace with a quick gutter stage is written and says it was not slow."
+  (require 'tuned-git-gutter)
+  (xlpt--with-recording directory
+    (let ((tuned-perf-trace-frame-budget 1000))
+      (with-temp-buffer
+        (tuned-perf-trace-start)
+        (tuned-git-gutter--draw nil)
+        (let* ((trace (xlpt--read (tuned-perf-trace-stop)))
+               (draw (xlpt--find trace "ph" "X" "name" "gutter draw")))
+          (should draw)
+          (should-not (eq t (xlpt--arg draw "slow")))
+          (should-not (xlpt--find trace "ph" "i" "cat" "git-gutter")))))))
+
+(ert-deftest tuned-perf-trace-records-the-change-signs ()
+  "A recording shows each stage of the gutter and the wait for its signs; a
+stage longer than a frame is marked slow."
+  (require 'tuned-git-gutter)
+  (xlpt--with-recording directory
+    (let ((base (generate-new-buffer " *gutter-base*"))
+          (tuned-perf-trace-frame-budget 0))
+      (unwind-protect
+          (with-temp-buffer
+            (with-current-buffer base (insert "a\n"))
+            (insert "a\nb\n")
+            (setq tuned-git-gutter--base base)
+            (tuned-perf-trace-start)
+            (tuned-git-gutter--schedule)
+            (when tuned-git-gutter--timer (cancel-timer tuned-git-gutter--timer))
+            (cl-letf (((symbol-function 'tuned-git-gutter--check) #'ignore))
+              (tuned-git-gutter--run))
+            (let* ((file (tuned-perf-trace-stop))
+                   (trace (xlpt--read file))
+                   (begin (xlpt--find trace "ph" "b" "cat" "git-gutter"))
+                   (end (xlpt--find trace "ph" "e" "cat" "git-gutter")))
+              (dolist (name '("gutter update" "gutter diff" "gutter draw"))
+                (should (xlpt--find trace "ph" "X" "name" name)))
+              (should (xlpt--find trace "ph" "i" "cat" "git-gutter"))
+              (should (equal "edit" (xlpt--arg begin "after")))
+              (should (= 1 (xlpt--arg end "signs")))
+              (should (equal (gethash "id" begin) (gethash "id" end))))
+            (should-not tuned-perf--gutter-waits)
+            (should-not (advice-member-p 'tuned-perf--gutter-diff-around
+                                         'tuned-git-gutter--diff)))
+        (kill-buffer base)))))
+
 (provide 'tuned-perf-trace-tests)
 ;;; tuned-perf-trace-tests.el ends here

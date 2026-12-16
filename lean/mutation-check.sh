@@ -566,4 +566,32 @@ PY
 expect_caught "the log opens beside the quickfix list" tuned-pure-model-tests.el \
     tuned-pure-model-git-log-place-agrees
 
+reset_lisp
+
+# A wait that is open must not be opened again.
+python3 - "$tmp/lisp/tuned-perf-probes.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '''(not (assq buffer tuned-perf--gutter-waits))'''
+assert old in text, "open guard not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "t", 1))
+PY
+expect_caught "a second edit opens a second wait" tuned-pure-model-tests.el \
+    tuned-pure-model-gutter-waits-agree
+
+reset_lisp
+
+# A slow buffer must arm the timer again.
+python3 - "$tmp/lisp/tuned-git-gutter.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '''(<= delay tuned-git-gutter--armed)'''
+assert old in text, "armed check not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "t", 1))
+PY
+expect_caught "a slow buffer is looked at early" tuned-pure-model-tests.el \
+    tuned-pure-model-gutter-timer-agrees
+
 echo "all mutations caught"

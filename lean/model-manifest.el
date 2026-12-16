@@ -644,4 +644,27 @@
 	 "Tuned.Spec.gitlog_at_most_one_bottom_window"
 	 "Tuned.Spec.gitlog_shown_is_at_the_bottom")
 	:level "diff" :deps ("tuned-git-log--show") :fingerprint
-	"4db160fb79bd94fa6fadb1d8a74df9ecdb160bad17fbd9a29e25820d88387eda"))
+	"4db160fb79bd94fa6fadb1d8a74df9ecdb160bad17fbd9a29e25820d88387eda")
+ (:lisp "tuned-perf--gutter-open" :lean "Tuned.GitGutter.Waits.step"
+	:theorem "Tuned.GitGutter.waits_are_balanced" :spec
+	("Tuned.Spec.gutter_waits_are_balanced"
+	 "Tuned.Spec.gutter_a_settled_buffer_is_not_waiting")
+	:level "diff" :deps
+	("tuned-perf--gutter-open" "tuned-perf--gutter-close"
+	 "tuned-perf--gutter-run-around"
+	 "tuned-perf--gutter-receive-around")
+	:fingerprint
+	"ecbe3e7f3b7325dad5be1f1106a07e4b85d763dd549e1967904fa95b7b2fbb80")
+ (:lisp "tuned-git-gutter--schedule" :lean
+	"Tuned.GitGutter.Timer.step" :theorem
+	"Tuned.GitGutter.the_timer_is_exact" :spec
+	("Tuned.Spec.gutter_delay_at_most_slow"
+	 "Tuned.Spec.gutter_a_slow_buffer_waits"
+	 "Tuned.Spec.gutter_the_timer_is_exact"
+	 "Tuned.Spec.gutter_first_come_runs_a_slow_buffer_early")
+	:level "diff" :deps
+	("tuned-git-gutter--schedule" "tuned-git-gutter--delay"
+	 "tuned-git-gutter--run" "tuned-git-gutter-fast-delay"
+	 "tuned-git-gutter-fast-cost" "tuned-git-gutter-idle-delay")
+	:fingerprint
+	"3927a4aee82994cca773e32ccc75416aa235e3c8e0d2423d2a6d0e923e394bc7"))

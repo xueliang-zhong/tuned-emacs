@@ -1227,4 +1227,169 @@ theorem late_stamp_stays_stale :
         Screen.lateStamp start).shown = some (0, 0) := by
   decide
 
+/-! ## The waits in a trace
+
+The trace notes when a buffer's signs are to be drawn (`sched`) and when they
+are (`settle`).  Every wait must begin once and end once. -/
+
+inductive Noted where
+  | sched (b : Nat)
+  | settle (b : Nat)
+
+structure Waits where
+  open_ : List Nat
+  /-- `true` a begin, `false` an end, oldest first -/
+  log : List (Bool × Nat)
+
+def Waits.step (s : Waits) : Noted → Waits
+  | .sched b => if b ∈ s.open_ then s else ⟨b :: s.open_, s.log ++ [(true, b)]⟩
+  | .settle b =>
+    if b ∈ s.open_ then ⟨s.open_.filter (· != b), s.log ++ [(false, b)]⟩ else s
+
+def waits (es : List Noted) : Waits := es.foldl Waits.step ⟨[], []⟩
+
+def Balanced (s : Waits) : Prop :=
+  ∀ b, s.log.count (true, b) = s.log.count (false, b) + (if b ∈ s.open_ then 1 else 0)
+
+theorem balanced_step (s : Waits) (e : Noted) (h : Balanced s) : Balanced (s.step e) := by
+  intro c
+  have hc := h c
+  cases e with
+  | sched b =>
+    simp only [Waits.step]
+    split
+    · exact hc
+    · rename_i hb
+      by_cases e : c = b
+      · subst e
+        simp [hb] at hc
+        simp [List.count_append, hc]
+      · have e' : ¬ b = c := fun x => e x.symm
+        simp [List.count_append, List.count_cons, e, e', hc]
+  | settle b =>
+    simp only [Waits.step]
+    split
+    · rename_i hb
+      by_cases e : c = b
+      · subst e
+        simp [hb] at hc
+        simp [List.count_append, hc]
+      · have e' : ¬ b = c := fun x => e x.symm
+        simp [List.count_append, List.count_cons, e, e', hc]
+    · exact hc
+
+/-- **Every wait has one begin and one end**, or one begin while it is still
+open, after any order of events. -/
+theorem waits_are_balanced (es : List Noted) : Balanced (waits es) := by
+  have : ∀ (es : List Noted) (s : Waits), Balanced s → Balanced (es.foldl Waits.step s) := by
+    intro es
+    induction es with
+    | nil => exact fun _ h => h
+    | cons e es ih => exact fun s h => ih _ (balanced_step s e h)
+  exact this es _ (by intro b; simp)
+
+theorem a_settled_buffer_is_not_waiting (es : List Noted) (b : Nat) :
+    b ∉ (waits (es ++ [.settle b])).open_ := by
+  simp only [waits, List.foldl_append, List.foldl_cons, List.foldl_nil, Waits.step]
+  split
+  · simp
+  · assumption
+
+/-! ## How long to stay idle first
+
+A buffer whose last update was quick is looked at after `fast`; one whose
+last update was slow after `slow`, so that it does not sit between two
+keystrokes.  One timer serves every pending buffer (times in milliseconds,
+costs in microseconds). -/
+
+def delay (fast slow limit : Nat) : Option Nat → Nat
+  | some cost => if limit < cost then slow else min fast slow
+  | none => min fast slow
+
+theorem delay_at_most_slow (fast slow limit : Nat) (cost : Option Nat) :
+    delay fast slow limit cost ≤ slow := by
+  unfold delay
+  split
+  · split <;> omega
+  · omega
+
+theorem a_slow_buffer_waits (fast slow limit cost : Nat) (h : limit < cost) :
+    delay fast slow limit (some cost) = slow := by
+  simp [delay, h]
+
+inductive Arm where
+  /-- a buffer that needs this delay is noted -/
+  | sched (d : Nat)
+  | run
+
+structure Timer where
+  pending : List Nat
+  armed : Option Nat
+
+def Timer.step (s : Timer) : Arm → Timer
+  | .sched d => ⟨d :: s.pending, some (match s.armed with | some a => max a d | none => d)⟩
+  | .run => ⟨[], none⟩
+
+def timer (es : List Arm) : Timer := es.foldl Timer.step ⟨[], none⟩
+
+/-- The timer waits as long as the slowest pending buffer asks, no longer. -/
+def Exact (s : Timer) : Prop :=
+  (∀ d ∈ s.pending, ∃ a, s.armed = some a ∧ d ≤ a) ∧
+  (∀ a, s.armed = some a → a ∈ s.pending)
+
+theorem exact_step (s : Timer) (e : Arm) (h : Exact s) : Exact (s.step e) := by
+  obtain ⟨h1, h2⟩ := h
+  cases e with
+  | run => exact ⟨by simp [Timer.step], by simp [Timer.step]⟩
+  | sched d =>
+    cases ha : s.armed with
+    | none =>
+      have : s.pending = [] := by
+        cases hp : s.pending with
+        | nil => rfl
+        | cons x xs =>
+          obtain ⟨a, e, _⟩ := h1 x (by simp [hp])
+          rw [ha] at e
+          cases e
+      exact ⟨by simp [Timer.step, ha, this], by simp [Timer.step, ha]⟩
+    | some a =>
+      constructor
+      · intro x hx
+        refine ⟨max a d, by simp [Timer.step, ha], ?_⟩
+        simp only [Timer.step, List.mem_cons] at hx
+        rcases hx with hx | hx
+        · omega
+        · obtain ⟨a', e, hle⟩ := h1 x hx
+          rw [ha] at e
+          cases e
+          omega
+      · intro m hm
+        simp only [Timer.step, ha, Option.some.injEq] at hm
+        have ham := h2 a ha
+        simp only [Timer.step, List.mem_cons]
+        by_cases hd : a ≤ d
+        · left; omega
+        · right
+          have : m = a := by omega
+          rw [this]; exact ham
+
+/-- **No buffer is looked at early, and none waits for more than the slowest
+of them needs**, after any order of events. -/
+theorem the_timer_is_exact (es : List Arm) : Exact (timer es) := by
+  have : ∀ (es : List Arm) (s : Timer), Exact s → Exact (es.foldl Timer.step s) := by
+    intro es
+    induction es with
+    | nil => exact fun _ h => h
+    | cons e es ih => exact fun s h => ih _ (exact_step s e h)
+  exact this es _ ⟨by simp, by simp⟩
+
+/-- Letting the first buffer's delay stand runs a slow one too early. -/
+def firstComes (s : Timer) : Arm → Timer
+  | .sched d => ⟨d :: s.pending, some (s.armed.getD d)⟩
+  | .run => ⟨[], none⟩
+
+theorem first_come_runs_a_slow_buffer_early :
+    ([Arm.sched 10, .sched 100].foldl firstComes ⟨[], none⟩).armed = some 10 := by
+  decide
+
 end Tuned.GitGutter

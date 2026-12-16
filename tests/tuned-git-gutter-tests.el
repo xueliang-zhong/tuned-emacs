@@ -277,6 +277,48 @@ no more lines than a dynamic programme does."
     (tuned-git-gutter-next-hunk)
     (should (= (line-number-at-pos) 3))))
 
+;;; How soon
+
+(ert-deftest tuned-git-gutter-a-quick-buffer-waits-little ()
+  (with-temp-buffer
+    (let ((tuned-git-gutter-idle-delay 0.1)
+          (tuned-git-gutter-fast-delay 0.01)
+          (tuned-git-gutter-fast-cost 0.002))
+      (should (= (tuned-git-gutter--delay (current-buffer)) 0.01))
+      (setq tuned-git-gutter--cost 0.001)
+      (should (= (tuned-git-gutter--delay (current-buffer)) 0.01))
+      (setq tuned-git-gutter--cost 0.04)
+      (should (= (tuned-git-gutter--delay (current-buffer)) 0.1))
+      ;; A user's shorter delay is not lengthened.
+      (setq tuned-git-gutter--cost nil
+            tuned-git-gutter-idle-delay 0.005)
+      (should (= (tuned-git-gutter--delay (current-buffer)) 0.005)))))
+
+(ert-deftest tuned-git-gutter-an-update-records-its-cost ()
+  (with-temp-buffer
+    (tuned-git-gutter-update)
+    (should (floatp tuned-git-gutter--cost))))
+
+(ert-deftest tuned-git-gutter-a-slow-buffer-arms-the-timer-again ()
+  "A slow buffer noted after a quick one is not looked at early."
+  (let ((tuned-git-gutter--pending nil)
+        (tuned-git-gutter--timer nil)
+        (tuned-git-gutter--armed nil))
+    (unwind-protect
+        (with-temp-buffer
+          (let ((quick (current-buffer)))
+            (with-temp-buffer
+              (setq tuned-git-gutter--cost 1.0)
+              (tuned-git-gutter--schedule quick)
+              (should (= tuned-git-gutter--armed tuned-git-gutter-fast-delay))
+              (tuned-git-gutter--schedule)
+              (should (= tuned-git-gutter--armed tuned-git-gutter-idle-delay))
+              (let ((timer tuned-git-gutter--timer))
+                (tuned-git-gutter--schedule quick)
+                (should (eq timer tuned-git-gutter--timer))))))
+      (when tuned-git-gutter--timer
+        (cancel-timer tuned-git-gutter--timer)))))
+
 ;;; Time
 
 (ert-deftest tuned-git-gutter-an-update-is-quick ()

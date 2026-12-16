@@ -1043,6 +1043,28 @@ theorem gutter_late_stamp_stays_stale :
         Screen.lateStamp start).shown = some (0, 0) :=
   Tuned.GitGutter.late_stamp_stays_stale
 
+theorem gutter_waits_are_balanced (es : List Noted) : Balanced (waits es) :=
+  Tuned.GitGutter.waits_are_balanced es
+
+theorem gutter_a_settled_buffer_is_not_waiting (es : List Noted) (b : Nat) :
+    b ∉ (waits (es ++ [.settle b])).open_ :=
+  Tuned.GitGutter.a_settled_buffer_is_not_waiting es b
+
+theorem gutter_delay_at_most_slow (fast slow limit : Nat) (cost : Option Nat) :
+    delay fast slow limit cost ≤ slow :=
+  Tuned.GitGutter.delay_at_most_slow fast slow limit cost
+
+theorem gutter_a_slow_buffer_waits (fast slow limit cost : Nat) (h : limit < cost) :
+    delay fast slow limit (some cost) = slow :=
+  Tuned.GitGutter.a_slow_buffer_waits fast slow limit cost h
+
+theorem gutter_the_timer_is_exact (es : List Arm) : Exact (timer es) :=
+  Tuned.GitGutter.the_timer_is_exact es
+
+theorem gutter_first_come_runs_a_slow_buffer_early :
+    ([Arm.sched 10, .sched 100].foldl firstComes ⟨[], none⟩).armed = some 10 :=
+  Tuned.GitGutter.first_come_runs_a_slow_buffer_early
+
 end GitGutter
 
 /-! ## Where the Git keys put point -/

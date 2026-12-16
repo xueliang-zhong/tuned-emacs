@@ -47,7 +47,19 @@
   :prefix "tuned-git-gutter-")
 
 (defcustom tuned-git-gutter-idle-delay 0.1
-  "Idle seconds before the signs follow an edit or a newly opened file."
+  "Idle seconds before the signs of a slow buffer follow an edit.
+A buffer is slow when its last update took more than
+`tuned-git-gutter-fast-cost'; the others wait `tuned-git-gutter-fast-delay'."
+  :type 'number)
+
+(defcustom tuned-git-gutter-fast-delay 0.01
+  "Idle seconds before the signs of a quick buffer follow an edit or a visit."
+  :type 'number)
+
+(defcustom tuned-git-gutter-fast-cost 0.002
+  "An update longer than this many seconds makes its buffer a slow one.
+The next update of a slow buffer waits `tuned-git-gutter-idle-delay', so
+that it does not sit between two keystrokes."
   :type 'number)
 
 (defcustom tuned-git-gutter-max-size (* 4 1024 1024)
@@ -92,7 +104,10 @@ takes time in the square of this number."
   "The sign overlays, top to bottom.")
 (defvar-local tuned-git-gutter--file nil
   "The file the state above belongs to.")
-(dolist (symbol '(tuned-git-gutter--index tuned-git-gutter--base
+(defvar-local tuned-git-gutter--cost nil
+  "Seconds the last update of this buffer took, or nil before the first.")
+(dolist (symbol '(tuned-git-gutter--cost
+                  tuned-git-gutter--index tuned-git-gutter--base
                   tuned-git-gutter--stamp tuned-git-gutter--asked
                   tuned-git-gutter--overlays tuned-git-gutter--file))
   (put symbol 'permanent-local t))
@@ -101,6 +116,8 @@ takes time in the square of this number."
   "Buffers the idle timer has to look at.")
 (defvar tuned-git-gutter--timer nil
   "The idle timer of `tuned-git-gutter--pending', while one is armed.")
+(defvar tuned-git-gutter--armed nil
+  "The idle delay `tuned-git-gutter--timer' was armed with.")
 
 ;;; The diff
 
@@ -330,7 +347,14 @@ At most LIMIT signs, if given."
       (set-window-margins window 1 (cdr (window-margins window))))))
 
 (defun tuned-git-gutter-update ()
-  "Diff this buffer against its base now and draw the signs."
+  "Diff this buffer against its base now and draw the signs.
+How long it takes decides how soon the next one follows an edit."
+  (let ((start (float-time)))
+    (tuned-git-gutter--refresh)
+    (setq tuned-git-gutter--cost (- (float-time) start))))
+
+(defun tuned-git-gutter--refresh ()
+  "Do the work of `tuned-git-gutter-update'."
   (if (and tuned-git-gutter--base
            (<= (buffer-size) tuned-git-gutter-max-size))
       (let ((hunks (tuned-git-gutter--diff tuned-git-gutter--base
@@ -431,6 +455,7 @@ At most LIMIT signs, if given."
   (mapc #'delete-overlay tuned-git-gutter--overlays)
   (tuned-git-gutter--drop-base)
   (setq tuned-git-gutter--overlays nil
+        tuned-git-gutter--cost nil
         tuned-git-gutter--index nil
         tuned-git-gutter--stamp nil
         tuned-git-gutter--asked nil
@@ -460,7 +485,8 @@ At most LIMIT signs, if given."
 
 (defun tuned-git-gutter--run ()
   "Look at the pending buffers."
-  (setq tuned-git-gutter--timer nil)
+  (setq tuned-git-gutter--timer nil
+        tuned-git-gutter--armed nil)
   (let ((buffers tuned-git-gutter--pending))
     (setq tuned-git-gutter--pending nil)
     (dolist (buffer buffers)
@@ -471,18 +497,31 @@ At most LIMIT signs, if given."
             (when tuned-git-gutter--base
               (tuned-git-gutter-update))))))))
 
+(defun tuned-git-gutter--delay (buffer)
+  "Return the idle seconds to wait before looking at BUFFER."
+  (let ((cost (buffer-local-value 'tuned-git-gutter--cost buffer)))
+    (if (and cost (> cost tuned-git-gutter-fast-cost))
+        tuned-git-gutter-idle-delay
+      (min tuned-git-gutter-fast-delay tuned-git-gutter-idle-delay))))
+
 (defun tuned-git-gutter--schedule (&optional buffer)
-  "Have the idle timer look at BUFFER, default the current one."
-  (let ((buffer (or buffer (current-buffer))))
+  "Have the idle timer look at BUFFER, default the current one.
+The timer waits as long as the slowest pending buffer asks.  See
+`the_timer_is_exact' in lean/Tuned/GitGutter.lean."
+  (let* ((buffer (or buffer (current-buffer)))
+         (delay (tuned-git-gutter--delay buffer)))
     (unless (memq buffer tuned-git-gutter--pending)
       (push buffer tuned-git-gutter--pending))
-    (unless tuned-git-gutter--timer
+    (unless (and tuned-git-gutter--timer
+                 (<= delay tuned-git-gutter--armed))
+      (when tuned-git-gutter--timer
+        (cancel-timer tuned-git-gutter--timer))
       ;; Counted from now even when Emacs has been idle for a while, as when
       ;; a process or a client opens or changes a buffer.
-      (setq tuned-git-gutter--timer
-            (run-with-idle-timer
-             (time-add (or (current-idle-time) 0) tuned-git-gutter-idle-delay)
-             nil #'tuned-git-gutter--run)))))
+      (setq tuned-git-gutter--armed delay
+            tuned-git-gutter--timer
+            (run-with-idle-timer (time-add (or (current-idle-time) 0) delay)
+                                 nil #'tuned-git-gutter--run)))))
 
 (defun tuned-git-gutter--changed (&rest _)
   "Note an edit of this buffer."
@@ -550,6 +589,7 @@ variable: on Linux, edits after the change were then not seen."
     (when tuned-git-gutter--timer
       (cancel-timer tuned-git-gutter--timer))
     (setq tuned-git-gutter--timer nil
+          tuned-git-gutter--armed nil
           tuned-git-gutter--pending nil)
     (dolist (buffer (buffer-list))
       ;; A reset kills the hidden base buffer, which is in the same list.

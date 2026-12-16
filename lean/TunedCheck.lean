@@ -854,6 +854,29 @@ def renderPlace (line : String) : String :=
   let ws := es.foldl Tuned.GitLog.place [⟨false, "edit"⟩]
   "|".intercalate (ws.map fun w => (if w.bottom then "v:" else "e:") ++ w.buffer)
 
+/-- Events joined by `;`: `s<buffer>` noted, `d<buffer>` drawn. -/
+def renderWaits (line : String) : String :=
+  let es := (line.splitOn ";").filterMap fun w =>
+    match w.toList with
+    | 's' :: r => (String.ofList r).toNat?.map Tuned.GitGutter.Noted.sched
+    | 'd' :: r => (String.ofList r).toNat?.map .settle
+    | _ => none
+  ";".intercalate ((Tuned.GitGutter.waits es).log.map fun p =>
+    (if p.1 then "b" else "e") ++ toString p.2)
+
+/-- Events joined by `;`: `s<cost>` a buffer whose last update took that many
+microseconds is noted (`sn` none yet), `r` the timer runs.  The delays are the
+defaults. -/
+def renderTimer (line : String) : String :=
+  let es := (line.splitOn ";").filterMap fun w =>
+    match w.toList with
+    | ['r'] => some Tuned.GitGutter.Arm.run
+    | 's' :: r => some (.sched (Tuned.GitGutter.delay 10 100 2000 (String.ofList r).toNat?))
+    | _ => none
+  match (Tuned.GitGutter.timer es).armed with
+  | some a => toString a
+  | none => "none"
+
 def runLines (text : String) (f : String → IO Unit) : IO Unit := do
   for line in text.splitOn "\n" do
     if !line.isEmpty then
@@ -966,6 +989,8 @@ def main (args : List String) : IO Unit := do
   | "land" => runLines text fun line => IO.println (renderLand line)
   | "nexthunk" => runLines text fun line => IO.println (renderNextHunk line)
   | "place" => runLines text fun line => IO.println (renderPlace line)
+  | "timer" => runLines text fun line => IO.println (renderTimer line)
+  | "waits" => runLines text fun line => IO.println (renderWaits line)
   | "gitlog" => runLines text fun line => IO.println (renderGitLog line)
   | "gutter" => runLines text fun line => IO.println (renderGutter line)
   | "diffpath" => runLines text fun line => IO.println (renderDiffPath line)
