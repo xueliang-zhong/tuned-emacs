@@ -1196,6 +1196,26 @@ theorem context_top_alone_goes_stale :
       some (0, 0) :=
   Tuned.Context.top_alone_goes_stale
 
+theorem context_three_passes_settle (has : Nat → Bool) (height point : Nat) (s : Bar)
+    (hh : 2 ≤ height) (hp : s.start ≤ point) :
+    pass has height point (pass has height point (pass has height point
+        (pass has height point s))) =
+      pass has height point (pass has height point (pass has height point s)) :=
+  Tuned.Context.three_passes_settle has height point s hh hp
+
+theorem context_settled_is_honest (has : Nat → Bool) (height point : Nat) (s : Bar)
+    (h : pass has height point s = s) : s.shown = has s.start :=
+  Tuned.Context.settled_is_honest has height point s h
+
+theorem context_below_the_top_is_irrelevant (a b : List Line) (top : Nat)
+    (h : a.take (top + 1) = b.take (top + 1)) : look a top = look b top :=
+  Tuned.Context.below_the_top_is_irrelevant a b top h
+
+theorem context_a_look_is_current (es : List Change) :
+    ((es ++ [Change.look]).foldl Kept.step ⟨0, 0, none⟩).kept.map (·.2) =
+      some (es.foldl Kept.step ⟨0, 0, none⟩).reads :=
+  Tuned.Context.a_look_is_current es
+
 end Context
 
 end Tuned.Spec

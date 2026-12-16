@@ -895,6 +895,21 @@ def renderContext (line : String) : String :=
     show' (Tuned.Context.openAt b above) ++ "|" ++ show' (Tuned.Context.chain b above)
   | _ => "?"
 
+/-- Events joined by `;`: `b` an edit past what the header reads, `w` one
+within, `s` one with the hooks held off, `l` a look.  One `1` or `0` for each
+look: whether it computed. -/
+def renderKept (line : String) : String :=
+  let step := fun (acc : Tuned.Context.Kept × String) (w : String) =>
+    let (s, out) := acc
+    match w with
+    | "b" => (s.step .below, out)
+    | "w" => (s.step .within, out)
+    | "s" => (s.step .silent, out)
+    | "l" =>
+      (s.step .look, out ++ if s.kept.map (·.1) = some s.version then "0" else "1")
+    | _ => acc
+  ((line.splitOn ";").foldl step (⟨0, 0, none⟩, "")).2
+
 def runLines (text : String) (f : String → IO Unit) : IO Unit := do
   for line in text.splitOn "\n" do
     if !line.isEmpty then
@@ -1007,6 +1022,7 @@ def main (args : List String) : IO Unit := do
   | "land" => runLines text fun line => IO.println (renderLand line)
   | "nexthunk" => runLines text fun line => IO.println (renderNextHunk line)
   | "place" => runLines text fun line => IO.println (renderPlace line)
+  | "kept" => runLines text fun line => IO.println (renderKept line)
   | "context" => runLines text fun line => IO.println (renderContext line)
   | "timer" => runLines text fun line => IO.println (renderTimer line)
   | "waits" => runLines text fun line => IO.println (renderWaits line)

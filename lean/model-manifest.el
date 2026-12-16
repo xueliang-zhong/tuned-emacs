@@ -680,4 +680,23 @@
 	 "tuned-context--definition-p" "tuned-context--chain"
 	 "tuned-context--header")
 	:fingerprint
-	"f409cff96598a15e99b0a0dd6f5db38fe02d445cfdc20db91478df5e6cf4403a"))
+	"190e522c10e1d8db3988b772bed5b7855607b785109a85bb672fff225d3d2fc7")
+ (:lisp "tuned-context--fit" :lean "Tuned.Context.pass" :theorem
+	"Tuned.Context.three_passes_settle" :spec
+	("Tuned.Spec.context_three_passes_settle"
+	 "Tuned.Spec.context_settled_is_honest")
+	:level "spec" :deps
+	("tuned-context--fit" "tuned-context--release"
+	 "tuned-context--windows" "tuned-context--after-command"
+	 "tuned-context--setup")
+	:fingerprint
+	"8856cb25322e23453cb993f73b0a901e09d4790a8945cb4ee510847eb246ca00")
+ (:lisp "tuned-context--after-change" :lean "Tuned.Context.Kept.step"
+	:theorem "Tuned.Context.a_look_is_current" :spec
+	("Tuned.Spec.context_below_the_top_is_irrelevant"
+	 "Tuned.Spec.context_a_look_is_current")
+	:level "diff" :deps
+	("tuned-context--after-change" "tuned-context--before-change"
+	 "tuned-context--for" "tuned-context--bound")
+	:fingerprint
+	"afbdb334a26d341afb21e9bcb1b6e2386e8758e280d3d1044c0980ab11d5e90e"))

@@ -9,7 +9,8 @@
 ;; As the sticky scroll of other editors: the header line of a source window
 ;; names the definitions that its first line is inside, outermost first, as
 ;; in "class Parser › def parse(self):".  A definition whose own line is on
-;; screen is not repeated.
+;; screen is not repeated.  With nothing to name the header line is not
+;; shown at all: in a small window every row counts.
 ;;
 ;; The nesting is read from the indentation, so it needs no parser and works
 ;; in every programming mode.  A block is open at the top line when no line
@@ -18,11 +19,13 @@
 ;;
 ;; Speed: a regexp search jumps straight to the next line indented less, so a
 ;; look costs one jump for each level of nesting, however far up it is, and
-;; no further than `tuned-context-max-chars'.  The header is kept until the
-;; text, the top line or the window's width changes.
+;; no further than `tuned-context-max-chars'.  The header reads nothing below
+;; the first line, so it is kept through every edit there, and typing costs a
+;; comparison.  It is computed again when the text above, the top line or the
+;; window's width changes.
 ;;
-;; lean/Tuned/Context.lean proves that the jumps find exactly the open blocks
-;; and that the kept header is never stale.
+;; lean/Tuned/Context.lean proves that the jumps find exactly the open blocks,
+;; that the kept header is never stale, and that showing and hiding it settle.
 
 ;;; Code:
 
@@ -67,6 +70,10 @@ definitions on it keep their own syntax colours.")
 
 ;;; The walk
 
+(defvar tuned-context--reached 0
+  "The end of the line the last `tuned-context--bound' read: the last
+position its header depends on.")
+
 (defun tuned-context--skip-p ()
   "Non-nil if the line at point, its beginning, says nothing about nesting.
 Point is left there."
@@ -110,12 +117,14 @@ bracket is inside the block it closes."
   (save-excursion
     (goto-char top)
     (if (progn (skip-chars-forward " \t") (looking-at-p "[]})]"))
-        (1+ (current-indentation))
+        (progn (setq tuned-context--reached (line-end-position))
+               (1+ (current-indentation)))
       (forward-line 0)
       (let ((left 100))
         (while (and (> left 0) (not (eobp)) (tuned-context--skip-p))
           (forward-line 1)
           (setq left (1- left))))
+      (setq tuned-context--reached (line-end-position))
       (current-indentation))))
 
 (defun tuned-context--definition-p (text)
@@ -183,30 +192,100 @@ is doubled, since the header line reads it as a mode-line construct."
        "%" (lambda (sign) (concat sign sign))
        (truncate-string-to-width text width nil nil "…") t t))))
 
-(defun tuned-context--header ()
-  "Return the header line of the selected window."
-  (let* ((window (selected-window))
-         (start (window-start window))
-         (width (window-body-width window))
-         (key (list (current-buffer) (buffer-chars-modified-tick) start width))
-         (kept (window-parameter window 'tuned-context)))
-    (if (equal (car kept) key)
-        (cdr kept)
-      (let ((header (condition-case nil
-                        (tuned-context--format
-                         (tuned-context--chain
-                          (save-excursion
-                            (save-restriction
-                              (widen)
-                              (goto-char (min start (point-max)))
-                              (line-beginning-position))))
-                         width)
-                      ;; Never an error in redisplay.
-                      (error ""))))
-        (set-window-parameter window 'tuned-context (cons key header))
+;; A window keeps (KEY TICK REACH . HEADER): the header is good while the
+;; buffer's text is at TICK, and REACH is the last position it read.
+
+(defvar-local tuned-context--before 0
+  "The text's tick before the change being made.")
+
+(defun tuned-context--before-change (&rest _)
+  "Remember which text is about to change."
+  (setq tuned-context--before (buffer-chars-modified-tick)))
+
+(defun tuned-context--after-change (beg &rest _)
+  "Carry the kept headers over a change that begins at BEG, if they can be.
+A header read nothing past its reach.  Only a header of the text as it was
+just before is carried: after a change made with the hooks held off, none is."
+  (dolist (window (get-buffer-window-list (current-buffer) 'no-minibuffer t))
+    (when-let* ((kept (window-parameter window 'tuned-context))
+                ((eql (nth 1 kept) tuned-context--before))
+                ((> beg (nth 2 kept))))
+      (setcar (cdr kept) (buffer-chars-modified-tick)))))
+
+(defun tuned-context--for (window start)
+  "Return the header of WINDOW when its first line begins at START."
+  (let ((key (list (current-buffer) major-mode start
+                   (window-body-width window)))
+        (kept (window-parameter window 'tuned-context)))
+    (if (and (equal (car kept) key)
+             (eql (nth 1 kept) (buffer-chars-modified-tick)))
+        (nthcdr 3 kept)
+      (let* ((tuned-context--reached (point-max))
+             (header (condition-case nil
+                         (tuned-context--format
+                          (tuned-context--chain
+                           (save-excursion
+                             (save-restriction
+                               (widen)
+                               (goto-char (min start (point-max)))
+                               (line-beginning-position))))
+                          (nth 3 key))
+                       ;; Never an error in redisplay.
+                       (error ""))))
+        (set-window-parameter
+         window 'tuned-context
+         (cons key (cons (buffer-chars-modified-tick)
+                         (cons tuned-context--reached header))))
         header))))
 
+(defun tuned-context--header ()
+  "Return the header line of the selected window."
+  (tuned-context--for (selected-window) (window-start (selected-window))))
+
+;;; Only when there is something to say
+
+;; A window's `header-line-format' parameter, `none', takes the row back
+;; without touching the buffer's.  It is decided outside the header line
+;; itself, which cannot remove the row it is being drawn in.
+
+(defun tuned-context--fit (window &optional start)
+  "Show the header line of WINDOW only if it has something to name.
+START is where its first line begins, when `window-start' is not yet it."
+  (when (window-live-p window)
+    (with-current-buffer (window-buffer window)
+      (when (eq header-line-format tuned-context--construct)
+        (let ((want (and (equal (tuned-context--for
+                                 window (or start (window-start window)))
+                                "")
+                         'none)))
+          (unless (eq (window-parameter window 'header-line-format) want)
+            (set-window-parameter window 'header-line-format want)
+            (set-window-parameter window 'tuned-context-hidden want)
+            (force-mode-line-update)))))))
+
+(defun tuned-context--release (window)
+  "Give WINDOW its header line back, if this mode took it."
+  (when (window-parameter window 'tuned-context-hidden)
+    (set-window-parameter window 'header-line-format nil)
+    (set-window-parameter window 'tuned-context-hidden nil)))
+
+(defun tuned-context--windows (&optional frame)
+  "Fit every window of FRAME, and free those showing another buffer."
+  (dolist (window (window-list frame 'no-minibuffer))
+    (if (and tuned-context-mode
+             (eq (buffer-local-value 'header-line-format (window-buffer window))
+                 tuned-context--construct))
+        (tuned-context--fit window)
+      (tuned-context--release window))))
+
+(defun tuned-context--after-command ()
+  "An edit may give the top line a definition without scrolling."
+  (when (eq (window-buffer) (current-buffer))
+    (tuned-context--fit (selected-window))))
+
 ;;; The mode
+
+(defvar tuned-context-mode)
 
 (defvar-local tuned-context--remap nil
   "The face remapping that draws this buffer's header line as a bar.")
@@ -221,7 +300,11 @@ is doubled, since the header line reads it as a mode-line construct."
              (not header-line-format))
     (setq-local header-line-format tuned-context--construct
                 tuned-context--remap
-                (face-remap-add-relative 'header-line 'tuned-context-bar))))
+                (face-remap-add-relative 'header-line 'tuned-context-bar))
+    (add-hook 'window-scroll-functions #'tuned-context--fit nil t)
+    (add-hook 'post-command-hook #'tuned-context--after-command nil t)
+    (add-hook 'before-change-functions #'tuned-context--before-change nil t)
+    (add-hook 'after-change-functions #'tuned-context--after-change nil t)))
 
 ;;;###autoload
 (define-minor-mode tuned-context-mode
@@ -233,16 +316,24 @@ is doubled, since the header line reads it as a mode-line construct."
           (tuned-context--setup)
         (when (eq header-line-format tuned-context--construct)
           (kill-local-variable 'header-line-format)
-          (face-remap-remove-relative tuned-context--remap)))))
+          (face-remap-remove-relative tuned-context--remap)
+          (remove-hook 'window-scroll-functions #'tuned-context--fit t)
+          (remove-hook 'post-command-hook #'tuned-context--after-command t)
+          (remove-hook 'before-change-functions #'tuned-context--before-change t)
+          (remove-hook 'after-change-functions #'tuned-context--after-change t)))))
   (if tuned-context-mode
       (progn
         (tuned-context--set-faces)
         (add-hook 'after-change-major-mode-hook #'tuned-context--setup)
         (add-hook 'enable-theme-functions #'tuned-context--set-faces)
-        (add-hook 'server-after-make-frame-hook #'tuned-context--set-faces))
+        (add-hook 'server-after-make-frame-hook #'tuned-context--set-faces)
+        (add-hook 'window-buffer-change-functions #'tuned-context--windows)
+        (mapc #'tuned-context--windows (frame-list)))
     (remove-hook 'after-change-major-mode-hook #'tuned-context--setup)
     (remove-hook 'enable-theme-functions #'tuned-context--set-faces)
-    (remove-hook 'server-after-make-frame-hook #'tuned-context--set-faces)))
+    (remove-hook 'server-after-make-frame-hook #'tuned-context--set-faces)
+    (remove-hook 'window-buffer-change-functions #'tuned-context--windows)
+    (mapc #'tuned-context--windows (frame-list))))
 
 (provide 'tuned-context)
 ;;; tuned-context.el ends here

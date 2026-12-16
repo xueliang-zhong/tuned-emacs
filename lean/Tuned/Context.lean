@@ -228,4 +228,187 @@ theorem top_alone_goes_stale :
         ⟨0, 0, none⟩).cache.map (·.2) = some (0, 0) := by
   decide
 
+/-! ## A bar only when there is something to say
+
+The bar takes a row from the window.  Showing it can push point off the
+bottom, so the window scrolls, and the new top line may have nothing to show.
+`has start` says whether the line `start` is inside anything; lines are
+counted from 0 and the window has `height` rows. -/
+
+structure Bar where
+  start : Nat
+  shown : Bool
+deriving DecidableEq, Repr
+
+/-- The rows left for text. -/
+def rows (height : Nat) (shown : Bool) : Nat := if shown then height - 1 else height
+
+/-- One redisplay pass: show or hide for the top line, then scroll forward if
+that hid point. -/
+def pass (has : Nat → Bool) (height point : Nat) (s : Bar) : Bar :=
+  let r := rows height (has s.start)
+  ⟨if point < s.start + r then s.start else point + 1 - r, has s.start⟩
+
+/-- **It settles**: from any window with point at or below its top, the fourth
+pass changes nothing.  Showing and hiding cannot chase each other. -/
+theorem three_passes_settle (has : Nat → Bool) (height point : Nat) (s : Bar)
+    (hh : 2 ≤ height) (hp : s.start ≤ point) :
+    pass has height point (pass has height point (pass has height point
+        (pass has height point s))) =
+      pass has height point (pass has height point (pass has height point s)) := by
+  have stay : ∀ t : Bar, point < t.start + rows height (has t.start) →
+      pass has height point t = ⟨t.start, has t.start⟩ := by
+    intro t h
+    simp [pass, h]
+  have fixed : ∀ t : Bar, point < t.start + rows height (has t.start) →
+      pass has height point (pass has height point t) = pass has height point t := by
+    intro t h
+    rw [stay t h, stay ⟨t.start, has t.start⟩ h]
+  have low : ∀ b, height - 1 ≤ rows height b ∧ rows height b ≤ height := by
+    intro b
+    cases b <;> simp [rows]
+  -- whatever pass one did, point is at most one row below the text after two
+  have near : ∀ t : Bar, point < t.start + height →
+      point < (pass has height point t).start +
+        rows height (has (pass has height point t).start) := by
+    intro t h
+    by_cases hv : point < t.start + rows height (has t.start)
+    · rw [stay t hv]; exact hv
+    · have h1 := low (has t.start)
+      have e : (pass has height point t).start = point + 1 - rows height (has t.start) := by
+        simp [pass, hv]
+      rw [e]
+      have h2 := low (has (point + 1 - rows height (has t.start)))
+      omega
+  have first : point < (pass has height point s).start + height := by
+    have h1 := low (has s.start)
+    by_cases hv : point < s.start + rows height (has s.start)
+    · rw [stay s hv]; simp; omega
+    · have e : (pass has height point s).start = point + 1 - rows height (has s.start) := by
+        simp [pass, hv]
+      omega
+  exact fixed _ (near _ first)
+
+/-- A settled window shows the bar exactly when its top line has something. -/
+theorem settled_is_honest (has : Nat → Bool) (height point : Nat) (s : Bar)
+    (h : pass has height point s = s) : s.shown = has s.start := by
+  have := congrArg Bar.shown h
+  simpa [pass] using this.symm
+
+/-! ## Typing below the top line
+
+The header of the line `top` of a text: walk up from it at its indentation.
+`text` is in file order. -/
+
+def look (text : List Line) (top : Nat) : List Line :=
+  match text[top]? with
+  | some l => chain l.indent (text.take top).reverse
+  | none => []
+
+/-- **Nothing below the top line matters**, so a header may be kept through
+every edit there. -/
+theorem below_the_top_is_irrelevant (a b : List Line) (top : Nat)
+    (h : a.take (top + 1) = b.take (top + 1)) : look a top = look b top := by
+  have above : a.take top = b.take top := by
+    have := congrArg (List.take top) h
+    simpa [List.take_take, Nat.min_eq_left (Nat.le_succ top)] using this
+  have here : a[top]? = b[top]? := by
+    have := congrArg (fun l : List Line => l[top]?) h
+    simpa [List.getElem?_take] using this
+  simp [look, above, here]
+
+/-- A header kept with the version of the text it was computed for.  An edit
+carries it forward only if it began past what the header reads, and only from
+the version it was right for: a change made with the hooks held off leaves it
+behind, and it is computed again. -/
+structure Kept where
+  /-- version of the buffer -/
+  version : Nat
+  /-- version of what the header reads -/
+  reads : Nat
+  /-- the version the kept header claims, and the read version it came from -/
+  kept : Option (Nat × Nat)
+
+inductive Change where
+  /-- an edit past what is read, hooks run -/
+  | below
+  /-- any other edit, hooks run -/
+  | within
+  /-- an edit with the hooks held off: it may be anywhere -/
+  | silent
+  | look
+
+def Kept.step (s : Kept) : Change → Kept
+  | .below =>
+    { s with version := s.version + 1,
+             kept := s.kept.map fun k =>
+               if k.1 = s.version then (s.version + 1, k.2) else k }
+  | .within => { s with version := s.version + 1, reads := s.reads + 1 }
+  | .silent => { s with version := s.version + 1, reads := s.reads + 1 }
+  | .look =>
+    if s.kept.map (·.1) = some s.version then s
+    else { s with kept := some (s.version, s.reads) }
+
+def Fresh (s : Kept) : Prop :=
+  ∀ v r, s.kept = some (v, r) → v ≤ s.version ∧ (v = s.version → r = s.reads)
+
+theorem fresh_step (s : Kept) (e : Change) (h : Fresh s) : Fresh (s.step e) := by
+  intro v r hk
+  cases e with
+  | below =>
+    simp only [Kept.step] at hk ⊢
+    cases hs : s.kept with
+    | none => simp [hs] at hk
+    | some k =>
+      obtain ⟨v0, r0⟩ := k
+      have := h v0 r0 hs
+      simp only [hs, Option.map_some, Option.some.injEq] at hk
+      split at hk
+      · rename_i e
+        simp only [Prod.mk.injEq] at hk
+        exact ⟨by omega, fun _ => hk.2 ▸ this.2 e⟩
+      · rename_i e
+        simp only [Prod.mk.injEq] at hk
+        exact ⟨by omega, fun x => by omega⟩
+  | within =>
+    have := h v r hk
+    simp only [Kept.step]
+    exact ⟨by omega, fun x => by omega⟩
+  | silent =>
+    have := h v r hk
+    simp only [Kept.step]
+    exact ⟨by omega, fun x => by omega⟩
+  | look =>
+    simp only [Kept.step] at hk ⊢
+    split at hk
+    · rename_i c
+      simpa [c] using h v r hk
+    · rename_i c
+      simp only [Option.some.injEq, Prod.mk.injEq] at hk
+      simp only [c, ite_false]
+      exact ⟨by omega, fun _ => hk.2.symm⟩
+
+/-- **After any edits, a look gives the header of what is there now.** -/
+theorem a_look_is_current (es : List Change) :
+    ((es ++ [Change.look]).foldl Kept.step ⟨0, 0, none⟩).kept.map (·.2) =
+      some (es.foldl Kept.step ⟨0, 0, none⟩).reads := by
+  have all : ∀ (es : List Change) (s : Kept), Fresh s → Fresh (es.foldl Kept.step s) := by
+    intro es
+    induction es with
+    | nil => exact fun _ h => h
+    | cons e es ih => exact fun s h => ih _ (fresh_step s e h)
+  have h := all es ⟨0, 0, none⟩ (by intro v r e; cases e)
+  rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
+  generalize es.foldl Kept.step ⟨0, 0, none⟩ = s at h ⊢
+  simp only [Kept.step]
+  split
+  · rename_i c
+    cases hk : s.kept with
+    | none => simp [hk] at c
+    | some k =>
+      obtain ⟨v, r⟩ := k
+      simp [hk] at c
+      simp [(h v r hk).2 c]
+  · rfl
+
 end Tuned.Context

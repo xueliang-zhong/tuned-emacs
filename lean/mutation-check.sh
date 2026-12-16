@@ -608,4 +608,18 @@ PY
 expect_caught "a sibling is taken for an enclosing block" tuned-pure-model-tests.el \
     tuned-pure-model-context-agrees
 
+reset_lisp
+
+# A header is carried only past an edit below what it read.
+python3 - "$tmp/lisp/tuned-context.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '''((> beg (nth 2 kept))))'''
+assert old in text, "reach check not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "((> beg 0)))", 1))
+PY
+expect_caught "a header outlives an edit it had read" tuned-pure-model-tests.el \
+    tuned-pure-model-context-kept-agrees
+
 echo "all mutations caught"

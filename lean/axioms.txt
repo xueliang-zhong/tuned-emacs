@@ -194,3 +194,7 @@ Tuned.Spec.context_open_nests
 Tuned.Spec.context_jumps_are_the_walk
 Tuned.Spec.context_cache_is_current
 Tuned.Spec.context_top_alone_goes_stale
+Tuned.Spec.context_three_passes_settle
+Tuned.Spec.context_settled_is_honest
+Tuned.Spec.context_below_the_top_is_irrelevant
+Tuned.Spec.context_a_look_is_current

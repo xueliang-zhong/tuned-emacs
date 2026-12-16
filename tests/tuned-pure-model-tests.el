@@ -2676,5 +2676,54 @@ and name the same definitions."
                     expected))))))
     (tuned-pure-model--compare "context" (nreverse cases) (nreverse expected))))
 
+(ert-deftest tuned-pure-model-context-kept-agrees ()
+  "The Lean model and `tuned-context' compute a header at the same looks."
+  (tuned-pure-model--assert-source 'tuned-context)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (save-window-excursion
+      (delete-other-windows)
+      (dotimes (_ 200)
+        (let ((buffer (generate-new-buffer "kept"))
+              (chain (symbol-function 'tuned-context--chain))
+              (computed nil)
+              events looks)
+          (unwind-protect
+              (with-current-buffer buffer
+                (insert "def f():\n" (string-join (make-list 30 "    x\n")))
+                (delay-mode-hooks (python-mode))
+                (add-hook 'before-change-functions
+                          #'tuned-context--before-change nil t)
+                (add-hook 'after-change-functions
+                          #'tuned-context--after-change nil t)
+                (switch-to-buffer buffer)
+                (set-window-parameter nil 'tuned-context nil)
+                (cl-letf (((symbol-function 'tuned-context--chain)
+                           (lambda (position)
+                             (setq computed t)
+                             (funcall chain position))))
+                  (let ((top (save-excursion (goto-char (point-min))
+                                             (line-beginning-position 10))))
+                    (dotimes (_ 12)
+                      (let* ((step (tuned-pure-model--pick
+                                    '("b" "w" "s" "l" "l") state))
+                             (event (car step)))
+                        (setq state (cdr step))
+                        (push event events)
+                        (pcase event
+                          ("b" (goto-char (point-max)) (insert "    y\n"))
+                          ("w" (goto-char (+ top 5)) (insert "z"))
+                          ("s" (let ((inhibit-modification-hooks t))
+                                 (goto-char (point-max))
+                                 (insert "    s\n")))
+                          (_ (setq computed nil)
+                             (tuned-context--for (selected-window) top)
+                             (push (if computed "1" "0") looks))))))))
+            (kill-buffer buffer))
+          (push (string-join (nreverse events) ";") cases)
+          (push (apply #'concat (nreverse looks)) expected))))
+    (tuned-pure-model--compare "kept" (nreverse cases) (nreverse expected))))
+
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

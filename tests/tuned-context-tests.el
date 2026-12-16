@@ -163,6 +163,104 @@ dark theme gets a dark bar whatever the frame says it is."
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-file file))))
 
+;;; Kept through edits below
+
+(ert-deftest tuned-context-typing-below-the-top-line-computes-nothing ()
+  "An edit under the first line keeps the header; one on or above it, or one
+made with the hooks held off, computes it again."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((buffer (generate-new-buffer "kept"))
+          (computed 0))
+      (unwind-protect
+          (with-current-buffer buffer
+            (insert "def f():\n" (string-join (make-list 30 "    x\n")))
+            (delay-mode-hooks (python-mode))
+            (add-hook 'before-change-functions
+                      #'tuned-context--before-change nil t)
+            (add-hook 'after-change-functions
+                      #'tuned-context--after-change nil t)
+            (switch-to-buffer buffer)
+            (let ((top (save-excursion (goto-char (point-min))
+                                       (line-beginning-position 10)))
+                  (chain (symbol-function 'tuned-context--chain)))
+              (cl-letf (((symbol-function 'tuned-context--chain)
+                         (lambda (position)
+                           (setq computed (1+ computed))
+                           (funcall chain position))))
+                (cl-flet ((look () (tuned-context--for (selected-window) top)
+                            computed))
+                  (should (= (look) 1))
+                  (goto-char (point-max))
+                  (insert "    y\n")
+                  (should (= (look) 1))
+                  (goto-char (+ top 5))
+                  (insert "z")
+                  (should (= (look) 2))
+                  (goto-char (point-min))
+                  (search-forward "def f")
+                  (insert "g")
+                  (should (= (look) 3))
+                  (let ((inhibit-modification-hooks t))
+                    (goto-char (point-min))
+                    (search-forward "def fg")
+                    (insert "h"))
+                  (goto-char (point-max))
+                  (insert "    w\n")
+                  (should (= (look) 4))
+                  (should (string-search "def fgh()"
+                                         (tuned-context--for
+                                          (selected-window) top)))))))
+        (kill-buffer buffer)))))
+
+;;; Only when there is something to say
+
+(ert-deftest tuned-context-bar-is-hidden-when-it-names-nothing ()
+  "At the top the window keeps its row; inside a definition the bar is shown;
+a window that goes on to another buffer gets its own header line back."
+  (let ((file (make-temp-file "tuned-context-" nil ".py"))
+        (other (generate-new-buffer " *other*"))
+        buffer)
+    (write-region (concat "def f():\n" (string-join (make-list 60 "    x\n")))
+                  nil file nil 'silent)
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (tuned-context-mode 1)
+          (setq buffer (find-file-noselect file))
+          (switch-to-buffer buffer)
+          (let ((window (selected-window))
+                (tenth (with-current-buffer buffer
+                         (save-excursion (goto-char (point-min))
+                                         (line-beginning-position 10)))))
+            (tuned-context--fit window (point-min))
+            (should (eq (window-parameter window 'header-line-format) 'none))
+            (tuned-context--fit window tenth)
+            (should-not (window-parameter window 'header-line-format))
+            (tuned-context--fit window (point-min))
+            (switch-to-buffer other)
+            (tuned-context--windows)
+            (should-not (window-parameter window 'header-line-format))
+            ;; Turning the mode off gives the row back too.
+            (switch-to-buffer buffer)
+            (tuned-context--fit window (point-min))
+            (tuned-context-mode -1)
+            (should-not (window-parameter window 'header-line-format))))
+      (tuned-context-mode -1)
+      (kill-buffer other)
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-file file))))
+
+(ert-deftest tuned-context-leaves-other-header-lines-alone ()
+  "A window hidden by someone else stays hidden."
+  (save-window-excursion
+    (set-window-parameter nil 'header-line-format 'none)
+    (unwind-protect
+        (progn
+          (tuned-context--release (selected-window))
+          (should (eq (window-parameter nil 'header-line-format) 'none)))
+      (set-window-parameter nil 'header-line-format nil))))
+
 (ert-deftest tuned-context-is-quick-in-a-long-body ()
   "The bottom of a 20000-line definition is looked up inside a frame.  The
 bound is loose: this runs on whatever machine."
