@@ -119,6 +119,9 @@
   (tuned-load-module 'tuned-home)       ; recentf must record files from the start
   (tuned-load-module 'tuned-git-status)
   (tuned-load-module 'tuned-git-commands)
+  (tuned-load-module 'tuned-context)    ; the enclosing definitions on top
+  (when (featurep 'tuned-context)
+    (tuned-protect "tuned-context-mode" (lambda () (tuned-context-mode 1))))
   (tuned-load-module 'tuned-git-gutter) ; change signs; runs nothing until idle
   (when (featurep 'tuned-git-gutter)
     (tuned-protect "tuned-git-gutter-mode" (lambda () (tuned-git-gutter-mode 1))))

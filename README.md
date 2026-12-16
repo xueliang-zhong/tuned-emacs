@@ -71,6 +71,9 @@ Each item links to the report that describes the measurement and the change.
 - **Async file log (`tuned-git-log`).** The commits that touched a file,
   renames followed, drawn as git prints them.  See
   [lisp/tuned-git-log.el](lisp/tuned-git-log.el).
+- **Enclosing definitions (`tuned-context`).** The header line of a source
+  window names the functions and classes its first line is inside.  See
+  [lisp/tuned-context.el](lisp/tuned-context.el).
 - **Git change signs (`tuned-git-gutter`).** Added, changed and deleted
   lines, in the fringe or the terminal margin, against the Git index.
   Opening a file starts nothing until Emacs is idle, git runs only when the

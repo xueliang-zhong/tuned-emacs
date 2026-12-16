@@ -33,6 +33,7 @@
 (require 'tuned-git-status)
 (require 'tuned-git-show)
 (require 'tuned-git-gutter)
+(require 'tuned-context)
 (require 'tuned-perf-probes)
 (require 'tuned-git-log)
 (require 'tuned-lookup)
@@ -2614,6 +2615,66 @@ order of logs shown, another list in the window, and `q'."
         (push (if armed (number-to-string (round (* 1000 armed))) "none")
               expected)))
     (tuned-pure-model--compare "timer" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-context-agrees ()
+  "The Lean walk and the regexp jumps of `tuned-context' find the same blocks,
+and name the same definitions."
+  (tuned-pure-model--assert-source 'tuned-context)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (cl-flet ((next (limit)
+                (let ((step (tuned-pure-model--next state)))
+                  (setq state (cdr step))
+                  (mod (/ (car step) 7) limit))))
+      (dotimes (_ 500)
+        (let (lines)
+          (dotimes (_ (1+ (next 14)))
+            (push (cons (next 6)
+                        (nth (next 7) '("d" "d" "o" "o" "blank" "comment" "close")))
+                  lines))
+          (with-temp-buffer
+            (dolist (line lines)
+              (insert (make-string (car line) ?\s)
+                      (pcase (cdr line)
+                        ("d" "def f") ("o" "x = 1") ("blank" "")
+                        ("comment" "# def c") ("close" ")"))
+                      "\n"))
+            (delay-mode-hooks (python-mode))
+            ;; Unbalanced brackets would leave the parser in one.
+            (set-syntax-table (let ((table (copy-syntax-table (syntax-table))))
+                                (modify-syntax-entry ?\) "." table)
+                                table))
+            (let* ((bound (next 7))
+                   (top (point-max))
+                   (found (tuned-context--walk top bound))
+                   ;; Lines counted from the top upwards.
+                   (number (lambda (position)
+                             (1- (count-lines position (point-max))))))
+              (push (format "%d\t%s" bound
+                            (mapconcat (lambda (line)
+                                         (format "%d:%s" (car line)
+                                                 (if (member (cdr line) '("d" "o"))
+                                                     (cdr line)
+                                                   "s")))
+                                       (reverse lines) ","))
+                    cases)
+              (push (concat
+                     (mapconcat (lambda (p) (number-to-string (funcall number p)))
+                                found ",")
+                     "|"
+                     (mapconcat
+                      (lambda (p) (number-to-string (funcall number p)))
+                      (reverse (seq-filter
+                                (lambda (p)
+                                  (goto-char p)
+                                  (tuned-context--definition-p
+                                   (string-trim (buffer-substring
+                                                 p (line-end-position)))))
+                                found))
+                      ","))
+                    expected))))))
+    (tuned-pure-model--compare "context" (nreverse cases) (nreverse expected))))
 
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

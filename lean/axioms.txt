@@ -189,3 +189,8 @@ Tuned.Spec.gutter_delay_at_most_slow
 Tuned.Spec.gutter_a_slow_buffer_waits
 Tuned.Spec.gutter_the_timer_is_exact
 Tuned.Spec.gutter_first_come_runs_a_slow_buffer_early
+Tuned.Spec.context_mem_open_iff
+Tuned.Spec.context_open_nests
+Tuned.Spec.context_jumps_are_the_walk
+Tuned.Spec.context_cache_is_current
+Tuned.Spec.context_top_alone_goes_stale

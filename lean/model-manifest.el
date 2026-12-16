@@ -667,4 +667,17 @@
 	 "tuned-git-gutter--run" "tuned-git-gutter-fast-delay"
 	 "tuned-git-gutter-fast-cost" "tuned-git-gutter-idle-delay")
 	:fingerprint
-	"3927a4aee82994cca773e32ccc75416aa235e3c8e0d2423d2a6d0e923e394bc7"))
+	"3927a4aee82994cca773e32ccc75416aa235e3c8e0d2423d2a6d0e923e394bc7")
+ (:lisp "tuned-context--walk" :lean "Tuned.Context.jumps" :theorem
+	"Tuned.Context.jumps_are_the_walk" :spec
+	("Tuned.Spec.context_mem_open_iff"
+	 "Tuned.Spec.context_open_nests"
+	 "Tuned.Spec.context_jumps_are_the_walk"
+	 "Tuned.Spec.context_cache_is_current"
+	 "Tuned.Spec.context_top_alone_goes_stale")
+	:level "diff" :deps
+	("tuned-context--walk" "tuned-context--skip-p"
+	 "tuned-context--definition-p" "tuned-context--chain"
+	 "tuned-context--header")
+	:fingerprint
+	"f409cff96598a15e99b0a0dd6f5db38fe02d445cfdc20db91478df5e6cf4403a"))

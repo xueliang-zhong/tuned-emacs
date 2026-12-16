@@ -40,6 +40,7 @@ import Tuned.GitDiffPath
 import Tuned.GitGutter
 import Tuned.GitLanding
 import Tuned.GitLog
+import Tuned.Context
 import Tuned.LookupClean
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
@@ -1165,5 +1166,36 @@ theorem gitlog_shown_is_at_the_bottom (ws : List Win) (b : String) :
   Tuned.GitLog.shown_is_at_the_bottom ws b
 
 end GitLog
+
+/-! ## The definitions around the top line -/
+
+section Context
+open Tuned.Context
+
+theorem context_mem_open_iff (bound : Nat) (above : List Line) (l : Line) :
+    l ∈ openAt bound above ↔ StillOpen bound above l :=
+  Tuned.Context.mem_open_iff bound above l
+
+theorem context_open_nests (bound : Nat) (above : List Line) :
+    (openAt bound above).Pairwise (fun near far => far.indent < near.indent) :=
+  Tuned.Context.open_nests bound above
+
+theorem context_jumps_are_the_walk (fuel b : Nat) (ls : List Line) (h : b ≤ fuel) :
+    jumps fuel b ls = openAt b ls :=
+  Tuned.Context.jumps_are_the_walk fuel b ls h
+
+theorem context_cache_is_current (es : List Tuned.Context.Event) :
+    ((es ++ [Tuned.Context.Event.redisplay]).foldl (Tuned.Context.step both)
+        ⟨0, 0, none⟩).cache.map (·.2) =
+      some (both (es.foldl (Tuned.Context.step both) ⟨0, 0, none⟩)) :=
+  Tuned.Context.cache_is_current es
+
+theorem context_top_alone_goes_stale :
+    ([Tuned.Context.Event.redisplay, .edit, .redisplay].foldl
+        (Tuned.Context.step fun s => (0, s.top)) ⟨0, 0, none⟩).cache.map (·.2) =
+      some (0, 0) :=
+  Tuned.Context.top_alone_goes_stale
+
+end Context
 
 end Tuned.Spec

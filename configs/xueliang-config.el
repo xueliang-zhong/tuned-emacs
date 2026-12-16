@@ -1032,6 +1032,7 @@ built-in mode such as `text-mode' costs nothing and is kept."
 (setq evil-mode-line-format nil)
 (declare-function tuned-modeline-mode "tuned-modeline")
 (declare-function tuned-git-gutter-mode "tuned-git-gutter")
+(declare-function tuned-context-mode "tuned-context")
 
 (defun xueliang-term-modeline ()
   "Turn on `tuned-modeline-mode'."
@@ -1161,6 +1162,8 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
 (defun xueliang-term-load-rest ()
   "Load what the full profile has that the first keys do not need."
   (tuned-load-module 'tuned-git-commands)    ; :Gstatus, :Gwrite, :Gcommit
+  (when (tuned-load-module 'tuned-context)    ; the enclosing definitions on top
+    (tuned-protect "tuned-context-mode" (lambda () (tuned-context-mode 1))))
   (when (tuned-load-module 'tuned-git-gutter) ; change signs in the margin
     (tuned-protect "tuned-git-gutter-mode" (lambda () (tuned-git-gutter-mode 1))))
   (tuned-protect "comment text object" #'xueliang-term-comment-objects)

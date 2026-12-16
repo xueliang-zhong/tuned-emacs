@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarrefresh`, `blamecomplete` or
-`statuslazy`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -104,6 +104,7 @@ equivalent -- the differential tests are for that.
 | `tuned-git-log--show` | `Tuned.GitLog.place` | `editing_windows_are_kept` | diff |
 | `tuned-perf--gutter-open` | `Tuned.GitGutter.Waits.step` | `waits_are_balanced` | diff |
 | `tuned-git-gutter--schedule` | `Tuned.GitGutter.Timer.step` | `the_timer_is_exact` | diff |
+| `tuned-context--walk` | `Tuned.Context.jumps` | `jumps_are_the_walk` | diff |
 | `tuned-git-gutter--receive` | `Tuned.GitGutter.Screen.step` | `settled_is_current` | spec |
 | `tuned-spell--locate-words` | `Tuned.SpellLocate.locateFixed` | `search_sound` | diff |
 
@@ -139,7 +140,7 @@ confirms that every Lean constant and theorem named by the manifest exists.
 `verify-axioms.sh` runs `#print axioms` on the spec theorems and accepts only
 `propext`, `Classical.choice` and `Quot.sound`; `sorryAx` fails.
 
-`mutation-check.sh` breaks a source-only copy of `lisp/` in thirty-nine places (the
+`mutation-check.sh` breaks a source-only copy of `lisp/` in forty places (the
 truncate zero guard, the binary NUL clause, the dead-file filter of the home
 screen, the polite-stop guard, the unsaved-edits guard of the tmux file
 check, the save before leaving for a tmux pane, the loader slot of the
@@ -148,7 +149,7 @@ guard, the Org tail newline, the worker's absolute path, the help printable
 range, padding by characters, overwriting a cached doc, listing a key
 twice, a hidden loader's clock, the buffer name's cut, a newer run leaving the
 older one, an exited task taken for finished, a busy queue's label left
-behind, a visited file dropped with a filled frame, a sign past the last line, the file diff at the staged changes, a change skipped after a deletion, an old run writing into a new log, a half line lost, a log beside the quickfix list, a wait opened twice, a slow buffer looked at early) and fails
+behind, a visited file dropped with a filled frame, a sign past the last line, the file diff at the staged changes, a change skipped after a deletion, an old run writing into a new log, a half line lost, a log beside the quickfix list, a wait opened twice, a slow buffer looked at early, a sibling taken for an enclosing block) and fails
 unless the
 one test written for that place fails.  The differential tests require Lean in
 CI (`TUNED_REQUIRE_LEAN=1`) and refuse to run from `.elc`.  The truncate test
@@ -215,6 +216,7 @@ mutation check.
 | `Tuned.GitGutter` | `tuned-git-gutter.el` | The script turns the old text into the new one for every cap; none is cheaper than the distance, and within the cap Myers' search, keeping only the furthest path of each diagonal, returns one that costs exactly that, also after the common head and tail are cut off; the hunks rebuild the new text; signs stay inside the buffer and are absent exactly for equal texts.  For the asynchronous blob: after any history the settled screen shows the current index against the current buffer, while filing a blob under the stamp seen on arrival stays stale for good (`late_stamp_stays_stale`). |
 | `Tuned.GitLanding` | `SPC g d`, `SPC g h` | The file diff lands on the unstaged entry, else the staged, else the untracked one, else the untracked folder that holds the file, never on anything else; whatever refreshes come first, the render goes to the file; next-hunk moves strictly down onto a sign and has one stop for every hunk of the diff. |
 | `Tuned.GitLog` | `tuned-git-log.el` | However the pipe cuts the output, the lines drawn are those of the whole output; before the end only whole lines are on screen; output of an older run changes nothing, and the finished log is the newest run's alone.  Without the panel, showing it and closing it never changes an editing window and never makes a second bottom window. |
+| `Tuned.Context` | `tuned-context.el` | The walk up returns exactly the blocks still open at the top line, each indented less than the one before; jumping from hit to hit by regexp finds the same; a header kept under the text's version and the top line is never stale. |
 | `Tuned.Composition` | loader slot, shared clock, async `:slot`, mode-line columns | Event sequences, not single calls: what holds in every order is proved, what does not is a shortest sequence that breaks it.  See [COMPOSITION.md](COMPOSITION.md). |
 | `Tuned.Modeline` | `tuned-modeline.el`, `tuned-spinner-mode-line-install` | A HEAD line gives back the branch that was written, or seven characters of a detached head; a name with `%` is drawn as it is; a wider window never shows less; through any order of the mode going on and off, loaders, major modes and Evil's copies, a buffer has at most one loader slot and a running loader is drawn (turning the mode off used to lose it, pinned by a theorem); the right part's list draws every element; a blended colour stays between its two colours. |
 

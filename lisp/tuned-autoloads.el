@@ -66,6 +66,37 @@ disabled.
 (register-definition-prefixes "tuned-completion" '("tuned-completion"))
 
 
+;;; Generated autoloads from tuned-context.el
+
+(defvar tuned-context-mode nil
+"Non-nil if Tuned-Context mode is enabled.
+See the `tuned-context-mode' command
+for a description of this minor mode.
+Setting this variable directly does not take effect;
+either customize it (see the info node `Easy Customization')
+or call the function `tuned-context-mode'.")
+(custom-autoload 'tuned-context-mode "tuned-context" nil)
+(autoload 'tuned-context-mode "tuned-context"
+"Name the enclosing definitions on the header line of source windows.
+
+This is a global minor mode.  If called interactively, toggle the
+`Tuned-Context mode' mode.  If the prefix argument is positive, enable
+the mode, and if it is zero or negative, disable the mode.
+
+If called from Lisp, toggle the mode if ARG is `toggle'.  Enable the
+mode if ARG is nil, omitted, or is a positive number.  Disable the mode
+if ARG is a negative number.
+
+To check whether the minor mode is enabled in the current buffer,
+evaluate `(default-value \\='tuned-context-mode)'.
+
+The mode's hook is called both when the mode is enabled and when it is
+disabled.
+
+(fn &optional ARG)" t)
+(register-definition-prefixes "tuned-context" '("tuned-context-"))
+
+
 ;;; Generated autoloads from tuned-core.el
 
 (register-definition-prefixes "tuned-core" '("tuned-"))

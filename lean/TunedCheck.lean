@@ -29,6 +29,7 @@ import Tuned.GitShow
 import Tuned.GitGutter
 import Tuned.GitLanding
 import Tuned.GitLog
+import Tuned.Context
 import Tuned.SpellLocate
 import Tuned.Composition
 import Tuned.GitStatusFlow
@@ -877,6 +878,23 @@ def renderTimer (line : String) : String :=
   | some a => toString a
   | none => "none"
 
+/-- `bound TAB indent:kind,...`, the lines above the top, nearest first; kind
+`d` a definition, `o` another line, `s` one that says nothing. -/
+def renderContext (line : String) : String :=
+  match line.splitOn "\t" with
+  | [bound, lines] =>
+    let parsed := ((lines.splitOn ",").filterMap fun w =>
+      match w.splitOn ":" with
+      | [n, k] => n.toNat?.map fun n => (n, k)
+      | _ => none)
+    let above := parsed.zipIdx.map fun (p, i) =>
+      ({ id := i, indent := p.1, skip := p.2 == "s", isDef := p.2 == "d" } :
+        Tuned.Context.Line)
+    let b := bound.toNat?.getD 0
+    let show' (ls : List Tuned.Context.Line) := ",".intercalate (ls.map fun l => toString l.id)
+    show' (Tuned.Context.openAt b above) ++ "|" ++ show' (Tuned.Context.chain b above)
+  | _ => "?"
+
 def runLines (text : String) (f : String → IO Unit) : IO Unit := do
   for line in text.splitOn "\n" do
     if !line.isEmpty then
@@ -989,6 +1007,7 @@ def main (args : List String) : IO Unit := do
   | "land" => runLines text fun line => IO.println (renderLand line)
   | "nexthunk" => runLines text fun line => IO.println (renderNextHunk line)
   | "place" => runLines text fun line => IO.println (renderPlace line)
+  | "context" => runLines text fun line => IO.println (renderContext line)
   | "timer" => runLines text fun line => IO.println (renderTimer line)
   | "waits" => runLines text fun line => IO.println (renderWaits line)
   | "gitlog" => runLines text fun line => IO.println (renderGitLog line)

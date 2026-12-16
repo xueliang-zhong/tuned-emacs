@@ -594,4 +594,18 @@ PY
 expect_caught "a slow buffer is looked at early" tuned-pure-model-tests.el \
     tuned-pure-model-gutter-timer-agrees
 
+reset_lisp
+
+# Each jump must ask for less indentation than the last hit.
+python3 - "$tmp/lisp/tuned-context.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '''(setq bound (current-indentation))'''
+assert old in text, "bound update not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "nil", 1))
+PY
+expect_caught "a sibling is taken for an enclosing block" tuned-pure-model-tests.el \
+    tuned-pure-model-context-agrees
+
 echo "all mutations caught"
