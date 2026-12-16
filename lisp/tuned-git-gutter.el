@@ -490,6 +490,15 @@ At most LIMIT signs, if given."
 (put 'tuned-git-gutter--changed 'permanent-local-hook t)
 (put 'tuned-git-gutter--drop-base 'permanent-local-hook t)
 
+(defun tuned-git-gutter--rehook ()
+  "Set the edit hook of this buffer again, after a change of major mode.
+The mode change keeps the hook, as it is permanent, but Emacs may go on
+running the value it had before until Lisp next reads or sets the
+variable: on Linux, edits after the change were then not seen."
+  (when (buffer-live-p tuned-git-gutter--base)
+    (remove-hook 'after-change-functions #'tuned-git-gutter--changed t)
+    (add-hook 'after-change-functions #'tuned-git-gutter--changed nil t)))
+
 (defun tuned-git-gutter--visit ()
   "Note a buffer that visits a file."
   (when buffer-file-name
@@ -513,6 +522,7 @@ At most LIMIT signs, if given."
   '((find-file-hook . tuned-git-gutter--visit)
     (after-save-hook . tuned-git-gutter--visit)
     (after-revert-hook . tuned-git-gutter--visit)
+    (after-change-major-mode-hook . tuned-git-gutter--rehook)
     (after-set-visited-file-name-hook . tuned-git-gutter--visit)
     (window-buffer-change-functions . tuned-git-gutter--refresh-shown)
     (magit-post-refresh-hook . tuned-git-gutter--refresh-shown))
