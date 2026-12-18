@@ -810,4 +810,10 @@
 	 "tuned-markdown-math--token-length"
 	 "tuned-markdown-math--blank-p")
 	:fingerprint
-	"8f52a4752bd0eb05ae50d0934d79b88610b5ab24d230474e7313b29fa7e2dcfa"))
+	"8f52a4752bd0eb05ae50d0934d79b88610b5ab24d230474e7313b29fa7e2dcfa")
+ (:lisp "tuned-markdown-math--cut" :lean "Tuned.MarkdownMath.cut"
+	:theorem "Tuned.MarkdownMath.cut_join" :spec
+	("Tuned.Spec.markdown_math_cells_keep_the_tokens"
+	 "Tuned.Spec.markdown_math_cells_end_at_separators")
+	:level "diff" :deps ("tuned-markdown-math--cut") :fingerprint
+	"25f0660820a9fe36d3240bdceb627b1b57e5111afdfa265d7abbe7d7906ef3be"))

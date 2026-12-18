@@ -1433,4 +1433,14 @@ theorem markdown_math_tokens_keep_the_formula (s : List Char) :
     (Tuned.MarkdownMath.tokens s).flatten = s :=
   Tuned.MarkdownMath.tokens_flatten s
 
+theorem markdown_math_cells_keep_the_tokens (d : Nat) (ts : List String) :
+    (Tuned.MarkdownMath.cut d ts).1 ++
+      (Tuned.MarkdownMath.cut d ts).2.flatMap (fun p => p.1 :: p.2) = ts :=
+  Tuned.MarkdownMath.cut_join d ts
+
+theorem markdown_math_cells_end_at_separators (d : Nat) (ts : List String) :
+    ∀ p ∈ (Tuned.MarkdownMath.cut d ts).2,
+      Tuned.MarkdownMath.separator p.1 = true :=
+  Tuned.MarkdownMath.cut_separators d ts
+
 end Tuned.Spec

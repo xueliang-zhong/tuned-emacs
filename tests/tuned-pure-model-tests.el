@@ -3129,5 +3129,27 @@ and name the same definitions."
                 expected))))
     (tuned-pure-model--compare "mathtokens" cases expected)))
 
+(ert-deftest tuned-pure-model-markdown-math-cells ()
+  "A `cases' body is cut into the model's cells."
+  (tuned-pure-model--assert-source 'tuned-markdown-math)
+  (random "markdown-math-cells")
+  (let ((pieces ["{" "}" "&" "\\\\" "a" "b"])
+        cases expected)
+    (dotimes (_ 600)
+      (let (tokens)
+        (dotimes (_ (1+ (random 12)))
+          (push (aref pieces (random (length pieces))) tokens))
+        (push (string-join tokens " ") cases)
+        (let ((cells (tuned-markdown-math--cut tokens)))
+          (push (concat "=" (string-join
+                             (cons (number-to-string (length (car cells)))
+                                   (mapcar (lambda (cell)
+                                             (format "%s%d" (car cell)
+                                                     (length (cdr cell))))
+                                           (cdr cells)))
+                             ";"))
+                expected))))
+    (tuned-pure-model--compare "mathcells" cases expected)))
+
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

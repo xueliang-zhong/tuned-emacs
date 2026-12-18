@@ -232,3 +232,5 @@ Tuned.Spec.markdown_math_closed_by_its_opener
 Tuned.Spec.markdown_math_money_is_not_a_formula
 Tuned.Spec.markdown_math_code_opens_nothing
 Tuned.Spec.markdown_math_tokens_keep_the_formula
+Tuned.Spec.markdown_math_cells_keep_the_tokens
+Tuned.Spec.markdown_math_cells_end_at_separators

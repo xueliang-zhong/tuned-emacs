@@ -17,6 +17,8 @@ the Lisp then changes only how a token is *shown*.
   not followed by a digit.
 * M5 Inline code is never a formula, and an inline `$` formula does not run
   into it.
+* M6 Cutting a `cases` body into cells loses no token, and cuts only at `&`
+  and `\\`.
 -/
 
 namespace Tuned.MarkdownMath
@@ -225,5 +227,42 @@ theorem tokensAux_flatten (n : Nat) (s : List Char) : (tokensAux n s).flatten = 
     | cons c r => simp only [tokensAux, List.flatten_cons, ih, List.take_append_drop]
 
 theorem tokens_flatten (s : List Char) : (tokens s).flatten = s := tokensAux_flatten _ _
+
+/-- A token that ends a cell. -/
+def separator (t : String) : Bool := t == "&" || t == "\\\\"
+
+/-- The first cell, then each later cell with the separator before it.  `d`
+counts the braces that are open: a separator inside them does not cut. -/
+def cut : Nat → List String → List String × List (String × List String)
+  | _, [] => ([], [])
+  | d, t :: r =>
+    let next := cut (if t == "{" then d + 1 else if t == "}" then d - 1 else d) r
+    if d == 0 && separator t then ([], (t, next.1) :: next.2)
+    else (t :: next.1, next.2)
+
+/-- M6: nothing is lost. -/
+theorem cut_join (d : Nat) (ts : List String) :
+    (cut d ts).1 ++ (cut d ts).2.flatMap (fun p => p.1 :: p.2) = ts := by
+  induction ts generalizing d with
+  | nil => simp [cut]
+  | cons t r ih =>
+    simp only [cut]
+    split <;> simp [ih]
+
+/-- M6: only separators cut. -/
+theorem cut_separators (d : Nat) (ts : List String) :
+    ∀ p ∈ (cut d ts).2, separator p.1 = true := by
+  induction ts generalizing d with
+  | nil => simp [cut]
+  | cons t r ih =>
+    simp only [cut]
+    split
+    · rename_i h
+      simp only [Bool.and_eq_true] at h
+      intro p hp
+      rcases List.mem_cons.mp hp with rfl | hp
+      · exact h.2
+      · exact ih _ p hp
+    · exact ih _
 
 end Tuned.MarkdownMath

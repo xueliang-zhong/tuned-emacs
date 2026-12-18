@@ -1119,6 +1119,12 @@ def renderMathSpans (line : String) : String :=
 def renderMathTokens (line : String) : String :=
   ",".intercalate ((Tuned.MarkdownMath.tokens (mathText line)).map fun t => toString t.length)
 
+/-- Tokens are separated by spaces in a case line. -/
+def renderMathCells (line : String) : String :=
+  let parts := Tuned.MarkdownMath.cut 0 ((line.splitOn " ").filter (!·.isEmpty))
+  ";".intercalate (toString parts.1.length ::
+    parts.2.map fun p => p.1 ++ toString p.2.length)
+
 end Tuned.Check
 
 open Tuned.Check
@@ -1246,6 +1252,7 @@ def main (args : List String) : IO Unit := do
       runLines text fun line => IO.println (renderDocPrefetch line)
   | "leandocweb" => runLines text fun line => IO.println (renderDocWeb line)
   | "mathspans" => runLines text fun line => IO.println ("=" ++ renderMathSpans line)
+  | "mathcells" => runLines text fun line => IO.println ("=" ++ renderMathCells line)
   | "mathtokens" => runLines text fun line => IO.println ("=" ++ renderMathTokens line)
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)
   | "statuslazy" =>

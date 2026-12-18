@@ -316,6 +316,75 @@ A group of several tokens shows OPEN and CLOSE.  Return the tokens after it."
                       nil)))
             edits)))
 
+;;; The walk: cases
+
+(defun tuned-markdown-math--cut (tokens)
+  "Cut TOKENS, a list of strings, into cells.
+Return (FIRST (SEPARATOR . CELL)...): a SEPARATOR is \"&\" or \"\\\\\", and
+one inside braces does not cut."
+  (let ((depth 0)
+        separator cell cells)
+    (dolist (token tokens)
+      (if (and (= depth 0) (member token '("&" "\\\\")))
+          (progn (push (cons separator (nreverse cell)) cells)
+                 (setq separator token
+                       cell nil))
+        (cond ((equal token "{") (setq depth (1+ depth)))
+              ((equal token "}") (setq depth (max 0 (1- depth)))))
+        (push token cell)))
+    (push (cons separator (nreverse cell)) cells)
+    (let ((all (nreverse cells)))
+      (cons (cdar all) (cdr all)))))
+
+(defun tuned-markdown-math--plain (source)
+  "Return the formula SOURCE as one line of characters."
+  (let ((out source))
+    (dolist (edit (reverse (tuned-markdown-math--render source nil)))
+      (setq out (concat (substring out 0 (nth 0 edit))
+                        (nth 2 edit)
+                        (substring out (nth 1 edit)))))
+    (string-trim (replace-regexp-in-string "[ \t\n]+" " " out))))
+
+(defun tuned-markdown-math--rows (body)
+  "Return the rows of the `cases' body BODY, each a list of cells."
+  (pcase-let ((`(,first . ,more)
+               (tuned-markdown-math--cut
+                (mapcar (lambda (token)
+                          (substring body (car token) (cdr token)))
+                        (tuned-markdown-math--tokens body)))))
+    (let ((cell (lambda (tokens)
+                  (tuned-markdown-math--plain (apply #'concat tokens))))
+          row rows)
+      (push (funcall cell first) row)
+      (pcase-dolist (`(,separator . ,tokens) more)
+        (when (equal separator "\\\\")
+          (push (nreverse row) rows)
+          (setq row nil))
+        (push (funcall cell tokens) row))
+      (push (nreverse row) rows)
+      ;; A `\\\\' before the end starts no row.
+      (nreverse (if (equal (car rows) '("")) (cdr rows) rows)))))
+
+(defun tuned-markdown-math--cases (tokens)
+  "Walk the `cases' environment at the head of TOKENS.
+Return the tokens after it, or nil, having done nothing, when it has no
+end or holds another environment."
+  (let* ((body tuned-markdown-math--body)
+         (start (car (car tokens)))
+         (open (+ start (length "\\begin{cases}")))
+         (close (string-search "\\end{cases}" body open)))
+    (when (and close
+               (not (string-search "\\begin{" (substring body open close))))
+      (let ((end (+ close (length "\\end{cases}"))))
+        (push (list start end
+                    (list 'cases (tuned-markdown-math--rows
+                                  (substring body open close)))
+                    nil)
+              tuned-markdown-math--edits)
+        (while (and tokens (< (car (car tokens)) end))
+          (setq tokens (cdr tokens)))
+        (or tokens t)))))
+
 ;;; The walk: scripts
 
 (defun tuned-markdown-math--script (tokens level)
@@ -407,14 +476,19 @@ Where text can be raised, the two share one column.  Return the rest."
 (defun tuned-markdown-math--styled (token style)
   "Return what TOKEN shows under the styling command STYLE."
   (let ((text (tuned-markdown-math--text token)))
-    (if (equal style "\\vec")
+    (cond
+     ;; Words are written as they are: a quote is no prime there.
+     ((and (member style '("\\text" "\\textrm" "\\texttt"))
+           (not (string-prefix-p "\\" text)))
+      text)
+     (t (if (equal style "\\vec")
         (propertize (or (gethash text tuned-markdown-math--symbols) text)
                     'face 'bold)
       (or (and (equal style "\\mathbb")
              (= (length text) 1)
              (alist-get (aref text 0) tuned-markdown-math--blackboard))
         (gethash text tuned-markdown-math--symbols)
-        text))))
+        text))))))
 
 (defun tuned-markdown-math--atom (tokens level style)
   "Walk the next construction of TOKENS at LEVEL under STYLE; return the rest."
@@ -424,6 +498,11 @@ Where text can be raised, the two share one column.  Return the rest."
          (braced (and rest (equal (tuned-markdown-math--text (car rest)) "{")))
          (accent (assoc text tuned-markdown-math--accents)))
     (cond
+     ((and (equal text "\\begin") (null level)
+           (string-prefix-p "\\begin{cases}"
+                            (substring tuned-markdown-math--body (car token)))
+           (setq accent (tuned-markdown-math--cases tokens)))
+      (and (consp accent) accent))
      ((equal text "{")
       (tuned-markdown-math--group tokens level "" "" style))
      ((member text '("^" "_"))
@@ -509,6 +588,11 @@ RAISE is non-nil when the display can raise and lower text."
              (pcase char ("&" "&amp;") ("<" "&lt;") (_ "&gt;")))
    text t t))
 
+(defun tuned-markdown-math--colour ()
+  "Return the colour of a formula."
+  (or (face-foreground 'tuned-markdown-math nil t)
+      (face-foreground 'default)))
+
 (defun tuned-markdown-math--image (width height ascent size body)
   "Return an SVG image of WIDTH and HEIGHT holding BODY in text of SIZE.
 ASCENT is that of the image; the colour and family are the formula's."
@@ -516,8 +600,7 @@ ASCENT is that of the image; the colour and family are the formula's."
         :data (encode-coding-string
                (format "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%d\" height=\"%d\"><g fill=\"%s\" font-family=\"%s\" font-size=\"%d\">%s</g></svg>"
                        width height
-                       (or (face-foreground 'tuned-markdown-math nil t)
-                           (face-foreground 'default))
+                       (tuned-markdown-math--colour)
                        (tuned-markdown-math--xml
                         (face-attribute 'default :family))
                        size body)
@@ -564,14 +647,87 @@ ASCENT is that of the image; the colour and family are the formula's."
                      arrow (1- width)
                      (- width 1 head) (- arrow head) (1- width) arrow
                      (- width 1 head) (+ arrow head)
-                     (or (face-foreground 'tuned-markdown-math nil t)
-                         (face-foreground 'default)))))))
+                     (tuned-markdown-math--colour))))))
+
+(defun tuned-markdown-math--pad (text columns)
+  "Return TEXT filled with blanks to COLUMNS."
+  (concat text (make-string (max 0 (- columns (string-width text))) ?\s)))
+
+(defun tuned-markdown-math--first-width (rows)
+  "Return the width in columns of the widest first cell of ROWS."
+  (apply #'max 0 (mapcar (lambda (row) (string-width (car row))) rows)))
+
+(defun tuned-markdown-math--cases-string (rows)
+  "Return ROWS as lines behind a brace, for a terminal."
+  (let ((first (tuned-markdown-math--first-width rows))
+        (last (1- (length rows)))
+        (i -1))
+    (concat
+     "\n"
+     (mapconcat
+      (lambda (row)
+        (setq i (1+ i))
+        (concat "  "
+                (cond ((= last 0) "{") ((= i 0) "⎧") ((= i last) "⎩")
+                      ((= i (/ (1+ last) 2)) "⎨") (t "⎪"))
+                " " (tuned-markdown-math--pad (car row) first)
+                "  " (string-join (cdr row) "  ")))
+      rows "\n")
+     "\n")))
+
+(defun tuned-markdown-math--brace (width height)
+  "Return the path of a left brace in a box of WIDTH and HEIGHT."
+  (let ((mid (/ height 2))
+        (x (/ width 2))
+        (turn (max 3 (/ width 2))))
+    (format "M%d 2 Q%d 2 %d %d V%d Q%d %d 1 %d Q%d %d %d %d V%d Q%d %d %d %d"
+            (1- width) x x (+ 2 turn)
+            (- mid turn) x mid mid
+            x mid x (+ mid turn)
+            (- height 2 turn) x (- height 2) (1- width) (- height 2))))
+
+(defun tuned-markdown-math--cases-image (rows)
+  "Return an image of ROWS in two columns behind a brace."
+  (let* ((column (default-font-width))
+         (line (round (* 1.3 (default-font-height))))
+         (size (round (/ column 0.6)))
+         (brace (round (* 1.4 column)))
+         (first (tuned-markdown-math--first-width rows))
+         (second (apply #'max 0 (mapcar (lambda (row)
+                                          (string-width
+                                           (string-join (cdr row) "  ")))
+                                        rows)))
+         (left (+ brace column))
+         (right (+ left (* (+ first 3) column)))
+         (height (* line (max 1 (length rows))))
+         (i -1))
+    (tuned-markdown-math--image
+     ;; Wide characters of another font may run a little over two columns.
+     (+ right (ceiling (* 1.08 second column)) column)
+     height 'center size
+     (concat
+      (format "<path d=\"%s\" fill=\"none\" stroke=\"%s\" stroke-width=\"1.5\"/>"
+              (tuned-markdown-math--brace brace height)
+              (tuned-markdown-math--colour))
+      (mapconcat
+       (lambda (row)
+         (setq i (1+ i))
+         (let ((baseline (+ (* i line) (round (* 0.68 line)))))
+           (format "<text x=\"%d\" y=\"%d\" xml:space=\"preserve\">%s</text><text x=\"%d\" y=\"%d\" xml:space=\"preserve\">%s</text>"
+                   left baseline (tuned-markdown-math--xml (car row))
+                   right baseline (tuned-markdown-math--xml
+                                   (string-join (cdr row) "  ")))))
+       rows "")))))
 
 (defun tuned-markdown-math--shown (shown level)
   "Return the display property that shows SHOWN at LEVEL."
   (cond
    ((eq (car-safe shown) 'stack)
     (tuned-markdown-math--stack-image (nth 1 shown) (nth 2 shown)))
+   ((eq (car-safe shown) 'cases)
+    (if (and (display-graphic-p) (image-type-available-p 'svg))
+        (tuned-markdown-math--cases-image (nth 1 shown))
+      (tuned-markdown-math--cases-string (nth 1 shown))))
    ((eq (car-safe shown) 'vector)
     (tuned-markdown-math--vector-image (nth 1 shown)))
    ((and (null level) (not (string-search "∞" shown))) shown)

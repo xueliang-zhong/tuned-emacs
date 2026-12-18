@@ -30,8 +30,8 @@
                    ("\\vec{B}" "B")
                    ("\\sum_{k < b} c(k)" "∑_(k < b) c(k)")
                    ("x_i^2" "xᵢ²")
-                   ("\\begin{cases} 1 \\end{cases}"
-                    "\\begin{cases} 1 \\end{cases}")))
+                   ("\\begin{matrix} 1 \\end{matrix}"
+                    "\\begin{matrix} 1 \\end{matrix}")))
     (should (equal (tuned-markdown-math-tests--apply source nil) shown))))
 
 (ert-deftest tuned-markdown-math-raises-and-lowers-scripts ()
@@ -69,10 +69,27 @@
                  '(5 6 (vector "B") nil)))
   (should (equal (tuned-markdown-math-tests--apply "\\vec{B}" nil) "B")))
 
+(ert-deftest tuned-markdown-math-reads-cases ()
+  "A `cases' environment is read as rows of cells."
+  (let* ((source "f = \\begin{cases} [] & \\text{当 } r = [] \\\\ c & \\text{当 } c \\neq \\text{'+'} \\end{cases} x")
+         (edit (seq-find (lambda (e) (consp (nth 2 e)))
+                         (tuned-markdown-math--render source t))))
+    (should (equal (nth 2 edit)
+                   '(cases (("[]" "当 r = []") ("c" "当 c ≠ '+'")))))
+    (should (equal (substring source (nth 1 edit)) " x"))
+    (should (equal (tuned-markdown-math--cases-string (nth 1 (nth 2 edit)))
+                   "\n  ⎧ []  当 r = []\n  ⎩ c   当 c ≠ '+'\n")))
+  ;; No end, or another environment inside: left as written.
+  (dolist (source '("\\begin{cases} a"
+                    "\\begin{cases} \\begin{cases} a \\end{cases} \\end{cases}"))
+    (should-not (seq-some (lambda (e) (eq (car-safe (nth 2 e)) 'cases))
+                          (tuned-markdown-math--render
+                           (substring source 0 15) t)))))
+
 (ert-deftest tuned-markdown-math-takes-any-input ()
   "Broken formulas are walked to their end, with edits that do not overlap."
   (random "markdown-math-render")
-  (let ((pieces ["\\frac" "\\vec" "\\sum" "\\hat" "\\text" "\\sqrt" "{" "}" "^" "_"
+  (let ((pieces ["\\begin{cases}" "\\end{cases}" "&" "\\\\" "\\frac" "\\vec" "\\sum" "\\hat" "\\text" "\\sqrt" "{" "}" "^" "_"
                  "a" "1" " " "\\"]))
     (dotimes (_ 2000)
       (let (parts)
