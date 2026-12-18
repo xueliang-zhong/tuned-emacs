@@ -3053,5 +3053,44 @@ and name the same definitions."
                 expected))))
     (tuned-pure-model--compare "leandocprefetch" cases expected)))
 
+(ert-deftest tuned-pure-model-lean-doc-web ()
+  "The manual's addresses and downloads are the model's."
+  (random "lean-doc-web")
+  (let ((index (lambda (_release kind)
+                 (pcase kind ("k" "A/#k") ("bad" "../x"))))
+        cases expected)
+    (dotimes (_ 400)
+      (let (state words)
+        (dotimes (_ (1+ (random 12)))
+          (let ((release (aref [nil "1.0.0" "2.0.0"] (random 3)))
+                (kind (aref ["k" "bad" "none"] (random 3)))
+                (tactic (zerop (random 2)))
+                (what (aref [press press arrived failed] (random 4))))
+            (push (pcase what
+                    ('press (format "p:%s:%s:%d" (or release "-") kind
+                                    (if tactic 1 0)))
+                    ('arrived (format "a:%s" (or release "-")))
+                    (_ (format "f:%s" (or release "-"))))
+                  words)
+            (setq state (tuned-lean-doc--web-step
+                         index state
+                         (if (eq what 'press)
+                             (list 'press (list release kind tactic))
+                           (list what release))))))
+        (push (string-join (reverse words) " ") cases)
+        (let ((rel (lambda (r) (or r "-")))
+              (waiting (plist-get state :waiting)))
+          (push (string-join
+                 (list (mapconcat rel (plist-get state :cached) ",")
+                       (mapconcat rel (plist-get state :fetching) ",")
+                       (if waiting
+                           (format "%s/%s" (funcall rel (car waiting))
+                                   (cadr waiting))
+                         "-")
+                       (string-join (plist-get state :opened) ","))
+                 ";")
+                expected))))
+    (tuned-pure-model--compare "leandocweb" cases expected)))
+
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

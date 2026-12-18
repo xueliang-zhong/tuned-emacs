@@ -47,6 +47,7 @@ import Tuned.LeanDoc
 import Tuned.LeanDocNav
 import Tuned.LeanDocFill
 import Tuned.LeanDocPrefetch
+import Tuned.LeanDocWeb
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
 import Tuned.GitPorcelain
@@ -515,6 +516,34 @@ theorem lean_doc_table_written_stays_found (w : World) (cs : List Change) :
       (Tuned.LeanDocPrefetch.apply w .write)
     name after ∈ after.tables :=
   Tuned.LeanDocPrefetch.written_stays_found w cs
+
+open Tuned.LeanDocWeb in
+theorem lean_doc_web_only_safe_places (index : Release → String → Option String)
+    (t : Target) :
+    (∃ place, index t.release t.kind = some place ∧ safe place = true ∧
+        url index t = root t.release ++ place) ∨
+      url index t = root t.release ++ "Tactic-Proofs/Tactic-Reference/" ∨
+      url index t = root t.release ++ "" :=
+  Tuned.LeanDocWeb.only_safe_places index t
+
+open Tuned.LeanDocWeb in
+theorem lean_doc_web_press_then_arrived (index : Release → String → Option String)
+    (s : State) (t : Target) (h : t.release ∉ s.cached) :
+    let s' := step index (step index s (.press t)) (.arrived t.release)
+    s'.opened = url index t :: s.opened ∧ s'.waiting = none :=
+  Tuned.LeanDocWeb.press_then_arrived index s t h
+
+open Tuned.LeanDocWeb in
+theorem lean_doc_web_press_then_failed (index : Release → String → Option String)
+    (s : State) (t : Target) (h : t.release ∉ s.cached) :
+    let s' := step index (step index s (.press t)) (.failed t.release)
+    s'.opened = root t.release :: s.opened ∧ s'.cached = s.cached :=
+  Tuned.LeanDocWeb.press_then_failed index s t h
+
+open Tuned.LeanDocWeb in
+theorem lean_doc_web_run_ok (index : Release → String → Option String)
+    (es : List Event) : Ok (run index es) :=
+  Tuned.LeanDocWeb.run_ok index es
 
 open Tuned.TagbarFlatten in
 theorem tagbar_new_is_in_order (index : List Entry) : newFlat index = inOrder index :=

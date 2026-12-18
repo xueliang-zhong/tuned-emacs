@@ -40,6 +40,7 @@ import Tuned.LeanDoc
 import Tuned.LeanDocNav
 import Tuned.LeanDocFill
 import Tuned.LeanDocPrefetch
+import Tuned.LeanDocWeb
 
 /-!
 # Executable checks for the pure models
@@ -634,6 +635,32 @@ def renderDocPrefetch (line : String) : String :=
     | none => "-"
   s!"{nums p.s.cached};{nums p.s.building};{waiting};{shown};{nums p.tried}"
 
+def parseRelease (s : String) : Tuned.LeanDocWeb.Release :=
+  if s == "-" then none else some s
+
+def parseWebEvent (s : String) : Option Tuned.LeanDocWeb.Event :=
+  match s.splitOn ":" with
+  | ["p", r, k, t] => some (.press ⟨parseRelease r, k, t == "1"⟩)
+  | ["a", r] => some (.arrived (parseRelease r))
+  | ["f", r] => some (.failed (parseRelease r))
+  | _ => none
+
+/-- A kind `k` has a safe place, `bad` one that climbs out. -/
+def webIndex (_ : Tuned.LeanDocWeb.Release) (k : String) : Option String :=
+  if k == "k" then some "A/#k" else if k == "bad" then some "../x" else none
+
+def renderDocWeb (line : String) : String :=
+  let s := Tuned.LeanDocWeb.run webIndex ((line.splitOn " ").filterMap parseWebEvent)
+  let rel (r : Tuned.LeanDocWeb.Release) := r.getD "-"
+  let waiting := match s.waiting with
+    | some t => s!"{rel t.release}/{t.kind}"
+    | none => "-"
+  String.intercalate ";"
+    [String.intercalate "," (s.cached.map rel),
+     String.intercalate "," (s.fetching.map rel),
+     waiting,
+     String.intercalate "," s.opened]
+
 /-- Tokens `(` and `)` open and close a section; a number is a tag. -/
 partial def parseEntries : List String →
     List Tuned.TagbarFlatten.Entry × List String
@@ -1200,6 +1227,7 @@ def main (args : List String) : IO Unit := do
   | "leandocfill" => runLines text fun line => IO.println (renderDocFill line)
   | "leandocprefetch" =>
       runLines text fun line => IO.println (renderDocPrefetch line)
+  | "leandocweb" => runLines text fun line => IO.println (renderDocWeb line)
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)
   | "statuslazy" =>
       runLines text fun line => IO.println (renderStatusLazy line)

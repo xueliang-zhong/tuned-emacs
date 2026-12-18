@@ -223,3 +223,7 @@ Tuned.Spec.lean_doc_prefetch_run_ok
 Tuned.Spec.lean_doc_prefetch_tried_at_most_once
 Tuned.Spec.lean_doc_table_changes_keep_the_name
 Tuned.Spec.lean_doc_table_written_stays_found
+Tuned.Spec.lean_doc_web_only_safe_places
+Tuned.Spec.lean_doc_web_press_then_arrived
+Tuned.Spec.lean_doc_web_press_then_failed
+Tuned.Spec.lean_doc_web_run_ok

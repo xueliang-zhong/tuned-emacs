@@ -28,6 +28,7 @@ import Tuned.LeanDoc
 import Tuned.LeanDocNav
 import Tuned.LeanDocFill
 import Tuned.LeanDocPrefetch
+import Tuned.LeanDocWeb
 import Tuned.DoctorVersion
 import Tuned.TagbarFlatten
 import Tuned.TagbarRefresh

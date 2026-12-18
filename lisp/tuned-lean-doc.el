@@ -21,6 +21,10 @@
 ;; `K' on a word of a page opens the page of that word in the same window,
 ;; in the toolchain of the page, and C-o goes back.
 ;;
+;; `o' on a page opens the entry under point in the online reference manual,
+;; in the web browser, at the toolchain's release.  The manual's index is
+;; downloaded once for a release, with `curl', the first time.
+;;
 ;; The toolchain is the one `lean --print-prefix' names in the file's
 ;; directory, so `lean-toolchain' files and elan overrides are respected.
 ;; Opening a file runs that program only for a toolchain that elan has
@@ -29,7 +33,8 @@
 ;; lean/Tuned/LeanDoc.lean models the token, the entries and the commands,
 ;; lean/Tuned/LeanDocNav.lean the history of pages,
 ;; lean/Tuned/LeanDocPrefetch.lean writing the table ahead and the table's
-;; name, and they prove what these keep.
+;; name, lean/Tuned/LeanDocWeb.lean the manual's addresses, and they prove
+;; what these keep.
 
 ;;; Code:
 
@@ -231,6 +236,208 @@ INSTALLED), which also keeps :tried."
   "Apply EVENT to `tuned-lean-doc--state'."
   (setq tuned-lean-doc--state
         (tuned-lean-doc--step tuned-lean-doc--state event)))
+
+;; ============================================================
+;; The online manual
+;; ============================================================
+
+;; A target is (RELEASE KIND TACTIC): RELEASE is a string such as "4.36.0",
+;; or nil for a toolchain that is not a release.
+
+(defvar tuned-lean-doc--history) ; the pages, defined below
+
+(defconst tuned-lean-doc--site "https://lean-lang.org/doc/reference/"
+  "Where the Lean language reference lives.")
+
+(defconst tuned-lean-doc--domains
+  '("Verso.Genre.Manual.doc.tactic" "Verso.Genre.Manual.doc.tactic.conv"
+    "Verso.Genre.Manual.doc.syntaxKind")
+  "The parts of the manual's index that are keyed by syntax kind.")
+
+(defun tuned-lean-doc--release (version)
+  "Return the Lean release of toolchain VERSION, or nil."
+  (and (string-match
+        "---v\\([0-9]+\\.[0-9]+\\.[0-9]+\\(?:-rc[0-9]+\\)?\\) " version)
+       (match-string 1 version)))
+
+(defun tuned-lean-doc--root (release)
+  "Return the address of the manual of RELEASE."
+  (concat tuned-lean-doc--site (or release "latest") "/"))
+
+(defun tuned-lean-doc--safe-p (place)
+  "Return non-nil when the path of PLACE cannot climb out of the manual."
+  (not (string-match-p "\\.\\.\\|%\\|\\\\" (car (split-string place "#")))))
+
+(defun tuned-lean-doc--url (index target)
+  "Return the address of TARGET.
+INDEX is called with a release and a kind and returns the place of the
+kind in that manual, relative to its root, or nil."
+  (pcase-let* ((`(,release ,kind ,tactic) target)
+               (place (funcall index release kind)))
+    (concat (tuned-lean-doc--root release)
+            (cond ((and place (tuned-lean-doc--safe-p place)) place)
+                  (tactic "Tactic-Proofs/Tactic-Reference/")
+                  (t "")))))
+
+(defun tuned-lean-doc--web-step (index state event)
+  "Return the state after EVENT happens in STATE.
+STATE is a plist of :cached and :fetching, lists of releases, :waiting, a
+target or nil, and :opened, the addresses opened, newest first.  INDEX is
+as for `tuned-lean-doc--url'.  EVENT is (press TARGET), (arrived RELEASE)
+or (failed RELEASE)."
+  (let ((new (copy-sequence state))
+        (cached (plist-get state :cached))
+        (fetching (plist-get state :fetching))
+        (waiting (plist-get state :waiting))
+        (opened (plist-get state :opened)))
+    (pcase event
+      (`(press ,target)
+       (let ((release (car target)))
+         (if (member release cached)
+             (progn
+               (setq new (plist-put new :waiting nil))
+               (setq new (plist-put new :opened
+                                    (cons (tuned-lean-doc--url index target)
+                                          opened))))
+           (setq new (plist-put new :waiting target))
+           (unless (member release fetching)
+             (setq new (plist-put new :fetching (cons release fetching)))))))
+      (`(,(and kind (or 'arrived 'failed)) ,release)
+       (when (member release fetching)
+         (setq new (plist-put new :fetching (remove release fetching)))
+         (when (eq kind 'arrived)
+           (setq new (plist-put new :cached (cons release cached))))
+         (when (and waiting (equal (car waiting) release))
+           (setq new (plist-put new :waiting nil))
+           (setq new (plist-put
+                      new :opened
+                      (cons (if (eq kind 'arrived)
+                                (tuned-lean-doc--url index waiting)
+                              (tuned-lean-doc--root release))
+                            opened)))))))
+    new))
+
+(defvar tuned-lean-doc--web nil
+  "The state of `tuned-lean-doc--web-step'.")
+
+(defvar tuned-lean-doc--manuals (make-hash-table :test #'equal)
+  "Hash table from a release to its hash table from a kind to its place.")
+
+(defun tuned-lean-doc--place (release kind)
+  "Return the place of KIND in the manual of RELEASE, or nil."
+  (when-let* ((places (gethash release tuned-lean-doc--manuals)))
+    (gethash kind places)))
+
+(defun tuned-lean-doc--manual-file (release)
+  "Return the file that keeps the index of the manual of RELEASE.
+nil for the latest manual, which changes and is not kept."
+  (and release
+       (expand-file-name (format "manual-%s.json" release)
+                         tuned-lean-doc-directory)))
+
+(defun tuned-lean-doc--read-index (file)
+  "Return the places of the manual's index in FILE, or nil.
+The result is a hash table from a kind to its place."
+  (ignore-errors
+    (let ((index (with-temp-buffer
+                   (let ((coding-system-for-read 'utf-8))
+                     (insert-file-contents file))
+                   (json-parse-buffer)))
+          (places (make-hash-table :test #'equal)))
+      (dolist (domain tuned-lean-doc--domains)
+        (when-let* ((part (gethash domain index))
+                    (contents (gethash "contents" part)))
+          (maphash
+           (lambda (kind entries)
+             (when-let* (((not (gethash kind places)))
+                         (entry (and (> (length entries) 0) (aref entries 0)))
+                         (address (gethash "address" entry))
+                         (id (gethash "id" entry))
+                         ((string-prefix-p "/" address)))
+               (puthash kind (concat (substring address 1) "#" id) places)))
+           contents)))
+      (and (> (hash-table-count places) 0) places))))
+
+(defun tuned-lean-doc--web-dispatch (event)
+  "Apply EVENT to `tuned-lean-doc--web', and open what it opened."
+  (let ((before (plist-get tuned-lean-doc--web :opened)))
+    (setq tuned-lean-doc--web
+          (tuned-lean-doc--web-step #'tuned-lean-doc--place
+                                    tuned-lean-doc--web event))
+    (let ((opened (plist-get tuned-lean-doc--web :opened)))
+      (unless (eq opened before)
+        (message "Opening %s" (car opened))
+        (browse-url (car opened))))))
+
+(defun tuned-lean-doc--fetch (release)
+  "Download the index of the manual of RELEASE."
+  (make-directory tuned-lean-doc-directory t)
+  (let ((curl (executable-find "curl"))
+        (partial (make-temp-file
+                  (expand-file-name "partial" tuned-lean-doc-directory))))
+    (if (not curl)
+        (progn (delete-file partial)
+               (tuned-lean-doc--web-dispatch (list 'failed release)))
+      (message "Downloading the index of the Lean manual...")
+      (tuned-async-run
+       :name "tuned-lean-manual"
+       :command (list curl "-fsSL" "-o" partial
+                      (concat (tuned-lean-doc--root release) "xref.json"))
+       :owner nil
+       :timeout 60
+       :on-done
+       (lambda (output code)
+         (let ((places (and (eql code 0)
+                            (tuned-lean-doc--read-index partial))))
+           (if (not places)
+               (progn
+                 (delete-file partial)
+                 (message "No index of the Lean manual: %s"
+                          (string-trim output))
+                 (tuned-lean-doc--web-dispatch (list 'failed release)))
+             (if-let* ((file (tuned-lean-doc--manual-file release)))
+                 (rename-file partial file t)
+               (delete-file partial))
+             (puthash release places tuned-lean-doc--manuals)
+             (tuned-lean-doc--web-dispatch (list 'arrived release)))))))))
+
+(defun tuned-lean-doc--open (target)
+  "Open TARGET in the web browser, downloading the index first if needed."
+  (let* ((release (car target))
+         (file (tuned-lean-doc--manual-file release)))
+    ;; An index kept from an earlier session is here already.
+    (when (and file
+               (not (member release (plist-get tuned-lean-doc--web :cached)))
+               (file-exists-p file))
+      (when-let* ((places (tuned-lean-doc--read-index file)))
+        (puthash release places tuned-lean-doc--manuals)
+        (setq tuned-lean-doc--web
+              (plist-put (copy-sequence tuned-lean-doc--web) :cached
+                         (cons release
+                               (plist-get tuned-lean-doc--web :cached))))))
+    (let ((fetching (member release
+                            (plist-get tuned-lean-doc--web :fetching))))
+      (tuned-lean-doc--web-dispatch (list 'press target))
+      (unless (or fetching
+                  (member release (plist-get tuned-lean-doc--web :cached)))
+        (condition-case err
+            (tuned-lean-doc--fetch release)
+          (error
+           (tuned-lean-doc--web-dispatch (list 'failed release))
+           (signal (car err) (cdr err))))))))
+
+(defun tuned-lean-doc-browse ()
+  "Open the entry under point in the online Lean reference manual."
+  (interactive)
+  (let ((version (car (plist-get tuned-lean-doc--history :cur)))
+        (kind (get-text-property (point) 'tuned-lean-doc-kind)))
+    (unless (and version kind)
+      (user-error "No entry at point"))
+    (tuned-lean-doc--open
+     (list (tuned-lean-doc--release version)
+           kind
+           (equal (get-text-property (point) 'tuned-lean-doc-category)
+                  "tactic")))))
 
 ;; ============================================================
 ;; The page
@@ -459,12 +666,14 @@ CATEGORY), (back) or (close)."
 (defvar-keymap tuned-lean-doc-mode-map
   :doc "Keymap for `tuned-lean-doc-mode'."
   "K" #'tuned-lean-doc-follow
-  "C-o" #'tuned-lean-doc-back)
+  "C-o" #'tuned-lean-doc-back
+  "o" #'tuned-lean-doc-browse)
 
 (define-derived-mode tuned-lean-doc-mode special-mode "Lean-Doc"
   "Major mode for the documentation of Lean syntax.
 The page is read-only and its long lines are wrapped.  `K' opens the
-documentation of the word at point, \\`C-o' goes back and `q' quits."
+documentation of the word at point, \\`C-o' goes back, `o' opens the entry
+in the online manual and `q' quits."
   (visual-line-mode 1))
 (tuned-help-bind tuned-lean-doc-mode-map)
 
@@ -496,7 +705,8 @@ documentation of the word at point, \\`C-o' goes back and `q' quits."
                       (propertize (format "%s  %s" category token) 'face 'bold)
                       "  " (propertize kind 'face 'shadow) "\n\n"
                       (tuned-lean-doc--markdown doc) "\n\n\n")
-                     'tuned-lean-doc-category category))))
+                     'tuned-lean-doc-category category
+                     'tuned-lean-doc-kind kind))))
         (tuned-lean-doc--lower-subscripts)))
     (pop-to-buffer buffer '(tuned-windows-display-buffer-action))
     ;; Again once it is shown: the default here truncates long lines.
@@ -564,7 +774,8 @@ This answers a `K' in a source file and starts a new history."
 (tuned-help-define-menu tuned-lean-doc-mode
   ("Pages"
    ("K" "Documentation of the word at point" tuned-lean-doc-follow)
-   ("C-o" "Go back to the previous page" tuned-lean-doc-back)))
+   ("C-o" "Go back to the previous page" tuned-lean-doc-back)
+   ("o" "Open the entry in the online manual" tuned-lean-doc-browse)))
 
 ;; ============================================================
 ;; Lean processes

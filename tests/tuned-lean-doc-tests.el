@@ -23,6 +23,8 @@ Each process started is pushed on RUNS as its plist instead."
          (tuned-lean-doc--state nil)
          (tuned-lean-doc--request 0)
          (tuned-lean-doc--history nil)
+         (tuned-lean-doc--web nil)
+         (tuned-lean-doc--manuals (make-hash-table :test #'equal))
          ,runs)
      (unwind-protect
          (cl-letf (((symbol-function 'tuned-async-run)
@@ -294,6 +296,50 @@ Each process started is pushed on RUNS as its plist instead."
           (tuned-lean-mode)
           (should (eq (nth 2 (car scheduled)) #'tuned-lean-doc-prefetch))
           (set-buffer-modified-p nil))))))
+
+(ert-deftest tuned-lean-doc-release-of-a-toolchain ()
+  "Only a released toolchain has its own manual."
+  (should (equal (tuned-lean-doc--release
+                  "/h/toolchains/leanprover--lean4---v4.36.0 12")
+                 "4.36.0"))
+  (should (equal (tuned-lean-doc--release
+                  "/h/toolchains/leanprover--lean4---v4.37.0-rc1 12")
+                 "4.37.0-rc1"))
+  (should-not (tuned-lean-doc--release
+               "/h/toolchains/leanprover--lean4---nightly-2026-12-01 12")))
+
+(ert-deftest tuned-lean-doc-o-opens-the-manual ()
+  "The index is downloaded once, then entries open at their place."
+  (tuned-lean-doc-tests--with runs
+    (let (opened)
+      (cl-letf (((symbol-function 'browse-url)
+                 (lambda (url &rest _) (push url opened)))
+                ((symbol-function 'executable-find) (lambda (name &rest _) name)))
+        (let ((target '("4.36.0" "T.simp" t))
+              (root "https://lean-lang.org/doc/reference/4.36.0/"))
+          (tuned-lean-doc--open target)
+          (tuned-lean-doc--open target)
+          (should (= (length runs) 1))
+          (should-not opened)
+          (with-temp-file (nth 3 (plist-get (car runs) :command))
+            (insert "{\"Verso.Genre.Manual.doc.tactic\":{\"contents\":"
+                    "{\"T.simp\":[{\"address\":\"/T/\",\"id\":\"simp\"}]}}}"))
+          (tuned-lean-doc-tests--finish (pop runs) "")
+          (should (equal opened (list (concat root "T/#simp"))))
+          ;; The next one needs no download, also in a new session.
+          (setq tuned-lean-doc--web nil)
+          (clrhash tuned-lean-doc--manuals)
+          (tuned-lean-doc--open '("4.36.0" "T.other" t))
+          (should-not runs)
+          (should (equal (car opened)
+                         (concat root "Tactic-Proofs/Tactic-Reference/")))
+          ;; A download that fails opens the front page and is tried again.
+          (tuned-lean-doc--open '("9.9.9" "T.simp" nil))
+          (tuned-lean-doc-tests--finish (pop runs) "404" 22)
+          (should (equal (car opened)
+                         "https://lean-lang.org/doc/reference/9.9.9/"))
+          (tuned-lean-doc--open '("9.9.9" "T.simp" nil))
+          (should (= (length runs) 1)))))))
 
 (provide 'tuned-lean-doc-tests)
 ;;; tuned-lean-doc-tests.el ends here

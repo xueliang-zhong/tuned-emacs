@@ -776,4 +776,16 @@
 	:level "spec" :deps
 	("tuned-lean-doc--file" "tuned-lean-doc--script-hash")
 	:fingerprint
-	"d8021c5dae6d809661a9fbeb043437beda89c30378cd31c696667d53d421c44c"))
+	"d8021c5dae6d809661a9fbeb043437beda89c30378cd31c696667d53d421c44c")
+ (:lisp "tuned-lean-doc--web-step" :lean "Tuned.LeanDocWeb.step"
+	:theorem "Tuned.LeanDocWeb.run_ok" :spec
+	("Tuned.Spec.lean_doc_web_only_safe_places"
+	 "Tuned.Spec.lean_doc_web_press_then_arrived"
+	 "Tuned.Spec.lean_doc_web_press_then_failed"
+	 "Tuned.Spec.lean_doc_web_run_ok")
+	:level "diff" :deps
+	("tuned-lean-doc--web-step" "tuned-lean-doc--url"
+	 "tuned-lean-doc--safe-p" "tuned-lean-doc--root"
+	 "tuned-lean-doc--site")
+	:fingerprint
+	"ff914cb8b0e45a329168f590aaba1534d45ef2d821884d6dfc327d09031587d5"))
