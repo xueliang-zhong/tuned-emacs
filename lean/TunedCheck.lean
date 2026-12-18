@@ -39,6 +39,7 @@ import Tuned.FunctionKeys
 import Tuned.LeanDoc
 import Tuned.LeanDocNav
 import Tuned.LeanDocFill
+import Tuned.LeanDocPrefetch
 
 /-!
 # Executable checks for the pure models
@@ -617,6 +618,22 @@ def renderDocFill (line : String) : String :=
     ("=" :: blocks.map fun b =>
       name b.mark ++ "|" ++ String.intercalate "/" (b.parts.map (·.body)))
 
+def parsePEvent (s : String) : Option Tuned.LeanDocPrefetch.PEvent :=
+  match s.splitOn ":" with
+  | ["v", v, i] => some (.visit v.toNat! (i == "1"))
+  | _ => (parseDocEvent s).map .cmd
+
+def renderDocPrefetch (line : String) : String :=
+  let p := Tuned.LeanDocPrefetch.prun ((line.splitOn " ").filterMap parsePEvent)
+  let nums (l : List Nat) := String.intercalate "," (l.map toString)
+  let waiting := match p.s.waiting with
+    | some (v, q) => s!"{v}/{String.ofList q}"
+    | none => "-"
+  let shown := match p.s.shown with
+    | some (f, t, q) => s!"{f}/{t}/{String.ofList q}"
+    | none => "-"
+  s!"{nums p.s.cached};{nums p.s.building};{waiting};{shown};{nums p.tried}"
+
 /-- Tokens `(` and `)` open and close a section; a number is a tag. -/
 partial def parseEntries : List String →
     List Tuned.TagbarFlatten.Entry × List String
@@ -1181,6 +1198,8 @@ def main (args : List String) : IO Unit := do
   | "leandocrun" => runLines text fun line => IO.println (renderDocRun line)
   | "leandocnav" => runLines text fun line => IO.println (renderDocNav line)
   | "leandocfill" => runLines text fun line => IO.println (renderDocFill line)
+  | "leandocprefetch" =>
+      runLines text fun line => IO.println (renderDocPrefetch line)
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)
   | "statuslazy" =>
       runLines text fun line => IO.println (renderStatusLazy line)

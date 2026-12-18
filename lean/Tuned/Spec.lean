@@ -46,6 +46,7 @@ import Tuned.LookupClean
 import Tuned.LeanDoc
 import Tuned.LeanDocNav
 import Tuned.LeanDocFill
+import Tuned.LeanDocPrefetch
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
 import Tuned.GitPorcelain
@@ -480,6 +481,40 @@ open Tuned.LeanDocFill in
 theorem lean_doc_fill_nothing_joinable_is_left (ls : List Line) :
     Apart (scan ls).done :=
   Tuned.LeanDocFill.nothing_joinable_is_left ls
+
+open Tuned.LeanDocPrefetch Tuned.LeanDoc in
+theorem lean_doc_prefetch_visit_is_silent (p : PState) (v : Ver) (i : Bool) :
+    let q := pstep p (.visit v i)
+    q.s.shown = p.s.shown ∧ q.s.waiting = p.s.waiting ∧
+      q.s.asked = p.s.asked ∧ q.s.cached = p.s.cached :=
+  Tuned.LeanDocPrefetch.visit_is_silent p v i
+
+open Tuned.LeanDocPrefetch Tuned.LeanDoc in
+theorem lean_doc_prefetch_uninstalled_is_left_alone (p : PState) (v : Ver) :
+    pstep p (.visit v false) = p :=
+  Tuned.LeanDocPrefetch.uninstalled_is_left_alone p v
+
+open Tuned.LeanDocPrefetch Tuned.LeanDoc in
+theorem lean_doc_prefetch_run_ok (es : List PEvent) : Ok (prun es).s :=
+  Tuned.LeanDocPrefetch.prun_ok es
+
+open Tuned.LeanDocPrefetch Tuned.LeanDoc in
+theorem lean_doc_prefetch_tried_at_most_once (es : List PEvent) (p : PState)
+    (v : Ver) (i : Bool) (h : v ∈ p.tried) :
+    pstep (es.foldl pstep p) (.visit v i) = es.foldl pstep p :=
+  Tuned.LeanDocPrefetch.tried_at_most_once es p v i h
+
+open Tuned.LeanDocPrefetch in
+theorem lean_doc_table_changes_keep_the_name (w : World) (cs : List Change) :
+    name (cs.foldl Tuned.LeanDocPrefetch.apply w) = name w :=
+  Tuned.LeanDocPrefetch.changes_keep_the_name w cs
+
+open Tuned.LeanDocPrefetch in
+theorem lean_doc_table_written_stays_found (w : World) (cs : List Change) :
+    let after := cs.foldl Tuned.LeanDocPrefetch.apply
+      (Tuned.LeanDocPrefetch.apply w .write)
+    name after ∈ after.tables :=
+  Tuned.LeanDocPrefetch.written_stays_found w cs
 
 open Tuned.TagbarFlatten in
 theorem tagbar_new_is_in_order (index : List Entry) : newFlat index = inOrder index :=

@@ -745,9 +745,14 @@
 	:level "diff" :deps ("tuned-lean-doc--entries") :fingerprint
 	"882e9f68311e40b6f5be038d65ce56bae590dbcdb87f9428f0bc00c42128870a")
  (:lisp "tuned-lean-doc--step" :lean "Tuned.LeanDoc.step" :theorem
-	"Tuned.LeanDoc.run_ok" :spec ("Tuned.Spec.lean_doc_run_ok")
+	"Tuned.LeanDoc.run_ok" :spec
+	("Tuned.Spec.lean_doc_run_ok"
+	 "Tuned.Spec.lean_doc_prefetch_visit_is_silent"
+	 "Tuned.Spec.lean_doc_prefetch_uninstalled_is_left_alone"
+	 "Tuned.Spec.lean_doc_prefetch_run_ok"
+	 "Tuned.Spec.lean_doc_prefetch_tried_at_most_once")
 	:level "diff" :deps ("tuned-lean-doc--step") :fingerprint
-	"2a18dd342b871535fc1a21f7caebffc4ff0377246f61aff73853caab714ee0be")
+	"beeb219bb135c06d2031129b631f4a3a9b5cbc104718832a816a288b4ee16727")
  (:lisp "tuned-lean-doc--nav-step" :lean "Tuned.LeanDocNav.step"
 	:theorem "Tuned.LeanDocNav.run_ok" :spec
 	("Tuned.Spec.lean_doc_nav_back_undoes_follow"
@@ -763,4 +768,12 @@
 	 "Tuned.Spec.lean_doc_fill_colon_keeps_the_break"
 	 "Tuned.Spec.lean_doc_fill_nothing_joinable_is_left")
 	:level "diff" :deps ("tuned-lean-doc--fill") :fingerprint
-	"d0069198f9a48df6d861779a50360388205d95737b28c1fd7a5cd659e5dae7ac"))
+	"d0069198f9a48df6d861779a50360388205d95737b28c1fd7a5cd659e5dae7ac")
+ (:lisp "tuned-lean-doc--file" :lean "Tuned.LeanDocPrefetch.name"
+	:theorem "Tuned.LeanDocPrefetch.changes_keep_the_name" :spec
+	("Tuned.Spec.lean_doc_table_changes_keep_the_name"
+	 "Tuned.Spec.lean_doc_table_written_stays_found")
+	:level "spec" :deps
+	("tuned-lean-doc--file" "tuned-lean-doc--script-hash")
+	:fingerprint
+	"d8021c5dae6d809661a9fbeb043437beda89c30378cd31c696667d53d421c44c"))

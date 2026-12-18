@@ -3012,5 +3012,46 @@ and name the same definitions."
               expected)))
     (tuned-pure-model--compare "leandocfill" cases expected)))
 
+(ert-deftest tuned-pure-model-lean-doc-prefetch ()
+  "Openings among the commands leave the model's state."
+  (random "lean-doc-prefetch")
+  (let (cases expected)
+    (dotimes (_ 500)
+      (let (state words)
+        (dotimes (_ (1+ (random 14)))
+          (let ((v (random 3))
+                (q (if (zerop (random 2)) "x" "y"))
+                (flag (< (random 3) 2))
+                (kind (aref [ask disk press built failed visit visit visit]
+                            (random 8))))
+            (push (pcase kind
+                    ('ask "a")
+                    ('disk (format "d:%d:%d" v (if flag 1 0)))
+                    ('press (format "p:%d:%s" v q))
+                    ('built (format "b:%d" v))
+                    ('failed (format "f:%d" v))
+                    ('visit (format "v:%d:%d" v (if flag 1 0))))
+                  words)
+            (setq state (tuned-lean-doc--step
+                         state (pcase kind
+                                 ('ask '(ask))
+                                 ((or 'disk 'visit) (list kind v flag))
+                                 ('press (list kind v q))
+                                 (_ (list kind v)))))))
+        (push (string-join (reverse words) " ") cases)
+        (let ((nums (lambda (l) (mapconcat #'number-to-string l ",")))
+              (waiting (plist-get state :waiting))
+              (shown (plist-get state :shown)))
+          (push (format "%s;%s;%s;%s;%s"
+                        (funcall nums (plist-get state :cached))
+                        (funcall nums (plist-get state :building))
+                        (if waiting
+                            (format "%d/%s" (car waiting) (cdr waiting))
+                          "-")
+                        (if shown (apply #'format "%d/%d/%s" shown) "-")
+                        (funcall nums (plist-get state :tried)))
+                expected))))
+    (tuned-pure-model--compare "leandocprefetch" cases expected)))
+
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

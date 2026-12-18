@@ -27,6 +27,7 @@ import Tuned.LookupClean
 import Tuned.LeanDoc
 import Tuned.LeanDocNav
 import Tuned.LeanDocFill
+import Tuned.LeanDocPrefetch
 import Tuned.DoctorVersion
 import Tuned.TagbarFlatten
 import Tuned.TagbarRefresh

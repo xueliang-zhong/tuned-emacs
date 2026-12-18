@@ -7,10 +7,10 @@
 
 ;;; Commentary:
 ;; `.lean' files open in `tuned-lean-mode', a small `prog-mode' derivative
-;; that only colors the source.  Opening a file starts no Lean, language
-;; server or build, and needs no tree-sitter grammar: it works on a machine
-;; with no Lean toolchain at all.  Only `K' runs Lean, to show the
-;; documentation of the syntax at point; see `tuned-lean-doc'.
+;; that only colors the source.  It starts no language server or build, and
+;; needs no tree-sitter grammar: it works on a machine with no Lean toolchain
+;; at all.  Lean runs only to write the documentation table that `K' reads,
+;; once for each installed toolchain; see `tuned-lean-doc'.
 ;;
 ;; The syntax table knows Lean's two comment forms: `--' to the end of the
 ;; line and nested `/- ... -/' blocks.  Font-lock colors keywords,
@@ -27,12 +27,29 @@
 (require 'tuned-help)
 
 (autoload 'tuned-lean-doc "tuned-lean-doc" nil t)
+(autoload 'tuned-lean-doc-prefetch "tuned-lean-doc")
 (defvar evil-lookup-func)
 
 (defgroup tuned-lean nil
   "Lean 4 syntax highlighting."
   :group 'languages
   :prefix "tuned-lean-")
+
+(defcustom tuned-lean-doc-prefetch t
+  "Whether opening a Lean file writes the documentation table ahead.
+It is written once for each toolchain, when Emacs is idle, so that the
+first `K' does not wait."
+  :type 'boolean
+  :group 'tuned-lean)
+
+(defun tuned-lean--prefetch-later ()
+  "Write the documentation table of this file's toolchain when idle."
+  (when (and tuned-lean-doc-prefetch
+             buffer-file-name
+             (not noninteractive)
+             (not (file-remote-p buffer-file-name)))
+    (run-with-idle-timer 1 nil #'tuned-lean-doc-prefetch
+                         (file-name-directory buffer-file-name))))
 
 (defconst tuned-lean--keywords
   '("abbrev" "admit" "attribute" "axiom" "by" "calc" "catch" "class"
@@ -313,12 +330,13 @@ structure fields are not listed; they are not symbols at the top level."
 (define-derived-mode tuned-lean-mode prog-mode "Lean 4"
   "Major mode for editing Lean 4 source.
 This mode highlights the source; it starts no language server or build.
-`K' shows the documentation of the syntax at point.  The syntax table handles nested `/- ... -/' comments and
-`--' line comments.  Imenu lists the declarations in the buffer, grouped
+`K' shows the documentation of the syntax at point.  The syntax table
+handles nested `/- ... -/' comments and `--' line comments.  Imenu lists the declarations in the buffer, grouped
 by kind."
   :syntax-table tuned-lean--syntax-table
   :group 'tuned-lean
   (setq-local evil-lookup-func #'tuned-lean-doc)
+  (tuned-lean--prefetch-later)
   (setq-local comment-start "--")
   (setq-local comment-start-skip "--+[ \t]*")
   (setq-local comment-end "")

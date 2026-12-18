@@ -214,5 +214,86 @@ Each process started is pushed on RUNS as its plist instead."
                  (concat "Use a b to simplify the main goal.\n\n"
                          "• one more\n• two Example:\nhere\n    x\n    y"))))
 
+(ert-deftest tuned-lean-doc-a-touched-script-keeps-the-table ()
+  "A checkout changes the time of the export program, not the table's name."
+  (let ((tuned-lean-doc--script (make-temp-file "tuned-export")))
+    (unwind-protect
+        (let ((name (tuned-lean-doc--file "v")))
+          (set-file-times tuned-lean-doc--script 0)
+          (should (equal (tuned-lean-doc--file "v") name))
+          (write-region "x" nil tuned-lean-doc--script)
+          (should-not (equal (tuned-lean-doc--file "v") name)))
+      (delete-file tuned-lean-doc--script))))
+
+(defmacro tuned-lean-doc-tests--with-elan (home &rest body)
+  "Run BODY with HOME, an elan directory with the toolchain v1 installed."
+  (declare (indent 1))
+  `(let ((,home (file-name-as-directory (make-temp-file "tuned-elan" t)))
+         (process-environment (copy-sequence process-environment)))
+     (unwind-protect
+         (let ((lean (tuned-lean-doc--lean
+                      (expand-file-name
+                       "toolchains/leanprover--lean4---v1" ,home))))
+           (setenv "ELAN_HOME" ,home)
+           (setenv "ELAN_TOOLCHAIN")
+           (make-directory (file-name-directory lean) t)
+           (write-region "" nil lean)
+           ,@body)
+       (delete-directory ,home t))))
+
+(ert-deftest tuned-lean-doc-finds-the-installed-toolchain ()
+  "Only an installed toolchain is named, and no program is run."
+  (tuned-lean-doc-tests--with-elan home
+    (let ((project (file-name-as-directory
+                    (expand-file-name "project/sub" home)))
+          (settings (expand-file-name "settings.toml" home))
+          (prefix (expand-file-name "toolchains/leanprover--lean4---v1" home)))
+      (make-directory project t)
+      (should-not (tuned-lean-doc--installed-prefix project))
+      (write-region "default_toolchain = \"leanprover/lean4:v1\"\n" nil settings)
+      (should (equal (tuned-lean-doc--installed-prefix project) prefix))
+      ;; A project that wants one which is not here is left alone.
+      (write-region "leanprover/lean4:v2\n" nil
+                    (expand-file-name "../lean-toolchain" project))
+      (should-not (tuned-lean-doc--installed-prefix project))
+      (write-region "leanprover/lean4:v1\n" nil
+                    (expand-file-name "../lean-toolchain" project))
+      (should (equal (tuned-lean-doc--installed-prefix project) prefix))
+      (write-region (format "[overrides]\n\"%s\" = \"x\"\n"
+                            (directory-file-name project))
+                    nil settings)
+      (should-not (tuned-lean-doc--installed-prefix project)))))
+
+(ert-deftest tuned-lean-doc-writes-the-table-ahead-once ()
+  "Opening writes the table quietly, once, with the toolchain's own `lean'."
+  (tuned-lean-doc-tests--with runs
+    (tuned-lean-doc-tests--with-elan home
+      (write-region "leanprover/lean4:v1\n" nil
+                    (expand-file-name "lean-toolchain" home))
+      (cl-letf (((symbol-function 'tuned-lean-doc--version) #'identity))
+        (tuned-lean-doc-prefetch home)
+        (tuned-lean-doc-prefetch home)
+        (should (= (length runs) 1))
+        (should (file-in-directory-p (car (plist-get (car runs) :command))
+                                     home))
+        (tuned-lean-doc-tests--finish (pop runs) "boom" 1)
+        (tuned-lean-doc-prefetch home)
+        (should-not runs)))))
+
+(ert-deftest tuned-lean-doc-only-a-visible-file-asks-for-the-table ()
+  "A buffer without a file schedules nothing."
+  (let (scheduled)
+    (cl-letf (((symbol-function 'run-with-idle-timer)
+               (lambda (&rest args) (push args scheduled))))
+      (let ((noninteractive nil))
+        (with-temp-buffer
+          (tuned-lean-mode)
+          (should-not scheduled)
+          (setq buffer-file-name
+                (expand-file-name "a.lean" temporary-file-directory))
+          (tuned-lean-mode)
+          (should (eq (nth 2 (car scheduled)) #'tuned-lean-doc-prefetch))
+          (set-buffer-modified-p nil))))))
+
 (provide 'tuned-lean-doc-tests)
 ;;; tuned-lean-doc-tests.el ends here

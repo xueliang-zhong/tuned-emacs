@@ -217,3 +217,9 @@ Tuned.Spec.lean_doc_fill_no_line_is_lost
 Tuned.Spec.lean_doc_fill_only_text_is_joined
 Tuned.Spec.lean_doc_fill_colon_keeps_the_break
 Tuned.Spec.lean_doc_fill_nothing_joinable_is_left
+Tuned.Spec.lean_doc_prefetch_visit_is_silent
+Tuned.Spec.lean_doc_prefetch_uninstalled_is_left_alone
+Tuned.Spec.lean_doc_prefetch_run_ok
+Tuned.Spec.lean_doc_prefetch_tried_at_most_once
+Tuned.Spec.lean_doc_table_changes_keep_the_name
+Tuned.Spec.lean_doc_table_written_stays_found

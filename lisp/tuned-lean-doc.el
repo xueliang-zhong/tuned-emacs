@@ -12,8 +12,9 @@
 ;;
 ;; Lean itself writes the data: `tuned-lean-doc-export.lean' lists the first
 ;; token and the documentation of every syntax kind.  It runs once for each
-;; toolchain, in the background, the first time `K' is pressed; the table is
-;; kept in `tuned-lean-doc-directory'.  Only Lean's own syntax is in it, not
+;; toolchain, in the background, once Emacs is idle after a `.lean' file is
+;; opened, or else the first time `K' is pressed; the table is kept in
+;; `tuned-lean-doc-directory'.  Only Lean's own syntax is in it, not
 ;; that of Mathlib or of the project.  `def' and `theorem' have no
 ;; documentation in Lean, so there is nothing to show for them.
 ;;
@@ -22,10 +23,13 @@
 ;;
 ;; The toolchain is the one `lean --print-prefix' names in the file's
 ;; directory, so `lean-toolchain' files and elan overrides are respected.
+;; Opening a file runs that program only for a toolchain that elan has
+;; already installed, so that looking at a file never downloads one.
 ;;
 ;; lean/Tuned/LeanDoc.lean models the token, the entries and the commands,
-;; lean/Tuned/LeanDocNav.lean the history of pages, and they prove what
-;; these keep.
+;; lean/Tuned/LeanDocNav.lean the history of pages,
+;; lean/Tuned/LeanDocPrefetch.lean writing the table ahead and the table's
+;; name, and they prove what these keep.
 
 ;;; Code:
 
@@ -167,7 +171,8 @@ the longest one.  Among equally long ones the leftmost wins."
 STATE is a plist of :cached and :building, lists of toolchains, and of
 :waiting and :asked, (TOOLCHAIN . QUERY), and :shown, (FILE-TOOLCHAIN
 TABLE-TOOLCHAIN QUERY).  EVENT is (ask), (disk VERSION HERE), (press
-VERSION QUERY), (built VERSION) or (failed VERSION)."
+VERSION QUERY), (built VERSION), (failed VERSION) or (visit VERSION
+INSTALLED), which also keeps :tried."
   (let ((new (copy-sequence state))
         (cached (plist-get state :cached))
         (building (plist-get state :building))
@@ -193,6 +198,14 @@ VERSION QUERY), (built VERSION) or (failed VERSION)."
            (setq new (plist-put new :waiting (cons version token)))
            (setq new (plist-put new :shown nil)))
          (setq new (plist-put new :asked (cons version token)))))
+      ('visit
+       (when (and (nth 2 event)
+                  (not (member version cached))
+                  (not (member version building))
+                  (not (member version (plist-get state :tried))))
+         (setq new (plist-put new :building (cons version building)))
+         (setq new (plist-put new :tried
+                              (cons version (plist-get state :tried))))))
       ('built
        (when (member version building)
          (setq new (plist-put new :cached (cons version cached)))
@@ -350,14 +363,19 @@ bullets stand out."
 
 ;; A page is (TOOLCHAIN TOKEN POINT CATEGORY).
 
+(defun tuned-lean-doc--script-hash ()
+  "Return the hash of the export program."
+  (with-temp-buffer
+    (insert-file-contents-literally tuned-lean-doc--script)
+    (secure-hash 'sha1 (current-buffer))))
+
 (defun tuned-lean-doc--file (version)
   "Return the table file of toolchain VERSION."
   ;; The export program is part of the name: a changed one writes anew.
+  ;; Its text, not its time, which every checkout of the file changes.
   (expand-file-name (concat (secure-hash
-                             'sha1 (format "%s %s" version
-                                           (file-attribute-modification-time
-                                            (file-attributes
-                                             tuned-lean-doc--script))))
+                             'sha1 (concat version " "
+                                           (tuned-lean-doc--script-hash)))
                             ".jsonl")
                     tuned-lean-doc-directory))
 
@@ -562,8 +580,7 @@ This answers a `K' in a source file and starts a new history."
   "Return the name of the toolchain installed at PREFIX.
 The time of its `lean' program is part of it, so that a channel such as
 `stable' gets a new table after an update."
-  (let ((lean (expand-file-name (concat "bin/lean" (car exec-suffixes))
-                                prefix)))
+  (let ((lean (tuned-lean-doc--lean prefix)))
     (format "%s %s" prefix
             (format-time-string
              "%s" (file-attribute-modification-time (file-attributes lean))))))
@@ -574,7 +591,6 @@ The time of its `lean' program is part of it, so that a channel such as
   (let ((file (tuned-lean-doc--file version))
         (partial (make-temp-file
                   (expand-file-name "partial" tuned-lean-doc-directory))))
-    (message "Writing the Lean documentation table, this happens once...")
     (tuned-async-run
      :name "tuned-lean-doc"
      :command (list program "--run" tuned-lean-doc--script partial)
@@ -589,13 +605,15 @@ The time of its `lean' program is part of it, so that a channel such as
              (rename-file partial file t)
              (remhash file tuned-lean-doc--tables)
              (tuned-lean-doc--dispatch (list 'built version))
-             (if (equal (car old) version)
-                 (tuned-lean-doc--show version (cdr old))
-               (message "Lean documentation table written")))
+             ;; A table written ahead says nothing.
+             (when (equal (car old) version)
+               (tuned-lean-doc--show version (cdr old))))
          (delete-file partial)
-         (tuned-lean-doc--dispatch (list 'failed version))
-         (message "Lean documentation table failed (%s): %s"
-                  code (string-trim output)))))))
+         (let ((waiting (plist-get tuned-lean-doc--state :waiting)))
+           (tuned-lean-doc--dispatch (list 'failed version))
+           (when (equal (car waiting) version)
+             (message "Lean documentation table failed (%s): %s"
+                      code (string-trim output)))))))))
 
 (defun tuned-lean-doc--press (version query program directory)
   "Answer `K' on QUERY for the toolchain VERSION.
@@ -611,6 +629,7 @@ PROGRAM and DIRECTORY are used when the table has to be written."
      (building
       (message "Still writing the Lean documentation table..."))
      (t
+      (message "Writing the Lean documentation table, this happens once...")
       (condition-case err
           (tuned-lean-doc--build version program directory)
         (error
@@ -649,6 +668,89 @@ PROGRAM and DIRECTORY are used when the table has to be written."
          (line-beginning-position) (line-end-position))
         (- (point) (line-beginning-position))
         (tuned-lean-doc--category)))
+
+;; ============================================================
+;; Writing the table ahead
+;; ============================================================
+
+(defun tuned-lean-doc--elan-home ()
+  "Return the directory elan keeps its toolchains in."
+  (file-name-as-directory
+   (expand-file-name (or (getenv "ELAN_HOME") "~/.elan"))))
+
+(defun tuned-lean-doc--file-string (file)
+  "Return the text of FILE, or nil when there is none."
+  (when (file-readable-p file)
+    (with-temp-buffer
+      (insert-file-contents file)
+      (buffer-string))))
+
+(defun tuned-lean-doc--installed-prefix (directory)
+  "Return the installed elan toolchain of DIRECTORY, or nil.
+No program is run.  nil also when it cannot be told without one: with an
+elan override or $ELAN_TOOLCHAIN, or with a toolchain not installed."
+  (let* ((home (tuned-lean-doc--elan-home))
+         (settings (tuned-lean-doc--file-string
+                    (expand-file-name "settings.toml" home)))
+         (root (locate-dominating-file directory "lean-toolchain"))
+         (name (if root
+                   (tuned-lean-doc--file-string
+                    (expand-file-name "lean-toolchain" root))
+                 (and settings
+                      (string-match
+                       "^default_toolchain[ \t]*=[ \t]*\"\\([^\"]+\\)\"" settings)
+                      (match-string 1 settings)))))
+    (when (and name
+               (not (getenv "ELAN_TOOLCHAIN"))
+               (not (and settings
+                         (tuned-lean-doc--overridden-p settings directory))))
+      (let ((prefix (expand-file-name
+                     (string-replace
+                      ":" "---"
+                      (string-replace "/" "--" (string-trim name)))
+                     (expand-file-name "toolchains" home))))
+        (and (file-exists-p (tuned-lean-doc--lean prefix))
+             prefix)))))
+
+(defun tuned-lean-doc--overridden-p (settings directory)
+  "Return non-nil when SETTINGS of elan override the toolchain of DIRECTORY."
+  (with-temp-buffer
+    (insert settings)
+    (goto-char (point-min))
+    (let (found)
+      (when (re-search-forward "^\\[overrides\\]" nil t)
+        (while (and (not found)
+                    (= (forward-line 1) 0)
+                    (not (eobp))
+                    (not (looking-at-p "\\[")))
+          (when (looking-at "[\"']\\([^\"'\n]+\\)[\"'][ \t]*=")
+            (setq found (file-in-directory-p directory (match-string 1))))))
+      found)))
+
+(defun tuned-lean-doc--lean (prefix)
+  "Return the `lean' program of the toolchain installed at PREFIX."
+  (expand-file-name (concat "bin/lean" (car exec-suffixes)) prefix))
+
+;;;###autoload
+(defun tuned-lean-doc-prefetch (directory)
+  "Write the table of the toolchain of DIRECTORY, unless there is one.
+Nothing is shown.  Each toolchain is tried once in a session."
+  (when (file-directory-p directory)
+    (when-let* ((prefix (tuned-lean-doc--installed-prefix directory)))
+      (let ((version (tuned-lean-doc--version prefix))
+            (tried (plist-get tuned-lean-doc--state :tried)))
+        (tuned-lean-doc--dispatch
+         (list 'disk version
+               (file-exists-p (tuned-lean-doc--file version))))
+        (tuned-lean-doc--dispatch (list 'visit version t))
+        (unless (eq tried (plist-get tuned-lean-doc--state :tried))
+          (condition-case err
+              ;; The toolchain's own `lean': elan's could download.
+              (tuned-lean-doc--build
+               version (tuned-lean-doc--lean prefix) directory)
+            (error
+             (tuned-lean-doc--dispatch (list 'failed version))
+             (signal (car err) (cdr err)))))))))
 
 ;;;###autoload
 (defun tuned-lean-doc ()
