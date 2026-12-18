@@ -43,6 +43,9 @@ import Tuned.GitLanding
 import Tuned.GitLog
 import Tuned.Context
 import Tuned.LookupClean
+import Tuned.LeanDoc
+import Tuned.LeanDocNav
+import Tuned.LeanDocFill
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
 import Tuned.GitPorcelain
@@ -398,6 +401,85 @@ theorem lookup_trim_trimNew_idempotent (l : Str) : trimNew (trimNew l) = trimNew
 open Tuned.LookupClean in
 theorem lookup_trim_trimNew_is_a_prefix (l : Str) : trimNew l <+: l :=
   Tuned.LookupClean.trimNew_is_a_prefix l
+
+open Tuned.LeanDoc in
+theorem lean_doc_tokenAt_sound (toks : List Str) (line : Str) (point : Nat)
+    (s : Nat × Nat) (h : tokenAt toks line point = some s) :
+    covers toks line point s.1 s.2 = true :=
+  Tuned.LeanDoc.tokenAt_sound toks line point s h
+
+open Tuned.LeanDoc in
+theorem lean_doc_tokenAt_longest (toks : List Str) (line : Str) (point i j : Nat)
+    (h : covers toks line point i j = true) :
+    ∃ s, tokenAt toks line point = some s ∧ j - i ≤ s.2 - s.1 :=
+  Tuned.LeanDoc.tokenAt_longest toks line point i j h
+
+open Tuned.LeanDoc in
+theorem lean_doc_mem_entries (table : List Row) (tok : Str) (here : Cat) (r : Row) :
+    r ∈ entries table tok here ↔ r ∈ table ∧ r.token = tok ∧ r.doc ≠ "" :=
+  Tuned.LeanDoc.mem_entries table tok here r
+
+open Tuned.LeanDoc in
+theorem lean_doc_here_comes_first (table : List Row) (tok : Str) (here : Cat) :
+    ∃ a b, entries table tok here = a ++ b ∧
+      (∀ r ∈ a, r.cat = here) ∧ (∀ r ∈ b, r.cat ≠ here) :=
+  Tuned.LeanDoc.here_comes_first table tok here
+
+open Tuned.LeanDoc in
+theorem lean_doc_run_ok (es : List Event) : Ok (run es) :=
+  Tuned.LeanDoc.run_ok es
+
+open Tuned.LeanDocNav in
+theorem lean_doc_nav_back_undoes_follow (has : Ver → Tok → Bool) (s : State)
+    (p : Page) (tok : Tok) (point : Nat) (hp : s.cur = some p)
+    (h : has p.ver tok = true) (hne : tok ≠ p.tok) :
+    step has (step has s (.follow tok point)) .goBack =
+      ⟨some { p with point := point }, s.back, none⟩ :=
+  Tuned.LeanDocNav.back_undoes_follow has s p tok point hp h hne
+
+open Tuned.LeanDocNav in
+theorem lean_doc_nav_follows_then_backs (has : Ver → Tok → Bool)
+    (path : List (Tok × Nat)) (s : State) (p : Page) (hp : s.cur = some p)
+    (h : Leads has p.ver p.tok path) (hn : path ≠ []) :
+    ∃ q, backs has path.length (follows has s path) = ⟨some q, s.back, none⟩ ∧
+      q.ver = p.ver ∧ q.tok = p.tok :=
+  Tuned.LeanDocNav.follows_then_backs has path s p hp h hn
+
+open Tuned.LeanDocNav in
+theorem lean_doc_nav_overtaken_answer_is_dropped (has : Ver → Tok → Bool)
+    (s : State) (p : Page) (hp : s.cur = some p) (tok : Tok) (point : Nat)
+    (v : Ver) (old : Tok) :
+    step has (step has s (.follow tok point)) (.arrive v old) =
+      step has s (.follow tok point) :=
+  Tuned.LeanDocNav.overtaken_answer_is_dropped has s p hp tok point v old
+
+open Tuned.LeanDocNav in
+theorem lean_doc_nav_run_ok (has : Ver → Tok → Bool) (es : List Event) :
+    Ok has (run has es) :=
+  Tuned.LeanDocNav.run_ok has es
+
+open Tuned.LeanDocFill in
+theorem lean_doc_fill_no_line_is_lost (ls : List Line) :
+    (join ls).flatMap (·.parts) = ls :=
+  Tuned.LeanDocFill.no_line_is_lost ls
+
+open Tuned.LeanDocFill in
+theorem lean_doc_fill_only_text_is_joined (ls : List Line) :
+    ∀ b ∈ join ls, ∀ first rest, b.parts = first :: rest →
+      (∀ l ∈ rest, l.mark = .text) ∧ (rest ≠ [] → opens first.mark = true) :=
+  Tuned.LeanDocFill.only_text_is_joined ls
+
+open Tuned.LeanDocFill in
+theorem lean_doc_fill_colon_keeps_the_break (s : State) (l : Line) (b : Block)
+    (rest : List Block) (hf : s.fenced = false) (hl : l.mark ≠ .fence)
+    (hd : s.done = b :: rest) (hc : b.parts.head?.any colon = true) :
+    step s l = ⟨false, ⟨l.mark, [l]⟩ :: b :: rest⟩ :=
+  Tuned.LeanDocFill.colon_keeps_the_break s l b rest hf hl hd hc
+
+open Tuned.LeanDocFill in
+theorem lean_doc_fill_nothing_joinable_is_left (ls : List Line) :
+    Apart (scan ls).done :=
+  Tuned.LeanDocFill.nothing_joinable_is_left ls
 
 open Tuned.TagbarFlatten in
 theorem tagbar_new_is_in_order (index : List Entry) : newFlat index = inOrder index :=

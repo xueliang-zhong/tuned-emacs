@@ -7,9 +7,10 @@
 
 ;;; Commentary:
 ;; `.lean' files open in `tuned-lean-mode', a small `prog-mode' derivative
-;; that only colors the source.  It does not start Lean, a language server or
-;; a build, and it needs no tree-sitter grammar: a file opens on a machine
-;; with no Lean toolchain at all.
+;; that only colors the source.  Opening a file starts no Lean, language
+;; server or build, and needs no tree-sitter grammar: it works on a machine
+;; with no Lean toolchain at all.  Only `K' runs Lean, to show the
+;; documentation of the syntax at point; see `tuned-lean-doc'.
 ;;
 ;; The syntax table knows Lean's two comment forms: `--' to the end of the
 ;; line and nested `/- ... -/' blocks.  Font-lock colors keywords,
@@ -24,6 +25,9 @@
 (require 'imenu)
 (require 'rx)
 (require 'tuned-help)
+
+(autoload 'tuned-lean-doc "tuned-lean-doc" nil t)
+(defvar evil-lookup-func)
 
 (defgroup tuned-lean nil
   "Lean 4 syntax highlighting."
@@ -308,12 +312,13 @@ structure fields are not listed; they are not symbols at the top level."
 ;;;###autoload
 (define-derived-mode tuned-lean-mode prog-mode "Lean 4"
   "Major mode for editing Lean 4 source.
-This mode only highlights the source; it starts no Lean process, language
-server or build.  The syntax table handles nested `/- ... -/' comments and
+This mode highlights the source; it starts no language server or build.
+`K' shows the documentation of the syntax at point.  The syntax table handles nested `/- ... -/' comments and
 `--' line comments.  Imenu lists the declarations in the buffer, grouped
 by kind."
   :syntax-table tuned-lean--syntax-table
   :group 'tuned-lean
+  (setq-local evil-lookup-func #'tuned-lean-doc)
   (setq-local comment-start "--")
   (setq-local comment-start-skip "--+[ \t]*")
   (setq-local comment-end "")

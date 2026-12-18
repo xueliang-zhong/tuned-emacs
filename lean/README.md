@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarrefresh`, `blamecomplete` or
-`statuslazy`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -49,6 +49,11 @@ equivalent -- the differential tests are for that.
 
 | Lisp | Lean | Theorem | Level |
 | --- | --- | --- | --- |
+| `tuned-lean-doc--token-at` (`K` in Lean files) | `Tuned.LeanDoc.tokenAt` | `tokenAt_longest` | diff |
+| `tuned-lean-doc--entries` | `Tuned.LeanDoc.entries` | `mem_entries` | diff |
+| `tuned-lean-doc--step` | `Tuned.LeanDoc.step` | `run_ok` | diff |
+| `tuned-lean-doc--nav-step` | `Tuned.LeanDocNav.step` | `follows_then_backs` | diff |
+| `tuned-lean-doc--fill` | `Tuned.LeanDocFill.join` | `no_line_is_lost` | diff |
 | `tuned-panel-toggle-tool` (F5 – F8 of both configurations) | `Tuned.FunctionKeys.press` | `press_toggles` | diff |
 | `tuned-jobs--truncate` | `Tuned.TextWidth.truncate` | `truncate_width_le` | diff |
 | `tuned-completion--pad-right` | `Tuned.TextWidth.padRight` | `padRight_at_least_target` | diff |

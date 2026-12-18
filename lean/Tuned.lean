@@ -24,6 +24,9 @@ import Tuned.GitDiffPath
 import Tuned.FetchJobs
 import Tuned.SpellLocate
 import Tuned.LookupClean
+import Tuned.LeanDoc
+import Tuned.LeanDocNav
+import Tuned.LeanDocFill
 import Tuned.DoctorVersion
 import Tuned.TagbarFlatten
 import Tuned.TagbarRefresh

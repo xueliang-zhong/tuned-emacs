@@ -1,0 +1,679 @@
+;;; tuned-lean-doc.el --- K shows the documentation of Lean syntax  -*- lexical-binding: t; -*-
+
+;; Author: Xueliang Zhong
+;; Version: 0.1.0
+;; Package-Requires: ((emacs "30.1") (tuned-async "0.1.0") (tuned-windows "0.1.0"))
+;; Keywords: help, languages
+
+;;; Commentary:
+
+;; `K' in `tuned-lean-mode' shows the documentation of the tactic, command,
+;; term or attribute syntax at point.
+;;
+;; Lean itself writes the data: `tuned-lean-doc-export.lean' lists the first
+;; token and the documentation of every syntax kind.  It runs once for each
+;; toolchain, in the background, the first time `K' is pressed; the table is
+;; kept in `tuned-lean-doc-directory'.  Only Lean's own syntax is in it, not
+;; that of Mathlib or of the project.  `def' and `theorem' have no
+;; documentation in Lean, so there is nothing to show for them.
+;;
+;; `K' on a word of a page opens the page of that word in the same window,
+;; in the toolchain of the page, and C-o goes back.
+;;
+;; The toolchain is the one `lean --print-prefix' names in the file's
+;; directory, so `lean-toolchain' files and elan overrides are respected.
+;;
+;; lean/Tuned/LeanDoc.lean models the token, the entries and the commands,
+;; lean/Tuned/LeanDocNav.lean the history of pages, and they prove what
+;; these keep.
+
+;;; Code:
+
+(require 'seq)
+(require 'subr-x)
+(require 'tuned-async)
+(require 'tuned-help)
+(require 'tuned-lean)
+(require 'tuned-windows)
+
+(defvar evil-lookup-func)
+
+(defgroup tuned-lean-doc nil
+  "Documentation of Lean syntax."
+  :group 'help
+  :prefix "tuned-lean-doc-")
+
+(defcustom tuned-lean-doc-program "lean"
+  "The `lean' program.
+When it is not on the executable path, the one of elan in ~/.elan/bin is
+used."
+  :type 'string)
+
+(defcustom tuned-lean-doc-directory
+  (locate-user-emacs-file "tuned-lean-doc/")
+  "Where the documentation table of each toolchain is kept."
+  :type 'directory)
+
+(defcustom tuned-lean-doc-timeout 180
+  "Seconds before writing a documentation table is abandoned."
+  :type 'number)
+
+(defconst tuned-lean-doc--script
+  (expand-file-name
+   "tuned-lean-doc-export.lean"
+   (file-name-directory (or load-file-name buffer-file-name
+                            (locate-library "tuned-lean-doc"))))
+  "The Lean program that writes the table.")
+
+;; ============================================================
+;; The token at point
+;; ============================================================
+
+(defun tuned-lean-doc--id-char-p (c)
+  "Return non-nil when C continues a Lean identifier.
+This is `Lean.isIdRest'."
+  (or (<= ?a c ?z) (<= ?A c ?Z) (<= ?0 c ?9)
+      (memq c '(?_ ?\' ?! ??))
+      ;; `Lean.isLetterLike'.
+      (and (<= #x3b1 c #x3c9) (/= c #x3bb))
+      (and (<= #x391 c #x3a9) (/= c #x3a0) (/= c #x3a3))
+      (<= #x3ca c #x3fb)
+      (<= #x1f00 c #x1ffe)
+      (<= #x2100 c #x214f)
+      (<= #x1d49c c #x1d59f)
+      (and (<= #xc0 c #xff) (/= c #xd7) (/= c #xf7))
+      (<= #x100 c #x17f)
+      ;; `Lean.isSubScriptAlnum'.
+      (<= #x2080 c #x2089)
+      (<= #x2090 c #x209c)
+      (<= #x1d62 c #x1d6a)
+      (= c #x2c7c)))
+
+(defun tuned-lean-doc--bounded-p (line start end)
+  "Return non-nil when [START, END) of LINE is not cut from an identifier."
+  (let ((id (lambda (i)
+              (and (< i (length line))
+                   (tuned-lean-doc--id-char-p (aref line i))))))
+    (not (or (and (> start 0) (funcall id start) (funcall id (1- start)))
+             (and (funcall id (1- end)) (funcall id end))))))
+
+(defun tuned-lean-doc--token-at (tokens longest line point)
+  "Return (START . END) of the longest token at POINT of LINE, or nil.
+TOKENS is a hash table whose keys are the tokens, LONGEST the length of
+the longest one.  Among equally long ones the leftmost wins."
+  (let ((size (length line))
+        best)
+    (when (< point size)
+      (let ((start (max 0 (- point longest -1))))
+        (while (<= start point)
+          (let ((end (1+ point))
+                (limit (min size (+ start longest))))
+            (while (<= end limit)
+              (when (and (or (null best)
+                             (> (- end start) (- (cdr best) (car best))))
+                         (gethash (substring line start end) tokens)
+                         (tuned-lean-doc--bounded-p line start end))
+                (setq best (cons start end)))
+              (setq end (1+ end))))
+          (setq start (1+ start)))))
+    best))
+
+;; ============================================================
+;; The table and the entries of a token
+;; ============================================================
+
+;; A row is (CATEGORY TOKEN KIND DOC), all strings.  A query is what `K' was
+;; pressed on, (LINE COLUMN CATEGORY); its token is found once the table is
+;; there, so the first `K' of a toolchain is as exact as the later ones.
+
+(defun tuned-lean-doc--entries (rows token here)
+  "Return the documented ROWS of TOKEN, those of category HERE first."
+  (let ((all (seq-filter (lambda (row)
+                           (and (equal (nth 1 row) token)
+                                (not (equal (nth 3 row) ""))))
+                         rows))
+        (here-p (lambda (row) (equal (car row) here))))
+    (append (seq-filter here-p all) (seq-remove here-p all))))
+
+(defvar tuned-lean-doc--tables (make-hash-table :test #'equal)
+  "Hash table from a table file to (ROWS TOKENS LONGEST).")
+
+(defun tuned-lean-doc--read (file)
+  "Return (ROWS TOKENS LONGEST) for the table FILE."
+  (or (gethash file tuned-lean-doc--tables)
+      (let ((tokens (make-hash-table :test #'equal))
+            (longest 0)
+            rows)
+        (with-temp-buffer
+          (let ((coding-system-for-read 'utf-8))
+            (insert-file-contents file))
+          (while (not (eobp))
+            (let ((row (json-parse-string
+                        (buffer-substring (point) (line-end-position))
+                        :array-type 'list)))
+              (push row rows)
+              (puthash (nth 1 row) t tokens)
+              (setq longest (max longest (length (nth 1 row)))))
+            (forward-line 1)))
+        (puthash file (list (nreverse rows) tokens longest)
+                 tuned-lean-doc--tables))))
+
+;; ============================================================
+;; The commands, as a state machine
+;; ============================================================
+
+(defun tuned-lean-doc--step (state event)
+  "Return the state after EVENT happens in STATE.
+STATE is a plist of :cached and :building, lists of toolchains, and of
+:waiting and :asked, (TOOLCHAIN . QUERY), and :shown, (FILE-TOOLCHAIN
+TABLE-TOOLCHAIN QUERY).  EVENT is (ask), (disk VERSION HERE), (press
+VERSION QUERY), (built VERSION) or (failed VERSION)."
+  (let ((new (copy-sequence state))
+        (cached (plist-get state :cached))
+        (building (plist-get state :building))
+        (waiting (plist-get state :waiting))
+        (version (nth 1 event)))
+    (pcase (car event)
+      ('ask
+       (setq new (plist-put new :waiting nil))
+       (setq new (plist-put new :shown nil))
+       (setq new (plist-put new :asked nil)))
+      ('disk
+       (setq new (plist-put new :cached (if (nth 2 event)
+                                            (cons version cached)
+                                          (remove version cached)))))
+      ('press
+       (let ((token (nth 2 event)))
+         (if (member version cached)
+             (progn
+               (setq new (plist-put new :shown (list version version token)))
+               (setq new (plist-put new :waiting nil)))
+           (unless (member version building)
+             (setq new (plist-put new :building (cons version building))))
+           (setq new (plist-put new :waiting (cons version token)))
+           (setq new (plist-put new :shown nil)))
+         (setq new (plist-put new :asked (cons version token)))))
+      ('built
+       (when (member version building)
+         (setq new (plist-put new :cached (cons version cached)))
+         (setq new (plist-put new :building (remove version building)))
+         (when (equal (car waiting) version)
+           (setq new (plist-put new :shown
+                                (list version version (cdr waiting))))
+           (setq new (plist-put new :waiting nil)))))
+      ('failed
+       (when (member version building)
+         (setq new (plist-put new :building (remove version building)))
+         (when (equal (car waiting) version)
+           (setq new (plist-put new :waiting nil))))))
+    new))
+
+(defvar tuned-lean-doc--state nil
+  "The state of `tuned-lean-doc--step'.")
+
+(defvar tuned-lean-doc--request 0
+  "The number of the last `K', so that an older answer is dropped.")
+
+(defun tuned-lean-doc--dispatch (event)
+  "Apply EVENT to `tuned-lean-doc--state'."
+  (setq tuned-lean-doc--state
+        (tuned-lean-doc--step tuned-lean-doc--state event)))
+
+;; ============================================================
+;; The page
+;; ============================================================
+
+(defun tuned-lean-doc--code (code)
+  "Return CODE with the colors of `tuned-lean-mode'."
+  (with-temp-buffer
+    (delay-mode-hooks (tuned-lean-mode))
+    (insert code)
+    (font-lock-ensure)
+    (let ((text (buffer-string)))
+      ;; Under the Lean colors, so that plain names read as code too.
+      (add-face-text-property 0 (length text) 'font-lock-constant-face t text)
+      text)))
+
+(defun tuned-lean-doc--prose (line)
+  "Return LINE of Markdown with its inline code and bold text colored."
+  (let ((start 0)
+        parts)
+    (while (string-match "``\\(.+?\\)``\\|`\\([^`]+\\)`\\|\\*\\*\\([^*]+\\)\\*\\*"
+                         line start)
+      (let ((end (match-end 0))
+            (code (or (match-string 1 line) (match-string 2 line)))
+            (bold (match-string 3 line)))
+        (push (substring line start (match-beginning 0)) parts)
+        (push (if code
+                  (save-match-data (tuned-lean-doc--code code))
+                (propertize bold 'face 'bold))
+              parts)
+        (setq start end)))
+    (push (substring line start) parts)
+    (apply #'concat (nreverse parts))))
+
+(defun tuned-lean-doc--mark (line)
+  "Return what LINE of a documentation comment is, seen on its own."
+  (cond
+   ((string-match-p "\\`[ \t]*```" line) 'fence)
+   ((string-match-p "\\`[ \t]*\\'" line) 'blank)
+   ((string-match-p "\\`[ \t]*\\(?:[-*+]\\|[0-9]+[.)]\\) " line) 'item)
+   ((string-match-p "\\`[ \t]*#+ " line) 'heading)
+   ((string-match-p "\\`\\(?: \\{4\\}\\|[ \t]*\t\\)" line) 'deep)
+   (t 'text)))
+
+(defun tuned-lean-doc--fill (lines)
+  "Return the lines of the page made from LINES, each a (MARK . BODY).
+The result is a list of (MARK . BODIES): the hard-wrapped lines of a
+paragraph or list item are one.  A line after a colon stays on its own,
+and so does every line of a fenced code block."
+  (let (fenced done)
+    (dolist (line lines)
+      (let ((mark (car line))
+            (body (cdr line))
+            (top (car done)))
+        (cond
+         ((eq mark 'fence)
+          (setq fenced (not fenced))
+          (push (list 'fence body) done))
+         (fenced (push (list 'code body) done))
+         ((and (eq mark 'text)
+               (memq (car top) '(text item))
+               ;; The newest body is the first.
+               (not (string-suffix-p ":" (cadr top))))
+          (setcdr top (cons body (cdr top))))
+         (t (push (list mark body) done)))))
+    (mapcar (lambda (block) (cons (car block) (reverse (cdr block))))
+            (nreverse done))))
+
+(defun tuned-lean-doc--filled-lines (doc)
+  "Return the lines of DOC with its paragraphs joined."
+  (mapcar
+   (lambda (block)
+     (let ((bodies (cdr block)))
+       (string-join (cons (car bodies) (mapcar #'string-trim-left (cdr bodies)))
+                    " ")))
+   (tuned-lean-doc--fill
+    (mapcar (lambda (line)
+              (let ((line (string-trim-right line)))
+                (cons (tuned-lean-doc--mark line) line)))
+            (split-string (string-trim doc) "\n")))))
+
+(defun tuned-lean-doc--markdown (doc)
+  "Return the documentation string DOC, colored for reading.
+The hard wraps inside a paragraph are undone.  Code blocks and inline code
+get the colors of Lean and lose their Markdown marks; headings and list
+bullets stand out."
+  (let (out block fenced)
+    (dolist (line (tuned-lean-doc--filled-lines doc))
+      (cond
+       ((string-match-p "\\`[ \t]*```" line)
+        (when fenced
+          (push (tuned-lean-doc--code (string-join (nreverse block) "\n")) out)
+          (setq block nil))
+        (setq fenced (not fenced)))
+       (fenced (push (concat "    " line) block))
+       ((string-match "\\`#+ +" line)
+        (push (propertize (substring line (match-end 0))
+                          'face 'font-lock-function-name-face)
+              out))
+       ((string-match "\\`\\([ \t]*\\)\\([-*]\\) +" line)
+        (push (propertize
+               (concat (match-string 1 line)
+                       (propertize "•" 'face 'font-lock-keyword-face) " "
+                       (tuned-lean-doc--prose (substring line (match-end 0))))
+               'wrap-prefix (concat (match-string 1 line) "  "))
+              out))
+       (t (push (tuned-lean-doc--prose line) out))))
+    ;; A fence that is never closed keeps its lines.
+    (when block
+      (push (tuned-lean-doc--code (string-join (nreverse block) "\n")) out))
+    (string-join (nreverse out) "\n")))
+
+;; Many fonts lack some of these, ₙ above all, and draw a box with its
+;; code.  Asking Emacs whether a font has them was not reliable, so every
+;; one is drawn as a lowered plain letter.  The text itself is unchanged.
+(defconst tuned-lean-doc--subscripts
+  '((?ₐ . "a") (?ₑ . "e") (?ₒ . "o") (?ₓ . "x") (?ₕ . "h") (?ₖ . "k")
+    (?ₗ . "l") (?ₘ . "m") (?ₙ . "n") (?ₚ . "p") (?ₛ . "s") (?ₜ . "t"))
+  "Subscript letters that many fonts lack, and their plain letters.")
+
+(defun tuned-lean-doc--lower-subscripts ()
+  "Draw the subscript letters of the buffer with letters every font has."
+  (save-excursion
+    (goto-char (point-min))
+    (while (re-search-forward "[ₐₑₒₓₕₖₗₘₙₚₛₜ]" nil t)
+      (put-text-property
+       (match-beginning 0) (match-end 0) 'display
+       (list '(raise -0.2) '(height 0.8)
+             (cdr (assq (char-before) tuned-lean-doc--subscripts)))))))
+
+;; A page is (TOOLCHAIN TOKEN POINT CATEGORY).
+
+(defun tuned-lean-doc--file (version)
+  "Return the table file of toolchain VERSION."
+  ;; The export program is part of the name: a changed one writes anew.
+  (expand-file-name (concat (secure-hash
+                             'sha1 (format "%s %s" version
+                                           (file-attribute-modification-time
+                                            (file-attributes
+                                             tuned-lean-doc--script))))
+                            ".jsonl")
+                    tuned-lean-doc-directory))
+
+(defun tuned-lean-doc--word (line column)
+  "Return the identifier at COLUMN of LINE, or nil."
+  (let ((start column)
+        (end column))
+    (while (and (> start 0)
+                (tuned-lean-doc--id-char-p (aref line (1- start))))
+      (setq start (1- start)))
+    (while (and (< end (length line))
+                (tuned-lean-doc--id-char-p (aref line end)))
+      (setq end (1+ end)))
+    (and (< start end) (substring line start end))))
+
+(defun tuned-lean-doc--nav-step (has state event)
+  "Return the history after EVENT happens in STATE.
+STATE is a plist of :cur, a page or nil, :back, the pages to go back to,
+and :pending, (TOOLCHAIN . TOKEN) of a `K' in a source file.  HAS is called
+with a toolchain and a token and says whether it is documented.  EVENT is
+(ask VERSION TOKEN), (arrive VERSION TOKEN CATEGORY), (follow TOKEN POINT
+CATEGORY), (back) or (close)."
+  (let ((new (copy-sequence state))
+        (cur (plist-get state :cur))
+        (back (plist-get state :back)))
+    (pcase event
+      (`(ask ,version ,token)
+       (setq new (plist-put new :pending (cons version token))))
+      (`(arrive ,version ,token ,category)
+       (when (equal (plist-get state :pending) (cons version token))
+         (when (funcall has version token)
+           (setq new (plist-put new :cur (list version token 0 category)))
+           (setq new (plist-put new :back nil)))
+         (setq new (plist-put new :pending nil))))
+      (`(follow ,token ,point ,category)
+       (when cur
+         (pcase-let ((`(,version ,own ,_ ,own-category) cur))
+           (when (and (funcall has version token)
+                      (not (equal token own)))
+             (setq new (plist-put new :cur
+                                  (list version token 0 category)))
+             (setq new (plist-put new :back
+                                  (cons (list version own point own-category)
+                                        back))))
+           (setq new (plist-put new :pending nil)))))
+      (`(back)
+       (when back
+         (setq new (plist-put new :cur (car back)))
+         (setq new (plist-put new :back (cdr back)))
+         (setq new (plist-put new :pending nil))))
+      (`(close)
+       (setq new (list :cur nil :back nil :pending nil))))
+    new))
+
+(defvar tuned-lean-doc--history nil
+  "The state of `tuned-lean-doc--nav-step'.")
+
+(defun tuned-lean-doc--rows (version token)
+  "Return the documented entries of TOKEN in the table of VERSION."
+  (let ((file (tuned-lean-doc--file version)))
+    (and token
+         (file-exists-p file)
+         (tuned-lean-doc--entries
+          (car (tuned-lean-doc--read file)) token nil))))
+
+(defun tuned-lean-doc--navigate (event)
+  "Apply EVENT to `tuned-lean-doc--history'."
+  (setq tuned-lean-doc--history
+        (tuned-lean-doc--nav-step #'tuned-lean-doc--rows
+                                  tuned-lean-doc--history event)))
+
+(defun tuned-lean-doc--token (version line column)
+  "Return the token at COLUMN of LINE for toolchain VERSION, or nil."
+  (pcase-let* ((`(,_ ,tokens ,longest)
+                (tuned-lean-doc--read (tuned-lean-doc--file version)))
+               (span (tuned-lean-doc--token-at tokens longest line column)))
+    (if span
+        (substring line (car span) (cdr span))
+      (tuned-lean-doc--word line column))))
+
+(defvar-keymap tuned-lean-doc-mode-map
+  :doc "Keymap for `tuned-lean-doc-mode'."
+  "K" #'tuned-lean-doc-follow
+  "C-o" #'tuned-lean-doc-back)
+
+(define-derived-mode tuned-lean-doc-mode special-mode "Lean-Doc"
+  "Major mode for the documentation of Lean syntax.
+The page is read-only and its long lines are wrapped.  `K' opens the
+documentation of the word at point, \\`C-o' goes back and `q' quits."
+  (visual-line-mode 1))
+(tuned-help-bind tuned-lean-doc-mode-map)
+
+(defun tuned-lean-doc--render ()
+  "Show the current page of `tuned-lean-doc--history'."
+  (pcase-let* ((`(,version ,token ,point ,here)
+                (plist-get tuned-lean-doc--history :cur))
+               (entries (tuned-lean-doc--entries
+                         (car (tuned-lean-doc--read
+                               (tuned-lean-doc--file version)))
+                         token here))
+               ;; One buffer for every page, so they share the window.  The
+               ;; name makes it a `lookup' window of `tuned-windows'.
+               (name (format "*lookup: lean %s*" token))
+               (buffer (or (seq-find (lambda (buffer)
+                                       (eq (buffer-local-value 'major-mode buffer)
+                                           'tuned-lean-doc-mode))
+                                     (buffer-list))
+                           (get-buffer-create name))))
+    (with-current-buffer buffer
+      (tuned-lean-doc-mode)
+      (rename-buffer name t)
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (dolist (row entries)
+          (pcase-let ((`(,category ,_ ,kind ,doc) row))
+            (insert (propertize
+                     (concat
+                      (propertize (format "%s  %s" category token) 'face 'bold)
+                      "  " (propertize kind 'face 'shadow) "\n\n"
+                      (tuned-lean-doc--markdown doc) "\n\n\n")
+                     'tuned-lean-doc-category category))))
+        (tuned-lean-doc--lower-subscripts)))
+    (pop-to-buffer buffer '(tuned-windows-display-buffer-action))
+    ;; Again once it is shown: the default here truncates long lines.
+    (with-current-buffer buffer
+      (setq-local truncate-lines nil
+                  truncate-partial-width-windows nil
+                  word-wrap t)
+      (goto-char (if (> point 0) point (point-min)))
+      (set-window-point (get-buffer-window buffer) (point)))))
+
+(defun tuned-lean-doc--show (version query)
+  "Show the documentation for QUERY from the table of VERSION.
+This answers a `K' in a source file and starts a new history."
+  (pcase-let* ((`(,line ,column ,here) query)
+               (token (tuned-lean-doc--token version line column)))
+    (cond
+     ((not token) (message "No Lean syntax at point"))
+     ((not (tuned-lean-doc--rows version token))
+      (message "No documentation for %s" token))
+     (t
+      (tuned-lean-doc--navigate (list 'ask version token))
+      (tuned-lean-doc--navigate (list 'arrive version token here))
+      (tuned-lean-doc--render)))))
+
+(defun tuned-lean-doc--overtake ()
+  "Drop the answer of a `K' in a source file that has not come yet."
+  (setq tuned-lean-doc--request (1+ tuned-lean-doc--request))
+  (tuned-lean-doc--dispatch '(ask)))
+
+(defun tuned-lean-doc-follow ()
+  "Show the documentation of the word at point of a documentation page."
+  (interactive)
+  (let ((version (car (plist-get tuned-lean-doc--history :cur))))
+    (unless version
+      (user-error "No page to follow from"))
+    (tuned-lean-doc--overtake)
+    (unless (file-exists-p (tuned-lean-doc--file version))
+      (user-error "The table is gone; press K in the Lean file again"))
+    (let ((token (tuned-lean-doc--token
+                  version
+                  (buffer-substring-no-properties
+                   (line-beginning-position) (line-end-position))
+                  (- (point) (line-beginning-position))))
+          (before (plist-get tuned-lean-doc--history :cur)))
+      (unless token
+        (user-error "No Lean syntax at point"))
+      (tuned-lean-doc--navigate
+       (list 'follow token (point)
+             (get-text-property (point) 'tuned-lean-doc-category)))
+      (cond
+       ((not (equal before (plist-get tuned-lean-doc--history :cur)))
+        (tuned-lean-doc--render))
+       ((not (equal token (nth 1 before)))
+        (message "No documentation for %s" token))))))
+
+(defun tuned-lean-doc-back ()
+  "Go back to the previous documentation page."
+  (interactive)
+  (unless (plist-get tuned-lean-doc--history :back)
+    (user-error "No earlier page"))
+  (tuned-lean-doc--overtake)
+  (tuned-lean-doc--navigate '(back))
+  (tuned-lean-doc--render))
+
+(tuned-help-define-menu tuned-lean-doc-mode
+  ("Pages"
+   ("K" "Documentation of the word at point" tuned-lean-doc-follow)
+   ("C-o" "Go back to the previous page" tuned-lean-doc-back)))
+
+;; ============================================================
+;; Lean processes
+;; ============================================================
+
+(defun tuned-lean-doc--program ()
+  "Return the `lean' program to run, or signal a `user-error'."
+  (or (executable-find tuned-lean-doc-program)
+      (executable-find (expand-file-name "~/.elan/bin/lean"))
+      (user-error "No `%s' program found" tuned-lean-doc-program)))
+
+(defun tuned-lean-doc--version (prefix)
+  "Return the name of the toolchain installed at PREFIX.
+The time of its `lean' program is part of it, so that a channel such as
+`stable' gets a new table after an update."
+  (let ((lean (expand-file-name (concat "bin/lean" (car exec-suffixes))
+                                prefix)))
+    (format "%s %s" prefix
+            (format-time-string
+             "%s" (file-attribute-modification-time (file-attributes lean))))))
+
+(defun tuned-lean-doc--build (version program directory)
+  "Write the table of VERSION with PROGRAM, run in DIRECTORY."
+  (make-directory tuned-lean-doc-directory t)
+  (let ((file (tuned-lean-doc--file version))
+        (partial (make-temp-file
+                  (expand-file-name "partial" tuned-lean-doc-directory))))
+    (message "Writing the Lean documentation table, this happens once...")
+    (tuned-async-run
+     :name "tuned-lean-doc"
+     :command (list program "--run" tuned-lean-doc--script partial)
+     :directory directory
+     :owner nil                ; the table is for every buffer
+     :timeout tuned-lean-doc-timeout
+     :on-done
+     (lambda (output code)
+       (if (and (eql code 0)
+                (> (or (file-attribute-size (file-attributes partial)) 0) 0))
+           (let ((old (plist-get tuned-lean-doc--state :waiting)))
+             (rename-file partial file t)
+             (remhash file tuned-lean-doc--tables)
+             (tuned-lean-doc--dispatch (list 'built version))
+             (if (equal (car old) version)
+                 (tuned-lean-doc--show version (cdr old))
+               (message "Lean documentation table written")))
+         (delete-file partial)
+         (tuned-lean-doc--dispatch (list 'failed version))
+         (message "Lean documentation table failed (%s): %s"
+                  code (string-trim output)))))))
+
+(defun tuned-lean-doc--press (version query program directory)
+  "Answer `K' on QUERY for the toolchain VERSION.
+PROGRAM and DIRECTORY are used when the table has to be written."
+  (tuned-lean-doc--dispatch
+   (list 'disk version (file-exists-p (tuned-lean-doc--file version))))
+  (let ((building (member version
+                          (plist-get tuned-lean-doc--state :building))))
+    (tuned-lean-doc--dispatch (list 'press version query))
+    (cond
+     ((member version (plist-get tuned-lean-doc--state :cached))
+      (tuned-lean-doc--show version query))
+     (building
+      (message "Still writing the Lean documentation table..."))
+     (t
+      (condition-case err
+          (tuned-lean-doc--build version program directory)
+        (error
+         (tuned-lean-doc--dispatch (list 'failed version))
+         (signal (car err) (cdr err))))))))
+
+(defun tuned-lean-doc--category ()
+  "Guess the syntax category at point, to order the entries."
+  (save-excursion
+    (let ((point (point)))
+      (cond
+       ((progn (skip-chars-backward "^][\n")
+               (and (> (point) (1+ (point-min)))
+                    (eq (char-before) ?\[)
+                    (eq (char-before (1- (point))) ?@)))
+        "attr")
+       ;; In the first word of a line that is not indented.
+       ((progn (goto-char point)
+               (skip-chars-backward "^ \t\n")
+               (bolp))
+        "command")
+       ;; After `by' in the same declaration.
+       ((progn
+          (goto-char point)
+          (re-search-backward
+           "\\_<by\\_>"
+           (save-excursion
+             (if (re-search-backward "^[^ \t\n]" nil t) (point) (point-min)))
+           t))
+        "tactic")
+       (t "term")))))
+
+(defun tuned-lean-doc--query ()
+  "Return (LINE COLUMN CATEGORY) for point."
+  (list (buffer-substring-no-properties
+         (line-beginning-position) (line-end-position))
+        (- (point) (line-beginning-position))
+        (tuned-lean-doc--category)))
+
+;;;###autoload
+(defun tuned-lean-doc ()
+  "Show the documentation of the Lean syntax at point, in the background."
+  (interactive)
+  (let ((program (tuned-lean-doc--program))
+        (request (setq tuned-lean-doc--request (1+ tuned-lean-doc--request)))
+        (directory default-directory)
+        (query (tuned-lean-doc--query)))
+    (tuned-lean-doc--dispatch '(ask))
+    (tuned-async-run
+     :name "tuned-lean-prefix"
+     :command (list program "--print-prefix")
+     :directory directory
+     :owner nil
+     :timeout tuned-lean-doc-timeout
+     :on-done
+     (lambda (output code)
+       (when (eql request tuned-lean-doc--request)
+         (if (eql code 0)
+             (tuned-lean-doc--press
+              (tuned-lean-doc--version
+               (car (last (split-string output "[\r\n]+" t))))
+              query program directory)
+           (message "lean --print-prefix failed: %s" (string-trim output))))))))
+
+(provide 'tuned-lean-doc)
+;;; tuned-lean-doc.el ends here

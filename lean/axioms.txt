@@ -204,3 +204,16 @@ Tuned.Spec.completion_draw_moves_nothing
 Tuned.Spec.completion_draw_keeps_the_rest
 Tuned.Spec.completion_side_fits
 Tuned.Spec.completion_expand_has_no_tab
+Tuned.Spec.lean_doc_tokenAt_sound
+Tuned.Spec.lean_doc_tokenAt_longest
+Tuned.Spec.lean_doc_mem_entries
+Tuned.Spec.lean_doc_here_comes_first
+Tuned.Spec.lean_doc_run_ok
+Tuned.Spec.lean_doc_nav_back_undoes_follow
+Tuned.Spec.lean_doc_nav_follows_then_backs
+Tuned.Spec.lean_doc_nav_overtaken_answer_is_dropped
+Tuned.Spec.lean_doc_nav_run_ok
+Tuned.Spec.lean_doc_fill_no_line_is_lost
+Tuned.Spec.lean_doc_fill_only_text_is_joined
+Tuned.Spec.lean_doc_fill_colon_keeps_the_break
+Tuned.Spec.lean_doc_fill_nothing_joinable_is_left

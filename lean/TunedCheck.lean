@@ -36,6 +36,9 @@ import Tuned.Composition
 import Tuned.GitStatusFlow
 import Tuned.PanelFill
 import Tuned.FunctionKeys
+import Tuned.LeanDoc
+import Tuned.LeanDocNav
+import Tuned.LeanDocFill
 
 /-!
 # Executable checks for the pure models
@@ -516,6 +519,103 @@ def renderDiffPath (line : String) : String :=
 
 def renderTrim (line : String) : String :=
   "<" ++ String.ofList (Tuned.LookupClean.trimNew line.toList) ++ ">"
+
+def renderDocToken (line : String) : String :=
+  match line.splitOn "\t" with
+  | [toks, point, text] =>
+      let toks := (toks.splitOn " ").map String.toList
+      match Tuned.LeanDoc.tokenAt toks text.toList point.toNat! with
+      | some (i, j) => s!"{i} {j}"
+      | none => "none"
+  | _ => "?"
+
+/-- Rows are `category,token,documented,number`. -/
+def parseDocRow (s : String) : Option Tuned.LeanDoc.Row :=
+  match s.splitOn "," with
+  | [c, token, documented, n] =>
+      let cat : Option Tuned.LeanDoc.Cat :=
+        match c with
+        | "tactic" => some .tactic | "conv" => some .conv | "term" => some .term
+        | "command" => some .command | "attr" => some .attr | _ => none
+      cat.map fun cat =>
+        ⟨cat, token.toList, n, if documented == "1" then "d" else ""⟩
+  | _ => none
+
+def renderDocEntries (line : String) : String :=
+  match line.splitOn "\t" with
+  | [token, here, rows] =>
+      match parseDocRow (here ++ ",x,1,0") with
+      | some h =>
+          let table := (rows.splitOn " ").filterMap parseDocRow
+          -- Never an empty line: the test drops those.
+          String.intercalate " "
+            ("=" :: (Tuned.LeanDoc.entries table token.toList h.cat).map (·.kind))
+      | none => "?"
+  | _ => "?"
+
+def parseDocEvent (s : String) : Option Tuned.LeanDoc.Event :=
+  match s.splitOn ":" with
+  | ["a"] => some .ask
+  | ["d", v, here] => some (.disk v.toNat! (here == "1"))
+  | ["p", v, q] => some (.press v.toNat! q.toList)
+  | ["b", v] => some (.built v.toNat!)
+  | ["f", v] => some (.failed v.toNat!)
+  | _ => none
+
+def renderDocRun (line : String) : String :=
+  let s := Tuned.LeanDoc.run ((line.splitOn " ").filterMap parseDocEvent)
+  let nums (l : List Nat) := String.intercalate "," (l.map toString)
+  let pair (p : Option (Nat × List Char)) :=
+    match p with
+    | some (v, q) => s!"{v}/{String.ofList q}"
+    | none => "-"
+  let shown := match s.shown with
+    | some (f, t, q) => s!"{f}/{t}/{String.ofList q}"
+    | none => "-"
+  s!"{nums s.cached};{nums s.building};{pair s.waiting};{shown};{pair s.asked}"
+
+def parseNavEvent (s : String) : Option Tuned.LeanDocNav.Event :=
+  match s.splitOn ":" with
+  | ["a", v, t] => some (.ask v.toNat! t.toList)
+  | ["r", v, t] => some (.arrive v.toNat! t.toList)
+  | ["f", t, p] => some (.follow t.toList p.toNat!)
+  | ["b"] => some .goBack
+  | ["c"] => some .close
+  | _ => none
+
+/-- Everything is documented but `u`, and `y` in the toolchain 1. -/
+def navHas (v : Nat) (t : List Char) : Bool :=
+  t != ['u'] && !(v == 1 && t == ['y'])
+
+def renderDocNav (line : String) : String :=
+  let s := Tuned.LeanDocNav.run navHas ((line.splitOn " ").filterMap parseNavEvent)
+  let page (p : Tuned.LeanDocNav.Page) := s!"{p.ver}/{String.ofList p.tok}/{p.point}"
+  let cur := match s.cur with | some p => page p | none => "-"
+  let pending := match s.pending with
+    | some (v, t) => s!"{v}/{String.ofList t}"
+    | none => "-"
+  s!"{cur};{String.intercalate "," (s.back.map page)};{pending}"
+
+/-- Lines are `mark|body`, separated by tabs. -/
+def parseFillLine (s : String) : Option Tuned.LeanDocFill.Line :=
+  match s.splitOn "|" with
+  | [m, body] =>
+      let mark : Option Tuned.LeanDocFill.Mark :=
+        match m with
+        | "blank" => some .blank | "fence" => some .fence | "item" => some .item
+        | "heading" => some .heading | "text" => some .text | "deep" => some .deep
+        | _ => none
+      mark.map (⟨·, body⟩)
+  | _ => none
+
+def renderDocFill (line : String) : String :=
+  let name : Tuned.LeanDocFill.Mark → String
+    | .blank => "blank" | .fence => "fence" | .item => "item"
+    | .heading => "heading" | .text => "text" | .deep => "deep" | .code => "code"
+  let blocks := Tuned.LeanDocFill.join ((line.splitOn "\t").filterMap parseFillLine)
+  String.intercalate "\t"
+    ("=" :: blocks.map fun b =>
+      name b.mark ++ "|" ++ String.intercalate "/" (b.parts.map (·.body)))
 
 /-- Tokens `(` and `)` open and close a section; a number is a tag. -/
 partial def parseEntries : List String →
@@ -1076,6 +1176,11 @@ def main (args : List String) : IO Unit := do
   | "gitlog" => runLines text fun line => IO.println (renderGitLog line)
   | "gutter" => runLines text fun line => IO.println (renderGutter line)
   | "diffpath" => runLines text fun line => IO.println (renderDiffPath line)
+  | "leandoctoken" => runLines text fun line => IO.println (renderDocToken line)
+  | "leandocentries" => runLines text fun line => IO.println (renderDocEntries line)
+  | "leandocrun" => runLines text fun line => IO.println (renderDocRun line)
+  | "leandocnav" => runLines text fun line => IO.println (renderDocNav line)
+  | "leandocfill" => runLines text fun line => IO.println (renderDocFill line)
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)
   | "statuslazy" =>
       runLines text fun line => IO.println (renderStatusLazy line)

@@ -728,4 +728,39 @@
 	("tuned-context--after-change" "tuned-context--before-change"
 	 "tuned-context--for" "tuned-context--bound")
 	:fingerprint
-	"afbdb334a26d341afb21e9bcb1b6e2386e8758e280d3d1044c0980ab11d5e90e"))
+	"afbdb334a26d341afb21e9bcb1b6e2386e8758e280d3d1044c0980ab11d5e90e")
+ (:lisp "tuned-lean-doc--token-at" :lean "Tuned.LeanDoc.tokenAt"
+	:theorem "Tuned.LeanDoc.tokenAt_longest" :spec
+	("Tuned.Spec.lean_doc_tokenAt_sound"
+	 "Tuned.Spec.lean_doc_tokenAt_longest")
+	:level "diff" :deps
+	("tuned-lean-doc--token-at" "tuned-lean-doc--bounded-p"
+	 "tuned-lean-doc--id-char-p")
+	:fingerprint
+	"25ca050fb7d591ffeca8ba95483e967fe8fb9a74cd16e04c9312e45ac91b71f0")
+ (:lisp "tuned-lean-doc--entries" :lean "Tuned.LeanDoc.entries"
+	:theorem "Tuned.LeanDoc.mem_entries" :spec
+	("Tuned.Spec.lean_doc_mem_entries"
+	 "Tuned.Spec.lean_doc_here_comes_first")
+	:level "diff" :deps ("tuned-lean-doc--entries") :fingerprint
+	"882e9f68311e40b6f5be038d65ce56bae590dbcdb87f9428f0bc00c42128870a")
+ (:lisp "tuned-lean-doc--step" :lean "Tuned.LeanDoc.step" :theorem
+	"Tuned.LeanDoc.run_ok" :spec ("Tuned.Spec.lean_doc_run_ok")
+	:level "diff" :deps ("tuned-lean-doc--step") :fingerprint
+	"2a18dd342b871535fc1a21f7caebffc4ff0377246f61aff73853caab714ee0be")
+ (:lisp "tuned-lean-doc--nav-step" :lean "Tuned.LeanDocNav.step"
+	:theorem "Tuned.LeanDocNav.run_ok" :spec
+	("Tuned.Spec.lean_doc_nav_back_undoes_follow"
+	 "Tuned.Spec.lean_doc_nav_follows_then_backs"
+	 "Tuned.Spec.lean_doc_nav_overtaken_answer_is_dropped"
+	 "Tuned.Spec.lean_doc_nav_run_ok")
+	:level "diff" :deps ("tuned-lean-doc--nav-step") :fingerprint
+	"3341a7288ee82723513dd5171045583b4ab7458ceae92614cfc41006387e33e7")
+ (:lisp "tuned-lean-doc--fill" :lean "Tuned.LeanDocFill.join" :theorem
+	"Tuned.LeanDocFill.no_line_is_lost" :spec
+	("Tuned.Spec.lean_doc_fill_no_line_is_lost"
+	 "Tuned.Spec.lean_doc_fill_only_text_is_joined"
+	 "Tuned.Spec.lean_doc_fill_colon_keeps_the_break"
+	 "Tuned.Spec.lean_doc_fill_nothing_joinable_is_left")
+	:level "diff" :deps ("tuned-lean-doc--fill") :fingerprint
+	"d0069198f9a48df6d861779a50360388205d95737b28c1fd7a5cd659e5dae7ac"))
