@@ -788,4 +788,26 @@
 	 "tuned-lean-doc--safe-p" "tuned-lean-doc--root"
 	 "tuned-lean-doc--site")
 	:fingerprint
-	"ff914cb8b0e45a329168f590aaba1534d45ef2d821884d6dfc327d09031587d5"))
+	"ff914cb8b0e45a329168f590aaba1534d45ef2d821884d6dfc327d09031587d5")
+ (:lisp "tuned-markdown-math--spans" :lean "Tuned.MarkdownMath.scan"
+	:theorem "Tuned.MarkdownMath.scan_chars" :spec
+	("Tuned.Spec.markdown_math_scan_keeps_the_text"
+	 "Tuned.Spec.markdown_math_closed_by_its_opener"
+	 "Tuned.Spec.markdown_math_money_is_not_a_formula"
+	 "Tuned.Spec.markdown_math_code_opens_nothing")
+	:level "diff" :deps
+	("tuned-markdown-math--spans" "tuned-markdown-math--opening"
+	 "tuned-markdown-math--skip" "tuned-markdown-math--find"
+	 "tuned-markdown-math--blank-p")
+	:fingerprint
+	"4205bcce098f37e0ecb48b806d7746dabb18106be4e174761a968d5276ef1d1a")
+ (:lisp "tuned-markdown-math--tokens" :lean
+	"Tuned.MarkdownMath.tokens" :theorem
+	"Tuned.MarkdownMath.tokens_flatten" :spec
+	("Tuned.Spec.markdown_math_tokens_keep_the_formula") :level
+	"diff" :deps
+	("tuned-markdown-math--tokens"
+	 "tuned-markdown-math--token-length"
+	 "tuned-markdown-math--blank-p")
+	:fingerprint
+	"8f52a4752bd0eb05ae50d0934d79b88610b5ab24d230474e7313b29fa7e2dcfa"))

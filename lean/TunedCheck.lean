@@ -41,6 +41,7 @@ import Tuned.LeanDocNav
 import Tuned.LeanDocFill
 import Tuned.LeanDocPrefetch
 import Tuned.LeanDocWeb
+import Tuned.MarkdownMath
 
 /-!
 # Executable checks for the pure models
@@ -1102,6 +1103,22 @@ def runLines (text : String) (f : String → IO Unit) : IO Unit := do
     if !line.isEmpty then
       f line
 
+/-- A newline is written `~` in a case line. -/
+def mathText (line : String) : List Char :=
+  line.toList.map fun c => if c == '~' then '\n' else c
+
+def renderMathSpans (line : String) : String :=
+  let step (acc : Nat × List String) (p : Tuned.MarkdownMath.Piece) :=
+    let next := acc.1 + p.chars.length
+    match p with
+    | .text _ => (next, acc.2)
+    | .math o b c =>
+      (next, s!"{acc.1},{acc.1 + o.length},{acc.1 + o.length + b.length},{next}" :: acc.2)
+  ";".intercalate ((Tuned.MarkdownMath.scan (mathText line)).foldl step (0, [])).2.reverse
+
+def renderMathTokens (line : String) : String :=
+  ",".intercalate ((Tuned.MarkdownMath.tokens (mathText line)).map fun t => toString t.length)
+
 end Tuned.Check
 
 open Tuned.Check
@@ -1228,6 +1245,8 @@ def main (args : List String) : IO Unit := do
   | "leandocprefetch" =>
       runLines text fun line => IO.println (renderDocPrefetch line)
   | "leandocweb" => runLines text fun line => IO.println (renderDocWeb line)
+  | "mathspans" => runLines text fun line => IO.println ("=" ++ renderMathSpans line)
+  | "mathtokens" => runLines text fun line => IO.println ("=" ++ renderMathTokens line)
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)
   | "statuslazy" =>
       runLines text fun line => IO.println (renderStatusLazy line)

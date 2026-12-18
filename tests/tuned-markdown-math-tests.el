@@ -1,0 +1,134 @@
+;;; tuned-markdown-math-tests.el --- tests for formulas in Markdown -*- lexical-binding: t; -*-
+
+;; Run: emacs -Q --batch -L lisp -L tests -l tests/tuned-markdown-math-tests.el -f ert-run-tests-batch-and-exit
+;;
+;; `markdown-mode' is not needed: the minor mode is turned on in a plain
+;; buffer, and a batch Emacs cannot raise text, so it shows the form of a
+;; terminal.
+
+;;; Code:
+
+(require 'ert)
+(require 'tuned-markdown-math)
+
+(defvar markdown-enable-math)
+
+(defun tuned-markdown-math-tests--apply (body raise)
+  "Return BODY with the edits of the renderer made in it."
+  (dolist (edit (reverse (tuned-markdown-math--render body raise)) body)
+    (setq body (concat (substring body 0 (nth 0 edit)) (nth 2 edit)
+                       (substring body (nth 1 edit))))))
+
+(ert-deftest tuned-markdown-math-reads-as-mathematics ()
+  "Commands show their symbols, and unknown ones stay as written."
+  (pcase-dolist (`(,source ,shown)
+                 '(("\\operatorname{Fin} n \\to \\mathbb{N}" "Fin n → ℕ")
+                   ("\\vert{}d^{-1}(b)\\vert{}" "|d⁻¹(b)|")
+                   ("\\{j < i \\mid d(j) = b\\}" "{j < i | d(j) = b}")
+                   ("\\frac{a+1}{2} + \\sqrt{x}" "(a+1)/2 + √x")
+                   ("\\hat{x} \\unknown{y}" "x̂ \\unknown{y}")
+                   ("\\vec{B}" "B")
+                   ("\\sum_{k < b} c(k)" "∑_(k < b) c(k)")
+                   ("x_i^2" "xᵢ²")
+                   ("\\begin{cases} 1 \\end{cases}"
+                    "\\begin{cases} 1 \\end{cases}")))
+    (should (equal (tuned-markdown-math-tests--apply source nil) shown))))
+
+(ert-deftest tuned-markdown-math-raises-and-lowers-scripts ()
+  "Where text can be raised, a script keeps its characters and gets a level."
+  (should (equal (tuned-markdown-math--render "a_{kb}" t)
+                 '((1 2 "" nil) (2 3 "" (-1)) (3 4 "k" (-1)) (4 5 "b" (-1))
+                   (5 6 "" (-1)))))
+  (should (equal (tuned-markdown-math--render "a^2" t)
+                 '((1 2 "" nil) (2 3 "2" (1))))))
+
+(ert-deftest tuned-markdown-math-keeps-nested-scripts-apart ()
+  "A script inside a script has both steps, not the inner one only."
+  (should (equal (mapcar (lambda (edit) (nth 3 edit))
+                         (seq-remove (lambda (edit) (equal (nth 2 edit) ""))
+                                     (tuned-markdown-math--render "e^{-x^2}" t)))
+                 '((1) (1) (1 1)))))
+
+(ert-deftest tuned-markdown-math-stacks-both-scripts ()
+  "A subscript and a superscript of one base share a column."
+  (dolist (source '("\\sum_{b=0}^{R-1} x" "\\sum^{R-1}_{b=0} x"))
+    (should (equal (seq-find (lambda (edit) (consp (nth 2 edit)))
+                             (tuned-markdown-math--render source t))
+                   (list 4 16 '(stack "b=0" "R-1") nil))))
+  (should (equal (nth 2 (car (last (tuned-markdown-math--render "a_{\\alpha}^2" t))))
+                 '(stack "α" "2")))
+  ;; A nested script, or no way to raise text: side by side.
+  (dolist (edits (list (tuned-markdown-math--render "a_{i_k}^2" t)
+                       (tuned-markdown-math--render "a_i^2" nil)))
+    (should-not (seq-some (lambda (edit) (consp (nth 2 edit))) edits))))
+
+(ert-deftest tuned-markdown-math-draws-the-arrow-of-a-vector ()
+  "An arrow where an image can be drawn, bold letters where it cannot."
+  (should (equal (seq-find (lambda (edit) (consp (nth 2 edit)))
+                           (tuned-markdown-math--render "\\vec{B}" t))
+                 '(5 6 (vector "B") nil)))
+  (should (equal (tuned-markdown-math-tests--apply "\\vec{B}" nil) "B")))
+
+(ert-deftest tuned-markdown-math-takes-any-input ()
+  "Broken formulas are walked to their end, with edits that do not overlap."
+  (random "markdown-math-render")
+  (let ((pieces ["\\frac" "\\vec" "\\sum" "\\hat" "\\text" "\\sqrt" "{" "}" "^" "_"
+                 "a" "1" " " "\\"]))
+    (dotimes (_ 2000)
+      (let (parts)
+        (dotimes (_ (random 9))
+          (push (aref pieces (random (length pieces))) parts))
+        (dolist (raise '(nil t))
+          (let ((at 0)
+                (body (apply #'concat parts)))
+            (dolist (edit (tuned-markdown-math--render body raise))
+              (should (<= at (nth 0 edit) (nth 1 edit) (length body)))
+              (setq at (nth 1 edit)))))))))
+
+(defun tuned-markdown-math-tests--screen ()
+  "Return the buffer as its overlays show it."
+  (let ((position (point-min))
+        parts)
+    (while (< position (point-max))
+      (let ((overlay (seq-find (lambda (o) (overlay-get o 'display))
+                               (overlays-at position))))
+        (if overlay
+            (progn (push (overlay-get overlay 'display) parts)
+                   (setq position (overlay-end overlay)))
+          (push (string (char-after position)) parts)
+          (setq position (1+ position)))))
+    (substring-no-properties (apply #'concat (nreverse parts)))))
+
+(ert-deftest tuned-markdown-math-shows-the-source-under-point ()
+  "A formula is rendered, shows its source under point, and can be turned off."
+  (with-temp-buffer
+    (insert "a $x \\le y$ costs $5 and $10, `$z$`\n")
+    (goto-char (point-min))
+    (tuned-markdown-math-mode 1)
+    (tuned-markdown-math--fontify (point-min) (point-max))
+    (let ((rendered "a x ≤ y costs $5 and $10, `$z$`\n"))
+      (should (equal (tuned-markdown-math-tests--screen) rendered))
+      (goto-char 5)
+      (tuned-markdown-math--reveal)
+      (should (equal (tuned-markdown-math-tests--screen) (buffer-string)))
+      (goto-char (point-max))
+      (tuned-markdown-math--reveal)
+      (should (equal (tuned-markdown-math-tests--screen) rendered))
+      (tuned-markdown-math-mode -1)
+      (should-not (overlays-in (point-min) (point-max))))))
+
+(ert-deftest tuned-markdown-math-reads-a-whole-paragraph ()
+  "A change on one line of a display formula renders all of it again."
+  (with-temp-buffer
+    (insert "text\n\n$$\n\\alpha\n$$\n\ntail\n")
+    (tuned-markdown-math-mode 1)
+    (goto-char (point-min))
+    (search-forward "\\alpha")
+    (let ((line (line-beginning-position)))
+      (goto-char (point-min))
+      (tuned-markdown-math--fontify line (1+ line)))
+    (should (equal (tuned-markdown-math-tests--screen)
+                   "text\n\n\nα\n\n\ntail\n"))))
+
+(provide 'tuned-markdown-math-tests)
+;;; tuned-markdown-math-tests.el ends here

@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarrefresh`, `blamecomplete` or
-`statuslazy`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `mathspans`, `mathtokens`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -115,6 +115,8 @@ equivalent -- the differential tests are for that.
 | `tuned-git-log--show` | `Tuned.GitLog.place` | `editing_windows_are_kept` | diff |
 | `tuned-perf--gutter-open` | `Tuned.GitGutter.Waits.step` | `waits_are_balanced` | diff |
 | `tuned-git-gutter--schedule` | `Tuned.GitGutter.Timer.step` | `the_timer_is_exact` | diff |
+| `tuned-markdown-math--spans` | `Tuned.MarkdownMath.scan` | `scan_chars` | diff |
+| `tuned-markdown-math--tokens` | `Tuned.MarkdownMath.tokens` | `tokens_flatten` | diff |
 | `tuned-context--walk` | `Tuned.Context.jumps` | `jumps_are_the_walk` | diff |
 | `tuned-context--fit` | `Tuned.Context.pass` | `three_passes_settle` | spec |
 | `tuned-context--after-change` | `Tuned.Context.Kept.step` | `a_look_is_current` | diff |

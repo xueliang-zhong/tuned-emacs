@@ -48,6 +48,7 @@ import Tuned.LeanDocNav
 import Tuned.LeanDocFill
 import Tuned.LeanDocPrefetch
 import Tuned.LeanDocWeb
+import Tuned.MarkdownMath
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
 import Tuned.GitPorcelain
@@ -1403,5 +1404,33 @@ theorem context_a_look_is_current (es : List Change) :
   Tuned.Context.a_look_is_current es
 
 end Context
+
+/-! ## Mathematics in Markdown -/
+
+theorem markdown_math_scan_keeps_the_text (s : List Char) :
+    (Tuned.MarkdownMath.scan s).flatMap Tuned.MarkdownMath.Piece.chars = s :=
+  Tuned.MarkdownMath.scan_chars s
+
+theorem markdown_math_closed_by_its_opener (s o b c t : List Char)
+    (h : Tuned.MarkdownMath.opening s = some (o, b, c, t)) :
+    s = o ++ b ++ c ++ t ∧
+      (o = ['$'] ∧ c = ['$'] ∨ o = ['$', '$'] ∧ c = ['$', '$'] ∨
+       o = ['\\', '['] ∧ c = ['\\', ']'] ∨ o = ['\\', '('] ∧ c = ['\\', ')']) :=
+  Tuned.MarkdownMath.opening_split s o b c t h
+
+theorem markdown_math_money_is_not_a_formula (s b t : List Char)
+    (h : Tuned.MarkdownMath.inline s = some (b, t)) :
+    b ≠ [] ∧ b.head?.any Tuned.MarkdownMath.blank = false ∧
+      b.getLast?.any Tuned.MarkdownMath.blank = false ∧
+      t.head?.any Char.isDigit = false ∧ b.contains '`' = false :=
+  Tuned.MarkdownMath.inline_not_money s b t h
+
+theorem markdown_math_code_opens_nothing (r : List Char) :
+    Tuned.MarkdownMath.opening ('`' :: r) = none :=
+  Tuned.MarkdownMath.code_opens_nothing r
+
+theorem markdown_math_tokens_keep_the_formula (s : List Char) :
+    (Tuned.MarkdownMath.tokens s).flatten = s :=
+  Tuned.MarkdownMath.tokens_flatten s
 
 end Tuned.Spec

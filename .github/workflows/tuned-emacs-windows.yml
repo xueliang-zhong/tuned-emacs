@@ -92,6 +92,7 @@ jobs:
             tests/tuned-languages-tests.el \
             tests/tuned-lean-tests.el \
             tests/tuned-lean-doc-tests.el \
+            tests/tuned-markdown-math-tests.el \
             tests/tuned-worker-tests.el \
             tests/tuned-latency-kit-tests.el \
             tests/tuned-panel-tests.el \

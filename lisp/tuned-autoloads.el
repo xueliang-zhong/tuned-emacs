@@ -396,9 +396,9 @@ grammars are mapped for files opened afterwards.
 
 (autoload 'tuned-lean-mode "tuned-lean"
 "Major mode for editing Lean 4 source.
-This mode only highlights the source; it starts no Lean process, language
-server or build.  The syntax table handles nested `/- ... -/' comments and
-`--' line comments.  Imenu lists the declarations in the buffer, grouped
+This mode highlights the source; it starts no language server or build.
+`K' shows the documentation of the syntax at point.  The syntax table
+handles nested `/- ... -/' comments and `--' line comments.  Imenu lists the declarations in the buffer, grouped
 by kind.
 
 In addition to any hooks its parent mode `prog-mode' might have run,
@@ -408,6 +408,18 @@ penultimate step during initialization.
 \\{tuned-lean-mode-map}" t)
 (add-to-list 'auto-mode-alist '("\\.lean\\'" . tuned-lean-mode) t)
 (register-definition-prefixes "tuned-lean" '("tuned-lean-"))
+
+
+;;; Generated autoloads from tuned-lean-doc.el
+
+(autoload 'tuned-lean-doc-prefetch "tuned-lean-doc"
+"Write the table of the toolchain of DIRECTORY, unless there is one.
+Nothing is shown.  Each toolchain is tried once in a session.
+
+(fn DIRECTORY)")
+(autoload 'tuned-lean-doc "tuned-lean-doc"
+"Show the documentation of the Lean syntax at point, in the background." t)
+(register-definition-prefixes "tuned-lean-doc" '("tuned-lean-doc-"))
 
 
 ;;; Generated autoloads from tuned-lookup.el
@@ -427,6 +439,31 @@ prefix argument, always look for a man page.
 
 (fn &optional FORCE-MAN)" t)
 (register-definition-prefixes "tuned-lookup" '("Man-man-k-flags" "tuned-lookup-"))
+
+
+;;; Generated autoloads from tuned-markdown-math.el
+
+(autoload 'tuned-markdown-math-mode "tuned-markdown-math"
+"Show the formulas of this buffer the way they read.
+
+The formula under point shows its source.
+
+This is a minor mode.  If called interactively, toggle the
+`Tuned-Markdown-Math mode' mode.  If the prefix argument is positive,
+enable the mode, and if it is zero or negative, disable the mode.
+
+If called from Lisp, toggle the mode if ARG is `toggle'.  Enable the
+mode if ARG is nil, omitted, or is a positive number.  Disable the mode
+if ARG is a negative number.
+
+To check whether the minor mode is enabled in the current buffer,
+evaluate the variable `tuned-markdown-math-mode'.
+
+The mode's hook is called both when the mode is enabled and when it is
+disabled.
+
+(fn &optional ARG)" t)
+(register-definition-prefixes "tuned-markdown-math" '("tuned-markdown-math--"))
 
 
 ;;; Generated autoloads from tuned-modeline.el

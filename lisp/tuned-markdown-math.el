@@ -1,0 +1,719 @@
+;;; tuned-markdown-math.el --- readable mathematics in Markdown -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Xueliang Zhong
+
+;;; Commentary:
+
+;; `tuned-markdown-math-mode' shows the formulas of a Markdown buffer the
+;; way they read: $\sum_{k<b} c(k)$ appears as a sum sign with its limits
+;; raised and lowered.  It needs no LaTeX and no images: only the display of
+;; each token changes, the buffer text stays, and the formula under point
+;; shows its source.  A command it does not know stays as written.
+;;
+;; The cutting of text into formulas and of a formula into tokens is modelled
+;; in lean/Tuned/MarkdownMath.lean.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'seq)
+(require 'subr-x)
+
+(defvar tuned-markdown-math-mode)
+(declare-function markdown-code-block-at-pos "markdown-mode" (pos))
+(defvar markdown-enable-math)
+
+(defgroup tuned-markdown-math nil
+  "Readable mathematics in Markdown."
+  :group 'faces)
+
+(defface tuned-markdown-math '((t :inherit font-lock-constant-face))
+  "Face of a rendered formula.")
+
+;;; Cutting the text
+
+(defun tuned-markdown-math--find (close s from)
+  "Return where CLOSE first occurs unescaped in S at or after FROM, or nil."
+  (let ((i from)
+        (length (length s))
+        found)
+    (while (and (not found) (< i length))
+      (cond ((and (<= (+ i (length close)) length)
+                  (string= close (substring s i (+ i (length close)))))
+             (setq found i))
+            ((= (aref s i) ?\\) (setq i (+ i 2)))
+            (t (setq i (1+ i)))))
+    found))
+
+(defun tuned-markdown-math--blank-p (char)
+  "Non-nil when CHAR is a blank."
+  (memq char '(?\s ?\t ?\n)))
+
+(defun tuned-markdown-math--opening (s i)
+  "Return the formula of S that opens at I, or nil.
+The value is (START BODY-START BODY-END END)."
+  (let* ((length (length s))
+         (next (and (< (1+ i) length) (aref s (1+ i))))
+         (pair (lambda (width close)
+                 (when-let* ((at (tuned-markdown-math--find close s (+ i width))))
+                   (list i (+ i width) at (+ at (length close)))))))
+    (cond
+     ((and (eq (aref s i) ?\\) (eq next ?\[)) (funcall pair 2 "\\]"))
+     ((and (eq (aref s i) ?\\) (eq next ?\()) (funcall pair 2 "\\)"))
+     ((and (eq (aref s i) ?$) (eq next ?$))
+      (let ((span (funcall pair 2 "$$")))
+        (and span (< (nth 1 span) (nth 2 span)) span)))
+     ((eq (aref s i) ?$)
+      (let ((span (funcall pair 1 "$")))
+        (and span
+             (< (nth 1 span) (nth 2 span))
+             (not (tuned-markdown-math--blank-p (aref s (nth 1 span))))
+             (not (tuned-markdown-math--blank-p (aref s (1- (nth 2 span)))))
+             (not (and (< (nth 3 span) length)
+                       (<= ?0 (aref s (nth 3 span)) ?9)))
+             (not (seq-contains-p (substring s (nth 1 span) (nth 2 span)) ?`))
+             span))))))
+
+(defun tuned-markdown-math--skip (s i)
+  "Return how many characters of S at I are taken as plain text at once."
+  (let* ((length (length s))
+         (char (aref s i))
+         (next (and (< (1+ i) length) (aref s (1+ i)))))
+    (cond
+     ((and (eq char ?\\) next) 2)
+     ((and (eq char ?$) (eq next ?$)) 2)
+     ((eq char ?`)
+      (let ((end i))
+        (while (and (< end length) (eq (aref s end) ?`))
+          (setq end (1+ end)))
+        (let* ((run (- end i))
+               (close (tuned-markdown-math--find (substring s i end) s end)))
+          (if close (- (+ close run) i) run))))
+     (t 1))))
+
+(defun tuned-markdown-math--spans (s)
+  "Return the formulas of S, each as (START BODY-START BODY-END END)."
+  (let ((i 0)
+        spans)
+    (while (< i (length s))
+      (if-let* ((span (tuned-markdown-math--opening s i)))
+          (progn (push span spans)
+                 (setq i (nth 3 span)))
+        (setq i (+ i (tuned-markdown-math--skip s i)))))
+    (nreverse spans)))
+
+(defun tuned-markdown-math--token-length (s i)
+  "Return the length of the token of S that starts at I."
+  (let* ((length (length s))
+         (char (aref s i))
+         (run (lambda (from predicate)
+                (let ((end from))
+                  (while (and (< end length) (funcall predicate (aref s end)))
+                    (setq end (1+ end)))
+                  (- end i))))
+         (alpha (lambda (c) (or (<= ?a c ?z) (<= ?A c ?Z)))))
+    (cond
+     ((and (eq char ?\\) (< (1+ i) length))
+      (if (funcall alpha (aref s (1+ i)))
+          (funcall run (+ i 2) alpha)
+        2))
+     ((tuned-markdown-math--blank-p char)
+      (funcall run (1+ i) #'tuned-markdown-math--blank-p))
+     (t 1))))
+
+(defun tuned-markdown-math--tokens (s)
+  "Cut S into tokens, each as (START . END)."
+  (let ((i 0)
+        tokens)
+    (while (< i (length s))
+      (let ((end (+ i (tuned-markdown-math--token-length s i))))
+        (push (cons i end) tokens)
+        (setq i end)))
+    (nreverse tokens)))
+
+;;; What each token shows
+
+(defconst tuned-markdown-math--symbols
+  (let ((table (make-hash-table :test 'equal)))
+    (pcase-dolist (`(,name . ,shown)
+                   '(;; Greek
+                     ("alpha" . "α") ("beta" . "β") ("gamma" . "γ") ("delta" . "δ")
+                     ("epsilon" . "ϵ") ("varepsilon" . "ε") ("zeta" . "ζ") ("eta" . "η")
+                     ("theta" . "θ") ("vartheta" . "ϑ") ("iota" . "ι") ("kappa" . "κ")
+                     ("lambda" . "λ") ("mu" . "μ") ("nu" . "ν") ("xi" . "ξ")
+                     ("pi" . "π") ("rho" . "ρ") ("sigma" . "σ") ("tau" . "τ")
+                     ("upsilon" . "υ") ("phi" . "ϕ") ("varphi" . "φ") ("chi" . "χ")
+                     ("psi" . "ψ") ("omega" . "ω") ("Gamma" . "Γ") ("Delta" . "Δ")
+                     ("Theta" . "Θ") ("Lambda" . "Λ") ("Xi" . "Ξ") ("Pi" . "Π")
+                     ("Sigma" . "Σ") ("Phi" . "Φ") ("Psi" . "Ψ") ("Omega" . "Ω")
+                     ;; Big operators
+                     ("sum" . "∑") ("prod" . "∏") ("coprod" . "∐") ("int" . "∫")
+                     ("oint" . "∮") ("bigcup" . "⋃") ("bigcap" . "⋂")
+                     ("bigsqcup" . "⨆") ("bigvee" . "⋁") ("bigwedge" . "⋀")
+                     ;; Binary operators
+                     ("pm" . "±") ("mp" . "∓") ("times" . "×") ("div" . "÷")
+                     ("cdot" . "·") ("ast" . "∗") ("star" . "⋆") ("circ" . "∘")
+                     ("bullet" . "•") ("oplus" . "⊕") ("otimes" . "⊗")
+                     ("cup" . "∪") ("cap" . "∩") ("sqcup" . "⊔") ("sqcap" . "⊓")
+                     ("setminus" . "\\") ("vee" . "∨") ("lor" . "∨")
+                     ("wedge" . "∧") ("land" . "∧")
+                     ;; Relations
+                     ("le" . "≤") ("leq" . "≤") ("ge" . "≥") ("geq" . "≥")
+                     ("ne" . "≠") ("neq" . "≠") ("equiv" . "≡") ("approx" . "≈")
+                     ("cong" . "≅") ("simeq" . "≃") ("sim" . "∼") ("propto" . "∝")
+                     ("ll" . "≪") ("gg" . "≫") ("prec" . "≺") ("succ" . "≻")
+                     ("preceq" . "⪯") ("succeq" . "⪰")
+                     ("in" . "∈") ("notin" . "∉") ("ni" . "∋")
+                     ("subset" . "⊂") ("subseteq" . "⊆") ("subsetneq" . "⊊")
+                     ("supset" . "⊃") ("supseteq" . "⊇") ("supsetneq" . "⊋")
+                     ("sqsubseteq" . "⊑") ("mid" . "|") ("nmid" . "∤")
+                     ("parallel" . "∥") ("perp" . "⊥") ("vdash" . "⊢")
+                     ("dashv" . "⊣") ("models" . "⊨") ("coloneqq" . "≔")
+                     ;; Arrows
+                     ("to" . "→") ("rightarrow" . "→") ("gets" . "←")
+                     ("leftarrow" . "←") ("leftrightarrow" . "↔")
+                     ("Rightarrow" . "⇒") ("Leftarrow" . "⇐")
+                     ("Leftrightarrow" . "⇔") ("implies" . "⟹")
+                     ("impliedby" . "⟸") ("iff" . "⟺") ("mapsto" . "↦")
+                     ("longrightarrow" . "⟶") ("hookrightarrow" . "↪")
+                     ("twoheadrightarrow" . "↠") ("uparrow" . "↑")
+                     ("downarrow" . "↓")
+                     ;; Others
+                     ("forall" . "∀") ("exists" . "∃") ("nexists" . "∄")
+                     ("neg" . "¬") ("lnot" . "¬") ("top" . "⊤") ("bot" . "⊥")
+                     ("emptyset" . "∅") ("varnothing" . "∅") ("infty" . "∞")
+                     ("partial" . "∂") ("nabla" . "∇") ("aleph" . "ℵ")
+                     ("ell" . "ℓ") ("prime" . "′") ("angle" . "∠")
+                     ("ldots" . "…") ("dots" . "…") ("cdots" . "⋯")
+                     ("vdots" . "⋮") ("ddots" . "⋱") ("triangle" . "△")
+                     ("Box" . "□") ("square" . "□") ("checkmark" . "✓")
+                     ;; Delimiters
+                     ("vert" . "|") ("lvert" . "|") ("rvert" . "|")
+                     ("Vert" . "‖") ("lVert" . "‖") ("rVert" . "‖")
+                     ("langle" . "⟨") ("rangle" . "⟩") ("lfloor" . "⌊")
+                     ("rfloor" . "⌋") ("lceil" . "⌈") ("rceil" . "⌉")
+                     ("lbrace" . "{") ("rbrace" . "}") ("backslash" . "\\")
+                     ;; Spacing
+                     ("quad" . "  ") ("qquad" . "    ")))
+      (puthash (concat "\\" name) shown table))
+    ;; Function names are upright words.
+    (dolist (name '("sin" "cos" "tan" "log" "ln" "exp" "max" "min" "sup" "inf"
+                    "lim" "det" "dim" "ker" "gcd" "deg" "arg" "Pr"))
+      (puthash (concat "\\" name) name table))
+    ;; Escaped characters and spacing.
+    (pcase-dolist (`(,token . ,shown)
+                   '(("\\{" . "{") ("\\}" . "}") ("\\|" . "‖") ("\\_" . "_")
+                     ("\\$" . "$") ("\\%" . "%") ("\\#" . "#") ("\\&" . "&")
+                     ("\\," . " ") ("\\;" . " ") ("\\:" . " ") ("\\ " . " ")
+                     ("\\!" . "") ("'" . "′")))
+      (puthash token shown table))
+    ;; Sizing commands say nothing here.
+    (dolist (name '("left" "right" "big" "Big" "bigg" "Bigg" "bigl" "bigr"
+                    "Bigl" "Bigr" "middle" "limits" "nolimits" "displaystyle"))
+      (puthash (concat "\\" name) "" table))
+    table)
+  "What a token shows.")
+
+(defconst tuned-markdown-math--styles
+  '("\\operatorname" "\\mathrm" "\\text" "\\textrm" "\\textit" "\\textbf"
+    "\\texttt" "\\textsf" "\\mathbf" "\\mathit" "\\mathsf" "\\mathtt"
+    "\\boldsymbol" "\\mathbb" "\\mathcal"
+    ;; A vector is bold: the combining arrow sits beside its letter in many fonts.
+    "\\vec")
+  "Commands that only style their argument.")
+
+(defconst tuned-markdown-math--accents
+  '(("\\hat" . #x302) ("\\tilde" . #x303) ("\\bar" . #x304)
+    ("\\overline" . #x305) ("\\dot" . #x307))
+  "Commands that put a combining mark on their argument.")
+
+(defconst tuned-markdown-math--blackboard
+  '((?C . "ℂ") (?F . "𝔽") (?N . "ℕ") (?P . "ℙ") (?Q . "ℚ") (?R . "ℝ")
+    (?Z . "ℤ") (?B . "𝔹") (?E . "𝔼") (?K . "𝕂"))
+  "Blackboard bold letters.")
+
+(defconst tuned-markdown-math--superscripts
+  (cl-mapcar #'cons
+             "0123456789+-−=()abcdefghijklmnoprstuvwxyzABDEGHIJKLMNOPRTUVW′"
+             "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ′")
+  "Characters that have a superscript form.")
+
+(defconst tuned-markdown-math--subscripts
+  (cl-mapcar #'cons "0123456789+-−=()aehijklmnoprstuvx"
+             "₀₁₂₃₄₅₆₇₈₉₊₋₋₌₍₎ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ")
+  "Characters that have a subscript form.")
+
+;; The walk over the tokens of one formula.  An edit is (START END SHOWN LEVEL):
+;; show SHOWN instead of those characters.  LEVEL lists the scripts they are in,
+;; outermost first, 1 for a superscript and -1 for a subscript; nil is the
+;; baseline.  SHOWN is (stack SUB SUP) for two scripts drawn in one column, or
+;; (vector LETTERS) for letters with an arrow drawn over them.
+;; Every function takes the tokens still to be read and returns the rest.
+
+(defvar tuned-markdown-math--body "" "The formula being walked.")
+(defvar tuned-markdown-math--edits nil "Edits found so far, last first.")
+(defvar tuned-markdown-math--raise t "Non-nil when the display can raise text.")
+
+(defun tuned-markdown-math--text (token)
+  "Return the characters of TOKEN."
+  (substring tuned-markdown-math--body (car token) (cdr token)))
+
+(defun tuned-markdown-math--edit (token shown level)
+  "Record that TOKEN shows SHOWN at LEVEL, unless that changes nothing."
+  (unless (and (null level)
+               (equal shown (tuned-markdown-math--text token)))
+    (push (list (car token) (cdr token) shown level)
+          tuned-markdown-math--edits)))
+
+(defun tuned-markdown-math--skip-blanks (tokens level)
+  "Hide the blanks at the head of TOKENS, at LEVEL; return the rest."
+  (while (and tokens (string-blank-p (tuned-markdown-math--text (car tokens))))
+    (tuned-markdown-math--edit (pop tokens) "" level))
+  tokens)
+
+(defun tuned-markdown-math--group (tokens level open close style)
+  "Walk the group that starts TOKENS at LEVEL, showing its braces as OPEN, CLOSE.
+STYLE is the command styling it, or nil.  Return the tokens after it."
+  (tuned-markdown-math--edit (pop tokens) open level)
+  (while (and tokens (not (equal (tuned-markdown-math--text (car tokens)) "}")))
+    (setq tokens (tuned-markdown-math--atom tokens level style)))
+  (when tokens
+    (tuned-markdown-math--edit (pop tokens) close level))
+  tokens)
+
+(defun tuned-markdown-math--single-p (tokens)
+  "Non-nil when the group at the head of TOKENS holds at most one token."
+  (seq-some (lambda (n)
+              (when-let* ((token (nth n tokens)))
+                (equal (tuned-markdown-math--text token) "}")))
+            '(1 2)))
+
+(defun tuned-markdown-math--argument (tokens level open close)
+  "Walk the argument at the head of TOKENS at LEVEL.
+A group of several tokens shows OPEN and CLOSE.  Return the tokens after it."
+  (setq tokens (tuned-markdown-math--skip-blanks tokens level))
+  (cond
+   ((null tokens) nil)
+   ((equal (tuned-markdown-math--text (car tokens)) "{")
+    (if (tuned-markdown-math--single-p tokens)
+        (tuned-markdown-math--group tokens level "" "" nil)
+      (tuned-markdown-math--group tokens level open close nil)))
+   (t (tuned-markdown-math--atom tokens level nil))))
+
+(defun tuned-markdown-math--flat (edits table)
+  "Return EDITS written with the characters of TABLE, or nil if one has none."
+  (catch 'none
+    (mapcar (lambda (edit)
+              (pcase-let ((`(,start ,end ,shown ,_) edit))
+                (list start end
+                      (apply #'string
+                             (mapcar (lambda (char)
+                                       (cond ((tuned-markdown-math--blank-p char)
+                                              char)
+                                             ((alist-get char table))
+                                             (t (throw 'none nil))))
+                                     shown))
+                      nil)))
+            edits)))
+
+;;; The walk: scripts
+
+(defun tuned-markdown-math--script (tokens level)
+  "Walk the script whose `^' or `_' heads TOKENS, inside LEVEL."
+  (let* ((marker (pop tokens))
+         (up (equal (tuned-markdown-math--text marker) "^"))
+         (inner (append level (list (if up 1 -1))))
+         (argument (tuned-markdown-math--skip-blanks tokens inner))
+         (before tuned-markdown-math--edits)
+         (rest (tuned-markdown-math--argument argument inner "" "")))
+    (if tuned-markdown-math--raise
+        (tuned-markdown-math--edit marker "" level)
+      ;; No raising here (a terminal): use the script characters when there
+      ;; is one for each, else keep the marker and bracket a group.
+      (let* ((found (seq-take tuned-markdown-math--edits
+                              (- (length tuned-markdown-math--edits)
+                                 (length before))))
+             (flat (and found
+                        (tuned-markdown-math--flat
+                         found (if up tuned-markdown-math--superscripts
+                                 tuned-markdown-math--subscripts)))))
+        (setq tuned-markdown-math--edits before)
+        (cond
+         (flat
+          (tuned-markdown-math--edit marker "" level)
+          (setq tuned-markdown-math--edits
+                (append flat tuned-markdown-math--edits)))
+         (t
+          (tuned-markdown-math--argument argument level "(" ")")))))
+    rest))
+
+(defun tuned-markdown-math--column (from to edits level)
+  "Return what FROM..TO shows with EDITS, or nil if not all one step off LEVEL.
+EDITS are the ones made inside that range, last first."
+  (let ((at from)
+        (depth (1+ (length level)))
+        parts)
+    (catch 'deeper
+      ;; A marker is recorded after its argument.
+      (dolist (edit (sort (copy-sequence edits)
+                          (lambda (a b) (< (car a) (car b)))))
+        (pcase-let ((`(,start ,end ,shown ,inside) edit))
+          ;; A marker or brace sits on the outer level and shows nothing.
+          (unless (or (equal shown "")
+                      (and (stringp shown) (= (length inside) depth)))
+            (throw 'deeper nil))
+          (push (substring tuned-markdown-math--body at start) parts)
+          (push shown parts)
+          (setq at end)))
+      (push (substring tuned-markdown-math--body at to) parts)
+      (string-trim (apply #'concat (nreverse parts))))))
+
+(defun tuned-markdown-math--scripts (tokens level)
+  "Walk the script at the head of TOKENS, and the opposite one right after it.
+Where text can be raised, the two share one column.  Return the rest."
+  (let* ((before tuned-markdown-math--edits)
+         (first (car tokens))
+         (middle (tuned-markdown-math--script tokens level))
+         (other (if (equal (tuned-markdown-math--text first) "^") "_" "^")))
+    (if (not (and tuned-markdown-math--raise
+                  middle
+                  (cdr middle)
+                  (equal (tuned-markdown-math--text (car middle)) other)))
+        middle
+      (let* ((halfway tuned-markdown-math--edits)
+             (rest (tuned-markdown-math--script middle level))
+             (start (car first))
+             (turn (car (car middle)))
+             (end (if rest (car (car rest)) (length tuned-markdown-math--body)))
+             (one (tuned-markdown-math--column
+                   start turn (seq-take halfway (- (length halfway)
+                                                   (length before)))
+                   level))
+             (two (tuned-markdown-math--column
+                   turn end (seq-take tuned-markdown-math--edits
+                                      (- (length tuned-markdown-math--edits)
+                                         (length halfway)))
+                   level)))
+        (when (and one two)
+          (setq tuned-markdown-math--edits
+                (cons (list start end
+                            (if (equal other "^")
+                                (list 'stack one two)
+                              (list 'stack two one))
+                            level)
+                      before)))
+        rest))))
+
+(defun tuned-markdown-math--styled (token style)
+  "Return what TOKEN shows under the styling command STYLE."
+  (let ((text (tuned-markdown-math--text token)))
+    (if (equal style "\\vec")
+        (propertize (or (gethash text tuned-markdown-math--symbols) text)
+                    'face 'bold)
+      (or (and (equal style "\\mathbb")
+             (= (length text) 1)
+             (alist-get (aref text 0) tuned-markdown-math--blackboard))
+        (gethash text tuned-markdown-math--symbols)
+        text))))
+
+(defun tuned-markdown-math--atom (tokens level style)
+  "Walk the next construction of TOKENS at LEVEL under STYLE; return the rest."
+  (let* ((token (car tokens))
+         (text (tuned-markdown-math--text token))
+         (rest (cdr tokens))
+         (braced (and rest (equal (tuned-markdown-math--text (car rest)) "{")))
+         (accent (assoc text tuned-markdown-math--accents)))
+    (cond
+     ((equal text "{")
+      (tuned-markdown-math--group tokens level "" "" style))
+     ((member text '("^" "_"))
+      (if (member style '("\\text" "\\texttt" "\\textrm"))
+          (progn (tuned-markdown-math--edit token text level) rest)
+        (tuned-markdown-math--scripts tokens level)))
+     ;; Bold is hard to tell apart in some fonts: draw the arrow where we can.
+     ((and (equal text "\\vec") braced (null level) tuned-markdown-math--raise
+           (tuned-markdown-math--single-p rest)
+           (not (equal (tuned-markdown-math--text (cadr rest)) "}")))
+      (tuned-markdown-math--edit token "" level)
+      (tuned-markdown-math--edit (car rest) "" level)
+      (tuned-markdown-math--edit
+       (cadr rest)
+       (list 'vector (substring-no-properties
+                      (tuned-markdown-math--styled (cadr rest) nil)))
+       level)
+      (tuned-markdown-math--edit (nth 2 rest) "" level)
+      (nthcdr 3 rest))
+     ((and braced (member text tuned-markdown-math--styles))
+      (tuned-markdown-math--edit token "" level)
+      (tuned-markdown-math--group rest level "" "" text))
+     ((and braced (equal text "\\frac"))
+      (tuned-markdown-math--edit token "" level)
+      (let ((after (if (tuned-markdown-math--single-p rest)
+                       (tuned-markdown-math--group rest level "" "/" nil)
+                     (tuned-markdown-math--group rest level "(" ")/" nil))))
+        (tuned-markdown-math--argument after level "(" ")")))
+     ((equal text "\\sqrt")
+      (tuned-markdown-math--edit token "√" level)
+      (tuned-markdown-math--argument rest level "(" ")"))
+     ((and accent braced (tuned-markdown-math--single-p rest)
+           (not (equal (tuned-markdown-math--text (cadr rest)) "}")))
+      (let ((inside (cadr rest)))
+        (tuned-markdown-math--edit token "" level)
+        (tuned-markdown-math--edit (car rest) "" level)
+        (tuned-markdown-math--edit
+         inside (concat (tuned-markdown-math--styled inside nil)
+                        (string (cdr accent)))
+         level)
+        (tuned-markdown-math--edit (nth 2 rest) "" level)
+        (nthcdr 3 rest)))
+     ;; An unknown command keeps its braces: \begin{cases} stays as written.
+     ((and braced (string-prefix-p "\\" text)
+           (not (gethash text tuned-markdown-math--symbols))
+           (not accent))
+      (tuned-markdown-math--group rest level "{" "}" nil))
+     (t
+      (tuned-markdown-math--edit
+       token (tuned-markdown-math--styled token style) level)
+      rest))))
+
+(defun tuned-markdown-math--render (body raise)
+  "Return the edits that make the formula BODY readable, in order.
+RAISE is non-nil when the display can raise and lower text."
+  (let ((tuned-markdown-math--body body)
+        (tuned-markdown-math--raise raise)
+        (tuned-markdown-math--edits nil)
+        (tokens (tuned-markdown-math--tokens body)))
+    (while tokens
+      (setq tokens (tuned-markdown-math--atom tokens nil nil)))
+    (sort tuned-markdown-math--edits
+          (lambda (a b) (< (car a) (car b))))))
+
+;;; Showing it
+
+(defconst tuned-markdown-math--small-glyph-scale 1.4
+  "How much larger the infinity sign is drawn: many fonts make it tiny.")
+
+(defun tuned-markdown-math--columns (text)
+  "Return the width of TEXT in columns, with the enlarged glyphs."
+  (+ (string-width text)
+     (* (1- tuned-markdown-math--small-glyph-scale)
+        (seq-count (lambda (char) (eq char ?∞)) text))))
+
+(defvar-local tuned-markdown-math--shown-source nil
+  "The formula overlay whose source is shown, or nil.")
+
+(defun tuned-markdown-math--xml (text)
+  "Return TEXT with the characters XML reserves written out."
+  (replace-regexp-in-string
+   "[&<>]" (lambda (char)
+             (pcase char ("&" "&amp;") ("<" "&lt;") (_ "&gt;")))
+   text t t))
+
+(defun tuned-markdown-math--image (width height ascent size body)
+  "Return an SVG image of WIDTH and HEIGHT holding BODY in text of SIZE.
+ASCENT is that of the image; the colour and family are the formula's."
+  (list 'image :type 'svg :scale 1 :ascent ascent
+        :data (encode-coding-string
+               (format "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%d\" height=\"%d\"><g fill=\"%s\" font-family=\"%s\" font-size=\"%d\">%s</g></svg>"
+                       width height
+                       (or (face-foreground 'tuned-markdown-math nil t)
+                           (face-foreground 'default))
+                       (tuned-markdown-math--xml
+                        (face-attribute 'default :family))
+                       size body)
+               'utf-8)))
+
+(defun tuned-markdown-math--row (text baseline)
+  "Return the SVG element that writes TEXT on BASELINE."
+  (format "<text x=\"0\" y=\"%d\">%s</text>"
+          baseline
+          (string-replace
+           "∞" (format "<tspan font-size=\"%d%%\">∞</tspan>"
+                       (round (* 100 tuned-markdown-math--small-glyph-scale)))
+           (tuned-markdown-math--xml text))))
+
+(defun tuned-markdown-math--stack-image (sub sup)
+  "Return an image with SUP above SUB."
+  (let* ((line (default-font-height))
+         (height (round (* 1.25 line)))
+         (size (round (* 0.66 line))))
+    (tuned-markdown-math--image
+     ;; A column of this smaller text is about 0.6 of its SIZE; the rest is
+     ;; room, so that no glyph is cut off at the right edge.
+     (+ 3 (ceiling (* 0.62 size
+                      (max (tuned-markdown-math--columns sub)
+                           (tuned-markdown-math--columns sup)))))
+     height 'center size
+     (concat (tuned-markdown-math--row sup (round (* 0.44 height)))
+             (tuned-markdown-math--row sub (round (* 0.94 height)))))))
+
+(defun tuned-markdown-math--vector-image (letters)
+  "Return an image of LETTERS under an arrow."
+  (let* ((line (default-font-height))
+         (width (* (default-font-width) (max 1 (string-width letters))))
+         ;; Room above the letters, or the arrow touches the capitals.
+         (room (round (* 0.18 line)))
+         (baseline (+ room (round (* 0.78 line))))
+         (arrow (round (* 0.11 line)))
+         (head (max 2 (round (* 0.11 line)))))
+    (tuned-markdown-math--image
+     width (+ line room) (round (* 100.0 (/ (float baseline) (+ line room))))
+     (round (* 0.78 line))
+     (concat (tuned-markdown-math--row letters baseline)
+             (format "<path d=\"M1 %d H%d M%d %d L%d %d L%d %d\" fill=\"none\" stroke=\"%s\" stroke-width=\"1.5\"/>"
+                     arrow (1- width)
+                     (- width 1 head) (- arrow head) (1- width) arrow
+                     (- width 1 head) (+ arrow head)
+                     (or (face-foreground 'tuned-markdown-math nil t)
+                         (face-foreground 'default)))))))
+
+(defun tuned-markdown-math--shown (shown level)
+  "Return the display property that shows SHOWN at LEVEL."
+  (cond
+   ((eq (car-safe shown) 'stack)
+    (tuned-markdown-math--stack-image (nth 1 shown) (nth 2 shown)))
+   ((eq (car-safe shown) 'vector)
+    (tuned-markdown-math--vector-image (nth 1 shown)))
+   ((and (null level) (not (string-search "∞" shown))) shown)
+   (t
+    (let ((height 1.0)
+          (raise 0.0)
+          (text (copy-sequence shown)))
+      (dolist (step level)
+        (setq raise (+ raise (* height (if (> step 0) 0.4 -0.2)))
+              height (* height 0.75)))
+      (setq height (max height 0.6))
+      (dotimes (i (length text))
+        (add-face-text-property
+         i (1+ i)
+         (list :height (if (eq (aref text i) ?∞)
+                           (* height tuned-markdown-math--small-glyph-scale)
+                         height))
+         nil text))
+      (if (null level)
+          text
+        ;; `raise' counts in the height of the raised text itself.
+        (propertize text 'display `(raise ,(/ raise height))))))))
+
+(defun tuned-markdown-math--piece (formula start end shown level)
+  "Show SHOWN at LEVEL over START..END as part of the FORMULA overlay."
+  (let ((overlay (make-overlay start end))
+        (display (tuned-markdown-math--shown shown level)))
+    (overlay-put overlay 'tuned-markdown-math t)
+    (overlay-put overlay 'evaporate t)
+    (overlay-put overlay 'tuned-markdown-math-display display)
+    (overlay-put overlay 'display display)
+    (overlay-put formula 'tuned-markdown-math-pieces
+                 (cons overlay
+                       (overlay-get formula 'tuned-markdown-math-pieces)))))
+
+(defun tuned-markdown-math--add (base span text)
+  "Show the formula SPAN of TEXT, which starts at position BASE."
+  (pcase-let* ((`(,start ,body-start ,body-end ,end) span)
+               (formula (make-overlay (+ base start) (+ base end)))
+               (raise (display-graphic-p)))
+    (overlay-put formula 'tuned-markdown-math t)
+    (overlay-put formula 'tuned-markdown-math-formula t)
+    (overlay-put formula 'evaporate t)
+    (overlay-put formula 'face 'tuned-markdown-math)
+    (tuned-markdown-math--piece formula (+ base start) (+ base body-start)
+                                "" nil)
+    (pcase-dolist (`(,from ,to ,shown ,level)
+                   (tuned-markdown-math--render
+                    (substring text body-start body-end)
+                    (and raise (image-type-available-p 'svg))))
+      (tuned-markdown-math--piece formula (+ base body-start from)
+                                  (+ base body-start to) shown level))
+    (tuned-markdown-math--piece formula (+ base body-end) (+ base end) "" nil)))
+
+(defun tuned-markdown-math--plain-line-p ()
+  "Non-nil when the line at point can hold a formula."
+  (not (or (looking-at-p "[ \t]*$")
+           (and (fboundp 'markdown-code-block-at-pos)
+                (markdown-code-block-at-pos (point))))))
+
+(defun tuned-markdown-math--clear (start end)
+  "Remove the formula overlays between START and END."
+  (remove-overlays start end 'tuned-markdown-math t))
+
+(defun tuned-markdown-math--fontify (start end)
+  "Show the formulas of the paragraphs that touch START..END."
+  (save-excursion
+    (save-match-data
+      (goto-char start)
+      (forward-line 0)
+      (while (and (not (bobp))
+                  (save-excursion (forward-line -1)
+                                  (not (looking-at-p "[ \t]*$"))))
+        (forward-line -1))
+      (setq start (point))
+      (goto-char end)
+      (forward-line 0)
+      (while (not (or (eobp) (looking-at-p "[ \t]*$")))
+        (forward-line 1))
+      (setq end (line-end-position))
+      (syntax-propertize end)
+      (tuned-markdown-math--clear start end)
+      (goto-char start)
+      (while (< (point) end)
+        (if (not (tuned-markdown-math--plain-line-p))
+            (forward-line 1)
+          (let ((base (point)))
+            (while (and (< (point) end) (tuned-markdown-math--plain-line-p))
+              (forward-line 1))
+            (let ((text (buffer-substring-no-properties base (point))))
+              (dolist (span (tuned-markdown-math--spans text))
+                (tuned-markdown-math--add base span text))))))))
+  (setq tuned-markdown-math--shown-source nil)
+  (tuned-markdown-math--reveal)
+  `(jit-lock-bounds ,start . ,end))
+
+(defun tuned-markdown-math--source (formula shown)
+  "Show the source of the FORMULA overlay when SHOWN, else its rendering."
+  (when (overlay-buffer formula)
+    (dolist (piece (overlay-get formula 'tuned-markdown-math-pieces))
+      (overlay-put piece 'display
+                   (and (not shown)
+                        (overlay-get piece 'tuned-markdown-math-display))))))
+
+(defun tuned-markdown-math--reveal ()
+  "Show the source of the formula under point, and only of that one."
+  (let ((formula (seq-find (lambda (overlay)
+                             (overlay-get overlay 'tuned-markdown-math-formula))
+                           (overlays-at (point)))))
+    (unless (eq formula tuned-markdown-math--shown-source)
+      (when tuned-markdown-math--shown-source
+        (tuned-markdown-math--source tuned-markdown-math--shown-source nil))
+      (when formula
+        (tuned-markdown-math--source formula t))
+      (setq tuned-markdown-math--shown-source formula))))
+
+(defun tuned-markdown-math--retheme (&rest _)
+  "Draw the formulas again: the stacked scripts carry their colour."
+  (dolist (buffer (buffer-list))
+    (when (buffer-local-value 'tuned-markdown-math-mode buffer)
+      (with-current-buffer buffer (font-lock-flush)))))
+
+;;;###autoload
+(define-minor-mode tuned-markdown-math-mode
+  "Show the formulas of this buffer the way they read.
+The formula under point shows its source."
+  :lighter " ∑"
+  (if tuned-markdown-math-mode
+      (progn
+        ;; `markdown-mode' then leaves _ and * inside a formula alone.
+        (setq-local markdown-enable-math t)
+        (font-lock-flush)
+        (add-hook 'post-command-hook #'tuned-markdown-math--reveal nil t)
+        (jit-lock-register #'tuned-markdown-math--fontify)
+        (add-hook 'enable-theme-functions #'tuned-markdown-math--retheme))
+    (jit-lock-unregister #'tuned-markdown-math--fontify)
+    (remove-hook 'post-command-hook #'tuned-markdown-math--reveal t)
+    (without-restriction
+      (tuned-markdown-math--clear (point-min) (point-max)))
+    (setq tuned-markdown-math--shown-source nil)
+    (kill-local-variable 'markdown-enable-math)
+    (font-lock-flush)))
+
+(provide 'tuned-markdown-math)
+;;; tuned-markdown-math.el ends here
