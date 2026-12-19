@@ -73,3 +73,55 @@ theorem demoExpr_run (σ : State) (hD : σ.evalDepth + 1 ≤ defaultMaxEvalDepth
       obtain ⟨fuel, hfuel⟩ := compile_correct_run demoExpr [] σ code h hD
       refine ⟨fuel, code, rfl, ?_⟩
       simpa [demoExpr_eval] using hfuel
+
+/-- A countdown `while` loop: `cur := 3; while (cur != 0) cur := cur - 1`. -/
+def demoWhileInit : Expr := .add1 (.add1 (.add1 .zero))
+def demoWhileCond : Expr := .var 0
+def demoWhileBody : Expr := .sub1 (.var 0)
+
+theorem demoWhile_eval : whileEval [] demoWhileInit demoWhileCond demoWhileBody 4 = some 0 := by
+  decide
+
+theorem demoWhile_compiles : (compileWhileProgram 0 demoWhileInit demoWhileCond demoWhileBody).isSome = true := by
+  decide
+
+theorem demoWhile_run (σ : State) (hD : σ.evalDepth + 1 ≤ defaultMaxEvalDepth) :
+    ∃ fuel code, compileWhileProgram 0 demoWhileInit demoWhileCond demoWhileBody = some code ∧
+      run_bc fuel code [] σ = .ret (.int 0) (coreFinalState σ) := by
+  cases h : compileWhileProgram 0 demoWhileInit demoWhileCond demoWhileBody with
+  | none =>
+      have hc := demoWhile_compiles
+      rw [h] at hc
+      cases hc
+  | some code =>
+      obtain ⟨fuel, hfuel⟩ := compileWhile_correct_run []
+        demoWhileInit demoWhileCond demoWhileBody 4 0 σ code h demoWhile_eval hD
+      exact ⟨fuel, code, rfl, hfuel⟩
+
+/-- A loop with a captured environment variable: increment `cur` from 3 until
+it reaches the parameter `10`. -/
+def demoWhileEnvInit : Expr := .add1 (.add1 (.add1 .zero))
+def demoWhileEnvCond : Expr := .diff (.var 1) (.var 0)
+def demoWhileEnvBody : Expr := .add1 (.var 0)
+
+theorem demoWhileEnv_eval :
+    whileEval [10] demoWhileEnvInit demoWhileEnvCond demoWhileEnvBody 10 = some 10 := by
+  decide
+
+theorem demoWhileEnv_compiles :
+    (compileWhileProgram 1 demoWhileEnvInit demoWhileEnvCond demoWhileEnvBody).isSome = true := by
+  decide
+
+theorem demoWhileEnv_run (σ : State) (hD : σ.evalDepth + 1 ≤ defaultMaxEvalDepth) :
+    ∃ fuel code, compileWhileProgram 1 demoWhileEnvInit demoWhileEnvCond demoWhileEnvBody = some code ∧
+      run_bc fuel code [.int 10] σ = .ret (.int 10) (coreFinalState σ) := by
+  cases h : compileWhileProgram 1 demoWhileEnvInit demoWhileEnvCond demoWhileEnvBody with
+  | none =>
+      have hc := demoWhileEnv_compiles
+      rw [h] at hc
+      cases hc
+  | some code =>
+      obtain ⟨fuel, hfuel⟩ := compileWhile_correct_run [10]
+        demoWhileEnvInit demoWhileEnvCond demoWhileEnvBody 10 10 σ code h
+        demoWhileEnv_eval hD
+      exact ⟨fuel, code, rfl, hfuel⟩

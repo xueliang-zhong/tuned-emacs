@@ -105,8 +105,14 @@ emacs --batch -l emacs/lean-elc-gen-opcodes.el
   `compileProgram` (with u8 stack-ref and u16 jump bounds), and proves
   `compile_correct_run : ∃ fuel, run_bc fuel code env.reverse σ =
   .ret (.int (e.eval env)) (coreFinalState σ)` for every successfully
-  compiled expression; `test/check_core.lean` exercises variables,
-  let-binding, both conditional branches and is run in the smoke suite.
+  compiled expression. It also adds a fuel-indexed `whileIter`/`whileEval`
+  loop semantics and `compileWhileProgram`, compiling real backward `goto`
+  loops with a forward `gotoIfNotNil` exit branch, and proves
+  `compileWhile_correct_run` via the local simulation theorem
+  `whileLoop_reaches`; `test/check_core.lean` exercises variables,
+  let-binding, both conditional branches and compiled `while` loops (closed
+  countdown and loop with captured environment), and is run in the smoke
+  suite.
 - L7/L8 foundations: `LResult`, `run_bc_rel`, heap list/string/alist
   abstractions, weakest-precondition helpers, `Refines` relation and bounded
   differential checker.
