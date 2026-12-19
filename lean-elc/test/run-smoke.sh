@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 mkdir -p build/test
 lake build >/dev/null
 lake build lean-elc-run >/dev/null
-for suite in m1 m2 auto; do
+for suite in m1 m2 auto heap; do
   echo "== $suite =="
   emacs --batch -l emacs/lean-elc-export.el -- "test/corpus/$suite.el" -o "build/test/$suite.elcj"
   ./.lake/build/bin/lean-elc-run roundtrip "build/test/$suite.elcj" "build/test/$suite.rt.elcj"

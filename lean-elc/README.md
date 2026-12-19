@@ -66,7 +66,7 @@ emacs --batch -l emacs/lean-elc-gen-opcodes.el
   integer comparisons and conditional branches with path merging and a
   generic simulation soundness theorem; 11 compiled functions in
   `Proofs/Examples/Auto.lean` get `lift_ok` proofs automatically, and the
-  `auto` smoke corpus adds 57 differential cases.
+  `auto` smoke corpus adds 57 differential cases (plus the `heap` corpus).
 - M4 foundations: weakest-precondition rules for primitive conditionals
   (`wp_ite`), conditional lifting (`elc_wp` tactic), bind/result
   monotonicity lemmas, and a well-founded recursion rule (`wp_wf_fix`);
@@ -75,7 +75,11 @@ emacs --batch -l emacs/lean-elc-gen-opcodes.el
   foundations live in `LeanElc/Spec/HeapSep.lean` (`Footprint`, `Disjoint`,
   `Frame`, `frame_set!`, `frame_push`, `frame_alloc`, disjoint read and
   composition laws); `Proofs/Examples/Heap.lean` proves a two-cell heap-tier
-  `setcar`/`car` example using them.
+  `setcar`/`car` example using them. `Proofs/Examples/HeapBytecode.lean`
+  proves the compiled `heap-write-then-read` bytecode end-to-end: exact
+  fuel-7 result, `run_bc_rel`, frame preservation for the modified cell, and
+  unchanged car for a disjoint cell; the `heap` smoke corpus adds 7
+  differential cases.
 - L7/L8 foundations: `LResult`, `run_bc_rel`, heap list/string/alist
   abstractions, weakest-precondition helpers, `Refines` relation and bounded
   differential checker.

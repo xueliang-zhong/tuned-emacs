@@ -66,6 +66,14 @@ theorem Frame.mono {h h' : Heap} {S T : Footprint} (hf : Frame h h' S)
     (hsub : Footprint.Subset S T) : Frame h h' T :=
   fun p hpT => hf p (fun hpS => hpT (hsub p hpS))
 
+/-- A successful heap lookup implies the address is in bounds. -/
+theorem lt_of_getElem?_some {h : Heap} {p : Ptr} {o : Obj}
+    (hp : h[p]? = some o) : p < h.size := by
+  by_cases hlt : p < h.size
+  · exact hlt
+  · rw [Array.getElem?_eq_none (Nat.le_of_not_gt hlt)] at hp
+    cases hp
+
 /-- Updating one address only touches the singleton footprint `{p}`. -/
 theorem frame_set! (h : Heap) (p : Ptr) (o : Obj) :
     Frame h (h.set! p o) (Footprint.singleton p) := by
