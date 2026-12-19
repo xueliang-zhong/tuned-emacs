@@ -245,7 +245,7 @@ partial def resolveDesc (fuel : Nat) (id : Nat) (j : Lean.Json) (rs : ResolveSta
             match arr[1]!.getStr? with
             | .error e => .error e
             | .ok tag =>
-                let (p, h') := rs.st.heap.alloc (.opaque tag)
+                let (p, h') := rs.st.heap.alloc (.opaqueVal tag)
                 let v := Val.ref p
                 let resolved := rs.resolved.set! id (some v)
                 .ok (v, { rs with st := { rs.st with heap := h' }, resolved := resolved })
@@ -436,7 +436,7 @@ partial def encObj (fuel : Nat) (p : Ptr) (s : SerState) : String × SerState :=
           let eff : Code := { code with consts := (captured.toList ++ tail).toArray }
           let (fj, s1) := encCode fuel eff s
           (s!"[\"bcfn\",{fj}]", s1)
-      | .opaque tag => (s!"[\"opaque\",{jsonStr tag}]", s)
+      | .opaqueVal tag => (s!"[\"opaque\",{jsonStr tag}]", s)
 
 partial def encCode (fuel : Nat) (code : Code) (s : SerState) : String × SerState :=
   let (consts, s1) := encVals fuel code.consts s

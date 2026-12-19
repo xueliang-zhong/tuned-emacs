@@ -54,7 +54,7 @@ def applyPrimOutcome (_σ : State) : PrimOutcome → StepResult
       .running { σ' with mode := .unwind (.signal sym data) }
   | .throw tag v σ' =>
       .running { σ' with mode := .unwind (.throw tag v) }
-  | .stuck why => stuckOutcome why
+  | .stuck why => stuckOutcome (.primitiveStuck why)
 
 /-- Effective code of a closure: captured values replace the leading dummy
 constant cells. -/
@@ -109,10 +109,10 @@ def callValue (σ : State) (fnVal : Val) (args : List Val)
           pushFrame σ code args cleanup pausedMode
       | some (.closure code captured) =>
           pushFrame σ (closureCode code captured) args cleanup pausedMode
-      | some (.opaque tag) =>
-          match tag with
-          | "prim:make-closure" => applyPrimOutcome σ (Prim.primMakeClosure σ args)
-          | _ => stuckOutcome (.unmodeledPrimitive tag)
+      | some (.opaqueVal tag) =>
+          if tag == "prim:make-closure" then
+            applyPrimOutcome σ (Prim.primMakeClosure σ args)
+          else stuckOutcome (.unmodeledPrimitive tag)
       | some _ => applyPrimOutcome σ (Prim.invalidFunction σ fnVal)
       | none => stuckOutcome (.badPointer p)
   | .sym id =>
@@ -281,6 +281,52 @@ def execPrimN (σ : State) (f : Frame) (n : Nat)
       let σ1 := setHead σ f'
       applyPrimOutcome σ1 (prim σ1 vals)
 
+/-- Build a list from `n` stack values and push it. -/
+def execListOp (σ : State) (pc : Nat) (f : Frame) (n : Nat) : StepResult :=
+  match popN f n with
+  | none => stuckOutcome (.stackUnderflow pc n f.stack.size)
+  | some (vals, f') =>
+      let (listVal, σ') := allocValList σ vals
+      .running (setHead σ' (f'.push listVal))
+
+def execFuncall (σ : State) (fn : Val) (args : List Val) : StepResult :=
+  match args with
+  | f :: as => callValue σ f as
+  | [] => applyPrimOutcome σ (Prim.wrongNumberArgs σ fn args.length)
+
+def execApply (σ : State) (fn : Val) (args : List Val) : StepResult :=
+  match args with
+  | f :: rest =>
+      match rest.getLast? with
+      | none => applyPrimOutcome σ (Prim.wrongNumberArgs σ fn args.length)
+      | some last =>
+          let pref := rest.dropLast
+          match last with
+          | .sym 0 => callValue σ f pref
+          | .ref p =>
+              match σ.heap[p]? with
+              | some (.cons _ _) =>
+                  match listElems? σ.heap last with
+                  | some es => callValue σ f (pref ++ es)
+                  | none => applyPrimOutcome σ (Prim.wrongType σ "listp" last)
+              | _ => applyPrimOutcome σ (Prim.wrongType σ "listp" last)
+          | _ => applyPrimOutcome σ (Prim.wrongType σ "listp" last)
+  | [] => applyPrimOutcome σ (Prim.wrongNumberArgs σ fn args.length)
+
+/-- Execute a call instruction once the function and actual arguments have
+been popped from the caller's stack. -/
+def execCall (σ : State) (fn : Val) (actualArgs : List Val) : StepResult :=
+  match fn with
+  | .sym id =>
+      match σ.syms.getFunctionCell? id with
+      | some (some _) => callValue σ fn actualArgs
+      | _ =>
+          match σ.syms.name? id with
+          | some "funcall" => execFuncall σ fn actualArgs
+          | some "apply" => execApply σ fn actualArgs
+          | _ => callValue σ fn actualArgs
+  | _ => callValue σ fn actualArgs
+
 /-- Execute one instruction in the head frame.  `f` already has its pc
 advanced past the instruction. -/
 def execInstr (σ : State) (pc : Nat) (f : Frame) : Instr → StepResult
@@ -374,44 +420,7 @@ def execInstr (σ : State) (pc : Nat) (f : Frame) : Instr → StepResult
       | none => stuckOutcome (.stackUnderflow pc (nargs + 1) f.stack.size)
       | some (vals, f') =>
           match vals with
-          | fn :: actualArgs =>
-              let σ1 := setHead σ f'
-              match fn with
-              | .sym id =>
-                  match σ1.syms.getFunctionCell? id with
-                  | some (some _) => callValue σ1 fn actualArgs
-                  | _ =>
-                      match σ1.syms.name? id with
-                      | some "funcall" =>
-                          match actualArgs with
-                          | f :: as => callValue σ1 f as
-                          | [] => applyPrimOutcome σ1
-                              (Prim.wrongNumberArgs σ1 fn actualArgs.length)
-                      | some "apply" =>
-                          match actualArgs with
-                          | f :: rest =>
-                              match rest.getLast? with
-                              | none => applyPrimOutcome σ1
-                                  (Prim.wrongNumberArgs σ1 fn actualArgs.length)
-                              | some last =>
-                                  let pref := rest.dropLast
-                                  match last with
-                                  | .sym 0 => callValue σ1 f pref
-                                  | .ref p =>
-                                      match σ1.heap[p]? with
-                                      | some (.cons _ _) =>
-                                          match listElems? σ1.heap last with
-                                          | some es => callValue σ1 f (pref ++ es)
-                                          | none => applyPrimOutcome σ1
-                                              (Prim.wrongType σ1 "listp" last)
-                                      | _ => applyPrimOutcome σ1
-                                          (Prim.wrongType σ1 "listp" last)
-                                  | _ => applyPrimOutcome σ1
-                                      (Prim.wrongType σ1 "listp" last)
-                          | [] => applyPrimOutcome σ1
-                              (Prim.wrongNumberArgs σ1 fn actualArgs.length)
-                      | _ => callValue σ1 fn actualArgs
-              | _ => callValue σ1 fn actualArgs
+          | fn :: actualArgs => execCall (setHead σ f') fn actualArgs
           | [] => stuckOutcome (.badFrame "empty call stack segment")
   | .switch =>
       match popN f 2 with
@@ -577,14 +586,6 @@ def execInstr (σ : State) (pc : Nat) (f : Frame) : Instr → StepResult
       let σ1 := setHead σ f
       .running { σ1 with mode := .unbind n }
   | .raw op name => stuckOutcome (.unmodeledOpcode pc op name)
-
-where
-  execListOp (σ : State) (pc : Nat) (f : Frame) (n : Nat) : StepResult :=
-    match popN f n with
-    | none => stuckOutcome (.stackUnderflow pc n f.stack.size)
-    | some (vals, f') =>
-        let (listVal, σ') := allocValList σ vals
-        .running (setHead σ' (f'.push listVal))
 
 /-- One machine transition. -/
 def step (σ : State) : StepResult :=

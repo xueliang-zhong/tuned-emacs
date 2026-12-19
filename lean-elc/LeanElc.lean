@@ -9,3 +9,5 @@ import LeanElc.Prim.Registry
 import LeanElc.Semantics.Step
 import LeanElc.Semantics.Run
 import LeanElc.Loader
+import LeanElc.WF.Check
+import LeanElc.WF.Sound

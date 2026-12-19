@@ -13,7 +13,7 @@ inductive Obj where
   | hash    (test : HashTest) (entries : List (Val × Val))
   | bcfn    (code : Code)
   | closure (code : Code) (captured : Array Val)
-  | opaque  (tag : String)
+  | opaqueVal (tag : String)
 deriving Repr
 
 abbrev Heap := Array Obj

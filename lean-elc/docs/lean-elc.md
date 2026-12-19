@@ -1,6 +1,6 @@
 # lean-elc：基于 Lean 4 的 Emacs Lisp 字节码验证体系
 
-状态：设计草案 v0.1（2026-12-19）
+状态：设计草案 v0.2（2026-12-19）：首要目标改为自动检查 `lean-elc check`
 所属：tuned-emacs
 相关项目：tuned-elisp-compile（源级优化器）、tuned-elisp-compiler v2（Lean 先行的字节码编译器）、elc→elc 二进制翻译器、marketscan
 
@@ -8,26 +8,51 @@
 
 ## 1. 目标
 
-lean-elc 的核心目标是：**证明已有的 Emacs Lisp 算法是正确的，证明对象是 Emacs 实际执行的字节码。**
+**最大的价值：`lisp/` 是唯一的事实来源。** lean-elc 直接读 Emacs 编译出的字节码，算法不在 Lean 里重写。Lisp 改了，重新导出、重新检查即可。需要与 Emacs 对齐的只有字节码解释器本身：写一次、测一次，所有函数共用。
 
-路线是 "decompilation into logic"：
+### 1.1 首要目标：`lean-elc check`
 
-1. 在 Lean 4 中定义 Emacs 31 字节码（ELC）的操作语义 `run_bc`。
-2. 把 `.elc` 中的字节码函数对象导入 Lean。
-3. 通过符号执行把字节码**提升（lift）**为 Lean 纯函数 `f`，同时**自动生成**定理 `run_bc code args = f args`。
-4. 在 Lean 中用自然的数学语言写规约，对 `f` 证明规约。
-5. 用差分测试持续校准语义模型，确保模型忠实于真实 Emacs。
+**自动检查 Emacs 实际执行的字节码，找出运行 Emacs 不容易发现的问题，并且不要求用户写规约。**
 
-由此得到的结论是：**Emacs 实际运行的那段字节码满足规约**。中间不需要信任 bytecomp、宏展开或任何优化器。
+```bash
+lean-elc check lisp/                      # 按通用规则扫描
+```
 
-### 1.1 次要目标（复用同一套基础设施）
+```bash
+lean-elc check --against HEAD~1 lisp/     # 与改动前的字节码比较
+```
+
+规约从已有的东西里来：
+
+| 规约来源 | 自动找什么 |
+|---|---|
+| 通用规则 | 什么输入会报错、死循环、改坏常量或参数 |
+| 改动前的版本 | 重写或性能优化之后，行为变了没有 |
+| 优化前的字节码 | tuned-elisp-compile、二进制翻译器有没有改错代码 |
+| docstring（后期） | 实现与说明不一致：agent 写规约，Lean 检查 |
+
+每个函数得到下面四种结论之一：
+
+| 结论 | 含义 |
+|---|---|
+| `finding` | 有问题。附具体输入，并且已在真实 Emacs 里复现 |
+| `proved` | 对 `EnvAssumption` 下的所有输入成立，Lean kernel 检查通过 |
+| `bounded-ok` | 循环展开 k 次以内没有发现问题，**不是证明** |
+| `unknown` | 超时、超出模型（`stuck`）或复现失败，写明原因 |
+
+任意程序无法全部自动判定。目标是让 `bounded-ok` 和 `unknown` 的比例持续下降，并在每次报告里给出这个比例。
+
+### 1.2 长期目标：证明手写算法
+
+对少数值得的算法走 "decompilation into logic"：把字节码**提升（lift）**为 Lean 纯函数 `f`，自动生成定理 `run_bc code args = f args`，再在 Lean 里写规约并证明。结论直接落在 Emacs 执行的字节码上，不需要信任 bytecomp、宏展开或任何优化器。
+
+### 1.3 复用同一套基础设施
 
 - **结构安全验证**：跳转在界内、栈不下溢、栈深不超过声明的 maxdepth、常量下标合法。全自动、可判定。
-- **翻译验证（TV）**：对 tuned-elisp-compile 证明 `bytecomp(opt(src)) ≡ bytecomp(src)`；对二进制翻译器证明 `elc ≡ translate(elc)`。优化器本身不进入可信基。
 - **改写规则一次性证明**：字节码 peephole 规则 `A ⟶ B` 在任意上下文下保持语义。
 - **v2 编译器正确性的目标端语义**：v2 的定理 `eval e = run_bc (compile e)`，右半边就是本项目。
 
-### 1.2 非目标
+### 1.4 非目标
 
 - 不对完整 Elisp 源语言建立形式语义（宏层由 Emacs 自己展开）。
 - 第一阶段不建模 buffer、marker、文本属性、正则引擎、窗口、进程、文件 IO。这些作为不透明调用处理。
@@ -38,14 +63,15 @@ lean-elc 的核心目标是：**证明已有的 Emacs Lisp 算法是正确的，
 
 ## 2. 设计原则
 
-1. **语义写一次，证明面对纯函数。** ISA（这里是 ELC）的模型和程序验证分离。每个算法的证明者只看提升后的 Lean 函数，不碰栈机。
-2. **证明对象就是执行对象。** 输入是真实 `.elc`，不经过 pretty-printer，不经过手写翻译。
-3. **可信基最小且显式列出。** 见第 4 节。
-4. **模型由测试校准。** 语义模型是唯一不可证明的环节，用差分测试和 marketscan 语料大规模校准。
-5. **隐含假设显式化。** 函数没有被重定义、没有 advice、某个 special 变量的值，这些都写成定理的前提，不藏在模型里。
-6. **纯档优先。** 不涉及破坏性操作的算法走纯档，证明便宜；用到 `setcar`/`nconc`/hash table 的算法走 heap 档。
-7. **agent 写证明，人读结构。** 战术库和提升输出的设计以“可读”为第一目标：变量名尽量恢复，控制流还原为结构化递归。
-8. **配置最小化。** 一个 Lake 包、一个 Emacs 侧导出脚本、一个 CI 入口。
+1. **单一事实来源。** 任何函数都不手写 Lean 版本，提升出来的代码只能由工具生成。规约只描述输入和输出，不引用提升结果的内部结构，重写算法后规约原样可用，只需重新证明。
+2. **语义写一次，证明面对纯函数。** ISA（这里是 ELC）的模型和程序验证分离。每个算法的证明者只看提升后的 Lean 函数，不碰栈机。
+3. **证明对象就是执行对象。** 输入是真实 `.elc`，不经过 pretty-printer，不经过手写翻译。
+4. **可信基最小且显式列出。** 见第 4 节。
+5. **模型由测试校准。** 语义模型是唯一不可证明的环节，用差分测试和 marketscan 语料大规模校准。
+6. **隐含假设显式化。** 函数没有被重定义、没有 advice、某个 special 变量的值，这些都写成定理的前提，不藏在模型里。
+7. **纯档优先。** 不涉及破坏性操作的算法走纯档，证明便宜；用到 `setcar`/`nconc`/hash table 的算法走 heap 档。
+8. **agent 写证明，人读结构。** 战术库和提升输出的设计以“可读”为第一目标：变量名尽量恢复，控制流还原为结构化递归。
+9. **配置最小化。** 一个 Lake 包、一个 Emacs 侧导出脚本、一个 CI 入口。
 
 ---
 
@@ -73,13 +99,13 @@ lean-elc 的核心目标是：**证明已有的 Emacs Lisp 算法是正确的，
   L1  Semantics      LeanElc.Semantics   Val/Heap/Specpdl/State/step/run
   L2  Primitives     LeanElc.Prim        原语模型（分档）
   L6  Source view    LeanElc.Core        (可选) 展开后源码的核心形式嵌入
-  L8  TV             LeanElc.Equiv       字节码等价检查
+  L8  Check          LeanElc.Check       符号执行、通用规则、两份字节码比较
   L9  Oracle         LeanElc.Oracle      Lean 原生执行 run_bc，供差分测试
   ─────────────────────────────────────────────────────────────────────
   L0  Lean 4 kernel  (+ 可选的外部 SMT，仅作证书生成器，不进可信基)
 ```
 
-各层依赖关系：L1/L2 是一切的基础；L3–L5 是主流水线；L6、L8 是旁路；L9 贯穿全局用于校准。
+各层依赖关系：L1/L2 是一切的基础；主流水线是 L3 → L4 → L8（`lean-elc check`），L9 保证它建立在与 Emacs 一致的模型上；L5、L7 服务于手写算法的证明；L6 可选。
 
 ---
 
@@ -135,6 +161,7 @@ inductive Obj where
 
 要点：
 
+- **浮点**：Emacs 中浮点数是装箱对象，`(eq 1.5 (+ 1.0 0.5))` 为 `nil`。模型不能用位模式相等实现 `eq`：浮点要么放进堆里，要么 `eq` 结果按未指定处理。
 - **整数**：值层统一为 `Int`。`eq` 的语义分档：两边都在 fixnum 范围内时 `eq` ⇔ 数值相等；任一边是 bignum 时 `eq` 结果建模为**未指定**（由 oracle 选择），规约不得依赖它。`eql`/`equal` 对整数按数值比较。fixnum 范围是模型参数 `fixnumBits`，默认取 62 位（64 位平台）。
 - **字符串**：按字节序列加 multibyte 标志建模，足以覆盖 `string=`、`concat`、`substring` 的常见用法；字符级操作按需补。
 - **符号**：符号单元（value cell、function cell、plist）放在 `SymTable` 中，属于全局状态。
@@ -208,11 +235,11 @@ def run_bc (fuel : Nat) (code : Code) (args : List Val) (σ : State) : Outcome
 | 纯数据原语 | car、cdr、cons、list1–4、listN、nth、nthcdr、eq、memq、not、consp、symbolp、listp、stringp、integerp、numberp、null | M1 |
 | 整数算术 | add1、sub1、plus、diff、mult、quo、rem、negate、max、min、eqlsign、gtr、lss、leq、geq | M1 |
 | 调用 | call（Lisp→Lisp 压帧；→原语走 L2） | M1 |
-| 动态变量 | varref、varset、varbind、unbind | M2 |
-| 非局部退出 | pushcatch、pushconditioncase、pophandler | M2 |
-| 破坏性 | setcar、setcdr、nconc、aset、fset、put | M2（heap 档） |
-| 序列 | aref、length、elt、concat2–4、substring、equal、assq、member | M2 |
-| 编辑器相关 | point、goto-char、insert、char-after、save-excursion、current-buffer 等 | M5（先 opaque） |
+| 动态变量 | varref、varset、varbind、unbind | M1 |
+| 非局部退出 | pushcatch、pushconditioncase、pophandler | M1 |
+| 破坏性 | setcar、setcdr、nconc、aset、fset、put | M1（heap 档） |
+| 序列 | aref、length、elt、concat2–4、substring、equal、assq、member | M1 |
+| 编辑器相关 | point、goto-char、insert、char-after、save-excursion、current-buffer 等 | 后期（先 opaque） |
 
 ---
 
@@ -234,6 +261,10 @@ structure PrimEntry where
   impl?    : Option (State → List Val → Outcome)
   pure     : Bool          -- 不读写堆和全局状态，可在纯档使用
 ```
+
+**高阶原语**：`funcall`、`apply`、`mapcar`、`mapc`、`sort`、`maphash` 要回调 Lisp 函数，`State → List Val → Outcome` 这个接口表达不了。它们需要在机器状态里实现为可续行的步骤（压帧调用回调，返回后继续）。
+
+**不透明调用**必须声明它不会改动什么（堆的哪些部分、哪些变量和函数定义），否则调用之后无法得出任何结论。未建模的函数一律 `stuck`，不能当作 `void-function`。
 
 **优先级按 marketscan 统计决定**：对 tuned-emacs 的 `.emacs.d` 和 MELPA 样本统计字节码中 `call` 目标的频率，按频率从高到低建模。
 
@@ -393,31 +424,70 @@ theorem my_len_spec (h : isList σ.heap l xs) :
 
 ---
 
-## 13. L8：等价检查 / 翻译验证
+## 13. L8：`lean-elc check`（符号执行与自动检查）
 
-### 13.1 目标关系
+### 13.1 流水线
+
+```
+lean-elc check
+  ├─ 导出字节码（L3）
+  ├─ 结构检查（L4）
+  ├─ 符号执行：输入是符号值，条件跳转两边都走，循环展开 k 次
+  ├─ 在每条路径上检查通用规则，或与另一份字节码比较
+  ├─ 对可疑路径生成具体输入 → 在真实 Emacs 里复现
+  └─ 对没有问题且路径完整的函数生成证明
+```
+
+### 13.2 符号执行
+
+- 符号值带类型和形状约束（是否 cons、整数范围、列表结构）。分支不可达时剪掉。
+- 符号执行复用 `step` 的定义，不另写一套语义。`proved` 结论必须由 kernel 检查（proof-producing），所以符号执行器本身不进可信基。
+- 有循环时，展开 k 次只能得出 `bounded-ok`。能自动找到归纳不变式（或两个循环之间的对应关系）时，才能升级为 `proved`。
+- 未建模的 opcode 或原语使路径结论为 `unknown`，不得当作正常返回或 Lisp signal。
+
+### 13.3 通用规则（不用写规约）
+
+| 规则 | 抓什么 |
+|---|---|
+| signal | 某类输入使函数抛出 Lisp 错误 |
+| 不终止 | 循环状态重复（如环形列表、下标不前进） |
+| 改常量 | `setcar`、`nconc`、`aset` 作用在常量向量里的对象上 |
+| 改参数 | 破坏性操作改到调用者传入的数据 |
+| 未指定行为 | 对浮点、bignum、字符串用 `eq` |
+
+任意类型的输入会让几乎每个函数都能报错，这种报告没有用。输入的类型前提按以下顺序取得：docstring 和 `declare` 的类型声明、仓库内调用点推断、用户标注。`finding` 里写明采用的前提。复现成功说明行为属实，是否属于 bug 由人判断；确认是有意为之的可以加入忽略表。
+
+### 13.4 比较两份字节码
+
+即翻译验证（TV）。用于“改动前 vs 改动后”和“优化前 vs 优化后”，旧的一份就是规约。
 
 ```lean
 def Refines (c₁ c₂ : Code) (A : EnvAssumption) : Prop :=
-  ∀ σ args, A.holds σ → WellFormed c₁ → WellFormed c₂ →
-    outcomeRel (run_bc · c₁ args σ) (run_bc · c₂ args σ)
+  WellFormed c₁ →
+    WellFormed c₂ ∧
+    ∀ σ args, A.holds σ → ¬ isStuck c₁ args σ →
+      outcomeRel (run_bc · c₁ args σ) (run_bc · c₂ args σ)
 ```
 
-`outcomeRel` 要求：返回值相等（堆按可达部分同构）、signal/throw 相同、不透明调用序列相同。若 c₁ 为 `stuck`，不对 c₂ 作要求（c₂ 可以比 c₁ 定义得更多）。
+`outcomeRel` 要求：返回值相等（堆按可达部分同构）、对全局状态和参数的修改相同、signal/throw 相同、不透明调用序列相同。
 
-### 13.2 检查策略（由便宜到昂贵）
+- `WellFormed c₂` 是结论而不是前提：优化器生成坏字节码必须让检查失败。
+- c₁ 为 `stuck` 的输入上什么都没有检查，结论记为 `unknown`，不能记为 `proved`。
 
-1. **双提升比较**：两边各自提升为 Lean 函数，`simp` 规范化后若语法相等，直接结束。tuned-elisp-compile 中大部分只改常量折叠、死代码的情况落在这里。
-2. **模拟关系**：两边 CFG 结构相近时，自动猜测循环头之间的对应关系和栈槽映射，生成模拟定理并由 kernel 检查。
-3. **内联展开**：c₂ 内联了 c₁ 中调用的函数 g 时，在 c₁ 一侧把 `call g` 用 g 的提升函数替换（前提 `EnvAssumption.fnDefs` 含 g 且 `noAdvice` 含 g），再比较。
-4. **有界检查**：前三步失败时，循环展开到 k 次做有界等价检查，只用于找反例，结论标记为 "bounded"，不当作证明。
-5. **agent 补证明**：对剩余情况生成证明目标，交给 agent 写不变式和证明。
+检查策略由便宜到昂贵：
 
-### 13.3 集成点
+1. **规范化比较**：两边符号执行的结果化简后语法相等。常量折叠、死代码删除大多落在这里。
+2. **模拟关系**：CFG 结构相近时，猜测循环头和栈槽的对应关系，生成模拟定理。
+3. **内联展开**：c₂ 内联了 c₁ 调用的 g 时，在 c₁ 一侧展开 g（前提 `EnvAssumption.fnDefs` 含 g 且 `noAdvice` 含 g）。
+4. **有界检查**：展开 k 次找反例，结论为 `finding` 或 `bounded-ok`。
+5. **agent 补证明**：对剩余情况生成证明目标。
 
-- tuned-elisp-compile：`tec-verify` 模式下，对每个被优化的函数导出 `bytecomp(src)` 和 `bytecomp(opt(src))` 两份，跑 TV。失败分为三类：反例（优化器 bug）、未完成（证明没找到）、超出模型（stuck）。
-- 二进制翻译器：对每个翻译后的函数直接跑 TV。
-- peephole 规则：规则 `A ⟶ B` 以字节码片段形式写在 Lean 中，证明 `∀ 上下文, Refines (ctx[A]) (ctx[B])`。证明一次，命中处不再逐实例检查。
+### 13.5 集成点
+
+- 日常开发：`--against <git-ref>` 比较改动过的函数。
+- tuned-elisp-compile：`tec-verify` 模式下比较 `bytecomp(src)` 和 `bytecomp(opt(src))`。
+- 二进制翻译器：对每个翻译后的函数直接比较。
+- peephole 规则：规则 `A ⟶ B` 在 Lean 中证明 `∀ 上下文, Refines (ctx[A]) (ctx[B])`。证明一次，命中处不再逐实例检查。
 
 ---
 
@@ -474,8 +544,10 @@ tuned-emacs/
       Spec/
         Abstraction.lean         -- isList, isSexp ...
         WP.lean  Tactics.lean
-      Equiv/
+      Check/
+        Symbolic.lean  Rules.lean  Report.lean
         Refines.lean  Sim.lean  Inline.lean  Bounded.lean
+        Main.lean                -- lean-elc 命令行入口
       Oracle/
         Main.lean                -- lean-elc-run 可执行程序
     gen/
@@ -497,6 +569,14 @@ tuned-emacs/
 
 ## 16. 工作流
 
+### 16.0 自动检查（主要用法）
+
+```
+1. lean-elc check [--against <git-ref>] <文件或目录>
+2. 看报告：finding（附复现命令）/ proved / bounded-ok / unknown，以及各类比例
+3. 修 bug，或把有意为之的行为加入忽略表
+```
+
 ### 16.1 证明一个已有算法
 
 ```
@@ -513,8 +593,8 @@ tuned-emacs/
 
 ```
 1. tec 在 verify 模式下编译，产出 foo.orig.elcj / foo.opt.elcj
-2. lake exe lean-elc-tv foo.orig.elcj foo.opt.elcj
-3. 结果：proved / bounded-ok / counterexample / unknown / out-of-model
+2. lean-elc check --compare foo.orig.elcj foo.opt.elcj
+3. 结果：finding / proved / bounded-ok / unknown
 ```
 
 ### 16.3 CI
@@ -527,15 +607,16 @@ tuned-emacs/
 
 ## 17. 里程碑
 
+顺序是：模型可信 → 符号执行 → `lean-elc check` → 提升器和手写证明。
+
 | 阶段 | 内容 | 完成标准 |
 |---|---|---|
 | M0 | 导出器、加载器、round-trip；opcode 表生成 | marketscan 语料中全部字节码函数可 round-trip |
-| M1 | 纯档语义（栈、控制流、列表、整数、call）；oracle；opcode 单元测试 | 纯档 opcode 差分测试零差异；能执行 `my-len`、`assq` 类函数 |
-| M2 | 动态变量、catch/condition-case/unwind；heap 档 opcode；常用原语 | `.emacs.d` 语料中可完整执行比例达到设定目标；回卷语义差分零差异 |
-| M3 | 结构验证器 + 可靠性证明；提升器（fuel 模式）；第一批算法证明 | 3–5 个真实工具函数完成规约证明；tuned-elisp-compile 输出全部通过 WF 检查 |
-| M4 | 提升器良基模式；WP 程序逻辑；heap 档分离式引理 | tuned-elisp-compile 中一个完整 rewrite pass 完成规约证明 |
-| M5 | TV（双提升、模拟、内联展开、有界）；接入 tec verify 模式 | tec 编译 `.emacs.d` 时逐函数 TV，报告 proved/unknown/反例 |
-| M6 | 源级视图 L6；与 v2 对接 | v2 的第一个 pass 以 `Core.eval` 和 `run_bc` 陈述并证明正确性 |
+| M1 | 补齐模型（含高阶原语、未建模即 `stuck`）；oracle；差分测试 | 差分测试零差异；`lisp/` 纯函数中可完整执行的比例达到设定目标 |
+| M2 | 符号执行（分支、有界循环）；结构验证器 | 能列出 `--find`、`my-len` 类函数的路径，每条路径的样例输入在 Emacs 里结果一致 |
+| M3 | `lean-elc check`：两份字节码比较、通用规则、复现、报告 | 对一次真实的性能重写和 tuned-elisp-compile 的输出给出报告；注入的错误能被抓到 |
+| M4 | 提升器、WP 程序逻辑、手写算法证明；循环不变式回馈给 check | 3–5 个真实函数完成规约证明；`bounded-ok` 比例下降 |
+| M5 | 源级视图 L6；与 v2 对接 | v2 的第一个 pass 以 `Core.eval` 和 `run_bc` 陈述并证明正确性 |
 
 ---
 
@@ -552,6 +633,8 @@ tuned-emacs/
 | 证明工程量 | 进度 | agent 生成证明；战术库沉淀常见模式；先挑高价值、纯档的目标 |
 | `eq` 对 bignum、浮点的未指定行为 | 模型分歧 | 显式建模为未指定，规约不得依赖；oracle 以 Emacs 实际结果为准 |
 | 栈深与 max-lisp-eval-depth | 证明成立但真实运行溢出 | `evalDepth` 进入状态；规约可选择性要求深度上界 |
+| 符号执行路径爆炸 | 大量函数停在 `unknown` | 分支剪枝、被调函数摘要、展开次数可配；报告公开各类结论比例 |
+| 通用规则误报过多 | 报告没人看 | 输入前提推断；只报复现成功的；忽略表 |
 
 ---
 

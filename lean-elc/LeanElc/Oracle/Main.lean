@@ -1,4 +1,5 @@
 import LeanElc.Loader
+import LeanElc.WF.Check
 
 open LeanElc
 
@@ -80,6 +81,20 @@ def main (args : List String) : IO UInt32 := do
       | .ok lf =>
           IO.FS.writeFile outPath (Loader.writeElcj lf)
           pure 0
+  | ["wf", programPath] =>
+      let programText ← IO.FS.readFile programPath
+      match Loader.loadElcjString programText with
+      | .error e => IO.eprintln s!"load error: {e}"; pure 1
+      | .ok lf =>
+          let mut ok := true
+          for f in lf.functions do
+            match WF.checkWF f.code with
+            | .ok info =>
+                IO.println s!"wf {f.name} ok instrs={info.instrs.length}"
+            | .error e =>
+                IO.println s!"wf {f.name} FAIL {repr e}"
+                ok := false
+          pure (if ok then 0 else 1)
   | [programPath, casesPath] =>
       let programText ← IO.FS.readFile programPath
       match Loader.loadElcjString programText with

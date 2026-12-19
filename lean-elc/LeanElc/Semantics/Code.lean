@@ -60,6 +60,7 @@ inductive StuckReason where
   | badVarInstruction (pc : Nat) (idx : Nat)
   | unmodeledOpcode (pc op : Nat) (name : String)
   | unmodeledPrimitive (name : String)
+  | primitiveStuck (why : StuckReason)
   | badFrame (why : String)
 deriving Repr
 
