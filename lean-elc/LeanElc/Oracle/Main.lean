@@ -73,6 +73,13 @@ open LeanElc LeanElc.Oracle
 
 def main (args : List String) : IO UInt32 := do
   match args with
+  | ["roundtrip", programPath, outPath] =>
+      let programText ← IO.FS.readFile programPath
+      match Loader.loadElcjString programText with
+      | .error e => IO.eprintln s!"load error: {e}"; pure 1
+      | .ok lf =>
+          IO.FS.writeFile outPath (Loader.writeElcj lf)
+          pure 0
   | [programPath, casesPath] =>
       let programText ← IO.FS.readFile programPath
       match Loader.loadElcjString programText with
@@ -89,5 +96,5 @@ def main (args : List String) : IO UInt32 := do
                     IO.println line
                   pure 0
   | _ =>
-      IO.eprintln "usage: lean-elc-run PROGRAM.elcj CASES.json"
+      IO.eprintln "usage: lean-elc-run PROGRAM.elcj CASES.json | roundtrip IN OUT"
       pure 1
