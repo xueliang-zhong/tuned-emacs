@@ -7,7 +7,6 @@ name = "LeanElc"
 
 [[lean_lib]]
 name = "Proofs"
-globs = ["LeanElc", "LeanElc.*"]
 
 [[lean_lib]]
 name = "gen"
