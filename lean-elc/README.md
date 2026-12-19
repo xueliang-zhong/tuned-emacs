@@ -16,7 +16,9 @@ The design document is in `docs/lean-elc.md`.
 - `LeanElc/Lift/` and `LeanElc/Spec/`: lifted-result relation, abstractions
   (`IsList`, `IsAlist`, `IsStringAt`) and weakest-precondition helpers.
 - `LeanElc/Equiv/`: translation-validation relation and bounded checker.
-- `Proofs/Examples/`: worked lifting/specification proofs (my-len, integer sum loops, and max2).
+- `Proofs/Examples/`: worked lifting/specification proofs (my-len, integer sum
+  loops, max2, and compiler-generated straight-line arithmetic functions
+  lifted automatically via `SymExec`).
 - `gen/Opcodes.lean`: opcode table generated from Emacs' `bytecomp.el` by
   `emacs/lean-elc-gen-opcodes.el`.
 - `emacs/lean-elc-export.el`: canonical `.elcj` exporter and round-trip
@@ -59,10 +61,16 @@ emacs --batch -l emacs/lean-elc-gen-opcodes.el
 - M3: decidable WF checker, `checkWF_sound` proven in Lean, and
   `wf_no_stack_stuck` single-step stack safety theorem; fuel-mode lift proofs
   for `my-len`, integer `sum`, and `max2` examples.
+- Fuel-mode symbolic straight-line lifter (`LeanElc/Lift/SymExec.lean`):
+  symbolic execution over stack/constant-free integer opcodes with a generic
+  simulation soundness theorem; compiled arithmetic functions in
+  `Proofs/Examples/Auto.lean` get `lift_ok` proofs automatically, and the
+  `auto` smoke corpus adds 15 differential cases.
 - L7/L8 foundations: `LResult`, `run_bc_rel`, heap list/string/alist
   abstractions, weakest-precondition helpers, `Refines` relation and bounded
   differential checker.
 
-Still future work: automatic generic lifter code generation from bytecode,
-full source-level `Core` view, separation logic for the heap tier, and
-integration with tuned-elisp-compile / compiler v2.
+Still future work: extending the symbolic lifter to constants, stack-set,
+comparisons/conditionals, loops and the heap tier; automatic Lean source
+emission from `.elcj`; full source-level `Core` view, separation logic for
+the heap tier, and integration with tuned-elisp-compile / compiler v2.
