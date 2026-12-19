@@ -1,5 +1,6 @@
 import LeanElc.Equiv.Rewrite
 import LeanElc.Equiv.ConstFold
+import LeanElc.Equiv.Pass
 
 open LeanElc
 
@@ -31,3 +32,6 @@ theorem constFold_boundedCheck_examples :
 
 example : Refines constFoldOrigCode constFoldOptCode {} :=
   constFold_peephole_refines {}
+
+example (r : RewriteRule) : Refines r.orig r.opt {} :=
+  RewriteRule.refines r {}

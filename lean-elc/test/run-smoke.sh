@@ -7,6 +7,7 @@ mkdir -p build/test
 lake build >/dev/null
 lake build lean-elc-run >/dev/null
 lake env lean test/check_rewrite.lean
+./.lake/build/bin/lean-elc-run tv
 echo "rewrite/const-fold TV checks passed"
 for suite in m1 m2 auto heap; do
   echo "== $suite =="

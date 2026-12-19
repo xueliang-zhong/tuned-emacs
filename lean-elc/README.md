@@ -41,6 +41,7 @@ sh test/run-smoke.sh
 .lake/build/bin/lean-elc-run PROGRAM.elcj CASES.json        # differential run
 .lake/build/bin/lean-elc-run roundtrip PROGRAM.elcj OUT.elcj
 .lake/build/bin/lean-elc-run wf PROGRAM.elcj                # structural check
+.lake/build/bin/lean-elc-run tv                            # parameterized TV checks
 ```
 
 Regenerate the opcode table from the installed Emacs source:
@@ -87,8 +88,12 @@ emacs --batch -l emacs/lean-elc-gen-opcodes.el
   `LeanElc/Equiv/ConstFold.lean` proves arithmetic constant folding
   `(+ 2 3) ⟶ 5` on compiled bytecode (`constFold_peephole_refines :
   Refines constFoldOrigCode constFoldOptCode A`, plus
-  `constFold_boundedCheck`). `test/check_rewrite.lean` exercises both TV
-  checks and runs in the smoke suite.
+  `constFold_boundedCheck`). `LeanElc/Equiv/Pass.lean` packages these into
+  the parameterized `RewriteRule` family (short-circuit `and`/`or` and
+  constant folding over `plus/diff/mult/max/min` with arbitrary integer
+  operands), with `RewriteRule.refines` covering every instance; the
+  `lean-elc-run tv` subcommand and `test/check_rewrite.lean` exercise the
+  resulting TV checks in the smoke suite.
 - L7/L8 foundations: `LResult`, `run_bc_rel`, heap list/string/alist
   abstractions, weakest-precondition helpers, `Refines` relation and bounded
   differential checker.
