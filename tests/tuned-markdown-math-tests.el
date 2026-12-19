@@ -86,6 +86,14 @@
                           (tuned-markdown-math--render
                            (substring source 0 15) t)))))
 
+(ert-deftest tuned-markdown-math-walks-a-script-once ()
+  "A script walked a second time does not leave its tokens to be read again."
+  (let ((at 0))
+    (dolist (edit (tuned-markdown-math--render
+                   "_\\begin{cases}_1&\\end{cases}^\\" nil))
+      (should (<= at (nth 0 edit) (nth 1 edit)))
+      (setq at (nth 1 edit)))))
+
 (ert-deftest tuned-markdown-math-takes-any-input ()
   "Broken formulas are walked to their end, with edits that do not overlap."
   (random "markdown-math-render")

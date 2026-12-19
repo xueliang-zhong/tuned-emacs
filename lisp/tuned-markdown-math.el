@@ -413,7 +413,9 @@ end or holds another environment."
           (setq tuned-markdown-math--edits
                 (append flat tuned-markdown-math--edits)))
          (t
-          (tuned-markdown-math--argument argument level "(" ")")))))
+          ;; Out of the script this walk may read further: a `cases' is
+          ;; taken whole there.
+          (setq rest (tuned-markdown-math--argument argument level "(" ")"))))))
     rest))
 
 (defun tuned-markdown-math--column (from to edits level)
