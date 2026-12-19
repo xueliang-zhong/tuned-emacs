@@ -1,5 +1,6 @@
 import LeanElc.Loader
 import LeanElc.WF.Check
+import LeanElc.Lift.CFG
 
 open LeanElc
 
@@ -81,6 +82,21 @@ def main (args : List String) : IO UInt32 := do
       | .ok lf =>
           IO.FS.writeFile outPath (Loader.writeElcj lf)
           pure 0
+  | ["cfg", programPath] =>
+      let programText ← IO.FS.readFile programPath
+      match Loader.loadElcjString programText with
+      | .error e => IO.eprintln s!"load error: {e}"; pure 1
+      | .ok lf =>
+          let mut ok := true
+          for f in lf.functions do
+            match CFG.build f.code with
+            | .error e =>
+                IO.println s!"cfg {f.name} FAIL {e}"
+                ok := false
+            | .ok g =>
+                let headers := CFG.loopHeaders g
+                IO.println s!"cfg {f.name} blocks={g.blocks.length} backEdges={g.backEdges.length} headers={headers}"
+          pure (if ok then 0 else 1)
   | ["wf", programPath] =>
       let programText ← IO.FS.readFile programPath
       match Loader.loadElcjString programText with

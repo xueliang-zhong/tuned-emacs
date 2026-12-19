@@ -17,3 +17,4 @@ import LeanElc.Spec.WP
 import LeanElc.Semantics.Env
 import LeanElc.Equiv.Refines
 import LeanElc.Equiv.Bounded
+import LeanElc.Lift.CFG
