@@ -957,4 +957,18 @@
 	 "tuned-markdown-math--next-line"
 	 "tuned-markdown-math--fontify")
 	:fingerprint
-	"4a8d0bf214d6f8d9ab16508c889ebf4bcd01e1839d54a3f49ebb845c7960852f"))
+	"4a8d0bf214d6f8d9ab16508c889ebf4bcd01e1839d54a3f49ebb845c7960852f")
+ (:lisp "tuned-markdown-math--aligned-layout" :lean
+	"Tuned.MarkdownMath.starts" :theorem
+	"Tuned.MarkdownMath.starts_apart" :spec
+	("Tuned.Spec.markdown_math_aligned_column_fits_its_cells"
+	 "Tuned.Spec.markdown_math_aligned_columns_apart"
+	 "Tuned.Spec.markdown_math_aligned_cell_in_column")
+	:level "diff" :deps
+	("tuned-markdown-math--aligned-layout"
+	 "tuned-markdown-math--column-widths"
+	 "tuned-markdown-math--merge-max"
+	 "tuned-markdown-math--starts" "tuned-markdown-math--gap"
+	 "tuned-markdown-math--cell-x")
+	:fingerprint
+	"43b5e0f3863d65eff06a083bcb5c651e41a3aa32aa19a62ab8786e84255d87db"))

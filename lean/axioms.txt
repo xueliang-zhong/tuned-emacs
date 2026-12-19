@@ -268,3 +268,6 @@ Tuned.Spec.markdown_math_infinity_not_narrower
 Tuned.Spec.markdown_math_arrow_clears_the_letters
 Tuned.Spec.markdown_math_org_only_inside_blocks
 Tuned.Spec.markdown_math_org_nearest_block_line
+Tuned.Spec.markdown_math_aligned_column_fits_its_cells
+Tuned.Spec.markdown_math_aligned_columns_apart
+Tuned.Spec.markdown_math_aligned_cell_in_column

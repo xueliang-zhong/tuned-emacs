@@ -30,6 +30,9 @@ the Lisp then changes only how a token is *shown*.
 * M12 Whether a line is inside such a block depends only on the nearest block
   line above it, so the Lisp needs one backward search, not a walk from the
   top of the buffer.
+* M13 In an `aligned` environment each column is as wide as its widest
+  cell, a column starts after the one before it ends, a right-aligned cell
+  ends where its column ends, and no cell leaves its column.
 * M6 Cutting a `cases` body into cells loses no token, and cuts only at `&`
   and `\\`.
 -/
@@ -527,5 +530,93 @@ theorem run_last (inside : Bool) (ls : List (List Char)) :
         unfold step
         cases h : kind l <;> simp_all
       rw [this]
+
+/-! ## The columns of `aligned` -/
+
+/-- Two rows of widths, column by column, the wider of each. -/
+def mergeMax : List Nat → List Nat → List Nat
+  | [], b => b
+  | a, [] => a
+  | x :: a, y :: b => max x y :: mergeMax a b
+
+theorem mergeMax_getD (a b : List Nat) (j : Nat) :
+    (mergeMax a b).getD j 0 = max (a.getD j 0) (b.getD j 0) := by
+  induction a generalizing b j with
+  | nil => simp [mergeMax]
+  | cons x a ih =>
+    cases b with
+    | nil => simp [mergeMax]
+    | cons y b =>
+      cases j with
+      | zero => simp [mergeMax]
+      | succ j => simp only [mergeMax, List.getD_cons_succ]; exact ih b j
+
+/-- The width of each column: the widest of its cells. -/
+def columnWidths (rows : List (List Nat)) : List Nat := rows.foldl mergeMax []
+
+theorem foldl_mergeMax_ge (rows : List (List Nat)) (acc : List Nat) (j : Nat) :
+    acc.getD j 0 ≤ (rows.foldl mergeMax acc).getD j 0 ∧
+      ∀ row ∈ rows, row.getD j 0 ≤ (rows.foldl mergeMax acc).getD j 0 := by
+  induction rows generalizing acc with
+  | nil => simp
+  | cons row rows ih =>
+    obtain ⟨h1, h2⟩ := ih (mergeMax acc row)
+    rw [mergeMax_getD] at h1
+    refine ⟨by simp only [List.foldl_cons]; omega, ?_⟩
+    intro r hr
+    simp only [List.foldl_cons]
+    rcases List.mem_cons.mp hr with rfl | hr
+    · omega
+    · exact h2 r hr
+
+/-- M13: no cell is wider than its column. -/
+theorem cell_le_column (rows : List (List Nat)) (row : List Nat) (h : row ∈ rows)
+    (j : Nat) : row.getD j 0 ≤ (columnWidths rows).getD j 0 :=
+  (foldl_mergeMax_ge rows [] j).2 row h
+
+/-- The space after column `i`: one column after a right-aligned one, so that
+`=` follows its left side, and three between pairs.  Widths are in tenths of
+a column. -/
+def gap (i : Nat) : Nat := if i % 2 = 0 then 10 else 30
+
+/-- Where each column starts, the first at `at`. -/
+def starts : List Nat → Nat → Nat → List Nat
+  | [], _, _ => []
+  | c :: cs, pos, i => pos :: starts cs (pos + c + gap i) (i + 1)
+
+theorem starts_length (cs : List Nat) (pos i : Nat) :
+    (starts cs pos i).length = cs.length := by
+  induction cs generalizing pos i with
+  | nil => simp [starts]
+  | cons c cs ih => simp [starts, ih]
+
+/-- M13: a column starts after the one before it ends. -/
+theorem starts_apart (cs : List Nat) (pos i j : Nat) (hj : j + 1 < cs.length) :
+    (starts cs pos i).getD j 0 + cs.getD j 0 + gap (i + j) =
+      (starts cs pos i).getD (j + 1) 0 := by
+  induction cs generalizing pos i j with
+  | nil => simp at hj
+  | cons c cs ih =>
+    cases cs with
+    | nil => simp at hj
+    | cons c' cs' =>
+      cases j with
+      | zero => simp [starts]
+      | succ j =>
+        have := ih (pos + c + gap i) (i + 1) j (by simp at hj ⊢; omega)
+        simp only [starts, List.getD_cons_succ] at this ⊢
+        rw [show i + (j + 1) = i + 1 + j by omega]
+        exact this
+
+/-- Where a cell of width `w` starts in column `j`, which starts at `s` and is
+`c` wide: even columns are right-aligned, odd ones left-aligned. -/
+def cellX (j s c w : Nat) : Nat := if j % 2 = 0 then s + c - w else s
+
+/-- M13: a cell stays in its column, and a right-aligned one ends with it. -/
+theorem cell_in_column (j s c w : Nat) (hw : w ≤ c) :
+    s ≤ cellX j s c w ∧ cellX j s c w + w ≤ s + c ∧
+      (j % 2 = 0 → cellX j s c w + w = s + c) := by
+  unfold cellX
+  split <;> omega
 
 end Tuned.MarkdownMath

@@ -1249,6 +1249,19 @@ def renderOrgMarks (line : String) : String :=
   String.join ((Tuned.MarkdownMath.marks false ls).map bit) ++ ";" ++
     bit (ls.foldl Tuned.MarkdownMath.step false)
 
+/-- Rows of widths, `;` between rows and `,` between cells: the starts, the
+column widths, and each cell's start, row by row. -/
+def renderMathAligned (line : String) : String :=
+  let rows := (line.splitOn ";").map fun r =>
+    ((r.splitOn ",").filter (!·.isEmpty)).map String.toNat!
+  let widths := Tuned.MarkdownMath.columnWidths rows
+  let starts := Tuned.MarkdownMath.starts widths 0 0
+  let nums (xs : List Nat) := ",".intercalate (xs.map toString)
+  let cells := rows.map fun row =>
+    nums ((List.range row.length).zip row |>.map fun (j, w) =>
+      Tuned.MarkdownMath.cellX j (starts.getD j 0) (widths.getD j 0) w)
+  nums starts ++ "|" ++ nums widths ++ "|" ++ ";".intercalate cells
+
 end Tuned.Check
 
 open Tuned.Check
@@ -1383,6 +1396,7 @@ def main (args : List String) : IO Unit := do
   | "mathcolumn" => runLines text fun line => IO.println ("=" ++ renderMathColumn line)
   | "mathwidth" => runLines text fun line => IO.println ("=" ++ renderMathWidth line)
   | "mathvector" => runLines text fun line => IO.println ("=" ++ renderMathVector line)
+  | "mathaligned" => runLines text fun line => IO.println ("=" ++ renderMathAligned line)
   | "orgkind" => runLines text fun line => IO.println ("=" ++ renderOrgKind line)
   | "orgmarks" => runLines text fun line => IO.println ("=" ++ renderOrgMarks line)
   | "mathroot" => runLines text fun line => IO.println ("=" ++ renderMathRoot line)

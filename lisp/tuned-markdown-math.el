@@ -367,20 +367,29 @@ one inside braces does not cut."
       ;; A `\\\\' before the end starts no row.
       (nreverse (if (equal (car rows) '("")) (cdr rows) rows)))))
 
-(defun tuned-markdown-math--cases (tokens)
-  "Walk the `cases' environment at the head of TOKENS.
-Return the tokens after it, or nil, having done nothing, when it has no
-end or holds another environment."
+(defconst tuned-markdown-math--environments
+  '(("cases" . cases) ("aligned" . aligned) ("align" . aligned)
+    ("align*" . aligned))
+  "The environments drawn, and how.")
+
+(defun tuned-markdown-math--environment (tokens)
+  "Walk the environment at the head of TOKENS, one of `--environments'.
+Return the tokens after it, or nil, having done nothing, when it is not
+one of them, has no end or holds another environment."
   (let* ((body tuned-markdown-math--body)
          (start (car (car tokens)))
-         (open (+ start (length "\\begin{cases}")))
-         (close (string-search "\\end{cases}" body open)))
+         (name (and (eql (string-match "\\\\begin{\\([^}]*\\)}" body start) start)
+                    (match-string 1 body)))
+         (how (cdr (assoc name tuned-markdown-math--environments)))
+         (open (and how (match-end 0)))
+         (ending (format "\\end{%s}" name))
+         (close (and how (string-search ending body open))))
     (when (and close
                (not (string-search "\\begin{" (substring body open close))))
-      (let ((end (+ close (length "\\end{cases}"))))
+      (let ((end (+ close (length ending))))
         (push (list start end
-                    (list 'cases (tuned-markdown-math--rows
-                                  (substring body open close)))
+                    (list how (tuned-markdown-math--rows
+                               (substring body open close)))
                     nil)
               tuned-markdown-math--edits)
         (while (and tokens (< (car (car tokens)) end))
@@ -512,9 +521,7 @@ Where text can be raised, the two share one column.  Return the rest."
          (accent (assoc text tuned-markdown-math--accents)))
     (cond
      ((and (equal text "\\begin") (null level)
-           (string-prefix-p "\\begin{cases}"
-                            (substring tuned-markdown-math--body (car token)))
-           (setq accent (tuned-markdown-math--cases tokens)))
+           (setq accent (tuned-markdown-math--environment tokens)))
       (and (consp accent) accent))
      ((equal text "{")
       (tuned-markdown-math--group tokens level "" "" style))
@@ -794,6 +801,102 @@ ASCENT is that of the image; the colour and family are the formula's."
                                    (string-join (cdr row) "  ")))))
        rows "")))))
 
+;; The columns of `aligned', modelled in lean/Tuned/MarkdownMath.lean.
+;; Widths are in tenths of a column.
+
+(defun tuned-markdown-math--merge-max (a b)
+  "Return the rows of widths A and B merged, the wider of each column."
+  (cond ((null a) b)
+        ((null b) a)
+        (t (cons (max (car a) (car b))
+                 (tuned-markdown-math--merge-max (cdr a) (cdr b))))))
+
+(defun tuned-markdown-math--column-widths (rows)
+  "Return the width of each column of ROWS of widths: its widest cell."
+  (seq-reduce #'tuned-markdown-math--merge-max rows nil))
+
+(defun tuned-markdown-math--gap (i)
+  "Return the space after column I: a column after a right-aligned one."
+  (if (= (% i 2) 0) 10 30))
+
+(defun tuned-markdown-math--starts (widths)
+  "Return where each column of WIDTHS starts."
+  (let ((at 0) (i 0) starts)
+    (dolist (width widths)
+      (push at starts)
+      (setq at (+ at width (tuned-markdown-math--gap i))
+            i (1+ i)))
+    (nreverse starts)))
+
+(defun tuned-markdown-math--cell-x (j start width w)
+  "Return where a cell W wide starts in column J at START, WIDTH wide.
+Even columns are right-aligned, odd ones left-aligned."
+  (if (= (% j 2) 0) (- (+ start width) w) start))
+
+(defun tuned-markdown-math--aligned-layout (rows measure)
+  "Return the columns of ROWS of cells as (STARTS . WIDTHS).
+MEASURE gives the width of a cell in tenths of a column."
+  (let ((widths (tuned-markdown-math--column-widths
+                 (mapcar (lambda (row) (mapcar measure row)) rows))))
+    (cons (tuned-markdown-math--starts widths) widths)))
+
+(defun tuned-markdown-math--aligned-string (rows)
+  "Return ROWS of cells as lines with their columns aligned, for a terminal."
+  (pcase-let* ((measure (lambda (cell) (* 10 (string-width cell))))
+               (`(,starts . ,widths)
+                (tuned-markdown-math--aligned-layout rows measure)))
+    (concat
+     "\n"
+     (mapconcat
+      (lambda (row)
+        (let ((line "") (j 0))
+          (dolist (cell row)
+            (let ((x (/ (tuned-markdown-math--cell-x
+                         j (nth j starts) (nth j widths) (funcall measure cell))
+                        10)))
+              (setq line (concat (tuned-markdown-math--pad line x) cell)
+                    j (1+ j))))
+          (concat "  " (string-trim-right line))))
+      rows "\n")
+     "\n")))
+
+(defun tuned-markdown-math--aligned-image (rows)
+  "Return an image of ROWS of cells with their columns aligned.
+A right-aligned cell is drawn by its end, so the ends line up exactly."
+  (pcase-let* ((column (default-font-width))
+               (line (round (* 1.3 (default-font-height))))
+               (size (round (/ column 0.6)))
+               (`(,starts . ,widths)
+                (tuned-markdown-math--aligned-layout
+                 rows #'tuned-markdown-math--tenths))
+               ;; A column of this text is a column of the buffer; a wide
+               ;; character counts two, more than another font draws it.
+               (pixels (lambda (tenths)
+                         (+ column (tuned-markdown-math--cover 100 column tenths))))
+               (width (+ column (funcall pixels (+ (car (last starts))
+                                                    (car (last widths))))))
+               (height (* line (max 1 (length rows))))
+               (i -1))
+    (tuned-markdown-math--image
+     width height 'center size
+     (mapconcat
+      (lambda (row)
+        (setq i (1+ i))
+        (let ((baseline (+ (* i line) (round (* 0.68 line))))
+              (j -1))
+          (mapconcat
+           (lambda (cell)
+             (setq j (1+ j))
+             (let ((right (= (% j 2) 0)))
+               (format "<text x=\"%d\" y=\"%d\" text-anchor=\"%s\" xml:space=\"preserve\">%s</text>"
+                       (funcall pixels (if right
+                                           (+ (nth j starts) (nth j widths))
+                                         (nth j starts)))
+                       baseline (if right "end" "start")
+                       (tuned-markdown-math--xml cell))))
+           row "")))
+      rows ""))))
+
 (defun tuned-markdown-math--shown (shown level)
   "Return the display property that shows SHOWN at LEVEL."
   (cond
@@ -803,6 +906,10 @@ ASCENT is that of the image; the colour and family are the formula's."
     (if (and (display-graphic-p) (image-type-available-p 'svg))
         (tuned-markdown-math--cases-image (nth 1 shown))
       (tuned-markdown-math--cases-string (nth 1 shown))))
+   ((eq (car-safe shown) 'aligned)
+    (if (and (display-graphic-p) (image-type-available-p 'svg))
+        (tuned-markdown-math--aligned-image (nth 1 shown))
+      (tuned-markdown-math--aligned-string (nth 1 shown))))
    ((eq (car-safe shown) 'sqrt)
     (tuned-markdown-math--sqrt-image (nth 1 shown)))
    ((eq (car-safe shown) 'vector)

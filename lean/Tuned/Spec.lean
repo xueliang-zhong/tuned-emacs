@@ -1642,4 +1642,22 @@ theorem markdown_math_org_nearest_block_line (inside : Bool) (ls : List (List Ch
         (fun d => Tuned.MarkdownMath.kind d == .markdown)).getD inside :=
   Tuned.MarkdownMath.run_last inside ls
 
+theorem markdown_math_aligned_column_fits_its_cells (rows : List (List Nat))
+    (row : List Nat) (h : row ∈ rows) (j : Nat) :
+    row.getD j 0 ≤ (Tuned.MarkdownMath.columnWidths rows).getD j 0 :=
+  Tuned.MarkdownMath.cell_le_column rows row h j
+
+theorem markdown_math_aligned_columns_apart (cs : List Nat) (pos i j : Nat)
+    (hj : j + 1 < cs.length) :
+    (Tuned.MarkdownMath.starts cs pos i).getD j 0 + cs.getD j 0 +
+        Tuned.MarkdownMath.gap (i + j) =
+      (Tuned.MarkdownMath.starts cs pos i).getD (j + 1) 0 :=
+  Tuned.MarkdownMath.starts_apart cs pos i j hj
+
+theorem markdown_math_aligned_cell_in_column (j s c w : Nat) (hw : w ≤ c) :
+    s ≤ Tuned.MarkdownMath.cellX j s c w ∧
+      Tuned.MarkdownMath.cellX j s c w + w ≤ s + c ∧
+      (j % 2 = 0 → Tuned.MarkdownMath.cellX j s c w + w = s + c) :=
+  Tuned.MarkdownMath.cell_in_column j s c w hw
+
 end Tuned.Spec

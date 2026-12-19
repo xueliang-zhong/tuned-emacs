@@ -3371,5 +3371,33 @@ and name the same definitions."
                 expected))))
     (tuned-pure-model--compare "orgmarks" cases expected)))
 
+(ert-deftest tuned-pure-model-markdown-math-aligned ()
+  "The columns of `aligned' are laid out as in the model."
+  (tuned-pure-model--assert-source 'tuned-markdown-math)
+  (random "markdown-math-aligned")
+  (let (cases expected)
+    (dotimes (_ 600)
+      (let* ((rows (cl-loop repeat (1+ (random 5))
+                            collect (cl-loop repeat (1+ (random 5))
+                                             collect (* 5 (random 12)))))
+             (layout (tuned-markdown-math--aligned-layout rows #'identity))
+             (starts (car layout))
+             (widths (cdr layout))
+             (nums (lambda (xs) (mapconcat #'number-to-string xs ","))))
+        (push (mapconcat nums rows ";") cases)
+        (push (concat "=" (funcall nums starts) "|" (funcall nums widths) "|"
+                      (mapconcat
+                       (lambda (row)
+                         (let ((j -1))
+                           (funcall nums
+                                    (mapcar (lambda (w)
+                                              (setq j (1+ j))
+                                              (tuned-markdown-math--cell-x
+                                               j (nth j starts) (nth j widths) w))
+                                            row))))
+                       rows ";"))
+              expected)))
+    (tuned-pure-model--compare "mathaligned" cases expected)))
+
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

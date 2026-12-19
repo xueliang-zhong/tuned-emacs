@@ -143,10 +143,21 @@
               (setq n (1+ n))
               (forward-line 1))))))))
 
+(ert-deftest tuned-markdown-math-aligns-the-relations ()
+  "The `=' of each row of `aligned' stand in one column, the notes in another."
+  (let* ((source "\\begin{aligned} (a + b)^2 &= x && \\text{（定义）} \\\\ &= a^2 + 2ab && \\text{（律）} \\end{aligned}")
+         (edit (seq-find (lambda (e) (consp (nth 2 e)))
+                         (tuned-markdown-math--render source t))))
+    (should (equal (nth 2 edit)
+                   '(aligned (("(a + b)²" "= x" "" "（定义）")
+                              ("" "= a² + 2ab" "" "（律）")))))
+    (should (equal (tuned-markdown-math--aligned-string (nth 1 (nth 2 edit)))
+                   "\n  (a + b)² = x           （定义）\n           = a² + 2ab    （律）\n"))))
+
 (ert-deftest tuned-markdown-math-takes-any-input ()
   "Broken formulas are walked to their end, with edits that do not overlap."
   (random "markdown-math-render")
-  (let ((pieces ["\\begin{cases}" "\\end{cases}" "&" "\\\\" "\\frac" "\\vec" "\\sum" "\\hat" "\\text" "\\sqrt" "{" "}" "^" "_"
+  (let ((pieces ["\\begin{cases}" "\\end{cases}" "\\begin{aligned}" "\\end{aligned}" "&" "\\\\" "\\frac" "\\vec" "\\sum" "\\hat" "\\text" "\\sqrt" "{" "}" "^" "_"
                  "a" "1" " " "\\"]))
     (dotimes (_ 2000)
       (let (parts)
