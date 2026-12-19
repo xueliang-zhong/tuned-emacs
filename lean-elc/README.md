@@ -99,6 +99,12 @@ emacs --batch -l emacs/lean-elc-gen-opcodes.el
   (retargeting no PCs), proves the primitive refinement rule and wires a
   reusable bounded contextual check into `lean-elc-run tv` and a real
   compiled straight-line context fixture.
+- M6 foundation: `LeanElc/Core.lean` defines a minimal closed source-level
+  `Core.Expr` language with arithmetic/big-step semantics `Core.Expr.eval`,
+  its bytecode compiler `compileCode`, and proves
+  `compile_correct_run : run_bc (compileSteps e + 1) (compileCode e) [] σ =
+  .ret (.int e.eval) (coreFinalState σ)` for every expression;
+  `test/check_core.lean` is run in the smoke suite.
 - L7/L8 foundations: `LResult`, `run_bc_rel`, heap list/string/alist
   abstractions, weakest-precondition helpers, `Refines` relation and bounded
   differential checker.

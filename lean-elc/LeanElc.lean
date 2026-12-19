@@ -24,3 +24,4 @@ import LeanElc.Equiv.Pass
 import LeanElc.Equiv.Context
 import LeanElc.Lift.CFG
 import LeanElc.Lift.SymExec
+import LeanElc.Core

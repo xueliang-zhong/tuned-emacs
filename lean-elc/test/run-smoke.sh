@@ -9,6 +9,8 @@ lake build lean-elc-run >/dev/null
 lake env lean test/check_rewrite.lean
 ./.lake/build/bin/lean-elc-run tv
 echo "rewrite/const-fold TV checks passed"
+lake env lean test/check_core.lean
+echo "Core compile/semantics check passed"
 for suite in m1 m2 auto heap; do
   echo "== $suite =="
   emacs --batch -l emacs/lean-elc-export.el -- "test/corpus/$suite.el" -o "build/test/$suite.elcj"
