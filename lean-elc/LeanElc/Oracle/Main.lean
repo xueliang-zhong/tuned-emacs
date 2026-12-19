@@ -2,6 +2,7 @@ import LeanElc.Loader
 import LeanElc.WF.Check
 import LeanElc.Lift.CFG
 import LeanElc.Equiv.Pass
+import LeanElc.Equiv.Context
 
 open LeanElc
 
@@ -119,6 +120,12 @@ def main (args : List String) : IO UInt32 := do
         IO.println s!"tv {RewriteRule.name r} {if b then "ok" else "FAIL"}"
         if !b then
           ok := false
+      let (rwOpt, changed) := applyAdd1NegatePass rwContextOrigCode
+      let b := changed &&
+        boundedCheckMany rwContextOrigCode rwOpt rwContextInputs ({} : State) 32
+      IO.println s!"tv-context add1-negate-context {if b then "ok" else "FAIL"}"
+      if !b then
+        ok := false
       pure (if ok then 0 else 1)
   | [programPath, casesPath] =>
       let programText ← IO.FS.readFile programPath

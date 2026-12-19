@@ -93,7 +93,12 @@ emacs --batch -l emacs/lean-elc-gen-opcodes.el
   constant folding over `plus/diff/mult/max/min` with arbitrary integer
   operands), with `RewriteRule.refines` covering every instance; the
   `lean-elc-run tv` subcommand and `test/check_rewrite.lean` exercise the
-  resulting TV checks in the smoke suite.
+  resulting TV checks in the smoke suite. `LeanElc/Equiv/Context.lean`
+  replaces the same-length algebraic rule `add1; negate ⟶ negate; sub1`
+  at any safe instruction boundary of an arbitrary bytecode context
+  (retargeting no PCs), proves the primitive refinement rule and wires a
+  reusable bounded contextual check into `lean-elc-run tv` and a real
+  compiled straight-line context fixture.
 - L7/L8 foundations: `LResult`, `run_bc_rel`, heap list/string/alist
   abstractions, weakest-precondition helpers, `Refines` relation and bounded
   differential checker.

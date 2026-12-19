@@ -1,6 +1,7 @@
 import LeanElc.Equiv.Rewrite
 import LeanElc.Equiv.ConstFold
 import LeanElc.Equiv.Pass
+import LeanElc.Equiv.Context
 
 open LeanElc
 
@@ -35,3 +36,6 @@ example : Refines constFoldOrigCode constFoldOptCode {} :=
 
 example (r : RewriteRule) : Refines r.orig r.opt {} :=
   RewriteRule.refines r {}
+
+example : (applyAdd1NegatePass rwContextOrigCode).2 = true := by
+  decide

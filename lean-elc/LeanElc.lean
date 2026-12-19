@@ -21,5 +21,6 @@ import LeanElc.Equiv.Bounded
 import LeanElc.Equiv.Rewrite
 import LeanElc.Equiv.ConstFold
 import LeanElc.Equiv.Pass
+import LeanElc.Equiv.Context
 import LeanElc.Lift.CFG
 import LeanElc.Lift.SymExec
