@@ -49,6 +49,7 @@ import Tuned.LeanDocNav
 import Tuned.LeanDocFill
 import Tuned.LeanDocPrefetch
 import Tuned.LeanDocWeb
+import Tuned.LeanDocHover
 import Tuned.MarkdownMath
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
@@ -573,6 +574,46 @@ theorem lean_doc_web_shown_stays_a_prefix (index : Release → String → Option
     (s : State) (es : List Event) (t : Target) :
     ∃ rest, shown index (es.foldl (step index) s) t = shown index s t ++ rest :=
   Tuned.LeanDocWeb.shown_stays_a_prefix index s es t
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_summary_sentence (limit : Nat) (cs : List Char) (n : Nat)
+    (h : firstEnd false cs = some n) (hn : n ≤ limit) :
+    summary limit cs = cs.take n ∧
+      (summary limit cs).getLast? = some '.' ∧
+      ticks (summary limit cs) % 2 = 0 :=
+  Tuned.LeanDocHover.summary_sentence limit cs n h hn
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_summary_short (limit : Nat) (cs : List Char) :
+    (summary limit cs).length ≤ limit + 1 ∧
+      ((∃ n, n ≤ limit ∧ summary limit cs = cs.take n) ∨
+        summary limit cs = cs.take limit ++ ['…']) :=
+  Tuned.LeanDocHover.summary_short limit cs
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_run_ok (es : List Event) : Ok (run es) :=
+  Tuned.LeanDocHover.run_ok es
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_leave_hides (s : State) : (step s .leave).shown = none :=
+  Tuned.LeanDocHover.leave_hides s
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_stale_rest_does_nothing (s : State) (g : Nat)
+    (span : Option Span) (h : g ≠ s.gen) : step s (.rest g span) = s :=
+  Tuned.LeanDocHover.stale_rest_does_nothing s g span h
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_rest_shows (s : State) (sp : Span) (hok : s.ok = true)
+    (hn : s.shown = none) (hin : inside s.pos sp = true) :
+    (step s (.rest s.gen (some sp))).shown = some sp :=
+  Tuned.LeanDocHover.rest_shows s sp hok hn hin
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_move_inside_keeps (s : State) (p : Nat) (sp : Span)
+    (h : s.shown = some sp) (hp : inside p sp = true) :
+    (step s (.move p true)).shown = some sp :=
+  Tuned.LeanDocHover.move_inside_keeps s p sp h hp
 
 open Tuned.TagbarFlatten in
 theorem tagbar_new_is_in_order (index : List Entry) : newFlat index = inOrder index :=

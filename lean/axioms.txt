@@ -231,6 +231,13 @@ Tuned.Spec.lean_doc_web_shown_is_url_or_root
 Tuned.Spec.lean_doc_web_press_opens_shown
 Tuned.Spec.lean_doc_web_answer_extends_shown
 Tuned.Spec.lean_doc_web_shown_stays_a_prefix
+Tuned.Spec.lean_doc_hover_summary_sentence
+Tuned.Spec.lean_doc_hover_summary_short
+Tuned.Spec.lean_doc_hover_run_ok
+Tuned.Spec.lean_doc_hover_leave_hides
+Tuned.Spec.lean_doc_hover_stale_rest_does_nothing
+Tuned.Spec.lean_doc_hover_rest_shows
+Tuned.Spec.lean_doc_hover_move_inside_keeps
 Tuned.Spec.markdown_math_scan_keeps_the_text
 Tuned.Spec.markdown_math_closed_by_its_opener
 Tuned.Spec.markdown_math_money_is_not_a_formula

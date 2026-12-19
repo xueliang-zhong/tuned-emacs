@@ -3104,6 +3104,57 @@ and name the same definitions."
                 expected))))
     (tuned-pure-model--compare "leandocweb" cases expected)))
 
+(ert-deftest tuned-pure-model-lean-doc-summary ()
+  "The note of a paragraph is the model's."
+  (random "lean-doc-summary")
+  (let ((pieces ["a" "b" " " "." ". " "`" "x" "é" "…"])
+        cases expected)
+    (dotimes (_ 600)
+      (let ((limit (random 12))
+            (text (apply #'concat
+                         (cl-loop repeat (random 16)
+                                  collect (aref pieces (random (length pieces)))))))
+        (push (format "%d\t%s" limit text) cases)
+        (push (concat "=" (tuned-lean-doc--summary limit text)) expected)))
+    (tuned-pure-model--compare "leandocsummary" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-doc-hover ()
+  "The note under the cursor comes and goes as the model says."
+  (random "lean-doc-hover")
+  (let (cases expected)
+    (dotimes (_ 500)
+      (let (state words)
+        (dotimes (_ (1+ (random 14)))
+          (let* ((gen (or (plist-get state :gen) 0))
+                 (event
+                  (pcase (random 5)
+                    ((or 0 1) (list 'move (random 8) (zerop (random 4))))
+                    ((or 2 3)
+                     (let ((a (random 6)))
+                       (list 'rest
+                             ;; Mostly the current move, sometimes a stale one.
+                             (if (zerop (random 4)) (max 0 (1- gen)) gen)
+                             (and (> (random 5) 0)
+                                  (cons a (+ a 1 (random 3)))))))
+                    (_ (list 'leave)))))
+            (push (pcase event
+                    (`(move ,p ,ok) (format "m:%d:%d" p (if ok 1 0)))
+                    (`(rest ,g ,span)
+                     (if span (format "r:%d:%d:%d" g (car span) (cdr span))
+                       (format "r:%d:-" g)))
+                    (_ "l"))
+                  words)
+            (setq state (tuned-lean-doc--hover-step state event))))
+        (push (string-join (reverse words) " ") cases)
+        (let ((shown (plist-get state :shown)))
+          (push (format "%d;%d;%d;%s"
+                        (or (plist-get state :pos) 0)
+                        (or (plist-get state :gen) 0)
+                        (if (plist-get state :ok) 1 0)
+                        (if shown (format "%d-%d" (car shown) (cdr shown)) "-"))
+                expected))))
+    (tuned-pure-model--compare "leandochover" cases expected)))
+
 (ert-deftest tuned-pure-model-markdown-math-spans ()
   "Formulas are found where the model finds them."
   (tuned-pure-model--assert-source 'tuned-markdown-math)

@@ -368,5 +368,90 @@ Each process started is pushed on RUNS as its plist instead."
           (should (search-forward "Term have." nil t))
           (should (search-forward (concat "Online manual: " root "  (") nil t)))))))
 
+(defmacro tuned-lean-doc-tests--hover (table &rest body)
+  "Run BODY in a Lean buffer whose toolchain has TABLE, or none if nil."
+  (declare (indent 1))
+  `(tuned-lean-doc-tests--with runs
+     (cl-letf (((symbol-function 'tuned-lean-doc--installed-prefix)
+                (lambda (_) "/h/tc")))
+       (when ,table
+         (with-temp-file (tuned-lean-doc--file "/h/tc") (insert ,table)))
+       (with-temp-buffer
+         (insert "theorem t : True := by\n  cases h <;> simp\n")
+         (tuned-lean-mode)
+         ,@body
+         ;; Resting the cursor never runs a program.
+         (should-not runs)))))
+
+(defconst tuned-lean-doc-tests--cases
+  (concat "[\"tactic\",\"cases\",\"Tac.cases\","
+          "\"Splits `x. y` into\\ncases. More here.\\n\\nOther.\"]\n")
+  "A table with one documented tactic.")
+
+(ert-deftest tuned-lean-doc-hover-reads-a-written-table ()
+  "The note is the first sentence of the entry, joined, about its word."
+  (tuned-lean-doc-tests--hover tuned-lean-doc-tests--cases
+    (goto-char (point-min))
+    (search-forward "cas")
+    (pcase-let ((`(,span ,token ,text) (tuned-lean-doc--hover-at)))
+      (should (equal (buffer-substring (car span) (cdr span)) "cases"))
+      (should (equal token "cases"))
+      (should (equal text "Splits `x. y` into cases.")))
+    (should (string-match-p "K: the full documentation"
+                            (tuned-lean-doc--hover-body "cases" "Splits.")))
+    ;; No note on a word with no documentation.
+    (search-forward "sim")
+    (should-not (tuned-lean-doc--hover-at))))
+
+(ert-deftest tuned-lean-doc-hover-without-a-table-says-nothing ()
+  "With no table written, nothing is shown and nothing is started."
+  (tuned-lean-doc-tests--hover nil
+    (goto-char (point-min))
+    (search-forward "cas")
+    (should-not (tuned-lean-doc--hover-at))))
+
+(ert-deftest tuned-lean-doc-hover-comes-and-goes ()
+  "A rest shows the note, a move off the word or an edit takes it away."
+  (tuned-lean-doc-tests--hover tuned-lean-doc-tests--cases
+    (let (shown hidden timers)
+      (cl-letf (((symbol-function 'tuned-lean-doc--hover-ok) (lambda () t))
+                ((symbol-function 'tuned-lean-doc--hover-show)
+                 (lambda (token _) (push token shown)))
+                ((symbol-function 'tuned-lean-doc--hover-hide)
+                 (lambda () (push t hidden)))
+                ((symbol-function 'run-with-idle-timer)
+                 (lambda (_ _ f &rest args) (push (cons f args) timers) 'timer))
+                ((symbol-function 'window-buffer) (lambda (&rest _) (current-buffer)))
+                ((symbol-function 'cancel-timer) #'ignore))
+        (let ((rest (lambda () (let ((timer (pop timers)))
+                                 (apply (car timer) (cdr timer))))))
+          (goto-char (point-min))
+          (search-forward "cas")
+          (tuned-lean-doc--hover-command)
+          (funcall rest)
+          (should (equal shown '("cases")))
+          ;; Inside the word: kept, and no new rest is waited for.
+          (forward-char 1)
+          (tuned-lean-doc--hover-command)
+          (should-not timers)
+          (should-not hidden)
+          ;; Off the word: gone.
+          (forward-char 3)
+          (tuned-lean-doc--hover-command)
+          (should (equal hidden '(t)))
+          ;; A rest overtaken by a move shows nothing.
+          (backward-char 3)
+          (tuned-lean-doc--hover-command)
+          (let ((stale (pop timers)))
+            (tuned-lean-doc--hover-command)
+            (apply (car stale) (cdr stale)))
+          (should (equal shown '("cases")))
+          (funcall rest)
+          (should (equal shown '("cases" "cases")))
+          ;; An edit takes it away.
+          (insert " ")
+          (tuned-lean-doc--hover-leave)
+          (should (equal hidden '(t t))))))))
+
 (provide 'tuned-lean-doc-tests)
 ;;; tuned-lean-doc-tests.el ends here

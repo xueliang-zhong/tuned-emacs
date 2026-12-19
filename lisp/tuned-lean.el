@@ -28,6 +28,7 @@
 
 (autoload 'tuned-lean-doc "tuned-lean-doc" nil t)
 (autoload 'tuned-lean-doc-prefetch "tuned-lean-doc")
+(autoload 'tuned-lean-doc-hover-mode "tuned-lean-doc" nil t)
 (defvar evil-lookup-func)
 
 (defgroup tuned-lean nil
@@ -39,6 +40,12 @@
   "Whether opening a Lean file writes the documentation table ahead.
 It is written once for each toolchain, when Emacs is idle, so that the
 first `K' does not wait."
+  :type 'boolean
+  :group 'tuned-lean)
+
+(defcustom tuned-lean-doc-hover t
+  "Whether resting the cursor on Lean syntax shows a short note on it.
+See `tuned-lean-doc-hover-mode'."
   :type 'boolean
   :group 'tuned-lean)
 
@@ -330,13 +337,16 @@ structure fields are not listed; they are not symbols at the top level."
 (define-derived-mode tuned-lean-mode prog-mode "Lean 4"
   "Major mode for editing Lean 4 source.
 This mode highlights the source; it starts no language server or build.
-`K' shows the documentation of the syntax at point.  The syntax table
+`K' shows the documentation of the syntax at point, and resting the
+cursor on it shows a short note.  The syntax table
 handles nested `/- ... -/' comments and `--' line comments.  Imenu lists the declarations in the buffer, grouped
 by kind."
   :syntax-table tuned-lean--syntax-table
   :group 'tuned-lean
   (setq-local evil-lookup-func #'tuned-lean-doc)
   (tuned-lean--prefetch-later)
+  (when (and tuned-lean-doc-hover (not noninteractive))
+    (tuned-lean-doc-hover-mode 1))
   (setq-local comment-start "--")
   (setq-local comment-start-skip "--+[ \t]*")
   (setq-local comment-end "")

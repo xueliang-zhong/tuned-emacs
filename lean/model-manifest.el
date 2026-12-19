@@ -801,6 +801,22 @@
 	 "tuned-lean-doc--site")
 	:fingerprint
 	"bde5cc985dd5824cbba197892d3b956151735eb60c2362435f7e45c19f735dff")
+ (:lisp "tuned-lean-doc--summary" :lean "Tuned.LeanDocHover.summary"
+	:theorem "Tuned.LeanDocHover.summary_sentence" :spec
+	("Tuned.Spec.lean_doc_hover_summary_sentence"
+	 "Tuned.Spec.lean_doc_hover_summary_short")
+	:level "diff" :deps ("tuned-lean-doc--summary") :fingerprint
+	"b69fa41ff4bb9a1b143a00e852a589d7eeb7838cc367022508e430f0607d299e")
+ (:lisp "tuned-lean-doc--hover-step" :lean "Tuned.LeanDocHover.step"
+	:theorem "Tuned.LeanDocHover.run_ok" :spec
+	("Tuned.Spec.lean_doc_hover_run_ok"
+	 "Tuned.Spec.lean_doc_hover_leave_hides"
+	 "Tuned.Spec.lean_doc_hover_stale_rest_does_nothing"
+	 "Tuned.Spec.lean_doc_hover_rest_shows"
+	 "Tuned.Spec.lean_doc_hover_move_inside_keeps")
+	:level "diff" :deps ("tuned-lean-doc--hover-step")
+	:fingerprint
+	"421fd83e706ee2731e599cc6f79a4773ae28012f0efeb28b5f9a08d175159b89")
  (:lisp "tuned-markdown-math--spans" :lean "Tuned.MarkdownMath.scan"
 	:theorem "Tuned.MarkdownMath.scan_chars" :spec
 	("Tuned.Spec.markdown_math_scan_keeps_the_text"

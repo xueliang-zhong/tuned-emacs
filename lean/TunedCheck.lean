@@ -41,6 +41,7 @@ import Tuned.LeanDocNav
 import Tuned.LeanDocFill
 import Tuned.LeanDocPrefetch
 import Tuned.LeanDocWeb
+import Tuned.LeanDocHover
 import Tuned.MarkdownMath
 import Tuned.InputMethod
 
@@ -671,6 +672,28 @@ def renderDocWeb (line : String) : String :=
      -- the address a page shows for each target
      String.intercalate ","
        (webTargets.map (Tuned.LeanDocWeb.shown webIndex s))]
+
+/-- A line is `LIMIT<tab>TEXT`. -/
+def renderDocSummary (line : String) : String :=
+  match line.splitOn "\t" with
+  | [n, text] =>
+      "=" ++ String.ofList (Tuned.LeanDocHover.summary n.toNat! text.toList)
+  | _ => "?"
+
+def parseHoverEvent (s : String) : Option Tuned.LeanDocHover.Event :=
+  match s.splitOn ":" with
+  | ["m", p, ok] => some (.move p.toNat! (ok == "1"))
+  | ["r", g, "-"] => some (.rest g.toNat! none)
+  | ["r", g, a, b] => some (.rest g.toNat! (some (a.toNat!, b.toNat!)))
+  | ["l"] => some .leave
+  | _ => none
+
+def renderDocHover (line : String) : String :=
+  let s := Tuned.LeanDocHover.run ((line.splitOn " ").filterMap parseHoverEvent)
+  let shown := match s.shown with
+    | some (a, b) => s!"{a}-{b}"
+    | none => "-"
+  s!"{s.pos};{s.gen};{if s.ok then 1 else 0};{shown}"
 
 /-- Tokens `(` and `)` open and close a section; a number is a tag. -/
 partial def parseEntries : List String →
@@ -1332,6 +1355,8 @@ def main (args : List String) : IO Unit := do
   | "leandocprefetch" =>
       runLines text fun line => IO.println (renderDocPrefetch line)
   | "leandocweb" => runLines text fun line => IO.println (renderDocWeb line)
+  | "leandocsummary" => runLines text fun line => IO.println (renderDocSummary line)
+  | "leandochover" => runLines text fun line => IO.println (renderDocHover line)
   | "mathspans" => runLines text fun line => IO.println ("=" ++ renderMathSpans line)
   | "mathcolumn" => runLines text fun line => IO.println ("=" ++ renderMathColumn line)
   | "mathwidth" => runLines text fun line => IO.println ("=" ++ renderMathWidth line)
