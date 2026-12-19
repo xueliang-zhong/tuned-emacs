@@ -817,6 +817,19 @@
 	:level "diff" :deps ("tuned-lean-doc--hover-step")
 	:fingerprint
 	"421fd83e706ee2731e599cc6f79a4773ae28012f0efeb28b5f9a08d175159b89")
+ (:lisp "tuned-lean--search-known" :lean "Tuned.LeanHighlight.colored"
+	:theorem "Tuned.LeanHighlight.colored_whole" :spec
+	("Tuned.Spec.lean_highlight_colored_whole"
+	 "Tuned.Spec.lean_highlight_colored_iff"
+	 "Tuned.Spec.lean_highlight_runs_alternate"
+	 "Tuned.Spec.lean_highlight_runs_flatten")
+	:level "diff" :deps
+	("tuned-lean--search-known" "tuned-lean--match-keyword"
+	 "tuned-lean--match-tactic" "tuned-lean--keyword-regexp"
+	 "tuned-lean--tactic-regexp" "tuned-lean--keywords"
+	 "tuned-lean--tactics")
+	:fingerprint
+	"9087720aee115c396505423cd4e36b288878fb2eb1b607d796e051f46d755921")
  (:lisp "tuned-markdown-math--spans" :lean "Tuned.MarkdownMath.scan"
 	:theorem "Tuned.MarkdownMath.scan_chars" :spec
 	("Tuned.Spec.markdown_math_scan_keeps_the_text"

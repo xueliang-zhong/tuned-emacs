@@ -3155,6 +3155,41 @@ and name the same definitions."
                 expected))))
     (tuned-pure-model--compare "leandochover" cases expected)))
 
+(ert-deftest tuned-pure-model-lean-highlight ()
+  "The words of a Lean line colored as keywords are the model's."
+  (random "lean-highlight")
+  (let ((pieces ["simp" "dsimp" "rename_i" "rename" "rfl" "rfl'" "exact"
+                 "at" "only" "using" "h" "hn" "x" "Eq" " " " " " " "." ";"
+                 "(" ")" "?" "_" "'"])
+        (known (append tuned-lean--keywords tuned-lean--tactics))
+        cases expected)
+    (dotimes (_ 600)
+      (let ((text (apply #'concat
+                         (cl-loop repeat (1+ (random 10))
+                                  collect (aref pieces (random (length pieces)))))))
+        ;; The known names the line could hold, for the model's `known'.
+        (push (format "%s\t%s"
+                      (string-join (seq-filter (lambda (w) (string-search w text))
+                                               known)
+                                   ",")
+                      text)
+              cases)
+        (push (with-temp-buffer
+                (insert text)
+                (tuned-lean-mode)
+                (font-lock-ensure)
+                (let ((pos (point-min)) words)
+                  (while (< pos (point-max))
+                    (let ((end (next-single-property-change pos 'face nil
+                                                            (point-max))))
+                      (when (eq (get-text-property pos 'face)
+                                'font-lock-keyword-face)
+                        (push (buffer-substring-no-properties pos end) words))
+                      (setq pos end)))
+                  (concat "=" (string-join (nreverse words) ","))))
+              expected)))
+    (tuned-pure-model--compare "leanhighlight" cases expected)))
+
 (ert-deftest tuned-pure-model-markdown-math-spans ()
   "Formulas are found where the model finds them."
   (tuned-pure-model--assert-source 'tuned-markdown-math)

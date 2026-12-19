@@ -42,6 +42,7 @@ import Tuned.LeanDocFill
 import Tuned.LeanDocPrefetch
 import Tuned.LeanDocWeb
 import Tuned.LeanDocHover
+import Tuned.LeanHighlight
 import Tuned.MarkdownMath
 import Tuned.InputMethod
 
@@ -694,6 +695,15 @@ def renderDocHover (line : String) : String :=
     | some (a, b) => s!"{a}-{b}"
     | none => "-"
   s!"{s.pos};{s.gen};{if s.ok then 1 else 0};{shown}"
+
+/-- A line is `KNOWN<tab>TEXT`, `KNOWN` the known names, comma separated. -/
+def renderHighlight (line : String) : String :=
+  match line.splitOn "\t" with
+  | [known, text] =>
+      let ks := (known.splitOn ",").map (·.toList)
+      let words := Tuned.LeanHighlight.colored (fun w => ks.contains w) text.toList
+      "=" ++ String.intercalate "," (words.map String.ofList)
+  | _ => "?"
 
 /-- Tokens `(` and `)` open and close a section; a number is a tag. -/
 partial def parseEntries : List String →
@@ -1357,6 +1367,7 @@ def main (args : List String) : IO Unit := do
   | "leandocweb" => runLines text fun line => IO.println (renderDocWeb line)
   | "leandocsummary" => runLines text fun line => IO.println (renderDocSummary line)
   | "leandochover" => runLines text fun line => IO.println (renderDocHover line)
+  | "leanhighlight" => runLines text fun line => IO.println (renderHighlight line)
   | "mathspans" => runLines text fun line => IO.println ("=" ++ renderMathSpans line)
   | "mathcolumn" => runLines text fun line => IO.println ("=" ++ renderMathColumn line)
   | "mathwidth" => runLines text fun line => IO.println ("=" ++ renderMathWidth line)

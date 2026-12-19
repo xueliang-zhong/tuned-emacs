@@ -50,6 +50,7 @@ import Tuned.LeanDocFill
 import Tuned.LeanDocPrefetch
 import Tuned.LeanDocWeb
 import Tuned.LeanDocHover
+import Tuned.LeanHighlight
 import Tuned.MarkdownMath
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
@@ -614,6 +615,26 @@ theorem lean_doc_hover_move_inside_keeps (s : State) (p : Nat) (sp : Span)
     (h : s.shown = some sp) (hp : inside p sp = true) :
     (step s (.move p true)).shown = some sp :=
   Tuned.LeanDocHover.move_inside_keeps s p sp h hp
+
+open Tuned.LeanHighlight in
+theorem lean_highlight_colored_whole (known : List Char → Bool) (cs w : List Char)
+    (h : w ∈ colored known cs) :
+    ∃ r ∈ runs cs, r = (true, w) ∧ w ≠ [] ∧ (∀ c ∈ w, nameChar c = true) :=
+  Tuned.LeanHighlight.colored_whole known cs w h
+
+open Tuned.LeanHighlight in
+theorem lean_highlight_colored_iff (known : List Char → Bool) (cs w : List Char)
+    (hr : (true, w) ∈ runs cs) : w ∈ colored known cs ↔ known w = true :=
+  Tuned.LeanHighlight.colored_iff known cs w hr
+
+open Tuned.LeanHighlight in
+theorem lean_highlight_runs_alternate (cs : List Char) : Alternate (runs cs) :=
+  Tuned.LeanHighlight.runs_alternate cs
+
+open Tuned.LeanHighlight in
+theorem lean_highlight_runs_flatten (cs : List Char) :
+    ((runs cs).map (·.2)).flatten = cs :=
+  Tuned.LeanHighlight.runs_flatten cs
 
 open Tuned.TagbarFlatten in
 theorem tagbar_new_is_in_order (index : List Entry) : newFlat index = inOrder index :=

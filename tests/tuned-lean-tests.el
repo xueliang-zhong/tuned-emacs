@@ -38,6 +38,24 @@
     (should (eq 'font-lock-keyword-face
                 (tuned-lean-tests--face "rfl" text)))))
 
+(ert-deftest tuned-lean-highlights-every-tactic-alike ()
+  "Tactics of one family, and the words inside them, share one color."
+  (let ((text (concat "theorem t : True := by\n  unfold f\n  dsimp only\n"
+                      "  rename_i hn\n  simp_all? at h\n  simpa using h\n"
+                      "  exact?\n  rfl'\n  induction n generalizing m\n")))
+    (dolist (word '("unfold" "dsimp" "only" "rename_i" "simp_all?" "at"
+                    "simpa" "using" "exact?" "rfl'" "induction"
+                    "generalizing"))
+      (should (equal (list word 'font-lock-keyword-face)
+                     (list word (tuned-lean-tests--face word text)))))))
+
+(ert-deftest tuned-lean-colors-only-whole-names ()
+  "A tactic name inside a longer name is not colored."
+  (let ((text "example := Eq.rfl\nexample := h.symm\nexample := simp.x\n"))
+    (should-not (tuned-lean-tests--face "rfl" text))
+    (should-not (tuned-lean-tests--face "symm" text))
+    (should-not (tuned-lean-tests--face "simp" text))))
+
 (ert-deftest tuned-lean-highlights-definition-names ()
   "The name after a declaration keyword is highlighted."
   (should (eq 'font-lock-function-name-face

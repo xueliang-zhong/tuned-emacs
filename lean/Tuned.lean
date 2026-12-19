@@ -30,6 +30,7 @@ import Tuned.LeanDocFill
 import Tuned.LeanDocPrefetch
 import Tuned.LeanDocWeb
 import Tuned.LeanDocHover
+import Tuned.LeanHighlight
 import Tuned.MarkdownMath
 import Tuned.DoctorVersion
 import Tuned.TagbarFlatten

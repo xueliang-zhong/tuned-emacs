@@ -19,6 +19,11 @@
 ;; Imenu, and so `tuned-tagbar', lists definitions, theorems, types,
 ;; namespaces, variables and macros, grouped by kind.  Declarations quoted
 ;; in comments or strings are skipped.
+;;
+;; Keywords and tactic names are colored alike, and only whole: the tactics
+;; are every one of Lean 4 core and the common ones of Mathlib, and the
+;; `rfl' of `Eq.rfl' is not a tactic.  lean/Tuned/LeanHighlight.lean proves
+;; that only a whole name is colored and that its color is its own.
 
 ;;; Code:
 
@@ -70,21 +75,64 @@ See `tuned-lean-doc-hover-mode'."
     "protected" "rec" "renaming" "return" "run_cmd" "scoped" "section"
     "set_option" "show" "structure" "suffices" "syntax" "termination_by"
     "then" "theorem" "universe" "universes" "unsafe" "using" "variable"
-    "variables" "where" "with" "without")
+    "variables" "where" "with" "without"
+    ;; Words inside tactics: `simp only', `rw ... at h', `generalizing'.
+    "at" "generalizing" "only")
   "Lean 4 keywords.")
 
 (defconst tuned-lean--tactics
-  '("aesop" "all_goals" "any_goals" "apply" "assumption" "by_cases"
-    "by_contra" "case" "cases" "constructor" "contradiction" "convert"
-    "decide" "done" "exact" "exact_mod_cast" "exfalso" "exists"
-    "fail_if_success" "field_simp" "first" "focus" "fold" "gcongr"
-    "haveI" "induction" "intro" "intros" "left" "linarith"
-    "native_decide" "next" "nlinarith" "norm_cast" "norm_num" "omega"
-    "obtain" "positivity" "push_neg" "rcases" "refine" "rename"
-    "repeat" "rfl" "right" "ring" "rw" "simp" "simp_all" "skip"
-    "slice_goal" "split" "subst" "tauto" "trace_state" "trivial" "try"
-    "unfold" "use")
-  "Common Lean 4 tactics, highlighted like keywords.")
+  '(;; Every tactic of Lean 4 core whose first token is a name, from the
+    ;; documentation table of v4.36.0 (`tuned-lean-doc'); `ident' is left
+    ;; out, it is the syntax of a bare name.
+    "ac_nf" "ac_nf0" "ac_rfl" "admit" "all_goals" "and_intros"
+    "any_goals" "apply" "apply?" "apply_assumption" "apply_ext_theorem"
+    "apply_mod_cast" "apply_rfl" "apply_rules" "array_get_dec"
+    "array_mem_dec" "as_aux_lemma" "assumption" "assumption_mod_cast"
+    "attempt_all" "attempt_all_par" "bv_check" "bv_decide" "bv_decide?"
+    "bv_normalize" "bv_omega" "by_cases" "calc" "case" "case'" "cases"
+    "cbv" "change" "classical" "clean_wf" "clear" "clear_value" "congr"
+    "constructor" "constructor!" "contradiction" "conv" "conv'" "cutsat"
+    "dbg_trace" "decide" "decide_cbv" "decreasing_tactic"
+    "decreasing_trivial" "decreasing_trivial_pre_omega"
+    "decreasing_with" "delta" "deriving_LawfulEq_tactic"
+    "deriving_LawfulEq_tactic_step" "deriving_ReflEq_tactic" "done"
+    "dsimp" "dsimp!" "dsimp?" "dsimp?!" "eq_refl" "erw" "exact" "exact?"
+    "exact_mod_cast" "exfalso" "exists" "expose_names" "ext" "ext1"
+    "extract_lets" "fail" "fail_if_success" "false_or_by_contra" "first"
+    "first_par" "focus" "fun_cases" "fun_induction" "funext"
+    "generalize" "get_elem_tactic" "get_elem_tactic_extensible"
+    "get_elem_tactic_trivial" "grind" "grind?" "grind_linarith"
+    "grind_norm" "grind_order" "grobner" "guard_expr" "guard_hyp"
+    "guard_target" "have" "have'" "haveI" "if" "impossible" "induction"
+    "infer_instance" "injection" "injections" "intro" "intros" "iterate"
+    "left" "let" "let'" "letI" "let_to_have" "lia" "lift_lets"
+    "massumption" "match" "mcases" "mclear" "mconstructor" "mdup"
+    "mexact" "mexfalso" "mexists" "mframe" "mhave" "mintro" "mleave"
+    "mleft" "mpure" "mpure_intro" "mrefine" "mrename_i" "mreplace"
+    "mrevert" "mright" "mspec" "mspec_no_bind" "mspec_no_simp"
+    "mspecialize" "mspecialize_pure" "mstart" "mstop" "mvcgen" "mvcgen?"
+    "mvcgen_trivial" "mvcgen_trivial_extensible" "native_decide" "next"
+    "nofun" "nomatch" "norm_cast" "norm_cast0" "obtain" "omega" "open"
+    "push_cast" "rcases" "refine" "refine'" "refine_lift" "refine_lift'"
+    "rename" "rename_i" "repeat" "repeat'" "repeat1'" "replace" "revert"
+    "rewrite" "rfl" "rfl'" "right" "rintro" "rotate_left" "rotate_right"
+    "run_tac" "rw" "rw?" "rw_mod_cast" "rwa" "set_option" "show"
+    "show_term" "simp" "simp!" "simp?" "simp?!" "simp_all" "simp_all!"
+    "simp_all?" "simp_all?!" "simp_all_arith" "simp_all_arith!"
+    "simp_arith" "simp_arith!" "simp_wf" "simpa" "simpa!" "simpa?"
+    "simpa?!" "sizeOf_list_dec" "skip" "sleep" "solve" "solve_by_elim"
+    "sorry" "specialize" "split" "stop" "subst" "subst_eqs" "subst_vars"
+    "suffices" "suggestions" "sym" "symm" "symm_saturate" "trace"
+    "trace_state" "trivial" "try" "try?" "try_suggestions" "unfold"
+    "unhygienic" "vcgen" "wait_for_unblock_async" "with_implicit"
+    "with_reducible" "with_reducible_and_instances" "with_unfolding_all"
+    "with_unfolding_none"
+    ;; Common ones of Mathlib.
+    "aesop" "by_contra" "convert" "field_simp" "fold" "gcongr"
+    "linarith" "nlinarith" "norm_num" "positivity" "push_neg" "ring"
+    "slice_goal" "tauto" "use")
+  "Lean 4 tactics, highlighted like keywords.
+A name is colored only whole, see `tuned-lean--search-known'.")
 
 (defconst tuned-lean--types
   '("Add" "Applicative" "Array" "BEq" "Bool" "Char" "Coe" "Decidable"
@@ -133,6 +181,27 @@ See `tuned-lean-doc-hover-mode'."
 (defconst tuned-lean--tactic-regexp
   (concat "\\<" (regexp-opt tuned-lean--tactics) "\\>")
   "Regexp matching a Lean 4 tactic.")
+
+(defun tuned-lean--search-known (regexp limit)
+  "Find the next whole name matched by REGEXP before LIMIT, for font-lock.
+REGEXP matches a word: `_', `?', `!' and `\='' are word characters of
+the mode, so `rename_i' and `simp_all?' are one word.  A word next to a
+dot is a part of a name such as `Eq.rfl', and is skipped.  Modelled by
+`Tuned.LeanHighlight.colored'."
+  (let (found)
+    (while (and (not found) (re-search-forward regexp limit t))
+      (unless (or (eq (char-before (match-beginning 0)) ?.)
+                  (eq (char-after (match-end 0)) ?.))
+        (setq found t)))
+    found))
+
+(defun tuned-lean--match-keyword (limit)
+  "Font-lock matcher of a whole keyword before LIMIT."
+  (tuned-lean--search-known tuned-lean--keyword-regexp limit))
+
+(defun tuned-lean--match-tactic (limit)
+  "Font-lock matcher of a whole tactic name before LIMIT."
+  (tuned-lean--search-known tuned-lean--tactic-regexp limit))
 
 (defconst tuned-lean--type-regexp
   (concat "\\<" (regexp-opt tuned-lean--types) "\\>")
@@ -199,8 +268,8 @@ The first group is the keyword and the second the name."
   `((,tuned-lean--attribute-regexp . font-lock-preprocessor-face)
     (,tuned-lean--hash-command-regexp (1 font-lock-preprocessor-face))
     (,tuned-lean--warning-regexp . font-lock-warning-face)
-    (,tuned-lean--keyword-regexp . font-lock-keyword-face)
-    (,tuned-lean--tactic-regexp . font-lock-keyword-face)
+    (tuned-lean--match-keyword . font-lock-keyword-face)
+    (tuned-lean--match-tactic . font-lock-keyword-face)
     (,tuned-lean--type-regexp . font-lock-type-face)
     (,tuned-lean--starred-type-regexp . font-lock-type-face)
     (,tuned-lean--number-regexp . font-lock-constant-face)
