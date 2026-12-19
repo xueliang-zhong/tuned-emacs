@@ -273,6 +273,14 @@ def execPrim3 (σ : State) (f : Frame) (prim : State → List Val → PrimOutcom
       let σ1 := setHead σ f'
       applyPrimOutcome σ1 (prim σ1 vals)
 
+def execPrimN (σ : State) (f : Frame) (n : Nat)
+    (prim : State → List Val → PrimOutcome) : StepResult :=
+  match popN f n with
+  | none => stuckOutcome (.stackUnderflow f.code.bytes.size n f.stack.size)
+  | some (vals, f') =>
+      let σ1 := setHead σ f'
+      applyPrimOutcome σ1 (prim σ1 vals)
+
 /-- Execute one instruction in the head frame.  `f` already has its pc
 advanced past the instruction. -/
 def execInstr (σ : State) (pc : Nat) (f : Frame) : Instr → StepResult
@@ -366,7 +374,44 @@ def execInstr (σ : State) (pc : Nat) (f : Frame) : Instr → StepResult
       | none => stuckOutcome (.stackUnderflow pc (nargs + 1) f.stack.size)
       | some (vals, f') =>
           match vals with
-          | fn :: actualArgs => callValue (setHead σ f') fn actualArgs
+          | fn :: actualArgs =>
+              let σ1 := setHead σ f'
+              match fn with
+              | .sym id =>
+                  match σ1.syms.getFunctionCell? id with
+                  | some (some _) => callValue σ1 fn actualArgs
+                  | _ =>
+                      match σ1.syms.name? id with
+                      | some "funcall" =>
+                          match actualArgs with
+                          | f :: as => callValue σ1 f as
+                          | [] => applyPrimOutcome σ1
+                              (Prim.wrongNumberArgs σ1 fn actualArgs.length)
+                      | some "apply" =>
+                          match actualArgs with
+                          | f :: rest =>
+                              match rest.getLast? with
+                              | none => applyPrimOutcome σ1
+                                  (Prim.wrongNumberArgs σ1 fn actualArgs.length)
+                              | some last =>
+                                  let pref := rest.dropLast
+                                  match last with
+                                  | .sym 0 => callValue σ1 f pref
+                                  | .ref p =>
+                                      match σ1.heap[p]? with
+                                      | some (.cons _ _) =>
+                                          match listElems? σ1.heap last with
+                                          | some es => callValue σ1 f (pref ++ es)
+                                          | none => applyPrimOutcome σ1
+                                              (Prim.wrongType σ1 "listp" last)
+                                      | _ => applyPrimOutcome σ1
+                                          (Prim.wrongType σ1 "listp" last)
+                                  | _ => applyPrimOutcome σ1
+                                      (Prim.wrongType σ1 "listp" last)
+                          | [] => applyPrimOutcome σ1
+                              (Prim.wrongNumberArgs σ1 fn actualArgs.length)
+                      | _ => callValue σ1 fn actualArgs
+              | _ => callValue σ1 fn actualArgs
           | [] => stuckOutcome (.badFrame "empty call stack segment")
   | .switch =>
       match popN f 2 with
@@ -452,6 +497,13 @@ def execInstr (σ : State) (pc : Nat) (f : Frame) : Instr → StepResult
   | .set => execPrim2 σ f Prim.primSet
   | .fset => execPrim2 σ f Prim.primFset
   | .get => execPrim2 σ f Prim.primGet
+  | .nreverse => execPrim1 σ f Prim.primNreverse
+  | .nconc => execPrim2 σ f Prim.primNconc
+  | .concat2 => execPrimN σ f 2 Prim.primConcat
+  | .concat3 => execPrimN σ f 3 Prim.primConcat
+  | .concat4 => execPrimN σ f 4 Prim.primConcat
+  | .concatN n => execPrimN σ f n Prim.primConcat
+  | .substring => execPrimN σ f 3 Prim.primSubstring
   | .pophandler =>
       match σ.specpdl with
       | .catch _ _ _ _ :: rest | .condition _ _ _ _ :: rest =>
@@ -525,7 +577,6 @@ def execInstr (σ : State) (pc : Nat) (f : Frame) : Instr → StepResult
       let σ1 := setHead σ f
       .running { σ1 with mode := .unbind n }
   | .raw op name => stuckOutcome (.unmodeledOpcode pc op name)
-  | _ => stuckOutcome (.unmodeledOpcode pc 0 "unimplemented instruction")
 
 where
   execListOp (σ : State) (pc : Nat) (f : Frame) (n : Nat) : StepResult :=

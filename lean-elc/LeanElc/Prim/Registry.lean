@@ -495,6 +495,178 @@ def primPut (σ : State) (args : List Val) : PrimOutcome :=
   | [s, _, _] => wrongType σ "symbolp" s
   | _ => .stuck (.unmodeledPrimitive "put")
 
+/-! ## Sequence construction and string operations -/
+
+def consListOnto (h : Heap) (xs : List Val) (tail : Val) : Val × Heap :=
+  let rec go (xs : List Val) (t : Val) (h : Heap) : Val × Heap :=
+    match xs with
+    | [] => (t, h)
+    | x :: rest =>
+        let (t', h') := go rest t h
+        let (p, h'') := h'.alloc (.cons x t')
+        (.ref p, h'')
+  go xs tail h
+
+def primAppend (σ : State) (args : List Val) : PrimOutcome :=
+  match args.reverse with
+  | [] => value .nil σ
+  | last :: prefixes =>
+      let rec go (pref : List Val) (tail : Val) (h : Heap) : PrimOutcome :=
+        match pref with
+        | [] => value tail { σ with heap := h }
+        | arg :: rest =>
+            match listElems? h arg with
+            | none => wrongType { σ with heap := h } "listp" arg
+            | some xs =>
+                let (tail', h') := consListOnto h xs tail
+                go rest tail' h'
+      go prefixes last σ.heap
+
+def primReverse (σ : State) (args : List Val) : PrimOutcome :=
+  match args with
+  | [l] =>
+      match listElems? σ.heap l with
+      | none => wrongType σ "listp" l
+      | some xs =>
+          let (v, h') := consListOnto σ.heap xs.reverse .nil
+          value v { σ with heap := h' }
+  | _ => .stuck (.unmodeledPrimitive "reverse")
+
+def primNreverse (σ : State) (args : List Val) : PrimOutcome :=
+  match args with
+  | [l] =>
+      if l.isNil then value .nil σ
+      else
+        let rec go (fuel : Nat) (cur : Val) (prev : Val) (h : Heap) : PrimOutcome :=
+          match fuel with
+          | 0 => .stuck (.badObject "nreverse cycle")
+          | fuel + 1 =>
+              match cur with
+              | .sym 0 => value prev { σ with heap := h }
+              | .ref p =>
+                  match h[p]? with
+                  | some (.cons a d) =>
+                      match h.set? p (.cons a prev) with
+                      | some h' => go fuel d (.ref p) h'
+                      | none => .stuck (.badPointer p)
+                  | _ => wrongType { σ with heap := h } "listp" l
+              | _ => wrongType { σ with heap := h } "listp" l
+        go 1000000 l .nil σ.heap
+  | _ => .stuck (.unmodeledPrimitive "nreverse")
+
+def nconcTwo (σ : State) (l1 l2 : Val) : PrimOutcome :=
+  if l1.isNil then value l2 σ
+  else
+    let rec findLast (fuel : Nat) (cur : Val) (h : Heap) : PrimOutcome :=
+      match fuel with
+      | 0 => .stuck (.badObject "nconc cycle")
+      | fuel + 1 =>
+          match cur with
+          | .ref p =>
+              match h[p]? with
+              | some (.cons a d) =>
+                  if d.isNil then
+                    match h.set? p (.cons a l2) with
+                    | some h' => value l1 { σ with heap := h' }
+                    | none => .stuck (.badPointer p)
+                  else
+                    match d with
+                    | .ref _ => findLast fuel d h
+                    | .sym 0 => value l1 { σ with heap := h }
+                    | _ => wrongType { σ with heap := h } "listp" l1
+              | _ => wrongType { σ with heap := h } "listp" l1
+          | _ => wrongType { σ with heap := h } "listp" l1
+    findLast 1000000 l1 σ.heap
+
+def primNconc (σ : State) (args : List Val) : PrimOutcome :=
+  match args with
+  | [] => value .nil σ
+  | [l] => value l σ
+  | l :: rest =>
+      let rec go (acc : Val) (rs : List Val) (σ : State) : PrimOutcome :=
+        match rs with
+        | [] => value acc σ
+        | x :: xs =>
+            match nconcTwo σ acc x with
+            | .value v σ' => go v xs σ'
+            | other => other
+      go l rest σ
+
+def concatBytes (σ : State) (args : List Val) : Except String (ByteArray × Bool) := do
+  let mut bytes : List UInt8 := []
+  let mut mb := false
+  for a in args do
+    match getObj? σ a with
+    | some (.str bs m) =>
+        bytes := bytes ++ bs.toList
+        if m then mb := true
+    | _ => throw "concat: non-string argument"
+  pure (ByteArray.mk bytes.toArray, mb)
+
+def primConcat (σ : State) (args : List Val) : PrimOutcome :=
+  if args.isEmpty then
+    let (p, h') := σ.heap.alloc (.str (ByteArray.mk #[]) false)
+    value (.ref p) { σ with heap := h' }
+  else
+    match concatBytes σ args with
+    | .ok (bs, mb) =>
+        let (p, h') := σ.heap.alloc (.str bs mb)
+        value (.ref p) { σ with heap := h' }
+    | .error _ =>
+        let allVecs := args.all (fun a => match getObj? σ a with
+          | some (.vec _) => true | _ => false)
+        if allVecs then
+          let elems := args.foldl (fun acc a => match getObj? σ a with
+            | some (.vec xs) => acc ++ xs.toList | _ => acc) []
+          let (p, h') := σ.heap.alloc (.vec elems.toArray)
+          value (.ref p) { σ with heap := h' }
+        else
+          match args with
+          | a :: _ => wrongType σ "sequencep" a
+          | [] => value .nil σ
+
+def stringCharOffsets (bs : ByteArray) : Array Nat :=
+  let rec go (i : Nat) (acc : Array Nat) : Array Nat :=
+    if i < bs.size then
+      let b := bs.data[i]!.toNat
+      if (b &&& 0xC0) == 0x80 then go (i+1) acc
+      else go (i+1) (acc.push i)
+    else acc.push bs.size
+  go 0 #[]
+
+def primSubstring3 (σ : State) (s : Val) (start : Int) (stopVal : Val) : PrimOutcome :=
+  match getObj? σ s with
+  | some (.str bs mb) =>
+      let lenVal : Int :=
+        if mb then Int.ofNat ((stringCharOffsets bs).size - 1)
+        else Int.ofNat bs.size
+      let start' := if start < 0 then lenVal + start else start
+      let end' := match stopVal with
+        | .nil => lenVal
+        | .int e => if e < 0 then lenVal + e else e
+        | _ => -1
+      if start' < 0 || end' < start' || end' > lenVal then
+        makeSignal σ "args-out-of-range" [s, .int start, stopVal]
+      else
+        let bstart : Nat :=
+          if mb then (stringCharOffsets bs)[start'.toNat]! else start'.toNat
+        let bend : Nat :=
+          if mb then (stringCharOffsets bs)[end'.toNat]! else end'.toNat
+        let slice := bs.data.extract bstart bend
+        let (p, h') := σ.heap.alloc (.str (ByteArray.mk slice) mb)
+        value (.ref p) { σ with heap := h' }
+  | _ => wrongType σ "stringp" s
+
+def primSubstring (σ : State) (args : List Val) : PrimOutcome :=
+  match args with
+  | [s, .int start] => primSubstring3 σ s start .nil
+  | [s, .int start, stopVal] => primSubstring3 σ s start stopVal
+  | [_, bad, _] =>
+      match bad with
+      | .int _ => .stuck (.unmodeledPrimitive "substring")
+      | _ => wrongType σ "integerp" bad
+  | _ => .stuck (.unmodeledPrimitive "substring")
+
 /-! ## Closures, throw/signal, errors -/
 
 def primMakeClosure (σ : State) (args : List Val) : PrimOutcome :=
@@ -703,6 +875,12 @@ def primRegistry : List PrimEntry :=
   , { name := "memq", minArgs := 2, maxArgs := some 2, tier := .modeled, pure := true, impl := Prim.primMemq }
   , { name := "member", minArgs := 2, maxArgs := some 2, tier := .modeled, pure := true, impl := Prim.primMember }
   , { name := "assq", minArgs := 2, maxArgs := some 2, tier := .modeled, pure := true, impl := Prim.primAssq }
+  , { name := "append", minArgs := 0, maxArgs := none, tier := .modeled, pure := true, impl := Prim.primAppend }
+  , { name := "reverse", minArgs := 1, maxArgs := some 1, tier := .modeled, pure := true, impl := Prim.primReverse }
+  , { name := "nreverse", minArgs := 1, maxArgs := some 1, tier := .modeled, pure := true, impl := Prim.primNreverse }
+  , { name := "nconc", minArgs := 0, maxArgs := none, tier := .modeled, pure := true, impl := Prim.primNconc }
+  , { name := "concat", minArgs := 0, maxArgs := none, tier := .modeled, pure := true, impl := Prim.primConcat }
+  , { name := "substring", minArgs := 2, maxArgs := some 3, tier := .modeled, pure := true, impl := Prim.primSubstring }
   , { name := "string=", minArgs := 2, maxArgs := some 2, tier := .modeled, pure := true, impl := Prim.primStringEq }
   , { name := "string<", minArgs := 2, maxArgs := some 2, tier := .modeled, pure := true, impl := Prim.primStringLt }
   , { name := "aref", minArgs := 2, maxArgs := some 2, tier := .modeled, pure := true, impl := Prim.primAref }
