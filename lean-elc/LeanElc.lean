@@ -19,5 +19,6 @@ import LeanElc.Semantics.Env
 import LeanElc.Equiv.Refines
 import LeanElc.Equiv.Bounded
 import LeanElc.Equiv.Rewrite
+import LeanElc.Equiv.ConstFold
 import LeanElc.Lift.CFG
 import LeanElc.Lift.SymExec

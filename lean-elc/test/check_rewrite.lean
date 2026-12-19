@@ -1,4 +1,5 @@
 import LeanElc.Equiv.Rewrite
+import LeanElc.Equiv.ConstFold
 
 open LeanElc
 
@@ -18,3 +19,15 @@ theorem rewrite_boundedCheck_examples :
   decide
 
 example : Refines andOrigCode andOptCode {} := and_peephole_refines {}
+
+/-- Constant-folding TV check on the zero-argument arithmetic bytecode. -/
+def constFoldInputs : List (List Val) := [[]]
+
+theorem constFold_boundedCheck_examples :
+    boundedCheckMany constFoldOrigCode constFoldOptCode constFoldInputs {} 4 = true := by
+  simp only [boundedCheckMany, constFoldInputs, List.all_cons, List.all_nil,
+    Bool.and_eq_true]
+  exact ⟨constFold_boundedCheck {} (by decide), trivial⟩
+
+example : Refines constFoldOrigCode constFoldOptCode {} :=
+  constFold_peephole_refines {}

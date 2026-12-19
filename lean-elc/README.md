@@ -83,8 +83,12 @@ emacs --batch -l emacs/lean-elc-gen-opcodes.el
 - TV/rewrite foundations: `LeanElc/Equiv/Rewrite.lean` proves the concrete
   peephole rule `dup; ret ⟶ ret` on the compiled two-argument `and`
   bytecode (`and_peephole_refines : Refines andOrigCode andOptCode A`) and a
-  bounded-checker agreement theorem (`and_peephole_boundedCheck`);
-  `test/check_rewrite.lean` exercises both and runs in the smoke suite.
+  bounded-checker agreement theorem (`and_peephole_boundedCheck`).
+  `LeanElc/Equiv/ConstFold.lean` proves arithmetic constant folding
+  `(+ 2 3) ⟶ 5` on compiled bytecode (`constFold_peephole_refines :
+  Refines constFoldOrigCode constFoldOptCode A`, plus
+  `constFold_boundedCheck`). `test/check_rewrite.lean` exercises both TV
+  checks and runs in the smoke suite.
 - L7/L8 foundations: `LResult`, `run_bc_rel`, heap list/string/alist
   abstractions, weakest-precondition helpers, `Refines` relation and bounded
   differential checker.
