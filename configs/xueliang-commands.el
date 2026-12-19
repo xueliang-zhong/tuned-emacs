@@ -347,9 +347,9 @@ See `tuned-panel-toggle-tool'; the + page only opens."
   (define-keymap :keymap global-map
     "<f3>"   #'counsel-imenu
     "<f4>"   #'evil-window-delete
-    "<f5>"   #'xueliang-eshell-popup  ; eshell panel on/off
-    "<f6>"   #'xueliang-dired-sidebar ; Dired panel on/off
-    "<f7>"   #'xueliang-tagbar        ; Tagbar-like imenu sidebar
+    "<f5>"   #'xueliang-eshell-popup   ; eshell panel on/off
+    "<f6>"   #'xueliang-dired-sidebar  ; dired panel on/off
+    "<f7>"   #'xueliang-tagbar         ; tagbar-like imenu sidebar
     "<f8>"   #'xueliang-scratch-toggle ; scratch on/off
     "<f9>"   #'tuned-home
     "<f10>"  #'xueliang-imenu-or-org-today
