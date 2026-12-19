@@ -699,30 +699,33 @@ behind it; the timestamp is when Emacs took the key, not when it was typed."
 (ert-deftest tuned-perf-trace-band-slices-never-overlap ()
   "Slices do not overlap; the hole between them is the idle time."
   (xlpt--with-recording directory
-    (tuned-perf-trace-start)
-    (let ((this-command 'xlpt--band-first))
-      (run-hooks 'pre-command-hook)
+    ;; A collection is a slice of its own, and one that happens to fall
+    ;; here is none of the two this test counts.
+    (let ((gc-cons-threshold most-positive-fixnum))
+      (tuned-perf-trace-start)
+      (let ((this-command 'xlpt--band-first))
+        (run-hooks 'pre-command-hook)
+        (accept-process-output nil 0.01)
+        (run-hooks 'post-command-hook))
       (accept-process-output nil 0.01)
-      (run-hooks 'post-command-hook))
-    (accept-process-output nil 0.01)
-    (let ((this-command 'xlpt--band-second))
-      (run-hooks 'pre-command-hook)
-      (run-hooks 'post-command-hook))
-    (accept-process-output nil 0.01)
-    (let* ((file (tuned-perf-trace-stop))
-           (bands (xlpt--band-of (xlpt--read file))))
-      (should (equal '("xlpt--band-first" "xlpt--band-second")
-                     (mapcar (lambda (event) (gethash "name" event)) bands)))
-      (cl-loop for (first second) on bands
-               while second
-               do (progn
-                    (should (<= (+ (gethash "ts" first) (gethash "dur" first))
-                                (gethash "ts" second)))
-                    ;; The 10 ms between the two commands is a gap, not a slice.
-                    (should (> (- (gethash "ts" second)
-                                  (+ (gethash "ts" first)
-                                     (gethash "dur" first)))
-                               5000)))))))
+      (let ((this-command 'xlpt--band-second))
+        (run-hooks 'pre-command-hook)
+        (run-hooks 'post-command-hook))
+      (accept-process-output nil 0.01)
+      (let* ((file (tuned-perf-trace-stop))
+             (bands (xlpt--band-of (xlpt--read file))))
+        (should (equal '("xlpt--band-first" "xlpt--band-second")
+                       (mapcar (lambda (event) (gethash "name" event)) bands)))
+        (cl-loop for (first second) on bands
+                 while second
+                 do (progn
+                      (should (<= (+ (gethash "ts" first) (gethash "dur" first))
+                                  (gethash "ts" second)))
+                      ;; The 10 ms between the two commands is a gap, not a slice.
+                      (should (> (- (gethash "ts" second)
+                                    (+ (gethash "ts" first)
+                                       (gethash "dur" first)))
+                                 5000))))))))
 
 (ert-deftest tuned-perf-trace-band-suspends-the-caller ()
   "A timer that runs inside a command is its own slice, then the command resumes."
