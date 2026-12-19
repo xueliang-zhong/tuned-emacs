@@ -1,9 +1,12 @@
 name = "lean-elc"
 version = "0.1.0"
-defaultTargets = ["LeanElc", "lean-elc-run"]
+defaultTargets = ["LeanElc", "Proofs", "lean-elc-run"]
 
 [[lean_lib]]
 name = "LeanElc"
+
+[[lean_lib]]
+name = "Proofs"
 globs = ["LeanElc", "LeanElc.*"]
 
 [[lean_lib]]

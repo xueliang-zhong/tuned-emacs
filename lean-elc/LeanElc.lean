@@ -11,3 +11,6 @@ import LeanElc.Semantics.Run
 import LeanElc.Loader
 import LeanElc.WF.Check
 import LeanElc.WF.Sound
+import LeanElc.Lift.LResult
+import LeanElc.Spec.Abstraction
+import LeanElc.Spec.WP
