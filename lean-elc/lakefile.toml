@@ -1,0 +1,6 @@
+name = "lean-elc"
+version = "0.1.0"
+defaultTargets = ["LeanElc"]
+
+[[lean_lib]]
+name = "LeanElc"
