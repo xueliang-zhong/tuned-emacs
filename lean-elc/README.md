@@ -67,6 +67,11 @@ emacs --batch -l emacs/lean-elc-gen-opcodes.el
   generic simulation soundness theorem; 11 compiled functions in
   `Proofs/Examples/Auto.lean` get `lift_ok` proofs automatically, and the
   `auto` smoke corpus adds 57 differential cases.
+- M4 foundations: weakest-precondition rules for primitive conditionals
+  (`wp_ite`), conditional lifting (`elc_wp` tactic), bind/result
+  monotonicity lemmas, and a well-founded recursion rule (`wp_wf_fix`);
+  `Proofs/Examples/Wp.lean` proves a lifted `abs` postcondition and a
+  fuel-free well-founded list-sum implementation.
 - L7/L8 foundations: `LResult`, `run_bc_rel`, heap list/string/alist
   abstractions, weakest-precondition helpers, `Refines` relation and bounded
   differential checker.
