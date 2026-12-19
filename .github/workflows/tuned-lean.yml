@@ -80,12 +80,21 @@ jobs:
             -l tests/tuned-function-key-tests.el \
             -f ert-run-tests-batch-and-exit
 
-      # Real Evil and pyim, from GNU and NonGNU ELPA, against the model.
+      # Real Evil and pyim against the model, from the archives and with the
+      # priorities and pin of lisp/tuned-early.el: Evil from MELPA, pyim from
+      # GNU ELPA.  The model follows that code,
+      # and the stable 1.15.0 on NonGNU ELPA differs (it loses the input
+      # method chosen before `evil-local-mode' is turned on).
       - name: Differential input-method check
         run: |
           export TUNED_TEST_ELPA="$RUNNER_TEMP/elpa"
           emacs -Q --batch --eval '(progn (require (quote package))
             (setq package-user-dir (getenv "TUNED_TEST_ELPA"))
+            (add-to-list (quote package-archives)
+                         (cons "melpa" "https://melpa.org/packages/") t)
+            (setq package-archive-priorities
+                  (quote (("gnu" . 99) ("nongnu" . 80) ("melpa" . 0)))
+                  package-pinned-packages (quote ((evil . "melpa"))))
             (package-initialize) (package-refresh-contents)
             (package-install (quote evil)) (package-install (quote pyim)))'
           emacs -Q --batch --eval '(setq load-prefer-newer t)' \

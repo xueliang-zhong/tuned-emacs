@@ -41,7 +41,9 @@ The old code fails P1 (`old_preload_pops`), P3 (`old_f2_says_english`) and S2
 (`old_window_keeps_cjk`, `old_replace_keeps_cjk`); see lean/FINDINGS.md §21.
 
 The model takes as given what the proofs cannot see: Evil's and pyim's code as
-read in evil-core.el and pyim.el (`activate`, `deactivate`, `change`,
+read in evil-core.el (MELPA, as lisp/tuned-early.el pins it; the stable
+1.15.0 does not copy the input method into `evil-input-method` when
+`evil-local-mode` comes on) and pyim.el 5.3.6 (`activate`, `deactivate`, `change`,
 `toggle`), that nothing else calls `activate-input-method` in a user buffer,
 that Emacs's state does not change while another application is in front, and
 that the daemon has seen each switch (it polls every 100 ms).  The `macism`
