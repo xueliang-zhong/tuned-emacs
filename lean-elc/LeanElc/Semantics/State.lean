@@ -3,20 +3,42 @@ import LeanElc.Semantics.Heap
 
 namespace LeanElc
 
+/-- A non-local exit event in flight. -/
+inductive ExitKind where
+  | signal (sym data : Val)
+  | throw  (tag val : Val)
+deriving Repr
+
+/-- Execution mode of the abstract machine.  `unwind` and `unbind` are
+processed one specpdl entry at a time; a cleanup thunk is called as a
+temporary frame whose return resumes the saved mode. -/
+inductive ExecMode where
+  | run
+  | unwind (ev : ExitKind)
+  | unbind (remaining : Nat)
+deriving Repr
+
 /-- A bytecode call frame.  `stack` is stored bottom-to-top; the top of stack
 is the last element. -/
 structure Frame where
-  code  : Code
-  pc    : Nat
-  stack : Array Val := #[]
+  code    : Code
+  pc      : Nat
+  stack   : Array Val := #[]
+  frameId : Nat := 0
+  /-- specpdl length when this frame was entered -/
+  specBase : Nat := 0
+  /-- true for a cleanup thunk called by unwinding/unbind -/
+  cleanup : Bool := false
+  /-- mode to restore when a cleanup frame returns -/
+  pausedMode : ExecMode := .run
 deriving Repr
 
 /-- Dynamic binding stack entry. -/
 inductive SpecEntry where
   | bind      (sym : SymId) (old : Option Val)
   | unwind    (handler : Val)
-  | catch     (tag : Val) (target : Nat) (depth : Nat)
-  | condition (conds : Val) (target : Nat) (depth : Nat)
+  | catch     (tag : Val) (target : Nat) (depth : Nat) (frameId : Nat := 0)
+  | condition (conds : Val) (target : Nat) (depth : Nat) (frameId : Nat := 0)
 deriving Repr
 
 structure SymEntry where
@@ -43,7 +65,8 @@ def standardNames : List String :=
   , "number-or-marker-p", "integer-or-marker-p", "listp", "consp"
   , "symbolp", "stringp", "vectorp", "sequencep", "hash-table-p"
   , "characterp", "fixnump", "integerp", "numberp"
-  , "excessive-lisp-nesting", "setting-constant"
+  , "excessive-lisp-nesting", "setting-constant", "invalid-function"
+  , "unbound-variable", "void-variable", "wrong-number-of-arguments"
   ]
 
 def init : SymTable :=
@@ -100,14 +123,38 @@ end SymTable
 /-- Machine state.  `frames` is a stack with the current frame at the head.
 `specpdl` is a stack with the most recent entry at the head. -/
 structure State where
-  heap      : Heap := #[]
-  syms      : SymTable := SymTable.init
-  frames    : List Frame := []
-  specpdl   : List SpecEntry := []
-  evalDepth : Nat := 0
+  heap         : Heap := #[]
+  syms         : SymTable := SymTable.init
+  frames       : List Frame := []
+  specpdl      : List SpecEntry := []
+  evalDepth    : Nat := 0
+  mode         : ExecMode := .run
+  nextFrameId  : Nat := 1
 deriving Repr
 
 /-- Emacs' default `max-lisp-eval-depth`. -/
 def defaultMaxEvalDepth : Nat := 1600
+
+namespace State
+
+/-- Intern `name` if needed and return its value together with the updated
+state. -/
+def ensureSymbol (σ : State) (name : String) : Val × State :=
+  let (id, syms') := σ.syms.intern name
+  (.sym id, { σ with syms := syms' })
+
+/-- Allocate a fresh cons list on the heap. -/
+def allocList (σ : State) (xs : List Val) : Val × State :=
+  let rec go (xs : List Val) (tail : Val) (h : Heap) : Val × Heap :=
+    match xs with
+    | [] => (tail, h)
+    | x :: rest =>
+        let (tail', h') := go rest tail h
+        let (p, h'') := h'.alloc (.cons x tail')
+        (.ref p, h'')
+  let (v, h') := go xs .nil σ.heap
+  (v, { σ with heap := h' })
+
+end State
 
 end LeanElc
