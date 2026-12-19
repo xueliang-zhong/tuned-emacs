@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarrefresh`, `blamecomplete` or
-`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `elispkind`, `elispcut`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `mathgroup`, `mathunder`, `matharrow`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `elispkind`, `elispcut`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -144,6 +144,9 @@ equivalent -- the differential tests are for that.
 | `tuned-lean--visible` (the note on a definition) | `Tuned.LeanJump.visible` | `visible_sound` | diff |
 | `tuned-lean--signature-length` | `Tuned.LeanJump.sigLen` | `sigLen_stops` | diff |
 | `tuned-lean--use-syntax` (`'"'` opens no string) | `Tuned.LeanJump.inString` | `char_literal_opens_nothing` | diff |
+| `tuned-markdown-math--group-end` | `Tuned.MarkdownMath.groupEnd` | `groupEnd_closes` | diff |
+| `tuned-markdown-math--under-geometry` | `Tuned.MarkdownMath.under` | `under_stacked` | diff |
+| `tuned-markdown-math--arrows` | `Tuned.MarkdownMath.arrows` | `arrows_once` | diff |
 | `tuned-context--walk` | `Tuned.Context.jumps` | `jumps_are_the_walk` | diff |
 | `tuned-context--fit` | `Tuned.Context.pass` | `three_passes_settle` | spec |
 | `tuned-context--after-change` | `Tuned.Context.Kept.step` | `a_look_is_current` | diff |

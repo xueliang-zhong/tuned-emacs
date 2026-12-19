@@ -31,6 +31,7 @@
                    ("\\vec{B}" "B")
                    ("\\sum_{k < b} c(k)" "∑_(k < b) c(k)")
                    ("x_i^2" "xᵢ²")
+                   ("a \\Longrightarrow b \\longmapsto c" "a ⟹ b ⟼ c")
                    ("\\begin{matrix} 1 \\end{matrix}"
                     "\\begin{matrix} 1 \\end{matrix}")))
     (should (equal (tuned-markdown-math-tests--apply source nil) shown))))
@@ -154,10 +155,30 @@
     (should (equal (tuned-markdown-math--aligned-string (nth 1 (nth 2 edit)))
                    "\n  (a + b)² = x           （定义）\n           = a² + 2ab    （律）\n"))))
 
+(ert-deftest tuned-markdown-math-braces-under-a-formula ()
+  "An underbrace is drawn with its label, or written after its body."
+  (let ((source "\\underbrace{0 \\le \\max(0, h)}_{\\text{左支}} \\wedge x"))
+    (should (equal (seq-find (lambda (e) (consp (nth 2 e)))
+                             (tuned-markdown-math--render source t))
+                   '(0 41 (underbrace "0 ≤ max(0, h)" "左支") nil)))
+    (should (equal (tuned-markdown-math-tests--apply source nil)
+                   "0 ≤ max(0, h)⏟(左支) ∧ x")))
+  (should (equal (tuned-markdown-math-tests--apply "\\underbrace{a{b}c}" nil)
+                 "abc⏟"))
+  ;; No whole group: left as written.
+  (should (equal (tuned-markdown-math-tests--apply "\\underbrace{a" nil)
+                 "\\underbrace{a")))
+
+(ert-deftest tuned-markdown-math-takes-an-environment-under-a-sign ()
+  "A root or a brace over an environment is walked, not an error."
+  (dolist (source '("\\sqrt{\\begin{cases} a \\end{cases}}"
+                    "\\underbrace{\\begin{aligned} a \\end{aligned}}_{b}"))
+    (should (tuned-markdown-math--render source t))))
+
 (ert-deftest tuned-markdown-math-takes-any-input ()
   "Broken formulas are walked to their end, with edits that do not overlap."
   (random "markdown-math-render")
-  (let ((pieces ["\\begin{cases}" "\\end{cases}" "\\begin{aligned}" "\\end{aligned}" "&" "\\\\" "\\frac" "\\vec" "\\sum" "\\hat" "\\text" "\\sqrt" "{" "}" "^" "_"
+  (let ((pieces ["\\begin{cases}" "\\end{cases}" "\\begin{aligned}" "\\end{aligned}" "&" "\\\\" "\\underbrace" "\\frac" "\\vec" "\\sum" "\\hat" "\\text" "\\sqrt" "{" "}" "^" "_"
                  "a" "1" " " "\\"]))
     (dotimes (_ 2000)
       (let (parts)

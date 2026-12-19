@@ -134,6 +134,21 @@ The value is (START BODY-START BODY-END END)."
 
 ;;; What each token shows
 
+;; Modelled as `Tuned.MarkdownMath.arrows'.
+(defconst tuned-markdown-math--arrows
+  '(("to" . "→") ("rightarrow" . "→") ("gets" . "←")
+    ("leftarrow" . "←") ("leftrightarrow" . "↔") ("Rightarrow" . "⇒")
+    ("Leftarrow" . "⇐") ("Leftrightarrow" . "⇔") ("longrightarrow" . "⟶")
+    ("longleftarrow" . "⟵") ("longleftrightarrow" . "⟷") ("Longrightarrow" . "⟹")
+    ("Longleftarrow" . "⟸") ("Longleftrightarrow" . "⟺") ("implies" . "⟹")
+    ("impliedby" . "⟸") ("iff" . "⟺") ("mapsto" . "↦")
+    ("longmapsto" . "⟼") ("hookrightarrow" . "↪") ("hookleftarrow" . "↩")
+    ("twoheadrightarrow" . "↠") ("rightsquigarrow" . "⇝") ("leadsto" . "⇝")
+    ("uparrow" . "↑") ("downarrow" . "↓") ("updownarrow" . "↕")
+    ("Uparrow" . "⇑") ("Downarrow" . "⇓") ("nearrow" . "↗")
+    ("searrow" . "↘") ("swarrow" . "↙") ("nwarrow" . "↖"))
+  "What each arrow command shows.")
+
 (defconst tuned-markdown-math--symbols
   (let ((table (make-hash-table :test 'equal)))
     (pcase-dolist (`(,name . ,shown)
@@ -170,15 +185,6 @@ The value is (START BODY-START BODY-END END)."
                      ("sqsubseteq" . "⊑") ("mid" . "|") ("nmid" . "∤")
                      ("parallel" . "∥") ("perp" . "⊥") ("vdash" . "⊢")
                      ("dashv" . "⊣") ("models" . "⊨") ("coloneqq" . "≔")
-                     ;; Arrows
-                     ("to" . "→") ("rightarrow" . "→") ("gets" . "←")
-                     ("leftarrow" . "←") ("leftrightarrow" . "↔")
-                     ("Rightarrow" . "⇒") ("Leftarrow" . "⇐")
-                     ("Leftrightarrow" . "⇔") ("implies" . "⟹")
-                     ("impliedby" . "⟸") ("iff" . "⟺") ("mapsto" . "↦")
-                     ("longrightarrow" . "⟶") ("hookrightarrow" . "↪")
-                     ("twoheadrightarrow" . "↠") ("uparrow" . "↑")
-                     ("downarrow" . "↓")
                      ;; Others
                      ("forall" . "∀") ("exists" . "∃") ("nexists" . "∄")
                      ("neg" . "¬") ("lnot" . "¬") ("top" . "⊤") ("bot" . "⊥")
@@ -196,6 +202,8 @@ The value is (START BODY-START BODY-END END)."
                      ("lbrace" . "{") ("rbrace" . "}") ("backslash" . "\\")
                      ;; Spacing
                      ("quad" . "  ") ("qquad" . "    ")))
+      (puthash (concat "\\" name) shown table))
+    (pcase-dolist (`(,name . ,shown) tuned-markdown-math--arrows)
       (puthash (concat "\\" name) shown table))
     ;; Function names are upright words.
     (dolist (name '("sin" "cos" "tan" "log" "ln" "exp" "max" "min" "sup" "inf"
@@ -405,6 +413,72 @@ SOURCE follows `\\sqrt'; nil when it is not one non-empty braced group."
          (> (length inside) 2)
          (substring inside 1 -1))))
 
+;;; The walk: underbrace
+
+(defun tuned-markdown-math--group-end (depth tokens)
+  "Return how many of TOKENS end with the brace closing the group, or nil.
+TOKENS are strings, read with DEPTH braces already open."
+  (let ((count 0) found)
+    (while (and tokens (not found))
+      (let ((token (pop tokens)))
+        (setq count (1+ count))
+        (cond ((equal token "{") (setq depth (1+ depth)))
+              ((and (equal token "}") (= depth 1)) (setq found count))
+              ((equal token "}") (setq depth (max 0 (1- depth)))))))
+    found))
+
+(defun tuned-markdown-math--group-source (tokens)
+  "Return (END . REST) for the braced group at the head of TOKENS, or nil.
+END is where its closing brace ends; REST are the tokens after it."
+  (when (and tokens (equal (tuned-markdown-math--text (car tokens)) "{"))
+    (when-let* ((n (tuned-markdown-math--group-end
+                    0 (mapcar #'tuned-markdown-math--text tokens))))
+      (cons (cdr (nth (1- n) tokens)) (nthcdr n tokens)))))
+
+(defun tuned-markdown-math--underbrace (tokens level)
+  "Walk the `\\underbrace' at the head of TOKENS at LEVEL.
+Return the tokens after it, t when there are none, or nil, having done
+nothing, when its argument is not a whole braced group."
+  (let* ((command (car tokens))
+         (body (tuned-markdown-math--group-source (cdr tokens))))
+    (when body
+      (let* ((after (cdr body))
+             (mark (seq-drop-while
+                    (lambda (token)
+                      (string-blank-p (tuned-markdown-math--text token)))
+                    after))
+             (label (and mark
+                         (equal (tuned-markdown-math--text (car mark)) "_")
+                         (tuned-markdown-math--group-source (cdr mark))))
+             (end (if label (car label) (car body)))
+             (slice (lambda (from to)
+                      (substring tuned-markdown-math--body from to))))
+        (if (and (null level) tuned-markdown-math--raise
+                 (not (string-search "\\begin{" (funcall slice (car command) end))))
+            (progn
+              (push (list (car command) end
+                          (list 'underbrace
+                                (tuned-markdown-math--plain
+                                 (funcall slice (1+ (car (cadr tokens)))
+                                          (1- (car body))))
+                                (if label
+                                    (tuned-markdown-math--plain
+                                     (funcall slice (1+ (car (cadr mark)))
+                                              (1- (car label))))
+                                  ""))
+                          level)
+                    tuned-markdown-math--edits)
+              (or (if label (cdr label) after) t))
+          ;; As one line: the body, then a brace and the label in brackets.
+          (tuned-markdown-math--edit command "" level)
+          (let ((rest (tuned-markdown-math--group
+                       (cdr tokens) level "" (if label "" "⏟") nil)))
+            (if (not label)
+                (or rest t)
+              (setq rest (tuned-markdown-math--skip-blanks rest level))
+              (tuned-markdown-math--edit (pop rest) "⏟(" level)
+              (or (tuned-markdown-math--group rest level "" ")" nil) t))))))))
+
 ;;; The walk: scripts
 
 (defun tuned-markdown-math--script (tokens level)
@@ -523,6 +597,9 @@ Where text can be raised, the two share one column.  Return the rest."
      ((and (equal text "\\begin") (null level)
            (setq accent (tuned-markdown-math--environment tokens)))
       (and (consp accent) accent))
+     ((and (equal text "\\underbrace")
+           (setq accent (tuned-markdown-math--underbrace tokens level)))
+      (and (consp accent) accent))
      ((equal text "{")
       (tuned-markdown-math--group tokens level "" "" style))
      ((member text '("^" "_"))
@@ -560,7 +637,9 @@ Where text can be raised, the two share one column.  Return the rest."
                       (substring tuned-markdown-math--body (cdr token) end))))
         ;; Where an image can be drawn, the bar of the sign covers the
         ;; whole radicand, read as one line.
-        (when (and (null level) tuned-markdown-math--raise inside)
+        ;; An environment is not one line, so it gets no bar.
+        (when (and (null level) tuned-markdown-math--raise inside
+                   (not (string-search "\\begin{" inside)))
           (setq tuned-markdown-math--edits
                 (cons (list (car token) end
                             (list 'sqrt (tuned-markdown-math--plain inside))
@@ -897,6 +976,55 @@ A right-aligned cell is drawn by its end, so the ends line up exactly."
            row "")))
       rows ""))))
 
+(defun tuned-markdown-math--under-geometry (line column body label)
+  "Lay out a body over a brace over its label.
+LINE and COLUMN are pixels; BODY and LABEL widths in tenths of a column, the
+label written three quarters the size.  Return (WIDTH BODY-X LABEL-X HEIGHT
+BASELINE BRACE-TOP BRACE-HEIGHT LABEL-BASELINE)."
+  (let* ((bw (/ (+ (* column body) 9) 10))
+         (lw (tuned-markdown-math--cover 75 column label))
+         (width (+ (max bw lw) 4))
+         (brace (max 4 (/ (+ (* 30 line) 50) 100)))
+         (under (+ line brace (/ (+ (* 70 line) 50) 100))))
+    (list width (/ (- width bw) 2) (/ (- width lw) 2)
+          (+ under (/ (* 25 line) 100) 2)
+          (/ (+ (* 78 line) 50) 100)
+          line brace under)))
+
+(defun tuned-markdown-math--under-brace-path (left right top height)
+  "Return the path of a brace lying from LEFT to RIGHT, HEIGHT below TOP."
+  (let ((mid (/ (+ left right) 2))
+        (half (+ top (/ height 2)))
+        (turn (max 3 (/ height 2)))
+        (bottom (+ top height)))
+    (format "M%d %d Q%d %d %d %d H%d Q%d %d %d %d Q%d %d %d %d H%d Q%d %d %d %d"
+            left top left half (+ left turn) half
+            (- mid turn) mid half mid bottom
+            mid half (+ mid turn) half
+            (- right turn) right half right top)))
+
+(defun tuned-markdown-math--under-image (body label)
+  "Return an image of BODY over a brace over LABEL.
+The baseline of BODY is that of the line it stands in."
+  (pcase-let* ((column (default-font-width))
+               (size (round (/ column 0.6)))
+               (`(,width ,body-x ,label-x ,height ,baseline ,top ,brace ,under)
+                (tuned-markdown-math--under-geometry
+                 (default-font-height) column
+                 (tuned-markdown-math--tenths body)
+                 (tuned-markdown-math--tenths label)))
+               (row (lambda (x y size text)
+                      (format "<text x=\"%d\" y=\"%d\" font-size=\"%d\" xml:space=\"preserve\">%s</text>"
+                              x y size (tuned-markdown-math--xml text)))))
+    (tuned-markdown-math--image
+     width height (round (* 100.0 (/ (float baseline) height))) size
+     (concat
+      (funcall row body-x baseline size body)
+      (format "<path d=\"%s\" fill=\"none\" stroke=\"%s\" stroke-width=\"1.4\"/>"
+              (tuned-markdown-math--under-brace-path 2 (- width 2) top brace)
+              (tuned-markdown-math--colour))
+      (funcall row label-x under (round (* 0.75 size)) label)))))
+
 (defun tuned-markdown-math--shown (shown level)
   "Return the display property that shows SHOWN at LEVEL."
   (cond
@@ -910,6 +1038,8 @@ A right-aligned cell is drawn by its end, so the ends line up exactly."
     (if (and (display-graphic-p) (image-type-available-p 'svg))
         (tuned-markdown-math--aligned-image (nth 1 shown))
       (tuned-markdown-math--aligned-string (nth 1 shown))))
+   ((eq (car-safe shown) 'underbrace)
+    (tuned-markdown-math--under-image (nth 1 shown) (nth 2 shown)))
    ((eq (car-safe shown) 'sqrt)
     (tuned-markdown-math--sqrt-image (nth 1 shown)))
    ((eq (car-safe shown) 'vector)

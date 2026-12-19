@@ -297,3 +297,7 @@ Tuned.Spec.lean_jump_signature_cuts_at_a_body
 Tuned.Spec.lean_jump_signature_keeps_plain_text
 Tuned.Spec.lean_jump_char_literal_opens_nothing
 Tuned.Spec.lean_jump_no_quote_no_change
+Tuned.Spec.markdown_math_group_ends_at_its_brace
+Tuned.Spec.markdown_math_underbrace_wide_enough
+Tuned.Spec.markdown_math_underbrace_stacked
+Tuned.Spec.markdown_math_arrows_listed_once

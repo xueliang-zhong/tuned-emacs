@@ -3617,5 +3617,43 @@ and name the same definitions."
               expected)))
     (tuned-pure-model--compare "mathaligned" cases expected)))
 
+(ert-deftest tuned-pure-model-markdown-math-group ()
+  "A braced group ends where the model says."
+  (tuned-pure-model--assert-source 'tuned-markdown-math)
+  (random "markdown-math-group")
+  (let ((pieces ["{" "{" "}" "}" "a" "_"])
+        cases expected)
+    (dotimes (_ 600)
+      (let ((tokens (cl-loop repeat (1+ (random 12))
+                             collect (aref pieces (random (length pieces))))))
+        (push (string-join tokens " ") cases)
+        (let ((n (tuned-markdown-math--group-end 0 tokens)))
+          (push (concat "=" (if n (number-to-string n) "-")) expected))))
+    (tuned-pure-model--compare "mathgroup" cases expected)))
+
+(ert-deftest tuned-pure-model-markdown-math-underbrace ()
+  "The picture of an underbrace is laid out as in the model."
+  (tuned-pure-model--assert-source 'tuned-markdown-math)
+  (random "markdown-math-underbrace")
+  (let (cases expected)
+    (dotimes (_ 600)
+      (let ((line (random 60)) (column (random 30))
+            (body (random 800)) (label (random 800)))
+        (push (format "%d %d %d %d" line column body label) cases)
+        (push (concat "=" (mapconcat #'number-to-string
+                                     (tuned-markdown-math--under-geometry
+                                      line column body label)
+                                     ","))
+              expected)))
+    (tuned-pure-model--compare "mathunder" cases expected)))
+
+(ert-deftest tuned-pure-model-markdown-math-arrows ()
+  "Each arrow command shows the glyph the model lists."
+  (tuned-pure-model--assert-source 'tuned-markdown-math)
+  (tuned-pure-model--compare
+   "matharrow"
+   (mapcar #'car tuned-markdown-math--arrows)
+   (mapcar (lambda (arrow) (concat "=" (cdr arrow))) tuned-markdown-math--arrows)))
+
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

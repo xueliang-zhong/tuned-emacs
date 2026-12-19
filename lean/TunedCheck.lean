@@ -1384,6 +1384,24 @@ def renderMathAligned (line : String) : String :=
       Tuned.MarkdownMath.cellX j (starts.getD j 0) (widths.getD j 0) w)
   nums starts ++ "|" ++ nums widths ++ "|" ++ ";".intercalate cells
 
+def renderMathGroup (line : String) : String :=
+  match Tuned.MarkdownMath.groupEnd 0 ((line.splitOn " ").filter (!·.isEmpty)) with
+  | some n => toString n
+  | none => "-"
+
+def renderMathUnder (line : String) : String :=
+  match ((line.splitOn " ").filter (!·.isEmpty)).map String.toNat! with
+  | [l, c, b, a] =>
+    let u := Tuned.MarkdownMath.under l c b a
+    ",".intercalate ([u.width, u.bodyX, u.labelX, u.height, u.baseline,
+      u.braceTop, u.braceHeight, u.labelBaseline].map toString)
+  | _ => "?"
+
+def renderMathArrow (line : String) : String :=
+  match Tuned.MarkdownMath.arrows.find? (·.1 == line) with
+  | some p => String.singleton p.2
+  | none => "-"
+
 end Tuned.Check
 
 open Tuned.Check
@@ -1529,6 +1547,9 @@ def main (args : List String) : IO Unit := do
   | "mathwidth" => runLines text fun line => IO.println ("=" ++ renderMathWidth line)
   | "mathvector" => runLines text fun line => IO.println ("=" ++ renderMathVector line)
   | "mathaligned" => runLines text fun line => IO.println ("=" ++ renderMathAligned line)
+  | "matharrow" => runLines text fun line => IO.println ("=" ++ renderMathArrow line)
+  | "mathgroup" => runLines text fun line => IO.println ("=" ++ renderMathGroup line)
+  | "mathunder" => runLines text fun line => IO.println ("=" ++ renderMathUnder line)
   | "orgkind" => runLines text fun line => IO.println ("=" ++ renderOrgKind line)
   | "orgmarks" => runLines text fun line => IO.println ("=" ++ renderOrgMarks line)
   | "mathroot" => runLines text fun line => IO.println ("=" ++ renderMathRoot line)

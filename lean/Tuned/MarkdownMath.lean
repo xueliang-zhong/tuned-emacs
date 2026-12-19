@@ -33,6 +33,12 @@ the Lisp then changes only how a token is *shown*.
 * M13 In an `aligned` environment each column is as wide as its widest
   cell, a column starts after the one before it ends, a right-aligned cell
   ends where its column ends, and no cell leaves its column.
+* M14 The group of `\underbrace` ends at the brace that matches its opening
+  one, not at the first closing brace.
+* M15 In its image the body and the label stay inside the width, and the
+  brace lies under the body and above the label.
+* M16 Every arrow command has one glyph, and a `long` or capitalised arrow
+  is never drawn as the short single one.
 * M6 Cutting a `cases` body into cells loses no token, and cuts only at `&`
   and `\\`.
 -/
@@ -618,5 +624,108 @@ theorem cell_in_column (j s c w : Nat) (hw : w ≤ c) :
       (j % 2 = 0 → cellX j s c w + w = s + c) := by
   unfold cellX
   split <;> omega
+
+/-! ## Braced groups and the brace under a formula -/
+
+/-- How many tokens of `ts`, read with `d` braces already open, end with the
+brace that closes the first of them. -/
+def groupEnd : Nat → List String → Option Nat
+  | _, [] => none
+  | d, t :: r =>
+    if t == "}" && d == 1 then some 1
+    else
+      let d' := if t == "{" then d + 1 else if t == "}" then d - 1 else d
+      (groupEnd d' r).map (· + 1)
+
+def depth (d : Nat) (t : String) : Nat :=
+  if t == "{" then d + 1 else if t == "}" then d - 1 else d
+
+/-- M14: the group ends in a closing brace met with one brace open. -/
+theorem groupEnd_closes (d : Nat) (ts : List String) (n : Nat)
+    (h : groupEnd d ts = some n) :
+    0 < n ∧ ts[n - 1]? = some "}" ∧ (ts.take (n - 1)).foldl depth d = 1 := by
+  induction ts generalizing d n with
+  | nil => simp [groupEnd] at h
+  | cons t r ih =>
+    simp only [groupEnd] at h
+    split at h
+    · rename_i hc
+      simp only [Bool.and_eq_true, beq_iff_eq] at hc
+      injection h with h
+      subst h
+      simp [hc.1, hc.2]
+    · simp only [Option.map_eq_some_iff] at h
+      obtain ⟨m, hm, rfl⟩ := h
+      obtain ⟨h0, h1, h2⟩ := ih _ _ hm
+      obtain ⟨k, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
+      refine ⟨by omega, ?_, ?_⟩
+      · simpa using h1
+      · simpa [depth] using h2
+
+structure Under where
+  width : Nat
+  bodyX : Nat
+  labelX : Nat
+  height : Nat
+  baseline : Nat
+  braceTop : Nat
+  braceHeight : Nat
+  labelBaseline : Nat
+
+/-- The picture of a body over a brace over its label, in lines of `line`
+pixels and columns of `column`; the widths are in tenths of a column, and the
+label is written three quarters the size. -/
+def under (line column body label : Nat) : Under :=
+  let bw := (column * body + 9) / 10
+  let lw := (75 * column * label + 999) / 1000
+  let width := max bw lw + 4
+  let braceHeight := max 4 ((30 * line + 50) / 100)
+  let labelBaseline := line + braceHeight + (70 * line + 50) / 100
+  { width := width, bodyX := (width - bw) / 2, labelX := (width - lw) / 2,
+    height := labelBaseline + (25 * line) / 100 + 2,
+    baseline := (78 * line + 50) / 100, braceTop := line,
+    braceHeight := braceHeight, labelBaseline := labelBaseline }
+
+/-- M15: neither row leaves the picture. -/
+theorem under_wide_enough (line column body label : Nat) :
+    let u := under line column body label
+    u.bodyX + (column * body + 9) / 10 ≤ u.width ∧
+      u.labelX + (75 * column * label + 999) / 1000 ≤ u.width := by
+  simp only [under]
+  generalize (column * body + 9) / 10 = a
+  generalize (75 * column * label + 999) / 1000 = b
+  omega
+
+/-- M15: from top to bottom: body, brace, label. -/
+theorem under_stacked (line column body label : Nat) (h : 3 ≤ line) :
+    let u := under line column body label
+    u.baseline < u.braceTop ∧ u.braceTop + u.braceHeight < u.labelBaseline ∧
+      u.labelBaseline < u.height := by
+  simp only [under]
+  omega
+
+/-! ## Arrows -/
+
+def arrows : List (String × Char) :=
+  [("to", '→'), ("rightarrow", '→'), ("gets", '←'),
+   ("leftarrow", '←'), ("leftrightarrow", '↔'), ("Rightarrow", '⇒'),
+   ("Leftarrow", '⇐'), ("Leftrightarrow", '⇔'), ("longrightarrow", '⟶'),
+   ("longleftarrow", '⟵'), ("longleftrightarrow", '⟷'), ("Longrightarrow", '⟹'),
+   ("Longleftarrow", '⟸'), ("Longleftrightarrow", '⟺'), ("implies", '⟹'),
+   ("impliedby", '⟸'), ("iff", '⟺'), ("mapsto", '↦'),
+   ("longmapsto", '⟼'), ("hookrightarrow", '↪'), ("hookleftarrow", '↩'),
+   ("twoheadrightarrow", '↠'), ("rightsquigarrow", '⇝'), ("leadsto", '⇝'),
+   ("uparrow", '↑'), ("downarrow", '↓'), ("updownarrow", '↕'),
+   ("Uparrow", '⇑'), ("Downarrow", '⇓'), ("nearrow", '↗'),
+   ("searrow", '↘'), ("swarrow", '↙'), ("nwarrow", '↖')]
+
+/-- M16: no command is listed twice. -/
+theorem arrows_once : (arrows.map (·.1)).Nodup := by decide
+
+/-- M16: none of the long or double arrows looks like a short one. -/
+theorem arrows_distinct :
+    ∀ p ∈ arrows, p.1 ∈ ["Rightarrow", "Leftarrow", "longrightarrow",
+        "longleftarrow", "Longrightarrow", "Longleftarrow", "implies"] →
+      p.2 ≠ '→' ∧ p.2 ≠ '←' := by decide
 
 end Tuned.MarkdownMath

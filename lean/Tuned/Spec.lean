@@ -1813,4 +1813,27 @@ theorem elisp_doc_cut_long (limit : Nat) (cs : List Char)
     cut limit cs = (firstLine cs).take limit ++ ['…'] :=
   Tuned.ElispDoc.cut_long limit cs h
 
+theorem markdown_math_group_ends_at_its_brace (d : Nat) (ts : List String) (n : Nat)
+    (h : Tuned.MarkdownMath.groupEnd d ts = some n) :
+    0 < n ∧ ts[n - 1]? = some "}" ∧
+      (ts.take (n - 1)).foldl Tuned.MarkdownMath.depth d = 1 :=
+  Tuned.MarkdownMath.groupEnd_closes d ts n h
+
+theorem markdown_math_underbrace_wide_enough (line column body label : Nat) :
+    let u := Tuned.MarkdownMath.under line column body label
+    u.bodyX + (column * body + 9) / 10 ≤ u.width ∧
+      u.labelX + (75 * column * label + 999) / 1000 ≤ u.width :=
+  Tuned.MarkdownMath.under_wide_enough line column body label
+
+theorem markdown_math_underbrace_stacked (line column body label : Nat)
+    (h : 3 ≤ line) :
+    let u := Tuned.MarkdownMath.under line column body label
+    u.baseline < u.braceTop ∧ u.braceTop + u.braceHeight < u.labelBaseline ∧
+      u.labelBaseline < u.height :=
+  Tuned.MarkdownMath.under_stacked line column body label h
+
+theorem markdown_math_arrows_listed_once :
+    (Tuned.MarkdownMath.arrows.map (·.1)).Nodup :=
+  Tuned.MarkdownMath.arrows_once
+
 end Tuned.Spec
