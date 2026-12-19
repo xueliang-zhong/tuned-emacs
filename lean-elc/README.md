@@ -71,7 +71,11 @@ emacs --batch -l emacs/lean-elc-gen-opcodes.el
   (`wp_ite`), conditional lifting (`elc_wp` tactic), bind/result
   monotonicity lemmas, and a well-founded recursion rule (`wp_wf_fix`);
   `Proofs/Examples/Wp.lean` proves a lifted `abs` postcondition and a
-  fuel-free well-founded list-sum implementation.
+  fuel-free well-founded list-sum implementation. Heap separation and frame
+  foundations live in `LeanElc/Spec/HeapSep.lean` (`Footprint`, `Disjoint`,
+  `Frame`, `frame_set!`, `frame_push`, `frame_alloc`, disjoint read and
+  composition laws); `Proofs/Examples/Heap.lean` proves a two-cell heap-tier
+  `setcar`/`car` example using them.
 - L7/L8 foundations: `LResult`, `run_bc_rel`, heap list/string/alist
   abstractions, weakest-precondition helpers, `Refines` relation and bounded
   differential checker.
