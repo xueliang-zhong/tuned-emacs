@@ -46,3 +46,23 @@ Regenerate the opcode table from the installed Emacs source:
 ```sh
 emacs --batch -l emacs/lean-elc-gen-opcodes.el
 ```
+
+## Implemented milestones
+
+- M0: exporter, JSON graph loader with sharing, canonical re-serializer and
+  Emacs graph-isomorphism round-trip check; generated opcode table.
+- M1: pure stack/control flow/list/integer/call semantics, primitive models,
+  Lean and Emacs differential oracles, deterministic smoke corpus (72 cases).
+- M2: dynamic binding, `catch`/`throw`, `condition-case`, `unwind-protect`,
+  destructive list/vector operations, sequence/string operations and error
+  paths (101 differential cases).
+- M3: decidable WF checker, `checkWF_sound` proven in Lean, and
+  `wf_no_stack_stuck` single-step stack safety theorem; fuel-mode lift proofs
+  for `my-len`, integer `sum`, and `max2` examples.
+- L7/L8 foundations: `LResult`, `run_bc_rel`, heap list/string/alist
+  abstractions, weakest-precondition helpers, `Refines` relation and bounded
+  differential checker.
+
+Still future work: automatic generic lifter code generation from bytecode,
+full source-level `Core` view, separation logic for the heap tier, and
+integration with tuned-elisp-compile / compiler v2.
