@@ -62,15 +62,16 @@ emacs --batch -l emacs/lean-elc-gen-opcodes.el
   `wf_no_stack_stuck` single-step stack safety theorem; fuel-mode lift proofs
   for `my-len`, integer `sum`, and `max2` examples.
 - Fuel-mode symbolic straight-line lifter (`LeanElc/Lift/SymExec.lean`):
-  symbolic execution over stack/constant-free integer opcodes with a generic
-  simulation soundness theorem; compiled arithmetic functions in
+  symbolic execution over integer opcodes, integer constants, `stack-set`,
+  integer comparisons and conditional branches with path merging and a
+  generic simulation soundness theorem; 11 compiled functions in
   `Proofs/Examples/Auto.lean` get `lift_ok` proofs automatically, and the
-  `auto` smoke corpus adds 15 differential cases.
+  `auto` smoke corpus adds 57 differential cases.
 - L7/L8 foundations: `LResult`, `run_bc_rel`, heap list/string/alist
   abstractions, weakest-precondition helpers, `Refines` relation and bounded
   differential checker.
 
-Still future work: extending the symbolic lifter to constants, stack-set,
-comparisons/conditionals, loops and the heap tier; automatic Lean source
-emission from `.elcj`; full source-level `Core` view, separation logic for
-the heap tier, and integration with tuned-elisp-compile / compiler v2.
+Still future work: extending the symbolic lifter to loops, assignments and
+the heap tier; automatic Lean source emission from `.elcj`; full
+source-level `Core` view, separation logic for the heap tier, and integration
+with tuned-elisp-compile / compiler v2.
