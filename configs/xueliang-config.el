@@ -1221,6 +1221,8 @@ in it; its insert-state keys are in `xueliang-editing-setup'."
   (autoload 'markdown-mode "markdown-mode" nil t)
   (add-to-list 'auto-mode-alist '("\\.\\(?:md\\|markdown\\)\\'" . markdown-mode))
   (add-hook 'markdown-mode-hook #'tuned-markdown-math-mode)
+  ;; In Org, only the markdown source blocks.
+  (add-hook 'org-mode-hook #'tuned-markdown-math-mode)
   ;; Installed tree-sitter grammars.  Loading `tuned-languages' brings in
   ;; treesit and Customize (45 ms): only when there are grammars to map, and
   ;; only when the first file needs its mode.

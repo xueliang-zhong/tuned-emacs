@@ -1630,4 +1630,16 @@ theorem markdown_math_arrow_clears_the_letters (line : Nat) :
         (72 * Tuned.MarkdownMath.letters line + 99) / 100 :=
   Tuned.MarkdownMath.arrow_clears line
 
+theorem markdown_math_org_only_inside_blocks (inside : Bool) (ls : List (List Char)) :
+    (Tuned.MarkdownMath.marks inside ls).length = ls.length ∧
+      (ls.zip (Tuned.MarkdownMath.marks inside ls)).all
+        (fun p => !p.2 || Tuned.MarkdownMath.kind p.1 == .plain) = true :=
+  Tuned.MarkdownMath.marks_plain inside ls
+
+theorem markdown_math_org_nearest_block_line (inside : Bool) (ls : List (List Char)) :
+    ls.foldl Tuned.MarkdownMath.step inside =
+      ((ls.filter Tuned.MarkdownMath.delimiter).getLast?.map
+        (fun d => Tuned.MarkdownMath.kind d == .markdown)).getD inside :=
+  Tuned.MarkdownMath.run_last inside ls
+
 end Tuned.Spec

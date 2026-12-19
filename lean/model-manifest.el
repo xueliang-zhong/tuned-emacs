@@ -934,4 +934,27 @@
 	("Tuned.Spec.markdown_math_arrow_clears_the_letters") :level
 	"diff" :deps ("tuned-markdown-math--vector-geometry")
 	:fingerprint
-	"c6d5da39ee73008e60ba701fa9dd270aeacd381cd071682cd9ec9ba96fb24f8c"))
+	"c6d5da39ee73008e60ba701fa9dd270aeacd381cd071682cd9ec9ba96fb24f8c")
+ (:lisp "tuned-markdown-math--org-marks" :lean
+	"Tuned.MarkdownMath.marks" :theorem
+	"Tuned.MarkdownMath.marks_plain" :spec
+	("Tuned.Spec.markdown_math_org_only_inside_blocks") :level
+	"diff" :deps
+	("tuned-markdown-math--org-marks"
+	 "tuned-markdown-math--org-step"
+	 "tuned-markdown-math--org-kind")
+	:fingerprint
+	"a820ac00ba383fd553bd21f181c4023072b2e36152c5e196d7089a8166c05fe6")
+ (:lisp "tuned-markdown-math--org-inside-p" :lean
+	"Tuned.MarkdownMath.step" :theorem
+	"Tuned.MarkdownMath.run_last" :spec
+	("Tuned.Spec.markdown_math_org_nearest_block_line") :level
+	"diff" :deps
+	("tuned-markdown-math--org-inside-p"
+	 "tuned-markdown-math--org-step"
+	 "tuned-markdown-math--org-kind"
+	 "tuned-markdown-math--plain-line-p"
+	 "tuned-markdown-math--next-line"
+	 "tuned-markdown-math--fontify")
+	:fingerprint
+	"4a8d0bf214d6f8d9ab16508c889ebf4bcd01e1839d54a3f49ebb845c7960852f"))

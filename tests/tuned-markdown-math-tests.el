@@ -10,6 +10,7 @@
 
 (require 'ert)
 (require 'tuned-markdown-math)
+(require 'org)
 
 (defvar markdown-enable-math)
 
@@ -103,6 +104,44 @@
   (should (equal (tuned-markdown-math-tests--apply "\\sqrt x" t) "√x"))
   (should-not (seq-some (lambda (edit) (consp (nth 2 edit)))
                         (tuned-markdown-math--render "e^{\\sqrt{x+1}}" t))))
+
+(ert-deftest tuned-markdown-math-reads-only-markdown-blocks-in-org ()
+  "In Org, a formula is shown inside a markdown block and nowhere else."
+  (with-temp-buffer
+    (let ((org-mode-hook nil))
+      (delay-mode-hooks (org-mode)))
+    (insert "Text $a$ here.\n"
+            "#+begin_src markdown\n"
+            "In $\\alpha$ block.\n"
+            "#+end_src\n"
+            "#+begin_src sh\n"
+            "echo $HOME$PATH\n"
+            "#+end_src\n")
+    (tuned-markdown-math-mode 1)
+    (tuned-markdown-math--fontify (point-min) (point-max))
+    (goto-char (point-max))
+    (tuned-markdown-math--reveal)
+    (should (equal (tuned-markdown-math-tests--screen)
+                   (string-replace "$\\alpha$" "α" (buffer-string))))))
+
+(ert-deftest tuned-markdown-math-org-search-is-the-walk ()
+  "The backward search gives the state the walk from the top gives."
+  (random "markdown-math-org-search")
+  (let ((pieces ["#+begin_src markdown" "#+begin_src sh" "#+END_SRC" "text"
+                 "#+begin_example" "  #+end_example" "" "#+begin_src md"]))
+    (dotimes (_ 200)
+      (let ((lines (cl-loop repeat (1+ (random 10))
+                            collect (aref pieces (random (length pieces))))))
+        (with-temp-buffer
+          (insert (string-join lines "\n"))
+          (goto-char (point-min))
+          (let ((n 0))
+            (while (not (eobp))
+              (should (eq (tuned-markdown-math--org-inside-p (point))
+                          (seq-reduce #'tuned-markdown-math--org-step
+                                      (seq-take lines n) nil)))
+              (setq n (1+ n))
+              (forward-line 1))))))))
 
 (ert-deftest tuned-markdown-math-takes-any-input ()
   "Broken formulas are walked to their end, with edits that do not overlap."

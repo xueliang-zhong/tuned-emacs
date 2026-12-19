@@ -25,6 +25,11 @@ the Lisp then changes only how a token is *shown*.
   infinity sign included, so no glyph is cut off at its right edge.
 * M10 The arrow over a vector never touches the capitals under it, at any
   font size.
+* M11 In an Org buffer, formulas are read only on the lines inside a
+  `#+begin_src markdown` block, never on a block's own first or last line.
+* M12 Whether a line is inside such a block depends only on the nearest block
+  line above it, so the Lisp needs one backward search, not a walk from the
+  top of the buffer.
 * M6 Cutting a `cases` body into cells loses no token, and cuts only at `&`
   and `\\`.
 -/
@@ -446,5 +451,81 @@ theorem arrow_clears (line : Nat) :
     head line + head line < baseline line - (72 * letters line + 99) / 100 := by
   unfold baseline room letters head part
   omega
+
+/-! ## Markdown blocks in Org -/
+
+/-- What a line of an Org buffer is to the blocks. -/
+inductive Kind
+  | markdown  -- `#+begin_src markdown` or `#+begin_src md`
+  | other     -- any other `#+begin_`
+  | close     -- any `#+end_`
+  | plain
+  deriving DecidableEq, Repr
+
+def lower (c : Char) : Char := c.toLower
+
+def tab (c : Char) : Bool := c == ' ' || c == '\t'
+
+def kind (line : List Char) : Kind :=
+  let s := (line.dropWhile tab).map lower
+  if "#+end_".toList.isPrefixOf s then .close
+  else if "#+begin_".toList.isPrefixOf s then
+    let rest := s.drop 8
+    let name := rest.takeWhile (!tab ·)
+    let lang := ((rest.drop name.length).dropWhile tab).takeWhile (!tab ·)
+    if name == "src".toList && (lang == "markdown".toList || lang == "md".toList)
+    then .markdown else .other
+  else .plain
+
+/-- Inside a markdown block after `line`, having been `inside` before it. -/
+def step (inside : Bool) (line : List Char) : Bool :=
+  match kind line with
+  | .markdown => true
+  | .other => false
+  | .close => false
+  | .plain => inside
+
+/-- Which lines may hold a formula, starting `inside` or not. -/
+def marks : Bool → List (List Char) → List Bool
+  | _, [] => []
+  | inside, l :: r => (kind l == .plain && inside) :: marks (step inside l) r
+
+def delimiter (line : List Char) : Bool := kind line != .plain
+
+/-- M11: a marked line is no block line, and the line count is kept. -/
+theorem marks_plain (inside : Bool) (ls : List (List Char)) :
+    (marks inside ls).length = ls.length ∧
+      (ls.zip (marks inside ls)).all (fun p => !p.2 || kind p.1 == .plain) = true := by
+  induction ls generalizing inside with
+  | nil => simp [marks]
+  | cons l r ih =>
+    obtain ⟨h1, h2⟩ := ih (step inside l)
+    refine ⟨by simp [marks, h1], ?_⟩
+    simp only [marks, List.zip_cons_cons, List.all_cons, h2, Bool.and_true]
+    cases h : kind l <;> simp [h]
+
+/-- M12: after any lines, being inside depends on the last block line only. -/
+theorem run_last (inside : Bool) (ls : List (List Char)) :
+    ls.foldl step inside =
+      ((ls.filter delimiter).getLast?.map (fun d => kind d == .markdown)).getD inside := by
+  induction ls generalizing inside with
+  | nil => simp
+  | cons l r ih =>
+    rw [List.foldl_cons, ih]
+    by_cases hd : delimiter l = true
+    · rw [List.filter_cons_of_pos hd, List.getLast?_cons]
+      cases hr : (r.filter delimiter).getLast? with
+      | some d => simp
+      | none =>
+        simp only [Option.map_none, Option.getD_none, Option.getD_some, Option.map_some]
+        unfold delimiter at hd
+        unfold step
+        cases h : kind l <;> simp_all
+    · rw [List.filter_cons_of_neg hd]
+      have : step inside l = inside := by
+        unfold delimiter at hd
+        unfold step
+        cases h : kind l <;> simp_all
+      rw [this]
 
 end Tuned.MarkdownMath

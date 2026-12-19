@@ -8,7 +8,8 @@
 ;; way they read: $\sum_{k<b} c(k)$ appears as a sum sign with its limits
 ;; raised and lowered.  It needs no LaTeX and no images: only the display of
 ;; each token changes, the buffer text stays, and the formula under point
-;; shows its source.  A command it does not know stays as written.
+;; shows its source.  A command it does not know stays as written.  In Org
+;; buffers only the `#+begin_src markdown' blocks are read.
 ;;
 ;; The cutting of text into formulas and of a formula into tokens is modelled
 ;; in lean/Tuned/MarkdownMath.lean.
@@ -859,11 +860,78 @@ ASCENT is that of the image; the colour and family are the formula's."
                                   (+ base body-start to) shown level))
     (tuned-markdown-math--piece formula (+ base body-end) (+ base end) "" nil)))
 
+;;; Markdown blocks in Org
+
+(defun tuned-markdown-math--org-kind (line)
+  "Return what LINE of an Org buffer is to the blocks.
+`markdown' opens a markdown source block, `other' opens another block,
+`close' ends a block and `plain' is anything else."
+  (let ((s (apply #'string
+                  (mapcar (lambda (char) (if (<= ?A char ?Z) (+ char 32) char))
+                          (string-trim-left line "[ \t]+")))))
+    (cond
+     ((string-prefix-p "#+end_" s) 'close)
+     ((string-prefix-p "#+begin_" s)
+      (let* ((rest (substring s 8))
+             (name (and (string-match "\\`[^ \t]*" rest) (match-string 0 rest)))
+             (after (string-trim-left (substring rest (length name)) "[ \t]+"))
+             (lang (and (string-match "\\`[^ \t]*" after) (match-string 0 after))))
+        (if (and (equal name "src") (member lang '("markdown" "md")))
+            'markdown
+          'other)))
+     (t 'plain))))
+
+(defun tuned-markdown-math--org-step (inside line)
+  "Return whether a markdown block is open after LINE, being INSIDE before it."
+  (pcase (tuned-markdown-math--org-kind line)
+    ('markdown t)
+    ((or 'other 'close) nil)
+    (_ inside)))
+
+(defun tuned-markdown-math--org-marks (inside lines)
+  "Return, for each of LINES, whether it may hold a formula.
+INSIDE is whether a markdown block is open before the first line."
+  (mapcar (lambda (line)
+            (prog1 (and (eq (tuned-markdown-math--org-kind line) 'plain) inside)
+              (setq inside (tuned-markdown-math--org-step inside line))))
+          lines))
+
+(defun tuned-markdown-math--org-inside-p (position)
+  "Non-nil when a markdown block is open before the line at POSITION.
+Only the nearest block line above counts (`run_last' in the Lean model)."
+  (save-excursion
+    (goto-char position)
+    (forward-line 0)
+    (let (found)
+      (while (and (not found) (re-search-backward "^[ \t]*#\\+" nil t))
+        (let ((kind (tuned-markdown-math--org-kind
+                     (buffer-substring-no-properties (point) (line-end-position)))))
+          (unless (eq kind 'plain) (setq found kind))))
+      (eq found 'markdown))))
+
+(defvar tuned-markdown-math--org-state nil
+  "While a region is read in Org: `none' outside Org, else whether a block is open.")
+
+(defun tuned-markdown-math--line ()
+  "Return the text of the line at point."
+  (buffer-substring-no-properties (line-beginning-position) (line-end-position)))
+
 (defun tuned-markdown-math--plain-line-p ()
   "Non-nil when the line at point can hold a formula."
-  (not (or (looking-at-p "[ \t]*$")
-           (and (fboundp 'markdown-code-block-at-pos)
-                (markdown-code-block-at-pos (point))))))
+  (and (not (looking-at-p "[ \t]*$"))
+       (if (eq tuned-markdown-math--org-state 'none)
+           (not (and (fboundp 'markdown-code-block-at-pos)
+                     (markdown-code-block-at-pos (point))))
+         (car (tuned-markdown-math--org-marks tuned-markdown-math--org-state
+                                              (list (tuned-markdown-math--line)))))))
+
+(defun tuned-markdown-math--next-line ()
+  "Move to the next line, keeping the Org block state."
+  (unless (eq tuned-markdown-math--org-state 'none)
+    (setq tuned-markdown-math--org-state
+          (tuned-markdown-math--org-step tuned-markdown-math--org-state
+                                         (tuned-markdown-math--line))))
+  (forward-line 1))
 
 (defun tuned-markdown-math--clear (start end)
   "Remove the formula overlays between START and END."
@@ -888,15 +956,19 @@ ASCENT is that of the image; the colour and family are the formula's."
       (syntax-propertize end)
       (tuned-markdown-math--clear start end)
       (goto-char start)
-      (while (< (point) end)
-        (if (not (tuned-markdown-math--plain-line-p))
-            (forward-line 1)
-          (let ((base (point)))
-            (while (and (< (point) end) (tuned-markdown-math--plain-line-p))
-              (forward-line 1))
-            (let ((text (buffer-substring-no-properties base (point))))
-              (dolist (span (tuned-markdown-math--spans text))
-                (tuned-markdown-math--add base span text))))))))
+      (let ((tuned-markdown-math--org-state
+             (if (derived-mode-p 'org-mode)
+                 (tuned-markdown-math--org-inside-p start)
+               'none)))
+        (while (< (point) end)
+          (if (not (tuned-markdown-math--plain-line-p))
+              (tuned-markdown-math--next-line)
+            (let ((base (point)))
+              (while (and (< (point) end) (tuned-markdown-math--plain-line-p))
+                (tuned-markdown-math--next-line))
+              (let ((text (buffer-substring-no-properties base (point))))
+                (dolist (span (tuned-markdown-math--spans text))
+                  (tuned-markdown-math--add base span text)))))))))
   (setq tuned-markdown-math--shown-source nil)
   (tuned-markdown-math--reveal)
   `(jit-lock-bounds ,start . ,end))

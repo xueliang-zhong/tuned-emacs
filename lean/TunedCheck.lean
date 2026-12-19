@@ -1238,6 +1238,17 @@ def renderMathVector (line : String) : String :=
   let l := line.toNat!
   s!"{Tuned.MarkdownMath.head l},{Tuned.MarkdownMath.room l},{Tuned.MarkdownMath.letters l},{Tuned.MarkdownMath.baseline l}"
 
+def renderOrgKind (line : String) : String :=
+  match Tuned.MarkdownMath.kind line.toList with
+  | .markdown => "m" | .other => "o" | .close => "c" | .plain => "p"
+
+/-- Lines separated by `|`: the marks, and whether a block is open after them. -/
+def renderOrgMarks (line : String) : String :=
+  let ls := (line.splitOn "|").map String.toList
+  let bit (b : Bool) := if b then "1" else "0"
+  String.join ((Tuned.MarkdownMath.marks false ls).map bit) ++ ";" ++
+    bit (ls.foldl Tuned.MarkdownMath.step false)
+
 end Tuned.Check
 
 open Tuned.Check
@@ -1372,6 +1383,8 @@ def main (args : List String) : IO Unit := do
   | "mathcolumn" => runLines text fun line => IO.println ("=" ++ renderMathColumn line)
   | "mathwidth" => runLines text fun line => IO.println ("=" ++ renderMathWidth line)
   | "mathvector" => runLines text fun line => IO.println ("=" ++ renderMathVector line)
+  | "orgkind" => runLines text fun line => IO.println ("=" ++ renderOrgKind line)
+  | "orgmarks" => runLines text fun line => IO.println ("=" ++ renderOrgMarks line)
   | "mathroot" => runLines text fun line => IO.println ("=" ++ renderMathRoot line)
   | "mathcells" => runLines text fun line => IO.println ("=" ++ renderMathCells line)
   | "mathtokens" => runLines text fun line => IO.println ("=" ++ renderMathTokens line)

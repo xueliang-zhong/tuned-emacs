@@ -3332,5 +3332,44 @@ and name the same definitions."
             expected))
     (tuned-pure-model--compare "mathvector" cases expected)))
 
+(defconst tuned-pure-model--org-lines
+  ["#+begin_src markdown" "#+BEGIN_SRC md" "#+begin_src python" "#+begin_example"
+   "#+end_src" "#+END_EXAMPLE" "  #+end_src" "text $x$" "" "#+begin_srcmarkdown"
+   "#+begin_ src markdown" "\t#+begin_src\tmarkdown -n" "#+begin_src markdownx"
+   "#+begin_quote" "#+end_" "# not a block" "#+title: x"]
+  "Org lines for the block model, written as an author might.")
+
+(ert-deftest tuned-pure-model-markdown-math-org-kind ()
+  "Each Org line is the same kind of block line as in the model."
+  (tuned-pure-model--assert-source 'tuned-markdown-math)
+  (let (cases expected)
+    (seq-doseq (line tuned-pure-model--org-lines)
+      (unless (string-empty-p line)
+        (push line cases)
+        (push (concat "=" (pcase (tuned-markdown-math--org-kind line)
+                            ('markdown "m") ('other "o") ('close "c") (_ "p")))
+              expected)))
+    (tuned-pure-model--compare "orgkind" cases expected)))
+
+(ert-deftest tuned-pure-model-markdown-math-org-marks ()
+  "Formulas are read on the lines of markdown blocks the model marks."
+  (tuned-pure-model--assert-source 'tuned-markdown-math)
+  (random "markdown-math-org")
+  (let ((pieces tuned-pure-model--org-lines)
+        cases expected)
+    (dotimes (_ 600)
+      (let ((lines (cl-loop repeat (1+ (random 8))
+                            collect (aref pieces (random (length pieces))))))
+        (unless (string-empty-p (string-join lines "|"))
+          (push (string-join lines "|") cases)
+          (push (concat "="
+                        (mapconcat (lambda (b) (if b "1" "0"))
+                                   (tuned-markdown-math--org-marks nil lines) "")
+                        ";"
+                        (if (seq-reduce #'tuned-markdown-math--org-step lines nil)
+                            "1" "0"))
+                expected))))
+    (tuned-pure-model--compare "orgmarks" cases expected)))
+
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

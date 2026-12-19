@@ -266,3 +266,5 @@ Tuned.Spec.markdown_math_stack_wide_enough
 Tuned.Spec.markdown_math_root_wide_enough
 Tuned.Spec.markdown_math_infinity_not_narrower
 Tuned.Spec.markdown_math_arrow_clears_the_letters
+Tuned.Spec.markdown_math_org_only_inside_blocks
+Tuned.Spec.markdown_math_org_nearest_block_line

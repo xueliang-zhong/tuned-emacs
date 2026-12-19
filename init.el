@@ -113,6 +113,8 @@
   (tuned-load-module 'tuned-lean)       ; Lean 4 highlighting only, no Lean process
   ;; Formulas in Markdown read as mathematics; loaded with the first such file.
   (add-hook 'markdown-mode-hook #'tuned-markdown-math-mode)
+  ;; In Org, only the markdown source blocks.
+  (add-hook 'org-mode-hook #'tuned-markdown-math-mode)
   (tuned-load-module 'tuned-windows) ; source and special buffers keep their windows
   (when (featurep 'tuned-windows)
     (tuned-protect "tuned-windows-mode" (lambda () (tuned-windows-mode 1))))
