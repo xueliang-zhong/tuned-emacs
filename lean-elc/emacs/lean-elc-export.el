@@ -340,7 +340,8 @@ collecting every byte-code function defined by INPUT."
             (princ (format "exported %d functions to %s\n"
                            (length (plist-get res :functions)) output)))))))))
 
-(when (and noninteractive (member "--" command-line-args))
+(when (and noninteractive (member "--" command-line-args)
+           (not (bound-and-true-p lean-elc-inhibit-export-main)))
   (lean-elc-export-main))
 
 (provide 'lean-elc-export)

@@ -341,7 +341,7 @@ def execInstr (σ : State) (pc : Nat) (f : Frame) : Instr → StepResult
   | .ret =>
       match f.pop? with
       | none => stuckOutcome (.stackUnderflow pc 1 f.stack.size)
-      | some (v, f') =>
+      | some (v, _f') =>
           match σ.frames with
           | [] => stuckOutcome (.badFrame "return without frame")
           | _ :: rest =>

@@ -1,6 +1,6 @@
 name = "lean-elc"
 version = "0.1.0"
-defaultTargets = ["LeanElc"]
+defaultTargets = ["LeanElc", "lean-elc-run"]
 
 [[lean_lib]]
 name = "LeanElc"
@@ -9,3 +9,7 @@ globs = ["LeanElc", "LeanElc.*"]
 [[lean_lib]]
 name = "gen"
 globs = ["gen.Opcodes"]
+
+[[lean_exe]]
+name = "lean-elc-run"
+root = "LeanElc.Oracle.Main"
