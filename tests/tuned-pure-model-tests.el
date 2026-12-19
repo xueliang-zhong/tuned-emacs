@@ -3151,5 +3151,89 @@ and name the same definitions."
                 expected))))
     (tuned-pure-model--compare "mathcells" cases expected)))
 
+(ert-deftest tuned-pure-model-markdown-math-root ()
+  "The radicand under the bar is the model's."
+  (tuned-pure-model--assert-source 'tuned-markdown-math)
+  (random "markdown-math-root")
+  (let ((pieces ["{" "}" " " "\t" "\n" "a" "\\pi"])
+        cases expected)
+    (dotimes (_ 600)
+      (let (parts)
+        (dotimes (_ (1+ (random 8)))
+          (push (aref pieces (random (length pieces))) parts))
+        (let* ((text (apply #'concat parts))
+               (inside (tuned-markdown-math--radicand text)))
+          (push (string-replace "\n" "~" text) cases)
+          (push (if inside (concat "=+" (string-replace "\n" "~" inside)) "=-")
+                expected))))
+    (tuned-pure-model--compare "mathroot" cases expected)))
+
+(ert-deftest tuned-pure-model-markdown-math-column ()
+  "Two scripts share a column where the model says they may."
+  (tuned-pure-model--assert-source 'tuned-markdown-math)
+  (random "markdown-math-column")
+  (let (cases expected)
+    (dotimes (_ 600)
+      (let* ((body (apply #'string
+                          (cl-loop repeat (1+ (random 10))
+                                   collect (aref "ab " (random 3)))))
+             (from (random (1+ (length body))))
+             (to (+ from (random (1+ (- (length body) from)))))
+             (depth (random 3))
+             (at from)
+             edits words)
+        (while (and (< at to) (zerop (random 2)))
+          ;; A token is never empty, nor is an edit of the walk.
+          (let* ((start (+ at (random (- to at))))
+                 (end (+ start 1 (random (- to start))))
+                 (kind (random 4))
+                 (inside (random 4)))
+            (push (list start end
+                        (pcase kind (0 "") (1 (list 'stack "a" "b")) (2 "x") (_ "yz"))
+                        (make-list inside 1))
+                  edits)
+            (push (format "%d.%d.%s.%d" start end
+                          (pcase kind (0 "_") (1 "*") (2 "x") (_ "yz"))
+                          inside)
+                  words)
+            (setq at end)))
+        (push (format "%s|%d|%d|%d|%s" body from to depth
+                      (string-join (reverse words) ","))
+              cases)
+        (let* ((tuned-markdown-math--body body)
+               (shown (tuned-markdown-math--column from to edits
+                                                   (make-list depth 1))))
+          (push (if shown (concat "=+" shown) "=-") expected))))
+    (tuned-pure-model--compare "mathcolumn" cases expected)))
+
+(ert-deftest tuned-pure-model-markdown-math-width ()
+  "Images are as wide as the model makes them."
+  (tuned-pure-model--assert-source 'tuned-markdown-math)
+  (random "markdown-math-width")
+  (let ((pieces ["a" "1" "=" "-" "∞" "π" "数"])
+        cases expected)
+    (dotimes (_ 600)
+      (let ((size (random 60))
+            (sub (apply #'concat (cl-loop repeat (1+ (random 5))
+                                          collect (aref pieces (random 7)))))
+            (sup (apply #'concat (cl-loop repeat (1+ (random 5))
+                                          collect (aref pieces (random 7))))))
+        (push (format "%d|%s|%s" size sub sup) cases)
+        (push (format "=%d,%d" (tuned-markdown-math--stack-width size sub sup)
+                      (tuned-markdown-math--root-width size sub))
+              expected)))
+    (tuned-pure-model--compare "mathwidth" cases expected)))
+
+(ert-deftest tuned-pure-model-markdown-math-vector ()
+  "The arrow of a vector sits where the model puts it."
+  (tuned-pure-model--assert-source 'tuned-markdown-math)
+  (let (cases expected)
+    (dotimes (line 200)
+      (push (number-to-string line) cases)
+      (push (concat "=" (mapconcat #'number-to-string
+                                   (tuned-markdown-math--vector-geometry line) ","))
+            expected))
+    (tuned-pure-model--compare "mathvector" cases expected)))
+
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

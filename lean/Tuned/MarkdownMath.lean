@@ -17,6 +17,14 @@ the Lisp then changes only how a token is *shown*.
   not followed by a digit.
 * M5 Inline code is never a formula, and an inline `$` formula does not run
   into it.
+* M7 A root is drawn with its bar only over a braced, non-empty radicand,
+  and the radicand drawn is what is between the braces.
+* M8 A subscript and a superscript share a column only when neither holds a
+  script of its own: every piece shown in the column is one step deep.
+* M9 An image of text is never narrower than that text, the enlarged
+  infinity sign included, so no glyph is cut off at its right edge.
+* M10 The arrow over a vector never touches the capitals under it, at any
+  font size.
 * M6 Cutting a `cases` body into cells loses no token, and cuts only at `&`
   and `\\`.
 -/
@@ -264,5 +272,179 @@ theorem cut_separators (d : Nat) (ts : List String) :
       · exact h.2
       · exact ih _ p hp
     · exact ih _
+
+/-- What `string-trim` removes. -/
+def space (c : Char) : Bool := c == ' ' || c == '\t' || c == '\n' || c == '\r'
+
+def trimmed (s : List Char) : List Char :=
+  ((s.dropWhile space).reverse.dropWhile space).reverse
+
+/-- The radicand under the bar, from the source after `\sqrt`. -/
+def radicand (s : List Char) : Option (List Char) :=
+  match trimmed s with
+  | '{' :: r =>
+    match r.reverse with
+    | '}' :: m => if m.isEmpty then none else some m.reverse
+    | _ => none
+  | _ => none
+
+/-- M7. -/
+theorem radicand_spec (s b : List Char) (h : radicand s = some b) :
+    trimmed s = '{' :: b ++ ['}'] ∧ b ≠ [] := by
+  unfold radicand at h
+  split at h
+  · rename_i r hr
+    split at h
+    · rename_i m hm
+      split at h
+      · simp at h
+      · rename_i hne
+        injection h with h
+        subst h
+        have hr' : r = ('}' :: m).reverse := by rw [← hm]; simp
+        refine ⟨by rw [hr, hr']; simp, ?_⟩
+        intro h0
+        apply hne
+        simpa using h0
+    · simp at h
+  · simp at h
+
+/-! ## Two scripts in one column -/
+
+/-- An edit as the walk records it: `shown` is `none` for a drawing, such as
+a stacked pair, and `depth` counts the scripts it is in. -/
+structure Ed where
+  start : Nat
+  stop : Nat
+  shown : Option (List Char)
+  depth : Nat
+
+def slice (body : List Char) (a z : Nat) : List Char := (body.drop a).take (z - a)
+
+/-- A piece that may stand in a column one step below depth `d`. -/
+def flat (d : Nat) (e : Ed) : Bool :=
+  e.shown == some [] || (e.shown.isSome && e.depth == d + 1)
+
+def columnAux (body : List Char) (d to : Nat) : Nat → List Ed → Option (List Char)
+  | pos, [] => some (slice body pos to)
+  | pos, e :: es =>
+    if flat d e then
+      (columnAux body d to e.stop es).map fun r =>
+        slice body pos e.start ++ e.shown.getD [] ++ r
+    else none
+
+/-- What `from..to` shows with the edits `es`, in order, if it can stand in a
+column. -/
+def column (body : List Char) (fr to d : Nat) (es : List Ed) : Option (List Char) :=
+  (columnAux body d to fr es).map trimmed
+
+theorem columnAux_flat (body : List Char) (d to : Nat) (es : List Ed) :
+    ∀ pos r, columnAux body d to pos es = some r → ∀ e ∈ es, flat d e = true := by
+  induction es with
+  | nil => simp
+  | cons e es ih =>
+    intro pos r h
+    simp only [columnAux] at h
+    split at h
+    · rename_i hf
+      simp only [Option.map_eq_some_iff] at h
+      obtain ⟨r', hr, -⟩ := h
+      intro e' he'
+      rcases List.mem_cons.mp he' with rfl | he'
+      · exact hf
+      · exact ih _ _ hr e' he'
+    · simp at h
+
+/-- M8. -/
+theorem column_flat (body : List Char) (fr to d : Nat) (es : List Ed) (r : List Char)
+    (h : column body fr to d es = some r) : ∀ e ∈ es, flat d e = true := by
+  unfold column at h
+  simp only [Option.map_eq_some_iff] at h
+  obtain ⟨r', hr, -⟩ := h
+  exact columnAux_flat body d to es fr r' hr
+
+/-! ## Widths -/
+
+/-- The width of a text in tenths of a column; the infinity sign is drawn
+`k` tenths wide per column.  `w` is the width of a character. -/
+def tenths (w : Char → Nat) (k : Nat) : List Char → Nat
+  | [] => 0
+  | c :: r => (if c == '∞' then k * w c else 10 * w c) + tenths w k r
+
+/-- `num / 1000` of `unit` per tenth of a column, rounded up. -/
+def cover (num unit t : Nat) : Nat := (num * unit * t + 999) / 1000
+
+theorem cover_ge (num unit t : Nat) : num * unit * t ≤ 1000 * cover num unit t := by
+  unfold cover
+  generalize num * unit * t = x
+  omega
+
+/-- The width of two scripts stacked in text of `size` pixels: a column of
+it is taken as 0.62 of its size, and 3 pixels are spare. -/
+def stackWidth (w : Char → Nat) (k size : Nat) (sub sup : List Char) : Nat :=
+  3 + cover 62 size (max (tenths w k sub) (tenths w k sup))
+
+/-- M9 for stacked scripts: each row fits. -/
+theorem stack_wide_enough (w : Char → Nat) (k size : Nat) (sub sup : List Char) :
+    62 * size * tenths w k sub ≤ 1000 * (stackWidth w k size sub sup - 3) ∧
+      62 * size * tenths w k sup ≤ 1000 * (stackWidth w k size sub sup - 3) := by
+  have hc := cover_ge 62 size (max (tenths w k sub) (tenths w k sup))
+  have h1 : 62 * size * tenths w k sub ≤
+      62 * size * max (tenths w k sub) (tenths w k sup) :=
+    Nat.mul_le_mul_left _ (Nat.le_max_left _ _)
+  have h2 : 62 * size * tenths w k sup ≤
+      62 * size * max (tenths w k sub) (tenths w k sup) :=
+    Nat.mul_le_mul_left _ (Nat.le_max_right _ _)
+  unfold stackWidth
+  generalize cover 62 size (max (tenths w k sub) (tenths w k sup)) = c at *
+  generalize 62 * size * max (tenths w k sub) (tenths w k sup) = m at *
+  generalize 62 * size * tenths w k sub = a at *
+  generalize 62 * size * tenths w k sup = b at *
+  omega
+
+/-- The width of a root over a text, in columns of `column` pixels: the sign
+takes a column, the text 1.04 of its own, and 4 pixels are spare. -/
+def rootWidth (w : Char → Nat) (k column : Nat) (text : List Char) : Nat :=
+  column + 4 + cover 104 column (tenths w k text)
+
+/-- M9 for a root: the bar reaches past the text. -/
+theorem root_wide_enough (w : Char → Nat) (k column : Nat) (text : List Char) :
+    104 * column * tenths w k text ≤ 1000 * (rootWidth w k column text - column - 4) := by
+  have := cover_ge 104 column (tenths w k text)
+  unfold rootWidth
+  generalize cover 104 column (tenths w k text) = c at *
+  generalize 104 * column * tenths w k text = a at *
+  omega
+
+/-- An infinity sign is never narrower than a column. -/
+theorem tenths_ge (w : Char → Nat) (k : Nat) (hk : 10 ≤ k) (s : List Char) :
+    10 * (s.map w).sum ≤ tenths w k s := by
+  induction s with
+  | nil => simp [tenths]
+  | cons c r ih =>
+    simp only [tenths, List.map_cons, List.sum_cons]
+    have : 10 * w c ≤ (if c == '∞' then k * w c else 10 * w c) := by
+      split
+      · exact Nat.mul_le_mul_right _ hk
+      · exact Nat.le_refl _
+    omega
+
+/-! ## The arrow of a vector -/
+
+/-- Rounded `p` hundredths of a line of `line` pixels. -/
+def part (p line : Nat) : Nat := (p * line + 50) / 100
+
+/-- The arrow sits `head` pixels down and its head reaches `head` up and down. -/
+def head (line : Nat) : Nat := max 2 (part 11 line)
+def room (line : Nat) : Nat := max (part 18 line) 5
+def letters (line : Nat) : Nat := part 78 line
+def baseline (line : Nat) : Nat := room line + letters line
+
+/-- M10: the bottom of the arrow is above the capitals, taken as 0.72 of the
+letters' size, rounded up. -/
+theorem arrow_clears (line : Nat) :
+    head line + head line < baseline line - (72 * letters line + 99) / 100 := by
+  unfold baseline room letters head part
+  omega
 
 end Tuned.MarkdownMath

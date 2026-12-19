@@ -1160,6 +1160,43 @@ def renderMathCells (line : String) : String :=
   ";".intercalate (toString parts.1.length ::
     parts.2.map fun p => p.1 ++ toString p.2.length)
 
+def renderMathRoot (line : String) : String :=
+  match Tuned.MarkdownMath.radicand (mathText line) with
+  | some b => "+" ++ String.mk (b.map fun c => if c == '\n' then '~' else c)
+  | none => "-"
+
+/-- `body|from|to|depth|start.stop.shown.depth,...`; shown `_` is empty and
+`*` a drawing. -/
+def renderMathColumn (line : String) : String :=
+  match line.splitOn "|" with
+  | [body, fr, to, d, eds] =>
+    let ed (s : String) : Tuned.MarkdownMath.Ed :=
+      match s.splitOn "." with
+      | [a, z, shown, dep] =>
+        { start := a.toNat!, stop := z.toNat!, depth := dep.toNat!,
+          shown := if shown == "*" then none
+                   else if shown == "_" then some [] else some shown.toList }
+      | _ => { start := 0, stop := 0, shown := none, depth := 0 }
+    match Tuned.MarkdownMath.column body.toList fr.toNat! to.toNat! d.toNat!
+        (((eds.splitOn ",").filter (!·.isEmpty)).map ed) with
+    | some r => "+" ++ String.mk r
+    | none => "-"
+  | _ => "?"
+
+def mathCharWidth (c : Char) : Nat := if c == '数' then 2 else 1
+
+/-- `size|sub|sup`: the stacked width, and that of a root over `sub` with
+columns of `size` pixels. -/
+def renderMathWidth (line : String) : String :=
+  match line.splitOn "|" with
+  | [size, sub, sup] =>
+    s!"{Tuned.MarkdownMath.stackWidth mathCharWidth 14 size.toNat! sub.toList sup.toList},{Tuned.MarkdownMath.rootWidth mathCharWidth 14 size.toNat! sub.toList}"
+  | _ => "?"
+
+def renderMathVector (line : String) : String :=
+  let l := line.toNat!
+  s!"{Tuned.MarkdownMath.head l},{Tuned.MarkdownMath.room l},{Tuned.MarkdownMath.letters l},{Tuned.MarkdownMath.baseline l}"
+
 end Tuned.Check
 
 open Tuned.Check
@@ -1288,6 +1325,10 @@ def main (args : List String) : IO Unit := do
       runLines text fun line => IO.println (renderDocPrefetch line)
   | "leandocweb" => runLines text fun line => IO.println (renderDocWeb line)
   | "mathspans" => runLines text fun line => IO.println ("=" ++ renderMathSpans line)
+  | "mathcolumn" => runLines text fun line => IO.println ("=" ++ renderMathColumn line)
+  | "mathwidth" => runLines text fun line => IO.println ("=" ++ renderMathWidth line)
+  | "mathvector" => runLines text fun line => IO.println ("=" ++ renderMathVector line)
+  | "mathroot" => runLines text fun line => IO.println ("=" ++ renderMathRoot line)
   | "mathcells" => runLines text fun line => IO.println ("=" ++ renderMathCells line)
   | "mathtokens" => runLines text fun line => IO.println ("=" ++ renderMathTokens line)
   | "trimtail" => runLines text fun line => IO.println (renderTrim line)

@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarrefresh`, `blamecomplete` or
-`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -121,6 +121,11 @@ equivalent -- the differential tests are for that.
 | `tuned-markdown-math--spans` | `Tuned.MarkdownMath.scan` | `scan_chars` | diff |
 | `tuned-markdown-math--tokens` | `Tuned.MarkdownMath.tokens` | `tokens_flatten` | diff |
 | `tuned-markdown-math--cut` | `Tuned.MarkdownMath.cut` | `cut_join` | diff |
+| `tuned-markdown-math--radicand` | `Tuned.MarkdownMath.radicand` | `radicand_spec` | diff |
+| `tuned-markdown-math--column` | `Tuned.MarkdownMath.column` | `column_flat` | diff |
+| `tuned-markdown-math--stack-width` | `Tuned.MarkdownMath.stackWidth` | `stack_wide_enough` | diff |
+| `tuned-markdown-math--root-width` | `Tuned.MarkdownMath.rootWidth` | `root_wide_enough` | diff |
+| `tuned-markdown-math--vector-geometry` | `Tuned.MarkdownMath.head` | `arrow_clears` | diff |
 | `tuned-context--walk` | `Tuned.Context.jumps` | `jumps_are_the_walk` | diff |
 | `tuned-context--fit` | `Tuned.Context.pass` | `three_passes_settle` | spec |
 | `tuned-context--after-change` | `Tuned.Context.Kept.step` | `a_look_is_current` | diff |

@@ -245,3 +245,9 @@ Tuned.Spec.input_cjk_outside_text_was_picked
 Tuned.Spec.input_commands_stay_commands
 Tuned.Spec.input_british_then_pyim_decides
 Tuned.Spec.input_macism_selects_only_to_change
+Tuned.Spec.markdown_math_root_bar_covers_the_braces
+Tuned.Spec.markdown_math_stack_only_flat_scripts
+Tuned.Spec.markdown_math_stack_wide_enough
+Tuned.Spec.markdown_math_root_wide_enough
+Tuned.Spec.markdown_math_infinity_not_narrower
+Tuned.Spec.markdown_math_arrow_clears_the_letters

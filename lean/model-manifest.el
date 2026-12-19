@@ -854,4 +854,43 @@
 	("xueliang-ime-english" "xueliang-ime-needs-switch-p"
 	 "xueliang-ime-english-source")
 	:fingerprint
-	"6d7ed3cd83b4003552e1db36c8b046dfeee931c31e0cd66e62cc14f1ffc5e0e5"))
+	"6d7ed3cd83b4003552e1db36c8b046dfeee931c31e0cd66e62cc14f1ffc5e0e5")
+ (:lisp "tuned-markdown-math--radicand" :lean
+	"Tuned.MarkdownMath.radicand" :theorem
+	"Tuned.MarkdownMath.radicand_spec" :spec
+	("Tuned.Spec.markdown_math_root_bar_covers_the_braces") :level
+	"diff" :deps ("tuned-markdown-math--radicand") :fingerprint
+	"342e0cec4c27003d11024dd84627044a04d91caa0ea1cc9ff192ecd29f0ec43a")
+ (:lisp "tuned-markdown-math--column" :lean
+	"Tuned.MarkdownMath.column" :theorem
+	"Tuned.MarkdownMath.column_flat" :spec
+	("Tuned.Spec.markdown_math_stack_only_flat_scripts") :level
+	"diff" :deps ("tuned-markdown-math--column") :fingerprint
+	"7330775ef32c2967d3a85c27c0cb0516a652cf66be818f6b1b2d4aa54ed64f79")
+ (:lisp "tuned-markdown-math--stack-width" :lean
+	"Tuned.MarkdownMath.stackWidth" :theorem
+	"Tuned.MarkdownMath.stack_wide_enough" :spec
+	("Tuned.Spec.markdown_math_stack_wide_enough"
+	 "Tuned.Spec.markdown_math_infinity_not_narrower")
+	:level "diff" :deps
+	("tuned-markdown-math--stack-width"
+	 "tuned-markdown-math--tenths" "tuned-markdown-math--cover"
+	 "tuned-markdown-math--small-glyph-tenths")
+	:fingerprint
+	"035b39a90b1b57fd9d4eb7e0a6ee2c5a3f56280d42af58039d506a17fc4d6418")
+ (:lisp "tuned-markdown-math--root-width" :lean
+	"Tuned.MarkdownMath.rootWidth" :theorem
+	"Tuned.MarkdownMath.root_wide_enough" :spec
+	("Tuned.Spec.markdown_math_root_wide_enough") :level "diff"
+	:deps
+	("tuned-markdown-math--root-width"
+	 "tuned-markdown-math--tenths" "tuned-markdown-math--cover")
+	:fingerprint
+	"de20ed286509f9301a0be9597dee279b251a28efb5bd19fd8e2baba1ee4d6e7b")
+ (:lisp "tuned-markdown-math--vector-geometry" :lean
+	"Tuned.MarkdownMath.head" :theorem
+	"Tuned.MarkdownMath.arrow_clears" :spec
+	("Tuned.Spec.markdown_math_arrow_clears_the_letters") :level
+	"diff" :deps ("tuned-markdown-math--vector-geometry")
+	:fingerprint
+	"c6d5da39ee73008e60ba701fa9dd270aeacd381cd071682cd9ec9ba96fb24f8c"))

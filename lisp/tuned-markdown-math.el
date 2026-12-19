@@ -247,7 +247,8 @@ The value is (START BODY-START BODY-END END)."
 ;; show SHOWN instead of those characters.  LEVEL lists the scripts they are in,
 ;; outermost first, 1 for a superscript and -1 for a subscript; nil is the
 ;; baseline.  SHOWN is (stack SUB SUP) for two scripts drawn in one column, or
-;; (vector LETTERS) for letters with an arrow drawn over them.
+;; (vector LETTERS) for letters with an arrow drawn over them, or (sqrt TEXT)
+;; for TEXT under a radical sign whose bar runs over it.
 ;; Every function takes the tokens still to be read and returns the rest.
 
 (defvar tuned-markdown-math--body "" "The formula being walked.")
@@ -384,6 +385,15 @@ end or holds another environment."
         (while (and tokens (< (car (car tokens)) end))
           (setq tokens (cdr tokens)))
         (or tokens t)))))
+
+(defun tuned-markdown-math--radicand (source)
+  "Return what is between the braces of the radicand SOURCE, or nil.
+SOURCE follows `\\sqrt'; nil when it is not one non-empty braced group."
+  (let ((inside (string-trim source)))
+    (and (string-prefix-p "{" inside)
+         (string-suffix-p "}" inside)
+         (> (length inside) 2)
+         (substring inside 1 -1))))
 
 ;;; The walk: scripts
 
@@ -534,8 +544,21 @@ Where text can be raised, the two share one column.  Return the rest."
                      (tuned-markdown-math--group rest level "(" ")/" nil))))
         (tuned-markdown-math--argument after level "(" ")")))
      ((equal text "\\sqrt")
-      (tuned-markdown-math--edit token "√" level)
-      (tuned-markdown-math--argument rest level "(" ")"))
+      (let* ((before tuned-markdown-math--edits)
+             (after (progn (tuned-markdown-math--edit token "√" level)
+                           (tuned-markdown-math--argument rest level "(" ")")))
+             (end (if after (car (car after)) (length tuned-markdown-math--body)))
+             (inside (tuned-markdown-math--radicand
+                      (substring tuned-markdown-math--body (cdr token) end))))
+        ;; Where an image can be drawn, the bar of the sign covers the
+        ;; whole radicand, read as one line.
+        (when (and (null level) tuned-markdown-math--raise inside)
+          (setq tuned-markdown-math--edits
+                (cons (list (car token) end
+                            (list 'sqrt (tuned-markdown-math--plain inside))
+                            level)
+                      before)))
+        after))
      ((and accent braced (tuned-markdown-math--single-p rest)
            (not (equal (tuned-markdown-math--text (cadr rest)) "}")))
       (let ((inside (cadr rest)))
@@ -571,14 +594,46 @@ RAISE is non-nil when the display can raise and lower text."
 
 ;;; Showing it
 
-(defconst tuned-markdown-math--small-glyph-scale 1.4
-  "How much larger the infinity sign is drawn: many fonts make it tiny.")
+(defconst tuned-markdown-math--small-glyph-tenths 14
+  "How wide the infinity sign is drawn, in tenths: many fonts make it tiny.")
 
-(defun tuned-markdown-math--columns (text)
-  "Return the width of TEXT in columns, with the enlarged glyphs."
-  (+ (string-width text)
-     (* (1- tuned-markdown-math--small-glyph-scale)
-        (seq-count (lambda (char) (eq char ?∞)) text))))
+;; The sizes below are whole pixels, so that lean/Tuned/MarkdownMath.lean can
+;; state what they ensure.
+
+(defun tuned-markdown-math--tenths (text)
+  "Return the width of TEXT in tenths of a column, the infinity sign enlarged."
+  (apply #'+ 0 (mapcar (lambda (char)
+                         (* (if (eq char ?∞)
+                                tuned-markdown-math--small-glyph-tenths
+                              10)
+                            (char-width char)))
+                       text)))
+
+(defun tuned-markdown-math--cover (num unit tenths)
+  "Return NUM thousandths of UNIT pixels for each of TENTHS, rounded up."
+  (/ (+ (* num unit tenths) 999) 1000))
+
+(defun tuned-markdown-math--stack-width (size sub sup)
+  "Return the width of SUB and SUP stacked in text of SIZE pixels.
+A column of that text is taken as 0.62 of its size; 3 pixels are spare."
+  (+ 3 (tuned-markdown-math--cover
+        62 size (max (tuned-markdown-math--tenths sub)
+                     (tuned-markdown-math--tenths sup)))))
+
+(defun tuned-markdown-math--root-width (column text)
+  "Return the width of a root over TEXT, with columns of COLUMN pixels.
+The sign takes a column and TEXT 1.04 of its own; 4 pixels are spare."
+  (+ column 4 (tuned-markdown-math--cover
+               104 column (tuned-markdown-math--tenths text))))
+
+(defun tuned-markdown-math--vector-geometry (line)
+  "Return (HEAD ROOM LETTERS BASELINE) of a vector in lines of LINE pixels.
+The arrow is HEAD pixels down and its head reaches HEAD up and down; ROOM is
+above the letters, which are LETTERS pixels and stand on BASELINE."
+  (let* ((part (lambda (p) (/ (+ (* p line) 50) 100)))
+         (room (max (funcall part 18) 5))
+         (letters (funcall part 78)))
+    (list (max 2 (funcall part 11)) room letters (+ room letters))))
 
 (defvar-local tuned-markdown-math--shown-source nil
   "The formula overlay whose source is shown, or nil.")
@@ -614,7 +669,7 @@ ASCENT is that of the image; the colour and family are the formula's."
           baseline
           (string-replace
            "∞" (format "<tspan font-size=\"%d%%\">∞</tspan>"
-                       (round (* 100 tuned-markdown-math--small-glyph-scale)))
+                       (* 10 tuned-markdown-math--small-glyph-tenths))
            (tuned-markdown-math--xml text))))
 
 (defun tuned-markdown-math--stack-image (sub sup)
@@ -623,33 +678,50 @@ ASCENT is that of the image; the colour and family are the formula's."
          (height (round (* 1.25 line)))
          (size (round (* 0.66 line))))
     (tuned-markdown-math--image
-     ;; A column of this smaller text is about 0.6 of its SIZE; the rest is
-     ;; room, so that no glyph is cut off at the right edge.
-     (+ 3 (ceiling (* 0.62 size
-                      (max (tuned-markdown-math--columns sub)
-                           (tuned-markdown-math--columns sup)))))
+     (tuned-markdown-math--stack-width size sub sup)
      height 'center size
      (concat (tuned-markdown-math--row sup (round (* 0.44 height)))
              (tuned-markdown-math--row sub (round (* 0.94 height)))))))
 
 (defun tuned-markdown-math--vector-image (letters)
   "Return an image of LETTERS under an arrow."
-  (let* ((line (default-font-height))
-         (width (* (default-font-width) (max 1 (string-width letters))))
-         ;; Room above the letters, or the arrow touches the capitals.
-         (room (round (* 0.18 line)))
-         (baseline (+ room (round (* 0.78 line))))
-         (arrow (round (* 0.11 line)))
-         (head (max 2 (round (* 0.11 line)))))
+  (pcase-let* ((line (default-font-height))
+               (width (* (default-font-width) (max 1 (string-width letters))))
+               (`(,head ,room ,size ,baseline)
+                (tuned-markdown-math--vector-geometry line))
+               (arrow head))
     (tuned-markdown-math--image
      width (+ line room) (round (* 100.0 (/ (float baseline) (+ line room))))
-     (round (* 0.78 line))
+     size
      (concat (tuned-markdown-math--row letters baseline)
              (format "<path d=\"M1 %d H%d M%d %d L%d %d L%d %d\" fill=\"none\" stroke=\"%s\" stroke-width=\"1.5\"/>"
                      arrow (1- width)
                      (- width 1 head) (- arrow head) (1- width) arrow
                      (- width 1 head) (+ arrow head)
                      (tuned-markdown-math--colour))))))
+
+(defun tuned-markdown-math--sqrt-image (text)
+  "Return an image of TEXT under a radical sign with its bar over TEXT."
+  (let* ((line (default-font-height))
+         (column (default-font-width))
+         (sign column)
+         (room (round (* 0.14 line)))
+         (height (+ line room))
+         (baseline (+ room (round (* 0.78 line))))
+         (bar (max 1 (- room 1)))
+         (width (tuned-markdown-math--root-width column text)))
+    (tuned-markdown-math--image
+     width height (round (* 100.0 (/ (float baseline) height)))
+     (round (/ column 0.6))
+     (concat
+      (format "<text x=\"%d\" y=\"%d\" xml:space=\"preserve\">%s</text>"
+              (+ sign 2) baseline (tuned-markdown-math--xml text))
+      (format "<path d=\"M1 %d L%d %d L%d %d L%d %d H%d\" fill=\"none\" stroke=\"%s\" stroke-width=\"1.4\" stroke-linejoin=\"round\"/>"
+              (round (* 0.62 height))
+              (round (* 0.3 sign)) (round (* 0.54 height))
+              (round (* 0.6 sign)) (- height 2)
+              sign bar (1- width)
+              (tuned-markdown-math--colour))))))
 
 (defun tuned-markdown-math--pad (text columns)
   "Return TEXT filled with blanks to COLUMNS."
@@ -730,6 +802,8 @@ ASCENT is that of the image; the colour and family are the formula's."
     (if (and (display-graphic-p) (image-type-available-p 'svg))
         (tuned-markdown-math--cases-image (nth 1 shown))
       (tuned-markdown-math--cases-string (nth 1 shown))))
+   ((eq (car-safe shown) 'sqrt)
+    (tuned-markdown-math--sqrt-image (nth 1 shown)))
    ((eq (car-safe shown) 'vector)
     (tuned-markdown-math--vector-image (nth 1 shown)))
    ((and (null level) (not (string-search "∞" shown))) shown)
@@ -745,7 +819,8 @@ ASCENT is that of the image; the colour and family are the formula's."
         (add-face-text-property
          i (1+ i)
          (list :height (if (eq (aref text i) ?∞)
-                           (* height tuned-markdown-math--small-glyph-scale)
+                           (* height
+                              (/ tuned-markdown-math--small-glyph-tenths 10.0))
                          height))
          nil text))
       (if (null level)

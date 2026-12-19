@@ -94,6 +94,16 @@
       (should (<= at (nth 0 edit) (nth 1 edit)))
       (setq at (nth 1 edit)))))
 
+(ert-deftest tuned-markdown-math-draws-the-bar-of-a-root ()
+  "The radicand is drawn under the bar where an image can be drawn."
+  (should (equal (tuned-markdown-math--render "1/\\sqrt{2\\pi} x" t)
+                 '((2 13 (sqrt "2π") nil))))
+  ;; A script, a bare argument or no image: the sign and brackets.
+  (should (equal (tuned-markdown-math-tests--apply "\\sqrt{2\\pi}" nil) "√(2π)"))
+  (should (equal (tuned-markdown-math-tests--apply "\\sqrt x" t) "√x"))
+  (should-not (seq-some (lambda (edit) (consp (nth 2 edit)))
+                        (tuned-markdown-math--render "e^{\\sqrt{x+1}}" t))))
+
 (ert-deftest tuned-markdown-math-takes-any-input ()
   "Broken formulas are walked to their end, with edits that do not overlap."
   (random "markdown-math-render")

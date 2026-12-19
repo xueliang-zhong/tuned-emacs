@@ -1505,4 +1505,40 @@ theorem input_macism_selects_only_to_change (e : Ev) (s : Sys) (h : selects e s 
     s.cjk = true ∧ (sysStep false e s).cjk = false :=
   selects_only_to_change e s h
 
+theorem markdown_math_root_bar_covers_the_braces (s b : List Char)
+    (h : Tuned.MarkdownMath.radicand s = some b) :
+    Tuned.MarkdownMath.trimmed s = '{' :: b ++ ['}'] ∧ b ≠ [] :=
+  Tuned.MarkdownMath.radicand_spec s b h
+
+theorem markdown_math_stack_only_flat_scripts (body : List Char) (fr to d : Nat)
+    (es : List Tuned.MarkdownMath.Ed) (r : List Char)
+    (h : Tuned.MarkdownMath.column body fr to d es = some r) :
+    ∀ e ∈ es, Tuned.MarkdownMath.flat d e = true :=
+  Tuned.MarkdownMath.column_flat body fr to d es r h
+
+theorem markdown_math_stack_wide_enough (w : Char → Nat) (k size : Nat)
+    (sub sup : List Char) :
+    62 * size * Tuned.MarkdownMath.tenths w k sub ≤
+        1000 * (Tuned.MarkdownMath.stackWidth w k size sub sup - 3) ∧
+      62 * size * Tuned.MarkdownMath.tenths w k sup ≤
+        1000 * (Tuned.MarkdownMath.stackWidth w k size sub sup - 3) :=
+  Tuned.MarkdownMath.stack_wide_enough w k size sub sup
+
+theorem markdown_math_root_wide_enough (w : Char → Nat) (k column : Nat)
+    (text : List Char) :
+    104 * column * Tuned.MarkdownMath.tenths w k text ≤
+      1000 * (Tuned.MarkdownMath.rootWidth w k column text - column - 4) :=
+  Tuned.MarkdownMath.root_wide_enough w k column text
+
+theorem markdown_math_infinity_not_narrower (w : Char → Nat) (k : Nat) (hk : 10 ≤ k)
+    (s : List Char) :
+    10 * (s.map w).sum ≤ Tuned.MarkdownMath.tenths w k s :=
+  Tuned.MarkdownMath.tenths_ge w k hk s
+
+theorem markdown_math_arrow_clears_the_letters (line : Nat) :
+    Tuned.MarkdownMath.head line + Tuned.MarkdownMath.head line <
+      Tuned.MarkdownMath.baseline line -
+        (72 * Tuned.MarkdownMath.letters line + 99) / 100 :=
+  Tuned.MarkdownMath.arrow_clears line
+
 end Tuned.Spec
