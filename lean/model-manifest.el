@@ -789,6 +789,18 @@
 	 "tuned-lean-doc--site")
 	:fingerprint
 	"ff914cb8b0e45a329168f590aaba1534d45ef2d821884d6dfc327d09031587d5")
+ (:lisp "tuned-lean-doc--shown" :lean "Tuned.LeanDocWeb.shown"
+	:theorem "Tuned.LeanDocWeb.shown_stays_a_prefix" :spec
+	("Tuned.Spec.lean_doc_web_shown_is_url_or_root"
+	 "Tuned.Spec.lean_doc_web_press_opens_shown"
+	 "Tuned.Spec.lean_doc_web_answer_extends_shown"
+	 "Tuned.Spec.lean_doc_web_shown_stays_a_prefix")
+	:level "diff" :deps
+	("tuned-lean-doc--shown" "tuned-lean-doc--url"
+	 "tuned-lean-doc--safe-p" "tuned-lean-doc--root"
+	 "tuned-lean-doc--site")
+	:fingerprint
+	"bde5cc985dd5824cbba197892d3b956151735eb60c2362435f7e45c19f735dff")
  (:lisp "tuned-markdown-math--spans" :lean "Tuned.MarkdownMath.scan"
 	:theorem "Tuned.MarkdownMath.scan_chars" :spec
 	("Tuned.Spec.markdown_math_scan_keeps_the_text"

@@ -341,5 +341,32 @@ Each process started is pushed on RUNS as its plist instead."
           (tuned-lean-doc--open '("9.9.9" "T.simp" nil))
           (should (= (length runs) 1)))))))
 
+(ert-deftest tuned-lean-doc-page-shows-the-manual-address ()
+  "Each entry ends with the address `o' opens, and pushing it opens it."
+  (tuned-lean-doc-tests--with runs
+    (let ((version "/h/toolchains/leanprover--lean4---v4.36.0 12")
+          (root "https://lean-lang.org/doc/reference/4.36.0/")
+          opened)
+      (with-temp-file (tuned-lean-doc--manual-file "4.36.0")
+        (insert "{\"Verso.Genre.Manual.doc.tactic\":{\"contents\":"
+                "{\"Tac.have\":[{\"address\":\"/T/\",\"id\":\"have\"}]}}}"))
+      (with-temp-file (tuned-lean-doc--file version)
+        (insert "[\"term\",\"have\",\"T.have\",\"Term have.\"]\n"
+                "[\"tactic\",\"have\",\"Tac.have\",\"Tactic have.\"]\n"))
+      (setq tuned-lean-doc--history
+            (list :cur (list version "have" 0 "tactic")))
+      (cl-letf (((symbol-function 'browse-url)
+                 (lambda (url &rest _) (push url opened))))
+        (tuned-lean-doc--render)
+        (with-current-buffer "*lookup: lean have*"
+          (goto-char (point-min))
+          ;; Known to the index: its own place.
+          (should (search-forward (concat root "T/#have") nil t))
+          (push-button (match-beginning 0))
+          (should (equal opened (list (concat root "T/#have"))))
+          ;; Not in the index: the front page, as `o' would open.
+          (should (search-forward "Term have." nil t))
+          (should (search-forward (concat "Online manual: " root "  (") nil t)))))))
+
 (provide 'tuned-lean-doc-tests)
 ;;; tuned-lean-doc-tests.el ends here

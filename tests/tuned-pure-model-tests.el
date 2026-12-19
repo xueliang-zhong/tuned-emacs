@@ -3055,10 +3055,17 @@ and name the same definitions."
     (tuned-pure-model--compare "leandocprefetch" cases expected)))
 
 (ert-deftest tuned-pure-model-lean-doc-web ()
-  "The manual's addresses and downloads are the model's."
+  "The manual's addresses, downloads and shown addresses are the model's."
   (random "lean-doc-web")
   (let ((index (lambda (_release kind)
                  (pcase kind ("k" "A/#k") ("bad" "../x"))))
+        ;; Every target, in the order of `webTargets' in TunedCheck.lean.
+        (targets (mapcan (lambda (release)
+                           (mapcan (lambda (kind)
+                                     (list (list release kind nil)
+                                           (list release kind t)))
+                                   '("k" "bad" "none")))
+                         '(nil "1.0.0" "2.0.0")))
         cases expected)
     (dotimes (_ 400)
       (let (state words)
@@ -3088,7 +3095,11 @@ and name the same definitions."
                            (format "%s/%s" (funcall rel (car waiting))
                                    (cadr waiting))
                          "-")
-                       (string-join (plist-get state :opened) ","))
+                       (string-join (plist-get state :opened) ",")
+                       (mapconcat
+                        (lambda (target)
+                          (tuned-lean-doc--shown index state target))
+                        targets ","))
                  ";")
                 expected))))
     (tuned-pure-model--compare "leandocweb" cases expected)))

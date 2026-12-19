@@ -401,11 +401,9 @@ The result is a hash table from a kind to its place."
              (puthash release places tuned-lean-doc--manuals)
              (tuned-lean-doc--web-dispatch (list 'arrived release)))))))))
 
-(defun tuned-lean-doc--open (target)
-  "Open TARGET in the web browser, downloading the index first if needed."
-  (let* ((release (car target))
-         (file (tuned-lean-doc--manual-file release)))
-    ;; An index kept from an earlier session is here already.
+(defun tuned-lean-doc--load-kept (release)
+  "Read the index of the manual of RELEASE kept from an earlier session."
+  (let ((file (tuned-lean-doc--manual-file release)))
     (when (and file
                (not (member release (plist-get tuned-lean-doc--web :cached)))
                (file-exists-p file))
@@ -414,7 +412,26 @@ The result is a hash table from a kind to its place."
         (setq tuned-lean-doc--web
               (plist-put (copy-sequence tuned-lean-doc--web) :cached
                          (cons release
-                               (plist-get tuned-lean-doc--web :cached))))))
+                               (plist-get tuned-lean-doc--web :cached))))))))
+
+(defun tuned-lean-doc--shown (index state target)
+  "Return the address a page shows for TARGET in STATE.
+It is the address a press opens when the index is here, and the front page
+of the manual before.  STATE and INDEX are as for
+`tuned-lean-doc--web-step'.  Modelled by `Tuned.LeanDocWeb.shown'."
+  (if (member (car target) (plist-get state :cached))
+      (tuned-lean-doc--url index target)
+    (tuned-lean-doc--root (car target))))
+
+(defun tuned-lean-doc--shown-url (target)
+  "Return the address to show for TARGET on a page."
+  (tuned-lean-doc--load-kept (car target))
+  (tuned-lean-doc--shown #'tuned-lean-doc--place tuned-lean-doc--web target))
+
+(defun tuned-lean-doc--open (target)
+  "Open TARGET in the web browser, downloading the index first if needed."
+  (let ((release (car target)))
+    (tuned-lean-doc--load-kept release)
     (let ((fetching (member release
                             (plist-get tuned-lean-doc--web :fetching))))
       (tuned-lean-doc--web-dispatch (list 'press target))
@@ -673,7 +690,8 @@ CATEGORY), (back) or (close)."
   "Major mode for the documentation of Lean syntax.
 The page is read-only and its long lines are wrapped.  `K' opens the
 documentation of the word at point, \\`C-o' goes back, `o' opens the entry
-in the online manual and `q' quits."
+in the online manual and `q' quits.  Each entry ends with the address of
+the manual, which \\`RET' or a click opens too."
   (visual-line-mode 1))
 (tuned-help-bind tuned-lean-doc-mode-map)
 
@@ -699,14 +717,27 @@ in the online manual and `q' quits."
       (let ((inhibit-read-only t))
         (erase-buffer)
         (dolist (row entries)
-          (pcase-let ((`(,category ,_ ,kind ,doc) row))
-            (insert (propertize
-                     (concat
-                      (propertize (format "%s  %s" category token) 'face 'bold)
-                      "  " (propertize kind 'face 'shadow) "\n\n"
-                      (tuned-lean-doc--markdown doc) "\n\n\n")
-                     'tuned-lean-doc-category category
-                     'tuned-lean-doc-kind kind))))
+          (pcase-let ((`(,category ,_ ,kind ,doc) row)
+                      (start (point)))
+            (insert (propertize (format "%s  %s" category token) 'face 'bold)
+                    "  " (propertize kind 'face 'shadow) "\n\n"
+                    (tuned-lean-doc--markdown doc) "\n\n"
+                    (propertize "Online manual: " 'face 'shadow))
+            ;; Says where `o' goes, so the key need not be known.
+            (insert-text-button
+             (tuned-lean-doc--shown-url
+              (list (tuned-lean-doc--release version) kind
+                    (equal category "tactic")))
+             'action (lambda (button)
+                       (goto-char (button-start button))
+                       (tuned-lean-doc-browse))
+             'follow-link t
+             'help-echo "RET, a click or o opens it in the web browser")
+            (insert (propertize "  (RET, click or o opens it)" 'face 'shadow)
+                    "\n\n\n")
+            (add-text-properties start (point)
+                                 (list 'tuned-lean-doc-category category
+                                       'tuned-lean-doc-kind kind))))
         (tuned-lean-doc--lower-subscripts)))
     (pop-to-buffer buffer '(tuned-windows-display-buffer-action))
     ;; Again once it is shown: the default here truncates long lines.

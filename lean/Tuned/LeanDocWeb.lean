@@ -24,6 +24,12 @@ time the key is pressed.
   path that could climb out of it, with `..`, `%` or a backslash, is not
   used.  A starting address alone would not ensure this, since a browser
   resolves `..`.
+* W8 A page shows, under each entry, the address the key opens, so the key
+  need not be known; `RET` or a click on it does what the key does.  Before
+  the index is here the page shows the manual's front page.  The address
+  shown is never a lie: a press opens it, or, while the index is being
+  fetched, an address that starts with it, and a page drawn earlier, before
+  the index came, still shows the start of what the key opens now.
 -/
 
 namespace Tuned.LeanDocWeb
@@ -242,5 +248,75 @@ theorem run_ok (es : List Event) : Ok (run index es) := by
     | nil => exact fun _ h => h
     | cons e t ih => exact fun s h => ih _ (step_ok index s e h)
   exact this init ⟨by simp [init], by simp [init], by simp [init]⟩
+
+/-! ## W8: the address shown on a page -/
+
+/-- The address a page shows for `t`: the one a press opens when the index
+is here, and the manual's front page before. -/
+def shown (s : State) (t : Target) : String :=
+  if t.release ∈ s.cached then url index t else root t.release
+
+/-- **W8**: what is shown is the address of the entry or the front page, so
+`only_safe_places` covers it too (`root r = root r ++ ""`). -/
+theorem shown_is_url_or_root (s : State) (t : Target) :
+    shown index s t = url index t ∨ shown index s t = root t.release := by
+  unfold shown; split <;> simp
+
+/-- **W8**: with the index here, a press opens exactly what is shown. -/
+theorem press_opens_shown (s : State) (t : Target) (h : t.release ∈ s.cached) :
+    (step index s (.press t)).opened = shown index s t :: s.opened := by
+  simp [step, shown, h]
+
+/-- **W8**: without the index, the answer to a press starts with what is
+shown, whether the download arrives or fails. -/
+theorem answer_extends_shown (s : State) (t : Target) (h : t.release ∉ s.cached) :
+    (∃ rest, (step index (step index s (.press t)) (.arrived t.release)).opened =
+        (shown index s t ++ rest) :: s.opened) ∧
+      (step index (step index s (.press t)) (.failed t.release)).opened =
+        shown index s t :: s.opened := by
+  have hs : shown index s t = root t.release := by simp [shown, h]
+  obtain ⟨rest, hu⟩ := url_starts_at_the_manual index t
+  refine ⟨⟨rest, ?_⟩, ?_⟩
+  · rw [(press_then_arrived index s t h).1, hs, hu]
+  · rw [(press_then_failed index s t h).1, hs]
+
+/-- No event forgets an index that is here. -/
+theorem cached_grows (s : State) (e : Event) (r : Release) (h : r ∈ s.cached) :
+    r ∈ (step index s e).cached := by
+  cases e with
+  | press t => simp only [step]; split <;> simpa
+  | arrived r' =>
+      simp only [step]
+      split
+      · split
+        · split <;> simp [h]
+        · simp [h]
+      · exact h
+  | failed r' =>
+      simp only [step]
+      split
+      · split
+        · split <;> simpa
+        · simpa
+      · exact h
+
+theorem cached_grows_run (s : State) (es : List Event) (r : Release)
+    (h : r ∈ s.cached) : r ∈ (es.foldl (step index) s).cached := by
+  induction es generalizing s with
+  | nil => exact h
+  | cons e rest ih => exact ih _ (cached_grows index s e r h)
+
+/-- **W8**: a page is not drawn again when the index comes, so what it shows
+must stay the start of what is shown, and opened, later. -/
+theorem shown_stays_a_prefix (s : State) (es : List Event) (t : Target) :
+    ∃ rest, shown index (es.foldl (step index) s) t = shown index s t ++ rest := by
+  by_cases h : t.release ∈ s.cached
+  · exact ⟨"", by simp [shown, h, cached_grows_run index s es _ h]⟩
+  · have hs : shown index s t = root t.release := by simp [shown, h]
+    rw [hs]
+    unfold shown
+    split
+    · exact url_starts_at_the_manual index t
+    · exact ⟨"", by simp⟩
 
 end Tuned.LeanDocWeb

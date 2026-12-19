@@ -547,6 +547,33 @@ theorem lean_doc_web_run_ok (index : Release → String → Option String)
     (es : List Event) : Ok (run index es) :=
   Tuned.LeanDocWeb.run_ok index es
 
+open Tuned.LeanDocWeb in
+theorem lean_doc_web_shown_is_url_or_root (index : Release → String → Option String)
+    (s : State) (t : Target) :
+    shown index s t = url index t ∨ shown index s t = root t.release :=
+  Tuned.LeanDocWeb.shown_is_url_or_root index s t
+
+open Tuned.LeanDocWeb in
+theorem lean_doc_web_press_opens_shown (index : Release → String → Option String)
+    (s : State) (t : Target) (h : t.release ∈ s.cached) :
+    (step index s (.press t)).opened = shown index s t :: s.opened :=
+  Tuned.LeanDocWeb.press_opens_shown index s t h
+
+open Tuned.LeanDocWeb in
+theorem lean_doc_web_answer_extends_shown (index : Release → String → Option String)
+    (s : State) (t : Target) (h : t.release ∉ s.cached) :
+    (∃ rest, (step index (step index s (.press t)) (.arrived t.release)).opened =
+        (shown index s t ++ rest) :: s.opened) ∧
+      (step index (step index s (.press t)) (.failed t.release)).opened =
+        shown index s t :: s.opened :=
+  Tuned.LeanDocWeb.answer_extends_shown index s t h
+
+open Tuned.LeanDocWeb in
+theorem lean_doc_web_shown_stays_a_prefix (index : Release → String → Option String)
+    (s : State) (es : List Event) (t : Target) :
+    ∃ rest, shown index (es.foldl (step index) s) t = shown index s t ++ rest :=
+  Tuned.LeanDocWeb.shown_stays_a_prefix index s es t
+
 open Tuned.TagbarFlatten in
 theorem tagbar_new_is_in_order (index : List Entry) : newFlat index = inOrder index :=
   Tuned.TagbarFlatten.new_is_in_order index

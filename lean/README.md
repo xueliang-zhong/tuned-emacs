@@ -55,6 +55,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-doc--nav-step` | `Tuned.LeanDocNav.step` | `follows_then_backs` | diff |
 | `tuned-lean-doc--fill` | `Tuned.LeanDocFill.join` | `no_line_is_lost` | diff |
 | `tuned-lean-doc--web-step` (`o` on a page) | `Tuned.LeanDocWeb.step` | `run_ok` | diff |
+| `tuned-lean-doc--shown` (the address under each entry) | `Tuned.LeanDocWeb.shown` | `shown_stays_a_prefix` | diff |
 | `tuned-lean-doc--file` | `Tuned.LeanDocPrefetch.name` | `changes_keep_the_name` | spec |
 | `tuned-panel-toggle-tool` (F5 – F8 of both configurations) | `Tuned.FunctionKeys.press` | `press_toggles` | diff |
 | `tuned-jobs--truncate` | `Tuned.TextWidth.truncate` | `truncate_width_le` | diff |

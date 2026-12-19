@@ -652,6 +652,11 @@ def parseWebEvent (s : String) : Option Tuned.LeanDocWeb.Event :=
 def webIndex (_ : Tuned.LeanDocWeb.Release) (k : String) : Option String :=
   if k == "k" then some "A/#k" else if k == "bad" then some "../x" else none
 
+/-- Every target of the random traces, in the order the Lisp test uses. -/
+def webTargets : List Tuned.LeanDocWeb.Target :=
+  [none, some "1.0.0", some "2.0.0"].flatMap fun r =>
+    ["k", "bad", "none"].flatMap fun k => [false, true].map fun t => ⟨r, k, t⟩
+
 def renderDocWeb (line : String) : String :=
   let s := Tuned.LeanDocWeb.run webIndex ((line.splitOn " ").filterMap parseWebEvent)
   let rel (r : Tuned.LeanDocWeb.Release) := r.getD "-"
@@ -662,7 +667,10 @@ def renderDocWeb (line : String) : String :=
     [String.intercalate "," (s.cached.map rel),
      String.intercalate "," (s.fetching.map rel),
      waiting,
-     String.intercalate "," s.opened]
+     String.intercalate "," s.opened,
+     -- the address a page shows for each target
+     String.intercalate ","
+       (webTargets.map (Tuned.LeanDocWeb.shown webIndex s))]
 
 /-- Tokens `(` and `)` open and close a section; a number is a tag. -/
 partial def parseEntries : List String →

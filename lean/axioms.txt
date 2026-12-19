@@ -227,6 +227,10 @@ Tuned.Spec.lean_doc_web_only_safe_places
 Tuned.Spec.lean_doc_web_press_then_arrived
 Tuned.Spec.lean_doc_web_press_then_failed
 Tuned.Spec.lean_doc_web_run_ok
+Tuned.Spec.lean_doc_web_shown_is_url_or_root
+Tuned.Spec.lean_doc_web_press_opens_shown
+Tuned.Spec.lean_doc_web_answer_extends_shown
+Tuned.Spec.lean_doc_web_shown_stays_a_prefix
 Tuned.Spec.markdown_math_scan_keeps_the_text
 Tuned.Spec.markdown_math_closed_by_its_opener
 Tuned.Spec.markdown_math_money_is_not_a_formula
