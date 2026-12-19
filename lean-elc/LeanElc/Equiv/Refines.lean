@@ -30,6 +30,43 @@ theorem outcomeRel_refl (o : Outcome) : outcomeRel o o := by
   | some r =>
       cases r <;> simp [LResultRel]
 
+theorem lResultRel_refl (r : LResult Val) : LResultRel r r := by
+  cases r <;> simp [LResultRel]
+
+/-- A witnessing run at a fixed fuel determines the unique eventual result. -/
+theorem run_bc_rel_matches_run (c : Code) (args : List Val) (σ : State)
+    (n : Nat) (o : Outcome) (r : LResult Val)
+    (h : run_bc n c args σ = o) (ho : o ≠ .oom)
+    (hr : run_bc_rel c args σ r) :
+    Outcome.toLResult o = some r := by
+  rw [run_bc_rel_iff_eventually] at hr
+  rcases hr with ⟨f0, hf0⟩
+  obtain ⟨k, hk⟩ : ∃ k, max n f0 = n + k :=
+    ⟨max n f0 - n, by omega⟩
+  have hstable := run_bc_stable c args σ n o h ho k
+  have hto := hf0 (max n f0) (Nat.le_max_right n f0)
+  rw [hk, hstable] at hto
+  exact hto
+
+theorem run_bc_rel_of_run (c : Code) (args : List Val) (σ : State)
+    (n : Nat) (o : Outcome) (r : LResult Val)
+    (h : run_bc n c args σ = o) (hto : Outcome.toLResult o = some r) :
+    run_bc_rel c args σ r :=
+  ⟨n, by rw [h, hto]⟩
+
+theorem run_bc_rel_eq_of_run_bc_eq (c1 c2 : Code) (args : List Val) (σ : State)
+    (heq : ∀ fuel, run_bc fuel c1 args σ = run_bc fuel c2 args σ)
+    {r1 r2 : LResult Val}
+    (h1 : run_bc_rel c1 args σ r1) (h2 : run_bc_rel c2 args σ r2) :
+    r1 = r2 := by
+  rw [run_bc_rel_iff_eventually] at h1 h2
+  rcases h1 with ⟨f1, hf1⟩
+  rcases h2 with ⟨f2, hf2⟩
+  have e1 := hf1 (max f1 f2) (Nat.le_max_left f1 f2)
+  have e2 := hf2 (max f1 f2) (Nat.le_max_right f1 f2)
+  rw [heq (max f1 f2)] at e1
+  exact Option.some.inj (e1.symm.trans e2)
+
 /-- Translation validation relation: over every input and heap/symbol state
 satisfying the environment assumptions, if both code objects are structurally
 well-formed, every pair of eventual results refines. -/

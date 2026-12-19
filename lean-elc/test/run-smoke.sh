@@ -6,6 +6,8 @@ cd "$(dirname "$0")/.."
 mkdir -p build/test
 lake build >/dev/null
 lake build lean-elc-run >/dev/null
+lake env lean test/check_rewrite.lean
+echo "rewrite TV check passed"
 for suite in m1 m2 auto heap; do
   echo "== $suite =="
   emacs --batch -l emacs/lean-elc-export.el -- "test/corpus/$suite.el" -o "build/test/$suite.elcj"
