@@ -808,15 +808,24 @@
 	:level "diff" :deps ("tuned-lean-doc--summary") :fingerprint
 	"b69fa41ff4bb9a1b143a00e852a589d7eeb7838cc367022508e430f0607d299e")
  (:lisp "tuned-lean-doc--hover-step" :lean "Tuned.LeanDocHover.step"
-	:theorem "Tuned.LeanDocHover.run_ok" :spec
-	("Tuned.Spec.lean_doc_hover_run_ok"
-	 "Tuned.Spec.lean_doc_hover_leave_hides"
+	:theorem "Tuned.LeanDocHover.check_coherent" :spec
+	("Tuned.Spec.lean_doc_hover_check_coherent"
+	 "Tuned.Spec.lean_doc_hover_command_coherent"
+	 "Tuned.Spec.lean_doc_hover_shows_only_from_a_rest"
+	 "Tuned.Spec.lean_doc_hover_waits_only_while_hidden"
 	 "Tuned.Spec.lean_doc_hover_stale_rest_does_nothing"
-	 "Tuned.Spec.lean_doc_hover_rest_shows"
-	 "Tuned.Spec.lean_doc_hover_move_inside_keeps")
-	:level "diff" :deps ("tuned-lean-doc--hover-step")
+	 "Tuned.Spec.lean_doc_hover_same_place_keeps"
+	 "Tuned.Spec.lean_doc_hover_moved_popup_comes_back"
+	 "Tuned.Spec.lean_doc_hover_no_loop")
+	:level "diff" :deps
+	("tuned-lean-doc--hover-step" "tuned-lean-doc--hover-dispatch"
+	 "tuned-lean-doc--hover-command" "tuned-lean-doc--hover-check"
+	 "tuned-lean-doc--hover-rest" "tuned-lean-doc--hover-watch"
+	 "tuned-lean-doc--hover-place"
+	 "tuned-lean-doc--hover-place-now"
+	 "tuned-lean-doc--hover-leave")
 	:fingerprint
-	"421fd83e706ee2731e599cc6f79a4773ae28012f0efeb28b5f9a08d175159b89")
+	"6eb587a871399c4799cad343d0d5a4135b2232a2d311b8add04757669166a50f")
  (:lisp "tuned-lean--search-known" :lean "Tuned.LeanHighlight.colored"
 	:theorem "Tuned.LeanHighlight.colored_whole" :spec
 	("Tuned.Spec.lean_highlight_colored_whole"
@@ -971,4 +980,70 @@
 	 "tuned-markdown-math--starts" "tuned-markdown-math--gap"
 	 "tuned-markdown-math--cell-x")
 	:fingerprint
-	"43b5e0f3863d65eff06a083bcb5c651e41a3aa32aa19a62ab8786e84255d87db"))
+	"43b5e0f3863d65eff06a083bcb5c651e41a3aa32aa19a62ab8786e84255d87db")
+ (:lisp "tuned-lean--name-parts" :lean "Tuned.LeanJump.parts" :theorem
+	"Tuned.LeanJump.parts_plain" :spec
+	("Tuned.Spec.lean_jump_parts_plain") :level "diff" :deps
+	("tuned-lean--name-parts") :fingerprint
+	"6a82da59ed51e515e1749666144a56b06c98f3e44637b50a803c7eec2fce28c7")
+ (:lisp "tuned-lean--walk" :lean "Tuned.LeanJump.walk" :theorem
+	"Tuned.LeanJump.closed_leaves_no_trace" :spec
+	("Tuned.Spec.lean_jump_closed_leaves_no_trace"
+	 "Tuned.Spec.lean_jump_full_ends_with_written")
+	:level "diff" :deps
+	("tuned-lean--walk" "tuned-lean--events"
+	 "tuned-lean--map-declarations" "tuned-lean--scope-regexp"
+	 "tuned-lean--imenu-regexp" "tuned-lean--declared-name-regexp"
+	 "tuned-lean--imenu-keywords" "tuned-lean--imenu-sections")
+	:fingerprint
+	"4ec2e92aa38ee996d678797c4a2097796d863d56862fe398152fa24bf7990e75")
+ (:lisp "tuned-lean--resolve" :lean "Tuned.LeanJump.resolve" :theorem
+	"Tuned.LeanJump.resolve_nearest" :spec
+	("Tuned.Spec.lean_jump_nearest_namespace_wins") :level "diff"
+	:deps ("tuned-lean--resolve" "tuned-lean--nearest")
+	:fingerprint
+	"2424cfeb0bc344786d442595618a6f87373b932d039f1d3c4ed7c284f622e1e2")
+ (:lisp "tuned-lean--lookup" :lean "Tuned.LeanJump.lookup" :theorem
+	"Tuned.LeanJump.lookup_whole_first" :spec
+	("Tuned.Spec.lean_jump_buffer_first"
+	 "Tuned.Spec.lean_jump_every_spelling_reaches"
+	 "Tuned.Spec.lean_jump_finds_only_declared")
+	:level "diff" :deps
+	("tuned-lean--lookup" "tuned-lean--attempts"
+	 "tuned-lean--definitions")
+	:fingerprint
+	"d73c37175ddfe0b813a45e98a1a9ff61a5ab053d579456231ee157c17cf81478")
+ (:lisp "tuned-lean--opened" :lean "Tuned.LeanJump.orun" :theorem
+	"Tuned.LeanJump.orun_within" :spec
+	("Tuned.Spec.lean_jump_open_within_scope"
+	 "Tuned.Spec.lean_jump_open_in_ends")
+	:level "diff" :deps
+	("tuned-lean--opened" "tuned-lean--open-names"
+	 "tuned-lean--open-regexp")
+	:fingerprint
+	"fc08f9edcf7e7e5faffbab8adfe275bb5a09bd223c20a6a2cae55aecc460116d")
+ (:lisp "tuned-lean--visible" :lean "Tuned.LeanJump.visible" :theorem
+	"Tuned.LeanJump.visible_sound" :spec
+	("Tuned.Spec.lean_jump_shows_only_visible"
+	 "Tuned.Spec.lean_jump_shows_nearest")
+	:level "diff" :deps
+	("tuned-lean--visible" "tuned-lean--nearest"
+	 "tuned-lean--visible-here" "tuned-lean--definition-at-point")
+	:fingerprint
+	"5a7f2a6b4140d3c4c6d1de2d8b4c204a6d079d1632c6c3e2a65a95627bfb7225")
+ (:lisp "tuned-lean--signature-length" :lean "Tuned.LeanJump.sigLen"
+	:theorem "Tuned.LeanJump.sigLen_stops" :spec
+	("Tuned.Spec.lean_jump_signature_cuts_at_a_body"
+	 "Tuned.Spec.lean_jump_signature_keeps_plain_text")
+	:level "diff" :deps ("tuned-lean--signature-length")
+	:fingerprint
+	"0452ae296b63aaef30e45a1ba2f9954b86f89bf4b94fc4fa49889667e1fcf228")
+ (:lisp "tuned-lean--use-syntax" :lean "Tuned.LeanJump.inString"
+	:theorem "Tuned.LeanJump.char_literal_opens_nothing" :spec
+	("Tuned.Spec.lean_jump_char_literal_opens_nothing"
+	 "Tuned.Spec.lean_jump_no_quote_no_change")
+	:level "diff" :deps
+	("tuned-lean--use-syntax" "tuned-lean--syntax-propertize"
+	 "tuned-lean--literal-quote-p")
+	:fingerprint
+	"20965fc5450b25389aced68ad419e2faf96d075d37676ba21088eb7620c567e6"))

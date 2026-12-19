@@ -44,6 +44,7 @@ import Tuned.LeanDocWeb
 import Tuned.LeanDocHover
 import Tuned.LeanHighlight
 import Tuned.MarkdownMath
+import Tuned.LeanJump
 import Tuned.InputMethod
 
 /-!
@@ -71,6 +72,11 @@ per line and compare the output with the real Lisp function.  Commands:
 * `slot`     — `<op>,<op>,...` → `<local><wrapped><base>` after each op
 * `pad`      — `<width>\t<text>` → `<result>\t<result-width>`
 * `blame`    — porcelain lines joined with U+001F → records, oldest last
+* `leanparts`— `<name>` → `<part>|<part>...`
+* `leanjump` — `<events>\t<k>\t<name>\t<events>` → `<place>:<full name>,...`
+* `leanvisible`— `<events>\t<k>\t<name>` → `<place>,...|<opened>,...`
+* `leansig`  — `<text, newline as ~>` → `<length of the head>`
+* `leanstring`— `<line>` → whether a string is open at its end
 * `orgtail`  — `<count>\t<text, newline as \\n>` → `<n>|` and the last lines
 * `orgformat`— `<n>\t<lines joined with U+001F>` → `<n>|` and the text, newline as `\\n`
 * `workerrow`— `<n>\t<s:text and i:number fields>` → `<0/1>`
@@ -681,20 +687,29 @@ def renderDocSummary (line : String) : String :=
       "=" ++ String.ofList (Tuned.LeanDocHover.summary n.toNat! text.toList)
   | _ => "?"
 
-def parseHoverEvent (s : String) : Option Tuned.LeanDocHover.Event :=
+/-- `c:P` a command, `k:P` a check, `r:G:P` the rest of wait `G`, `l` leave;
+a place `P` is a number, `-` for none. -/
+def parseHoverEvent (s : String) : Option (Tuned.LeanDocHover.Event Nat) :=
   match s.splitOn ":" with
-  | ["m", p, ok] => some (.move p.toNat! (ok == "1"))
-  | ["r", g, "-"] => some (.rest g.toNat! none)
-  | ["r", g, a, b] => some (.rest g.toNat! (some (a.toNat!, b.toNat!)))
+  | ["c", p] => some (.command p.toNat?)
+  | ["k", p] => some (.check p.toNat?)
+  | ["r", g, p] => some (.rest g.toNat! p.toNat?)
   | ["l"] => some .leave
   | _ => none
 
+/-- The state after each event, `gen;shown;pending;spent`, joined by `/`. -/
 def renderDocHover (line : String) : String :=
-  let s := Tuned.LeanDocHover.run ((line.splitOn " ").filterMap parseHoverEvent)
-  let shown := match s.shown with
-    | some (a, b) => s!"{a}-{b}"
-    | none => "-"
-  s!"{s.pos};{s.gen};{if s.ok then 1 else 0};{shown}"
+  let events := (line.splitOn " ").filterMap parseHoverEvent
+  let step (acc : Tuned.LeanDocHover.State Nat × List String)
+      (e : Tuned.LeanDocHover.Event Nat) :=
+    let s := Tuned.LeanDocHover.step acc.1 e
+    let bit (b : Bool) := if b then "1" else "0"
+    let shown := match s.shown with
+      | some p => toString p
+      | none => "-"
+    (s, s!"{s.gen};{shown};{bit s.pending};{bit s.spent}" :: acc.2)
+  "=" ++ String.intercalate "/"
+    (events.foldl step (Tuned.LeanDocHover.init, [])).2.reverse
 
 /-- A line is `KNOWN<tab>TEXT`, `KNOWN` the known names, comma separated. -/
 def renderHighlight (line : String) : String :=
@@ -703,6 +718,83 @@ def renderHighlight (line : String) : String :=
       let ks := (known.splitOn ",").map (·.toList)
       let words := Tuned.LeanHighlight.colored (fun w => ks.contains w) text.toList
       "=" ++ String.intercalate "," (words.map String.ofList)
+  | _ => "?"
+
+/-- One token of a case: `n:A.B` a namespace line, `s:A.B` or `s` a section,
+`m` a `mutual`, `e:A.B` or `e` an `end`, `d:x.y` a declaration. -/
+def jumpEvents (place : Nat) (token : String) : List Tuned.LeanJump.Ev :=
+  let name (s : String) := Tuned.LeanJump.parts s.toList
+  match token.splitOn ":" with
+  | ["n", s] => [.decl (name s) true place, .push ((name s).map some)]
+  | ["s", s] => [.push ((name s).map fun _ => none)]
+  | ["s"] => [.push [none]]
+  | ["m"] => [.push [none]]
+  | ["e", s] => [.pop (name s).length]
+  | ["e"] => [.pop 1]
+  | ["d", s] => [.decl (name s) false place]
+  | _ => []
+
+def jumpFile (start : Nat) (line : String) : List (List Tuned.LeanJump.Ev) :=
+  ((line.splitOn " ").filter (!·.isEmpty)).mapIdx
+    fun i t => jumpEvents (start + i) t
+
+/-- `events<tab>lines before point<tab>name<tab>events of another file`;
+the other file's places start at 1000. -/
+def renderLeanJump (line : String) : String :=
+  match line.splitOn "\t" with
+  | [here, k, q, there] =>
+      let lines := jumpFile 0 here
+      let events := lines.flatten
+      let scope := Tuned.LeanJump.scopeOf
+        (Tuned.LeanJump.run [] (lines.take (k.toNat?.getD 0)).flatten)
+      let found := Tuned.LeanJump.lookup
+        [Tuned.LeanJump.walk [] events,
+         Tuned.LeanJump.walk [] (jumpFile 1000 there).flatten]
+        scope (Tuned.LeanJump.parts q.toList)
+      "=" ++ String.intercalate "," (found.map fun d =>
+        s!"{d.place}:" ++ String.intercalate "." (d.full.map String.ofList))
+  | _ => "?"
+
+def renderLeanSig (line : String) : String :=
+  "=" ++ toString (Tuned.LeanJump.sigLen 0 false
+    (line.toList.map fun c => if c == '~' then '\n' else c))
+
+def renderLeanString (line : String) : String :=
+  if Tuned.LeanJump.inString false false line.toList then "=1" else "=0"
+
+def renderLeanParts (line : String) : String :=
+  "=" ++ String.intercalate "|"
+    ((Tuned.LeanJump.parts line.toList).map String.ofList)
+
+/-- As `jumpEvents`, for `open`: `o:A.B` for the scope, `i:A.B` for
+`open ... in`; several names are joined with `,`. -/
+def openEvents (token : String) : List Tuned.LeanJump.OEv :=
+  let name (s : String) := Tuned.LeanJump.parts s.toList
+  match token.splitOn ":" with
+  | ["o", s] => [.opens ((s.splitOn ",").map name) false]
+  | ["i", s] => [.opens ((s.splitOn ",").map name) true]
+  | _ => (jumpEvents 0 token).map fun
+    | .push f => .push f.length
+    | .pop n => .pop n
+    | .decl .. => .decl
+
+/-- `events<tab>lines before point<tab>name` → the places shown and the
+opened namespaces. -/
+def renderLeanVisible (line : String) : String :=
+  match line.splitOn "\t" with
+  | [here, k, q] =>
+      let tokens := (here.splitOn " ").filter (!·.isEmpty)
+      let before := tokens.take (k.toNat?.getD 0)
+      let scope := Tuned.LeanJump.scopeOf (Tuned.LeanJump.run []
+        (before.map (jumpEvents 0)).flatten)
+      let opened := Tuned.LeanJump.openNames (before.map openEvents).flatten
+      let found := Tuned.LeanJump.visible
+        (Tuned.LeanJump.walk [] (jumpFile 0 here).flatten)
+        scope opened (Tuned.LeanJump.parts q.toList)
+      let dotted (n : Tuned.LeanJump.Name) :=
+        String.intercalate "." (n.map String.ofList)
+      "=" ++ String.intercalate "," (found.map fun d => s!"{d.place}") ++ "|" ++
+        String.intercalate "," (opened.map dotted)
   | _ => "?"
 
 /-- Tokens `(` and `)` open and close a section; a number is a tag. -/
@@ -1392,6 +1484,14 @@ def main (args : List String) : IO Unit := do
   | "leandocsummary" => runLines text fun line => IO.println (renderDocSummary line)
   | "leandochover" => runLines text fun line => IO.println (renderDocHover line)
   | "leanhighlight" => runLines text fun line => IO.println (renderHighlight line)
+  | "leanvisible" =>
+      runLines text fun line => IO.println (renderLeanVisible line)
+  | "leansig" =>
+      runLines text fun line => IO.println (renderLeanSig line)
+  | "leanstring" =>
+      runLines text fun line => IO.println (renderLeanString line)
+  | "leanparts" => runLines text fun line => IO.println (renderLeanParts line)
+  | "leanjump" => runLines text fun line => IO.println (renderLeanJump line)
   | "mathspans" => runLines text fun line => IO.println ("=" ++ renderMathSpans line)
   | "mathcolumn" => runLines text fun line => IO.println ("=" ++ renderMathColumn line)
   | "mathwidth" => runLines text fun line => IO.println ("=" ++ renderMathWidth line)

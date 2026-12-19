@@ -410,48 +410,85 @@ Each process started is pushed on RUNS as its plist instead."
     (search-forward "cas")
     (should-not (tuned-lean-doc--hover-at))))
 
+(defmacro tuned-lean-doc-tests--with-note (&rest body)
+  "Run BODY with the note's screen and timers faked.
+`place' is where the word is said to be, `shown' and `hidden' count the
+notes put up and taken away, `rest' fires the newest timer."
+  (declare (indent 0))
+  `(tuned-lean-doc-tests--hover tuned-lean-doc-tests--cases
+     (let ((tuned-lean-doc-hover-mode t)
+           (tuned-lean-doc--hover nil)
+           (tuned-lean-doc--hover-anchor nil)
+           (tuned-lean-doc--hover-timer nil)
+           (place 'here) (shown 0) (hidden 0) timers)
+       (cl-letf (((symbol-function 'tuned-lean-doc--hover-ok) (lambda () t))
+                 ((symbol-function 'tuned-lean-doc--hover-place)
+                  (lambda (&rest _) place))
+                 ((symbol-function 'tuned-lean-doc--hover-show)
+                  (lambda (&rest _) (setq shown (1+ shown))))
+                 ((symbol-function 'tuned-lean-doc--hover-hide)
+                  (lambda () (setq hidden (1+ hidden))))
+                 ((symbol-function 'run-with-idle-timer)
+                  (lambda (_ _ f &rest args) (push (cons f args) timers) 'timer))
+                 ((symbol-function 'window-buffer)
+                  (lambda (&rest _) (current-buffer)))
+                 ((symbol-function 'cancel-timer) #'ignore))
+         (goto-char (point-min))
+         (search-forward "cas")
+         (cl-flet ((rest ()
+                     (let ((timer (pop timers)))
+                       (apply (car timer) (cdr timer)))))
+           (unwind-protect (progn ,@body)
+             (tuned-lean-doc--hover-watch nil)))))))
+
 (ert-deftest tuned-lean-doc-hover-comes-and-goes ()
-  "A rest shows the note, a move off the word or an edit takes it away."
-  (tuned-lean-doc-tests--hover tuned-lean-doc-tests--cases
-    (let (shown hidden timers)
-      (cl-letf (((symbol-function 'tuned-lean-doc--hover-ok) (lambda () t))
-                ((symbol-function 'tuned-lean-doc--hover-show)
-                 (lambda (token _) (push token shown)))
-                ((symbol-function 'tuned-lean-doc--hover-hide)
-                 (lambda () (push t hidden)))
-                ((symbol-function 'run-with-idle-timer)
-                 (lambda (_ _ f &rest args) (push (cons f args) timers) 'timer))
-                ((symbol-function 'window-buffer) (lambda (&rest _) (current-buffer)))
-                ((symbol-function 'cancel-timer) #'ignore))
-        (let ((rest (lambda () (let ((timer (pop timers)))
-                                 (apply (car timer) (cdr timer))))))
-          (goto-char (point-min))
-          (search-forward "cas")
-          (tuned-lean-doc--hover-command)
-          (funcall rest)
-          (should (equal shown '("cases")))
-          ;; Inside the word: kept, and no new rest is waited for.
-          (forward-char 1)
-          (tuned-lean-doc--hover-command)
-          (should-not timers)
-          (should-not hidden)
-          ;; Off the word: gone.
-          (forward-char 3)
-          (tuned-lean-doc--hover-command)
-          (should (equal hidden '(t)))
-          ;; A rest overtaken by a move shows nothing.
-          (backward-char 3)
-          (tuned-lean-doc--hover-command)
-          (let ((stale (pop timers)))
-            (tuned-lean-doc--hover-command)
-            (apply (car stale) (cdr stale)))
-          (should (equal shown '("cases")))
-          (funcall rest)
-          (should (equal shown '("cases" "cases")))
-          ;; An edit takes it away.
-          (insert " ")
-          (tuned-lean-doc--hover-leave)
-          (should (equal hidden '(t t))))))))
+  "A rest shows the note; it stays while its word stays where it is."
+  (tuned-lean-doc-tests--with-note
+    (tuned-lean-doc--hover-command)
+    (rest)
+    (should (= shown 1))
+    (should (memq #'tuned-lean-doc--hover-check pre-redisplay-functions))
+    (tuned-lean-doc--hover-command)
+    (tuned-lean-doc--hover-check)
+    (should-not timers)
+    (should (= hidden 0))
+    (tuned-lean-doc--hover-leave)
+    (should (= hidden 1))
+    (should-not (memq #'tuned-lean-doc--hover-check pre-redisplay-functions))))
+
+(ert-deftest tuned-lean-doc-hover-follows-a-scroll ()
+  "A word that moves takes its note away, and a rest brings it back."
+  (tuned-lean-doc-tests--with-note
+    (tuned-lean-doc--hover-command)
+    (rest)
+    (setq place 'elsewhere)
+    (tuned-lean-doc--hover-check)
+    (should (= hidden 1))
+    (rest)
+    (should (= shown 2))
+    ;; Moved again without a command: taken away, and not retried.
+    (setq place 'third)
+    (tuned-lean-doc--hover-check)
+    (should (= hidden 2))
+    (should-not timers)
+    ;; A command gives a new wait.
+    (tuned-lean-doc--hover-command)
+    (rest)
+    (should (= shown 3))))
+
+(ert-deftest tuned-lean-doc-hover-shows-nothing-out-of-place ()
+  "A rest overtaken, or with the word gone, shows nothing."
+  (tuned-lean-doc-tests--with-note
+    (tuned-lean-doc--hover-command)
+    (let ((stale (pop timers)))
+      (tuned-lean-doc--hover-command)
+      (apply (car stale) (cdr stale)))
+    (should (= shown 0))
+    (setq place nil)
+    (rest)
+    (should (= shown 0))
+    (should-not (memq #'tuned-lean-doc--hover-check
+                      pre-redisplay-functions))))
 
 (provide 'tuned-lean-doc-tests)
 ;;; tuned-lean-doc-tests.el ends here

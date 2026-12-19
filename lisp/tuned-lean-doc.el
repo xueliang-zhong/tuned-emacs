@@ -1039,6 +1039,10 @@ Nothing is shown.  Each toolchain is tried once in a session."
   "The most characters of documentation a note shows."
   :type 'natnum)
 
+(defcustom tuned-lean-doc-hover-doc-lines 8
+  "The most lines of a doc comment the note of a definition shows."
+  :type 'natnum)
+
 (defun tuned-lean-doc--summary (limit text)
   "Return the note of the paragraph TEXT, at most LIMIT characters.
 It is the first sentence, which ends at the first `.' followed by a space
@@ -1062,29 +1066,42 @@ is cut and ends with an ellipsis.  Modelled by
 
 (defun tuned-lean-doc--hover-step (state event)
   "Return the state of the note after EVENT happens in STATE.
-STATE is a plist of :pos, :gen, the number of the last move, :ok, whether
-a note may show at the cursor, and :shown, the (START . END) of the word
-whose note is shown, or nil.  EVENT is (move POS OK), (rest GEN SPAN) or
-\(leave).  Modelled by `Tuned.LeanDocHover.step'."
-  (let ((gen (or (plist-get state :gen) 0))
-        (shown (plist-get state :shown))
-        (inside (lambda (pos span) (and (<= (car span) pos) (< pos (cdr span))))))
+STATE is a plist of :gen, the number of the current wait, :shown, the place
+the note was shown at, or nil, :pending, whether a rest is waited for, and
+:spent, whether the one retry since the last command is used up.  A place
+is where the note's word is on the screen.  EVENT is (command PLACE),
+\(check PLACE), (rest GEN PLACE) or (leave).  Modelled by
+`Tuned.LeanDocHover.step'."
+  ;; Before the first command there is no retry to give.
+  (let* ((state (or state (list :gen 0 :shown nil :pending nil :spent t)))
+         (gen (plist-get state :gen))
+         (shown (plist-get state :shown))
+         (spent (plist-get state :spent)))
     (pcase event
-      (`(move ,pos ,ok)
-       (if (and shown ok (funcall inside pos shown))
-           (list :pos pos :gen gen :ok ok :shown shown)
-         (list :pos pos :gen (1+ gen) :ok ok :shown nil)))
-      (`(rest ,g ,span)
-       (if (and (eql g gen) (plist-get state :ok) (not shown)
-                span (funcall inside (or (plist-get state :pos) 0) span))
-           (plist-put (copy-sequence state) :shown span)
+      (`(command ,place)
+       (if (and shown (equal shown place))
+           state
+         (list :gen (1+ gen) :shown nil :pending t :spent nil)))
+      (`(check ,place)
+       (if (or (not shown) (equal shown place))
+           state
+         (list :gen (1+ gen) :shown nil :pending (not spent) :spent t)))
+      (`(rest ,g ,place)
+       (if (and (eql g gen) (plist-get state :pending))
+           (list :gen gen :shown place :pending nil :spent spent)
          state))
       (`(leave)
-       (list :pos (or (plist-get state :pos) 0) :gen (1+ gen) :ok nil
-             :shown nil)))))
+       (list :gen (1+ gen) :shown nil :pending nil :spent t)))))
 
-(defvar-local tuned-lean-doc--hover nil
-  "The state of `tuned-lean-doc--hover-step' in this buffer.")
+(defvar tuned-lean-doc--hover nil
+  "The state of `tuned-lean-doc--hover-step'.
+There is one note, so one state for all buffers.")
+
+(defvar tuned-lean-doc--hover-anchor nil
+  "The (WINDOW BUFFER SPAN) of the word of the note that is shown.")
+
+(defvar tuned-lean-doc--hover-text nil
+  "What the echo area shows as the note, on a display without child frames.")
 
 (defvar-local tuned-lean-doc--hover-version 'unknown
   "The toolchain of this buffer, found without running a program.
@@ -1116,6 +1133,14 @@ nil when it cannot be found so.")
     (and (file-exists-p file) file)))
 
 (defun tuned-lean-doc--hover-at ()
+  "Return (SPAN TOKEN TEXT) for what the note at point tells, or nil.
+The syntax of the word at point comes first, then the definition it names."
+  (or (tuned-lean-doc--hover-syntax)
+      ;; Reading a large project gives way to the next key.
+      (let ((found (while-no-input (tuned-lean--definition-at-point))))
+        (and (consp found) found))))
+
+(defun tuned-lean-doc--hover-syntax ()
   "Return (SPAN TOKEN TEXT) for the documented word at point, or nil.
 SPAN is the word's (START . END) in the buffer, TEXT its note.  Only a
 table already written is read."
@@ -1136,22 +1161,81 @@ table already written is read."
               (tuned-lean-doc--summary tuned-lean-doc-hover-limit
                                        (string-trim paragraph)))))))
 
+(defun tuned-lean-doc--definition-body (info)
+  "Return the note of a definition described by the plist INFO.
+It shows the signature, then the doc comment."
+  (let* ((doc (plist-get info :doc))
+         (lines (and doc (split-string (tuned-lean-doc--markdown doc) "\n")))
+         (more (plist-get info :more)))
+    (string-join
+     (delq nil
+           (list
+            (tuned-lean-doc--code (plist-get info :signature))
+            (and lines
+                 (string-join
+                  (append (take tuned-lean-doc-hover-doc-lines lines)
+                          (and (> (length lines) tuned-lean-doc-hover-doc-lines)
+                               '("…")))
+                  "\n"))
+            (propertize
+             (concat (if (bound-and-true-p evil-local-mode)
+                         "C-]"
+                       (substitute-command-keys "\\[xref-find-definitions]"))
+                     ": go to the definition"
+                     (and (> more 0) (format " (%d more)" more)))
+             'face 'shadow)))
+     "\n")))
+
 (defun tuned-lean-doc--hover-body (token text)
-  "Return the note of TOKEN whose documentation starts with TEXT."
-  (with-temp-buffer
-    (insert (tuned-lean-doc--prose text))
-    (let ((fill-column 60))
-      (fill-region (point-min) (point-max)))
-    (goto-char (point-min))
-    (insert (propertize token 'face 'bold) "  ")
-    (goto-char (point-max))
-    (insert "\n" (propertize "K: the full documentation" 'face 'shadow))
-    (buffer-string)))
+  "Return the note of TOKEN whose documentation starts with TEXT.
+TEXT may be the plist of a definition instead."
+  (if (consp text)
+      (tuned-lean-doc--definition-body text)
+    (with-temp-buffer
+      (insert (tuned-lean-doc--prose text))
+      (let ((fill-column 60))
+        (fill-region (point-min) (point-max)))
+      (goto-char (point-min))
+      (insert (propertize token 'face 'bold) "  ")
+      (goto-char (point-max))
+      (insert "\n" (propertize "K: the full documentation" 'face 'shadow))
+      (buffer-string))))
+
+(defun tuned-lean-doc--hover-positioned-p ()
+  "Return non-nil when the note is a child frame at its word."
+  (and (display-graphic-p) (require 'posframe nil t)))
+
+(defun tuned-lean-doc--hover-place (window buffer span)
+  "Return where the word at SPAN of BUFFER is in WINDOW, or nil.
+nil means a note about it may not show: the window is not the selected one
+or shows something else, the cursor left the word, the frame lost the
+focus, or the word is scrolled out of sight.  A note in the echo area has
+no position, so only a child frame's place says where on the screen."
+  (and (window-live-p window)
+       (eq window (selected-window))
+       (buffer-live-p buffer)
+       (eq (window-buffer window) buffer)
+       (with-current-buffer buffer
+         (and (tuned-lean-doc--hover-ok)
+              (<= (car span) (window-point window))
+              (< (window-point window) (cdr span))
+              (frame-focus-state (window-frame window))
+              (if (tuned-lean-doc--hover-positioned-p)
+                  (when-let* ((posn (posn-at-point (car span) window)))
+                    (let ((edges (window-inside-pixel-edges window)))
+                      (list window buffer (buffer-chars-modified-tick)
+                            (nth 0 edges) (nth 1 edges) (posn-x-y posn))))
+                (list window buffer (buffer-chars-modified-tick)))))))
+
+(defun tuned-lean-doc--hover-place-now ()
+  "Return the place of the word of the note that is shown, or nil."
+  (and tuned-lean-doc--hover-anchor
+       (apply #'tuned-lean-doc--hover-place tuned-lean-doc--hover-anchor)))
 
 (defun tuned-lean-doc--hover-show (token text)
   "Show the note of TOKEN, TEXT, at point."
   (let ((body (tuned-lean-doc--hover-body token text)))
-    (if (and (display-graphic-p) (require 'posframe nil t))
+    (if (tuned-lean-doc--hover-positioned-p)
         (posframe-show tuned-lean-doc--hover-buffer
                        :string body
                        :position (point)
@@ -1163,73 +1247,108 @@ table already written is read."
                        :border-color (face-attribute 'shadow :foreground nil t)
                        :accept-focus nil)
       (let ((message-log-max nil))
-        (message "%s" (string-replace "\n" "  " body))))))
+        ;; A signature keeps its lines; the echo area grows for them.
+        (setq tuned-lean-doc--hover-text
+              (message "%s" (if (consp text)
+                                body
+                              (string-replace "\n" "  " body))))))))
 
 (defun tuned-lean-doc--hover-hide ()
   "Take the note away."
   (when (fboundp 'posframe-hide)
-    (posframe-hide tuned-lean-doc--hover-buffer)))
+    (posframe-hide tuned-lean-doc--hover-buffer))
+  ;; The echo area is cleared only while it still shows the note.
+  (when (and tuned-lean-doc--hover-text
+             (equal (current-message) tuned-lean-doc--hover-text))
+    (message nil))
+  (setq tuned-lean-doc--hover-text nil))
+
+(defun tuned-lean-doc--hover-watch (on)
+  "Check the note before every redisplay when ON, else stop.
+Whatever moves or changes the screen redisplays it: a scroll, a resize, a
+split, another buffer, an edit or a larger font.  The hooks are on only
+while a note shows."
+  (if on
+      (progn
+        (add-hook 'pre-redisplay-functions #'tuned-lean-doc--hover-check)
+        (add-hook 'window-scroll-functions #'tuned-lean-doc--hover-check)
+        (add-function :after after-focus-change-function
+                      #'tuned-lean-doc--hover-check))
+    (remove-hook 'pre-redisplay-functions #'tuned-lean-doc--hover-check)
+    (remove-hook 'window-scroll-functions #'tuned-lean-doc--hover-check)
+    (remove-function after-focus-change-function
+                     #'tuned-lean-doc--hover-check)))
 
 (defun tuned-lean-doc--hover-dispatch (event)
-  "Apply EVENT to this buffer's note, and show or hide it as it says."
-  (let ((before (plist-get tuned-lean-doc--hover :shown)))
-    (setq tuned-lean-doc--hover
-          (tuned-lean-doc--hover-step tuned-lean-doc--hover event))
-    (when (and before (not (plist-get tuned-lean-doc--hover :shown)))
-      (tuned-lean-doc--hover-hide))))
-
-(defun tuned-lean-doc--hover-rest (buffer gen)
-  "The cursor rested in BUFFER after move GEN."
-  (when (and (buffer-live-p buffer)
-             (eq (window-buffer (selected-window)) buffer))
-    (with-current-buffer buffer
-      (let ((found (ignore-errors (tuned-lean-doc--hover-at))))
-        (tuned-lean-doc--hover-dispatch (list 'rest gen (car found)))
-        (when (and found
-                   (equal (plist-get tuned-lean-doc--hover :shown) (car found)))
-          (tuned-lean-doc--hover-show (nth 1 found) (nth 2 found)))))))
-
-(defun tuned-lean-doc--hover-command ()
-  "After a command: follow the cursor, and wait for it to rest."
-  (tuned-lean-doc--hover-dispatch
-   (list 'move (point) (and (tuned-lean-doc--hover-ok) t)))
-  ;; A move inside the word of the note keeps it, and needs no rest.
-  (when (and (plist-get tuned-lean-doc--hover :ok)
-             (not (plist-get tuned-lean-doc--hover :shown)))
-    (when tuned-lean-doc--hover-timer
+  "Apply EVENT to the note, and do what the new state asks.
+A note no longer shown is taken away; a new wait starts its timer."
+  (let ((before tuned-lean-doc--hover))
+    (setq tuned-lean-doc--hover (tuned-lean-doc--hover-step before event))
+    (when (and (plist-get before :shown)
+               (not (plist-get tuned-lean-doc--hover :shown)))
+      (tuned-lean-doc--hover-watch nil)
+      (tuned-lean-doc--hover-hide))
+    (when (and (plist-get tuned-lean-doc--hover :pending)
+               (not (eql (plist-get before :gen)
+                         (plist-get tuned-lean-doc--hover :gen))))
+      (when tuned-lean-doc--hover-timer
         (cancel-timer tuned-lean-doc--hover-timer))
       (setq tuned-lean-doc--hover-timer
-            (run-with-idle-timer tuned-lean-doc-hover-delay nil
-                                 #'tuned-lean-doc--hover-rest
-                                 (current-buffer)
-                                 (plist-get tuned-lean-doc--hover :gen)))))
+            (run-with-idle-timer
+             ;; A wait that begins while Emacs is idle counts from now.
+             (time-add (or (current-idle-time) 0) tuned-lean-doc-hover-delay)
+             nil #'tuned-lean-doc--hover-rest
+             (plist-get tuned-lean-doc--hover :gen))))))
 
-(defun tuned-lean-doc--hover-leave (&rest _)
-  "The window, the buffer or the text changed: take the note away."
+(defun tuned-lean-doc--hover-check (&rest _)
+  "Take the note away when its word is no longer where it was."
+  (when (plist-get tuned-lean-doc--hover :shown)
+    (with-demoted-errors "tuned-lean-doc: %S"
+      (tuned-lean-doc--hover-dispatch
+       (list 'check (tuned-lean-doc--hover-place-now))))))
+
+(defun tuned-lean-doc--hover-rest (gen)
+  "The cursor rested in wait GEN."
+  (let* ((window (selected-window))
+         (buffer (window-buffer window)))
+    (with-current-buffer buffer
+      (let* ((found (and (bound-and-true-p tuned-lean-doc-hover-mode)
+                         (tuned-lean-doc--hover-ok)
+                         (ignore-errors (tuned-lean-doc--hover-at))))
+             (place (and found (tuned-lean-doc--hover-place
+                                window buffer (car found)))))
+        (tuned-lean-doc--hover-dispatch (list 'rest gen place))
+        (when (and place
+                   (equal (plist-get tuned-lean-doc--hover :shown) place))
+          (setq tuned-lean-doc--hover-anchor (list window buffer (car found)))
+          (tuned-lean-doc--hover-show (nth 1 found) (nth 2 found))
+          (tuned-lean-doc--hover-watch t))))))
+
+(defun tuned-lean-doc--hover-command ()
+  "After a command: keep the note where its word is, or wait for a rest."
+  (tuned-lean-doc--hover-dispatch
+   (list 'command (and (plist-get tuned-lean-doc--hover :shown)
+                       (tuned-lean-doc--hover-place-now)))))
+
+(defun tuned-lean-doc--hover-leave ()
+  "Take the note away and wait for nothing."
   (when tuned-lean-doc--hover
     (tuned-lean-doc--hover-dispatch '(leave))))
 
 ;;;###autoload
 (define-minor-mode tuned-lean-doc-hover-mode
-  "Show a short note on the Lean syntax the cursor rests on.
-The note is the first sentence of what `K' shows.  It comes only from a
-documentation table already written, so resting the cursor never runs a
-program."
+  "Show a short note on what the cursor rests on in a Lean file.
+On syntax, it is the first sentence of what `K' shows, from a
+documentation table already written.  On the name of a definition of the
+project, it is its signature and doc comment, read from the text.  Resting
+the cursor never runs a program."
   :lighter nil
   (if tuned-lean-doc-hover-mode
       (progn
         (add-hook 'post-command-hook #'tuned-lean-doc--hover-command nil t)
-        (add-hook 'after-change-functions #'tuned-lean-doc--hover-leave nil t)
-        (add-hook 'window-selection-change-functions
-                  #'tuned-lean-doc--hover-leave nil t)
-        (add-hook 'window-buffer-change-functions
-                  #'tuned-lean-doc--hover-leave nil t))
+        (add-hook 'kill-buffer-hook #'tuned-lean-doc--hover-leave nil t))
     (remove-hook 'post-command-hook #'tuned-lean-doc--hover-command t)
-    (remove-hook 'after-change-functions #'tuned-lean-doc--hover-leave t)
-    (remove-hook 'window-selection-change-functions
-                 #'tuned-lean-doc--hover-leave t)
-    (remove-hook 'window-buffer-change-functions
-                 #'tuned-lean-doc--hover-leave t)
+    (remove-hook 'kill-buffer-hook #'tuned-lean-doc--hover-leave t)
     (tuned-lean-doc--hover-leave)))
 
 (provide 'tuned-lean-doc)

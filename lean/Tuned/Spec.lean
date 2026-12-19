@@ -52,6 +52,7 @@ import Tuned.LeanDocWeb
 import Tuned.LeanDocHover
 import Tuned.LeanHighlight
 import Tuned.MarkdownMath
+import Tuned.LeanJump
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
 import Tuned.GitPorcelain
@@ -592,29 +593,54 @@ theorem lean_doc_hover_summary_short (limit : Nat) (cs : List Char) :
   Tuned.LeanDocHover.summary_short limit cs
 
 open Tuned.LeanDocHover in
-theorem lean_doc_hover_run_ok (es : List Event) : Ok (run es) :=
+theorem lean_doc_hover_check_coherent {α : Type} [DecidableEq α]
+    (s : State α) (now : Option α) (a : α)
+    (h : (step s (.check now)).shown = some a) : now = some a :=
+  Tuned.LeanDocHover.check_coherent s now a h
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_command_coherent {α : Type} [DecidableEq α]
+    (s : State α) (now : Option α) (a : α)
+    (h : (step s (.command now)).shown = some a) : now = some a :=
+  Tuned.LeanDocHover.command_coherent s now a h
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_shows_only_from_a_rest {α : Type} [DecidableEq α]
+    (s : State α) (e : Event α) (a : α) (hn : s.shown = none)
+    (h : (step s e).shown = some a) :
+    e = .rest s.gen (some a) ∧ s.pending = true :=
+  Tuned.LeanDocHover.shows_only_from_a_rest s e a hn h
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_waits_only_while_hidden {α : Type} [DecidableEq α]
+    (es : List (Event α)) : Ok (run es) :=
   Tuned.LeanDocHover.run_ok es
 
 open Tuned.LeanDocHover in
-theorem lean_doc_hover_leave_hides (s : State) : (step s .leave).shown = none :=
-  Tuned.LeanDocHover.leave_hides s
+theorem lean_doc_hover_stale_rest_does_nothing {α : Type} [DecidableEq α]
+    (s : State α) (g : Nat) (found : Option α) (h : g ≠ s.gen) :
+    step s (.rest g found) = s :=
+  Tuned.LeanDocHover.stale_rest_does_nothing s g found h
 
 open Tuned.LeanDocHover in
-theorem lean_doc_hover_stale_rest_does_nothing (s : State) (g : Nat)
-    (span : Option Span) (h : g ≠ s.gen) : step s (.rest g span) = s :=
-  Tuned.LeanDocHover.stale_rest_does_nothing s g span h
+theorem lean_doc_hover_same_place_keeps {α : Type} [DecidableEq α]
+    (s : State α) (a : α) (h : s.shown = some a) :
+    step s (.command (some a)) = s ∧ step s (.check (some a)) = s :=
+  Tuned.LeanDocHover.same_place_keeps s a h
 
 open Tuned.LeanDocHover in
-theorem lean_doc_hover_rest_shows (s : State) (sp : Span) (hok : s.ok = true)
-    (hn : s.shown = none) (hin : inside s.pos sp = true) :
-    (step s (.rest s.gen (some sp))).shown = some sp :=
-  Tuned.LeanDocHover.rest_shows s sp hok hn hin
+theorem lean_doc_hover_moved_popup_comes_back {α : Type} [DecidableEq α]
+    (s : State α) (a b : α) (now : Option α) (h : s.shown = some a)
+    (hm : now ≠ some a) (hs : s.spent = false) :
+    let t := step s (.check now)
+    t.shown = none ∧ (step t (.rest t.gen (some b))).shown = some b :=
+  Tuned.LeanDocHover.moved_popup_comes_back s a b now h hm hs
 
 open Tuned.LeanDocHover in
-theorem lean_doc_hover_move_inside_keeps (s : State) (p : Nat) (sp : Span)
-    (h : s.shown = some sp) (hp : inside p sp = true) :
-    (step s (.move p true)).shown = some sp :=
-  Tuned.LeanDocHover.move_inside_keeps s p sp h hp
+theorem lean_doc_hover_no_loop {α : Type} [DecidableEq α]
+    (es : List (Event α)) (h : ∀ e ∈ es, isCommand e = false) (s : State α) :
+    appearances s es ≤ budget s ∧ budget s ≤ 2 :=
+  Tuned.LeanDocHover.appearances_bounded es h s
 
 open Tuned.LeanHighlight in
 theorem lean_highlight_colored_whole (known : List Char → Bool) (cs w : List Char)
@@ -1659,5 +1685,90 @@ theorem markdown_math_aligned_cell_in_column (j s c w : Nat) (hw : w ≤ c) :
       Tuned.MarkdownMath.cellX j s c w + w ≤ s + c ∧
       (j % 2 = 0 → Tuned.MarkdownMath.cellX j s c w + w = s + c) :=
   Tuned.MarkdownMath.cell_in_column j s c w hw
+
+/-! ## Jumping to a declaration of a Lean file -/
+
+section LeanJump
+open Tuned.LeanJump
+
+theorem lean_jump_parts_plain (s : List Char) (h : '«' ∉ s) :
+    (parts s).flatten = s.filter (· != '.') :=
+  Tuned.LeanJump.parts_plain s h
+
+theorem lean_jump_closed_leaves_no_trace (s : List Frame) (a b : List Ev)
+    (h : Closed a) : walk s (a ++ b) = walk s a ++ walk s b :=
+  Tuned.LeanJump.closed_leaves_no_trace s a b h
+
+theorem lean_jump_full_ends_with_written (scope : Name) (p : Part) (r : Name)
+    (h : p ≠ rootMark) : (p :: r) <:+ qualify scope (p :: r) :=
+  Tuned.LeanJump.qualify_suffix scope p r h
+
+theorem lean_jump_nearest_namespace_wins (ds : List Decl) (scope q : Name)
+    (k : Nat) (d : Decl) (hk : k ≤ scope.length) (hd : d ∈ ds)
+    (he : d.full = scope.take k ++ q) :
+    ∀ e ∈ resolve ds scope q,
+      ∃ j, k ≤ j ∧ j ≤ scope.length ∧ e.full = scope.take j ++ q :=
+  Tuned.LeanJump.resolve_nearest ds scope q k d hk hd he
+
+theorem lean_jump_buffer_first (buf : List Decl) (rest : List (List Decl))
+    (scope q : Name) (hq : q ≠ []) (h : resolve buf scope q ≠ []) :
+    lookup (buf :: rest) scope q = resolve buf scope q :=
+  Tuned.LeanJump.lookup_buffer_first buf rest scope q hq h
+
+theorem lean_jump_every_spelling_reaches (sources : List (List Decl))
+    (scope q : Name) (ds : List Decl) (hds : ds ∈ sources) (d : Decl)
+    (hd : d ∈ ds) (hq : q ≠ []) (hs : q <:+ d.full) :
+    lookup sources scope q ≠ [] ∧ ∀ e ∈ lookup sources scope q, q <:+ e.full :=
+  Tuned.LeanJump.lookup_whole_first sources scope q ds hds d hd hq hs
+
+theorem lean_jump_finds_only_declared (sources : List (List Decl))
+    (scope q : Name) (d : Decl) (h : d ∈ lookup sources scope q) :
+    ∃ ds ∈ sources, d ∈ ds ∧ ∃ a ∈ attempts q, a <:+ d.full :=
+  Tuned.LeanJump.lookup_sound sources scope q d h
+
+theorem lean_jump_open_within_scope (es : List OEv) : Within (orun es) :=
+  Tuned.LeanJump.orun_within es
+
+theorem lean_jump_open_in_ends (s : OState) :
+    ∀ o ∈ (ostep (ostep s .decl) .decl).opened, o.life = .scope :=
+  Tuned.LeanJump.open_in_ends s
+
+theorem lean_jump_shows_only_visible (ds : List Decl) (scope : Name)
+    (opened : List Name) (q : Name) (d : Decl)
+    (h : d ∈ visible ds scope opened q) :
+    d ∈ ds ∧ d.isNs = false ∧
+      ∃ k, k ≤ scope.length ∧
+        (d.full = scope.take k ++ q ∨
+          ∃ o ∈ opened, d.full = scope.take k ++ o ++ q) :=
+  Tuned.LeanJump.visible_sound ds scope opened q d h
+
+theorem lean_jump_shows_nearest (ds : List Decl) (scope : Name)
+    (opened : List Name) (q : Name) (k : Nat) (d : Decl)
+    (hk : k ≤ scope.length) (hd : d ∈ ds) (hn : d.isNs = false)
+    (he : d.full = scope.take k ++ q) :
+    visible ds scope opened q ≠ [] ∧
+      ∀ e ∈ visible ds scope opened q,
+        ∃ j, k ≤ j ∧ j ≤ scope.length ∧ e.full = scope.take j ++ q :=
+  Tuned.LeanJump.visible_nearest ds scope opened q k d hk hd hn he
+
+theorem lean_jump_signature_cuts_at_a_body (s : List Char) (depth : Nat)
+    (word : Bool) (h : sigLen depth word s < s.length) :
+    ∃ w, stops w (s.drop (sigLen depth word s)) = true :=
+  Tuned.LeanJump.sigLen_stops s depth word h
+
+theorem lean_jump_signature_keeps_plain_text (s : List Char)
+    (h : ∀ c ∈ s, c ≠ ':' ∧ c ≠ 'w' ∧ c ≠ '\n') (depth : Nat) (word : Bool) :
+    sigLen depth word s = s.length :=
+  Tuned.LeanJump.sigLen_whole s h depth word
+
+theorem lean_jump_char_literal_opens_nothing (r : List Char) :
+    inString false false ('\'' :: '"' :: '\'' :: r) = inString false true r :=
+  Tuned.LeanJump.char_literal_opens_nothing r
+
+theorem lean_jump_no_quote_no_change (b w : Bool) (s : List Char)
+    (h : '"' ∉ s) : inString b w s = b :=
+  Tuned.LeanJump.no_quote_no_change b w s h
+
+end LeanJump
 
 end Tuned.Spec

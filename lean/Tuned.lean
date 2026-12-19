@@ -57,6 +57,7 @@ import Tuned.WorkerSeed
 import Tuned.HelpEntries
 
 import Tuned.Spec
+import Tuned.LeanJump
 import Tuned.Composition
 import Tuned.ModelineBusy
 import Tuned.GitStatusFlow

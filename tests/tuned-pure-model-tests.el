@@ -30,6 +30,7 @@
 (require 'tuned-help)
 (require 'tuned-async)
 (require 'tuned-lean-doc)
+(require 'tuned-lean)
 (require 'tuned-markdown-math)
 (require 'tuned-git-core)
 (require 'tuned-git-status)
@@ -3119,40 +3120,41 @@ and name the same definitions."
     (tuned-pure-model--compare "leandocsummary" cases expected)))
 
 (ert-deftest tuned-pure-model-lean-doc-hover ()
-  "The note under the cursor comes and goes as the model says."
+  "The note comes, stays and goes as the model says, at every step."
+  (tuned-pure-model--assert-source 'tuned-lean-doc)
   (random "lean-doc-hover")
   (let (cases expected)
-    (dotimes (_ 500)
-      (let (state words)
-        (dotimes (_ (1+ (random 14)))
+    (dotimes (_ 600)
+      (let (state words states)
+        (dotimes (_ (1+ (random 16)))
           (let* ((gen (or (plist-get state :gen) 0))
+                 ;; Three places the word may be, and nowhere.
+                 (place (let ((p (random 4))) (and (> p 0) p)))
                  (event
-                  (pcase (random 5)
-                    ((or 0 1) (list 'move (random 8) (zerop (random 4))))
-                    ((or 2 3)
-                     (let ((a (random 6)))
-                       (list 'rest
-                             ;; Mostly the current move, sometimes a stale one.
-                             (if (zerop (random 4)) (max 0 (1- gen)) gen)
-                             (and (> (random 5) 0)
-                                  (cons a (+ a 1 (random 3)))))))
+                  (pcase (random 9)
+                    ((or 0 1) (list 'command place))
+                    ((or 2 3 4) (list 'check place))
+                    ((or 5 6 7)
+                     (list 'rest
+                           ;; Mostly the current wait, sometimes a stale one.
+                           (if (zerop (random 5)) (max 0 (1- gen)) gen)
+                           place))
                     (_ (list 'leave)))))
             (push (pcase event
-                    (`(move ,p ,ok) (format "m:%d:%d" p (if ok 1 0)))
-                    (`(rest ,g ,span)
-                     (if span (format "r:%d:%d:%d" g (car span) (cdr span))
-                       (format "r:%d:-" g)))
+                    (`(command ,p) (format "c:%s" (or p "-")))
+                    (`(check ,p) (format "k:%s" (or p "-")))
+                    (`(rest ,g ,p) (format "r:%d:%s" g (or p "-")))
                     (_ "l"))
                   words)
-            (setq state (tuned-lean-doc--hover-step state event))))
+            (setq state (tuned-lean-doc--hover-step state event))
+            (push (format "%d;%s;%d;%d"
+                          (plist-get state :gen)
+                          (or (plist-get state :shown) "-")
+                          (if (plist-get state :pending) 1 0)
+                          (if (plist-get state :spent) 1 0))
+                  states)))
         (push (string-join (reverse words) " ") cases)
-        (let ((shown (plist-get state :shown)))
-          (push (format "%d;%d;%d;%s"
-                        (or (plist-get state :pos) 0)
-                        (or (plist-get state :gen) 0)
-                        (if (plist-get state :ok) 1 0)
-                        (if shown (format "%d-%d" (car shown) (cdr shown)) "-"))
-                expected))))
+        (push (concat "=" (string-join (reverse states) "/")) expected)))
     (tuned-pure-model--compare "leandochover" cases expected)))
 
 (ert-deftest tuned-pure-model-lean-highlight ()
@@ -3189,6 +3191,188 @@ and name the same definitions."
                   (concat "=" (string-join (nreverse words) ","))))
               expected)))
     (tuned-pure-model--compare "leanhighlight" cases expected)))
+
+;;; Jumping to a declaration of a Lean file
+
+(ert-deftest tuned-pure-model-lean-name-parts ()
+  "A name is cut where the model cuts it."
+  (tuned-pure-model--assert-source 'tuned-lean)
+  (random "lean-name-parts")
+  (let ((pieces ["a" "Nat" "." "." "«" "»" "'" "?" "_root_" "ℕ"])
+        cases expected)
+    (dotimes (_ 600)
+      (let ((name (apply #'concat
+                         (cl-loop repeat (1+ (random 9))
+                                  collect (aref pieces
+                                                (random (length pieces)))))))
+        (push name cases)
+        (push (concat "=" (string-join (tuned-lean--name-parts name) "|"))
+              expected)))
+    (tuned-pure-model--compare "leanparts" cases expected)))
+
+(defun tuned-pure-model--lean-name (parts)
+  "Return a random name of one to PARTS parts."
+  (let ((pool ["A" "B" "a" "b" "«c.d»"]))
+    (string-join (cl-loop repeat (1+ (random parts))
+                          collect (aref pool (random (length pool))))
+                 ".")))
+
+(defun tuned-pure-model--lean-token ()
+  "Return a random line of a scope case, as `tuned-check leanjump' reads it."
+  (pcase (random 9)
+    (0 (concat "n:" (tuned-pure-model--lean-name 2)))
+    (1 (concat "s:" (tuned-pure-model--lean-name 2)))
+    (2 (if (zerop (random 2)) "s" "m"))
+    (3 (if (zerop (random 2))
+           "e"
+         (concat "e:" (tuned-pure-model--lean-name 2))))
+    (4 (concat "d:_root_." (tuned-pure-model--lean-name 2)))
+    (_ (concat "d:" (tuned-pure-model--lean-name 3)))))
+
+(defun tuned-pure-model--lean-source (token)
+  "Return the Lean line that TOKEN stands for."
+  (pcase-let ((`(,kind ,name) (split-string token ":")))
+    (pcase kind
+      ("n" (concat "namespace " name))
+      ("s" (if name (concat "section " name) "noncomputable section"))
+      ("m" "mutual")
+      ("e" (if name (concat "end " name) "end"))
+      ("d" (concat "def " name " : Nat := 0")))))
+
+(ert-deftest tuned-pure-model-lean-jump ()
+  "Real text is read, scoped and searched as the model does."
+  (tuned-pure-model--assert-source 'tuned-lean)
+  (random "lean-jump")
+  (let (cases expected)
+    (dotimes (_ 600)
+      (let* ((here (cl-loop repeat (1+ (random 14))
+                            collect (tuned-pure-model--lean-token)))
+             (there (cl-loop repeat (random 8)
+                             collect (tuned-pure-model--lean-token)))
+             (k (random (1+ (length here))))
+             (query (tuned-pure-model--lean-name 3))
+             (declarations
+              (lambda (tokens start)
+                (with-temp-buffer
+                  (set-syntax-table tuned-lean--syntax-table)
+                  (dolist (token tokens)
+                    (insert (tuned-pure-model--lean-source token) "\n"))
+                  ;; The place of a declaration is its line, for the model.
+                  (mapcar (lambda (d)
+                            (list (car d)
+                                  (+ start -1 (line-number-at-pos (nth 1 d)))
+                                  (nth 2 d)))
+                          (car (tuned-lean--walk (tuned-lean--events)))))))
+             (scope
+              (with-temp-buffer
+                (set-syntax-table tuned-lean--syntax-table)
+                (dolist (token (seq-take here k))
+                  (insert (tuned-pure-model--lean-source token) "\n"))
+                (cdr (tuned-lean--walk (tuned-lean--events)))))
+             (found
+              (tuned-lean--lookup
+               (tuned-lean--name-parts query) scope
+               (list (lambda () (funcall declarations here 0))
+                     (lambda () (funcall declarations there 1000))))))
+        (push (format "%s\t%d\t%s\t%s" (string-join here " ") k query
+                      (string-join there " "))
+              cases)
+        (push (concat "="
+                      (mapconcat (lambda (d)
+                                   (format "%d:%s" (nth 1 d)
+                                           (string-join (car d) ".")))
+                                 found ","))
+              expected)))
+    (tuned-pure-model--compare "leanjump" cases expected)))
+
+;;; The note on a Lean definition
+
+(ert-deftest tuned-pure-model-lean-visible ()
+  "What real text opens and shows is what the model does."
+  (tuned-pure-model--assert-source 'tuned-lean)
+  (random "lean-visible")
+  (let (cases expected)
+    (dotimes (_ 600)
+      (let* ((here (cl-loop repeat (1+ (random 14))
+                            collect
+                            (if (< (random 4) 1)
+                                (concat (if (zerop (random 3)) "i:" "o:")
+                                        (tuned-pure-model--lean-name 2)
+                                        (if (zerop (random 3))
+                                            (concat "," (tuned-pure-model--lean-name 2))
+                                          ""))
+                              (tuned-pure-model--lean-token))))
+             (k (random (1+ (length here))))
+             (query (tuned-pure-model--lean-name 2))
+             (source
+              (lambda (token)
+                (pcase-let ((`(,kind ,names) (split-string token ":")))
+                  (if (member kind '("o" "i"))
+                      (concat "open " (string-replace "," " " names)
+                              (if (equal kind "i") " in" ""))
+                    (tuned-pure-model--lean-source token))))))
+        (with-temp-buffer
+          (tuned-lean--use-syntax)
+          (dolist (token here)
+            (insert (funcall source token) "\n"))
+          (let* ((events (tuned-lean--events))
+                 (end (progn (goto-char (point-min))
+                             (forward-line k)
+                             (point)))
+                 (before (seq-take-while (lambda (e) (< (car e) end)) events))
+                 (scope (cdr (tuned-lean--walk before)))
+                 (opened (tuned-lean--opened before))
+                 (found (tuned-lean--visible
+                         (tuned-lean--name-parts query) scope opened
+                         (car (tuned-lean--walk events)))))
+            (push (format "%s\t%d\t%s" (string-join here " ") k query) cases)
+            (push (concat "="
+                          (mapconcat (lambda (d)
+                                       (number-to-string
+                                        (1- (line-number-at-pos (nth 1 d)))))
+                                     found ",")
+                          "|"
+                          (mapconcat (lambda (n) (string-join n "."))
+                                     opened ","))
+                  expected)))))
+    (tuned-pure-model--compare "leanvisible" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-signature ()
+  "The head of a declaration ends where the model ends it."
+  (tuned-pure-model--assert-source 'tuned-lean)
+  (random "lean-signature")
+  (let ((pieces ["def " "x" " " " " ":" "=" ":=" "where" "w" "(" ")" "{" "}"
+                 "⟨" "⟩" "[" "]" "|" "~" "~" "_" "'" "ℕ"])
+        cases expected)
+    (dotimes (_ 600)
+      (let ((text (apply #'concat
+                         (cl-loop repeat (1+ (random 16))
+                                  collect (aref pieces
+                                                (random (length pieces)))))))
+        (push text cases)
+        (push (format "=%d" (tuned-lean--signature-length
+                             (string-replace "~" "\n" text)))
+              expected)))
+    (tuned-pure-model--compare "leansig" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-strings ()
+  "Emacs finds a string open where the model does."
+  (tuned-pure-model--assert-source 'tuned-lean)
+  (random "lean-strings")
+  (let ((pieces ["\"" "\"" "'" "'" "\\" "a" " " "(" "'\"'"])
+        cases expected)
+    (dotimes (_ 600)
+      (let ((text (apply #'concat
+                         (cl-loop repeat (1+ (random 10))
+                                  collect (aref pieces
+                                                (random (length pieces)))))))
+        (push text cases)
+        (push (with-temp-buffer
+                (tuned-lean--use-syntax)
+                (insert text)
+                (if (nth 3 (syntax-ppss (point-max))) "=1" "=0"))
+              expected)))
+    (tuned-pure-model--compare "leanstring" cases expected)))
 
 (ert-deftest tuned-pure-model-markdown-math-spans ()
   "Formulas are found where the model finds them."

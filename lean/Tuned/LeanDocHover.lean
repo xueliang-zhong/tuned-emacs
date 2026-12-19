@@ -18,14 +18,17 @@ the cursor never starts a program.
 * H2 The note is short: at most `limit` characters and an ellipsis.  A
   note that is cut short says so with the ellipsis; one that is not is a
   whole sentence, or the whole paragraph, as written.
-* H3 The popup shows only once the cursor has rested, in a window where it
-  may (normal state, the selected window), and on the word the rest was for.
-* H4 The popup is never left on screen for a word the cursor has left:
-  while it is shown the cursor is inside the word it is about.  Leaving the
-  word, the window or the buffer, or starting to type, takes it away.
-* H5 A rest that was overtaken by a move shows nothing, even if its timer
-  fires late.
-* H6 Moving inside the word keeps the popup: it does not flicker.
+* H3 A popup shows only from the rest timer of the current wait, at the place
+  its word is then.
+* H4 After any check, a popup still shown is where its word is.  A check
+  follows every command and every redisplay, so it does not matter what
+  moved the word: a scroll, a resize, a split, another buffer, a change
+  of the text, a larger font, or the focus going elsewhere.
+* H5 A rest that was overtaken shows nothing, even if its timer fires late.
+* H6 While the word stays where it is, the popup stays: it does not flicker.
+* H7 A popup taken away comes back at the word's new place after a rest.
+* H8 Between two commands a popup is shown at most twice, so a popup that
+  itself moves its word cannot make a loop.
 -/
 
 namespace Tuned.LeanDocHover
@@ -166,144 +169,188 @@ example : summary 80 "Splits `x. y` here. And more.".toList =
     "Splits `x. y` here.".toList := by decide
 example : summary 5 "abcdefgh".toList = "abcde…".toList := by decide
 
-/-! ## H3 – H6: the popup -/
+/-! ## H3 – H8: the popup
 
-/-- A span is `[a, b)`, the columns of a word in the buffer. -/
-abbrev Span := Nat × Nat
+A *place* is whatever says where the word of a popup is on the screen:
+window, buffer, edits, window corner and the word's position in it.  The
+model needs only to compare places; `none` stands for "nowhere a popup may
+be": the word is off screen, the cursor left it, the window is not the
+selected one, the focus is elsewhere. -/
 
-def inside (p : Nat) (sp : Span) : Bool := sp.1 ≤ p && p < sp.2
-
-structure State where
-  pos : Nat
-  /-- The number of the last move, which a rest's timer must match. -/
+structure State (α : Type) where
+  /-- The number of the current wait, which a rest's timer must match. -/
   gen : Nat
-  /-- The cursor may show a popup here: normal state, the selected window. -/
-  ok : Bool
-  shown : Option Span
+  /-- Where the popup was shown, or `none`. -/
+  shown : Option α
+  /-- A rest timer is waited for. -/
+  pending : Bool
+  /-- A check has used up the one retry since the last command. -/
+  spent : Bool
   deriving DecidableEq
 
-def init : State := ⟨0, 0, false, none⟩
+def init {α : Type} : State α := ⟨0, none, false, true⟩
 
-inductive Event
-  /-- The cursor is at `pos` after a command; `ok` as in `State`. -/
-  | move (pos : Nat) (ok : Bool)
-  /-- The rest timer of move `g` fired; `span` is the documented word at
-  the cursor then, if any. -/
-  | rest (g : Nat) (span : Option Span)
-  /-- The window or buffer changed, or the buffer was edited. -/
+inductive Event (α : Type)
+  /-- A command ran; `now` is where the shown word is after it. -/
+  | command (now : Option α)
+  /-- Something else may have moved the word: scroll, resize, edit, focus. -/
+  | check (now : Option α)
+  /-- The rest timer of wait `g` fired; `found` is where a documented word
+  under the cursor is. -/
+  | rest (g : Nat) (found : Option α)
+  /-- The mode is turned off or the buffer killed. -/
   | leave
 
-def step (s : State) : Event → State
-  | .move p ok =>
-      match s.shown with
-      | some sp =>
-          if ok && inside p sp then { s with pos := p, ok := ok }
-          else { pos := p, ok := ok, gen := s.gen + 1, shown := none }
-      | none => { pos := p, ok := ok, gen := s.gen + 1, shown := none }
-  | .rest g span =>
-      if g = s.gen ∧ s.ok ∧ s.shown = none then
-        match span with
-        | some sp => if inside s.pos sp then { s with shown := some sp } else s
-        | none => s
+variable {α : Type} [DecidableEq α]
+
+def step (s : State α) : Event α → State α
+  | .command now =>
+      if s.shown.isSome ∧ s.shown = now then s
+      else ⟨s.gen + 1, none, true, false⟩
+  | .check now =>
+      if s.shown = none ∨ s.shown = now then s
+      else ⟨s.gen + 1, none, !s.spent, true⟩
+  | .rest g found =>
+      if g = s.gen ∧ s.pending = true then { s with shown := found, pending := false }
       else s
-  | .leave => { s with gen := s.gen + 1, ok := false, shown := none }
+  | .leave => ⟨s.gen + 1, none, false, true⟩
 
-def run (es : List Event) : State := es.foldl step init
+def run (es : List (Event α)) : State α := es.foldl step init
 
-/-- **H4**: while a popup is shown, the cursor is in its word, where a popup
-may be. -/
-def Ok (s : State) : Prop :=
-  ∀ sp, s.shown = some sp → inside s.pos sp = true ∧ s.ok = true
+/-- **H4**: after a check, a popup is where its word is. -/
+theorem check_coherent (s : State α) (now : Option α) (a : α)
+    (h : (step s (.check now)).shown = some a) : now = some a := by
+  simp only [step] at h
+  split at h
+  · rename_i hc
+    rcases hc with hc | hc
+    · rw [hc] at h; cases h
+    · rw [← hc, h]
+  · cases h
 
-theorem step_ok (s : State) (e : Event) (h : Ok s) : Ok (step s e) := by
-  intro sp hsp
+/-- **H4**: the same after a command. -/
+theorem command_coherent (s : State α) (now : Option α) (a : α)
+    (h : (step s (.command now)).shown = some a) : now = some a := by
+  simp only [step] at h
+  split at h
+  · rename_i hc; rw [← hc.2, h]
+  · cases h
+
+/-- **H3**: only a current rest puts a popup up, and at the place found. -/
+theorem shows_only_from_a_rest (s : State α) (e : Event α) (a : α)
+    (hn : s.shown = none) (h : (step s e).shown = some a) :
+    e = .rest s.gen (some a) ∧ s.pending = true := by
   cases e with
-  | move p ok =>
-      cases hs : s.shown with
-      | none => simp [step, hs] at hsp
-      | some sp' =>
-          by_cases hin : (ok && inside p sp') = true
-          · have e : step s (.move p ok) = { s with pos := p, ok := ok } := by
-              simp only [step, hs]; rw [if_pos hin]
-            rw [e] at hsp ⊢
-            simp only at hsp ⊢
-            rw [hs] at hsp; cases hsp
-            simp only [Bool.and_eq_true] at hin
-            exact ⟨hin.2, hin.1⟩
-          · have e : step s (.move p ok) =
-                { pos := p, ok := ok, gen := s.gen + 1, shown := none } := by
-              simp only [step, hs]; rw [if_neg hin]
-            rw [e] at hsp; cases hsp
-  | rest g span =>
-      by_cases hc : g = s.gen ∧ s.ok = true ∧ s.shown = none
-      · cases span with
-        | none =>
-            have e : step s (.rest g none) = s := by
-              simp only [step]; rw [if_pos hc]
-            rw [e] at hsp ⊢; exact h sp hsp
-        | some sp' =>
-            by_cases hin : inside s.pos sp' = true
-            · have e : step s (.rest g (some sp')) = { s with shown := some sp' } := by
-                simp only [step]; rw [if_pos hc]; rw [if_pos hin]
-              rw [e] at hsp ⊢
-              simp only at hsp ⊢
-              cases hsp
-              exact ⟨hin, hc.2.1⟩
-            · have e : step s (.rest g (some sp')) = s := by
-                simp only [step]; rw [if_pos hc]; rw [if_neg hin]
-              rw [e] at hsp ⊢; exact h sp hsp
-      · have e : step s (.rest g span) = s := by
-          simp only [step]; rw [if_neg hc]
-        rw [e] at hsp ⊢; exact h sp hsp
-  | leave => simp [step] at hsp
+  | command now => simp [step, hn] at h
+  | check now => simp [step, hn] at h
+  | rest g found =>
+    simp only [step] at h
+    split at h
+    · rename_i hc; simp only at h; exact ⟨by rw [hc.1, h], hc.2⟩
+    · rw [hn] at h; cases h
+  | leave => simp [step] at h
 
-theorem run_ok (es : List Event) : Ok (run es) := by
-  have : ∀ s, Ok s → Ok (es.foldl step s) := by
+/-- A wait is only on while nothing is shown. -/
+def Ok (s : State α) : Prop := s.pending = true → s.shown = none
+
+theorem step_ok (s : State α) (e : Event α) (h : Ok s) : Ok (step s e) := by
+  unfold Ok at h ⊢
+  cases e with
+  | command now =>
+    simp only [step]; split
+    · exact h
+    · simp
+  | check now =>
+    simp only [step]; split
+    · exact h
+    · simp
+  | rest g found =>
+    simp only [step]; split
+    · simp
+    · exact h
+  | leave => simp [step]
+
+theorem run_ok (es : List (Event α)) : Ok (run es) := by
+  have : ∀ s : State α, Ok s → Ok (es.foldl step s) := by
     induction es with
     | nil => exact fun _ h => h
     | cons e t ih => exact fun s h => ih _ (step_ok s e h)
   exact this init (by simp [Ok, init])
 
-/-- **H4**: a move off the word takes the popup away. -/
-theorem move_off_hides (s : State) (p : Nat) (ok : Bool) (sp : Span)
-    (h : s.shown = some sp) (hp : inside p sp = false) :
-    (step s (.move p ok)).shown = none := by
-  simp [step, h, hp]
-
-/-- **H4**: leaving the window or buffer, or typing, takes it away. -/
-theorem leave_hides (s : State) : (step s .leave).shown = none := rfl
-
-/-- **H5**: a rest that a move overtook shows nothing. -/
-theorem stale_rest_does_nothing (s : State) (g : Nat) (span : Option Span)
-    (h : g ≠ s.gen) : step s (.rest g span) = s := by
+/-- **H5.** -/
+theorem stale_rest_does_nothing (s : State α) (g : Nat) (found : Option α)
+    (h : g ≠ s.gen) : step s (.rest g found) = s := by
   simp [step, h]
 
-/-- After a move the earlier rests are all stale. -/
-theorem move_makes_rests_stale (s : State) (p : Nat) (ok : Bool) :
-    (step s (.move p ok)).shown = s.shown ∨ (step s (.move p ok)).gen = s.gen + 1 := by
-  simp only [step]
-  split
-  · split
-    · rename_i h _; exact .inl (by simp [h])
-    · exact .inr rfl
-  · exact .inr rfl
+/-- **H6.** -/
+theorem same_place_keeps (s : State α) (a : α) (h : s.shown = some a) :
+    step s (.command (some a)) = s ∧ step s (.check (some a)) = s := by
+  simp [step, h]
 
-/-- **H3**: a rest after the last move, on a documented word, shows it. -/
-theorem rest_shows (s : State) (sp : Span) (hok : s.ok = true)
-    (hn : s.shown = none) (hin : inside s.pos sp = true) :
-    (step s (.rest s.gen (some sp))).shown = some sp := by
-  simp [step, hok, hn, hin]
+/-- **H7**: the first time a check takes the popup away, a rest is waited
+for, and it shows at the new place. -/
+theorem moved_popup_comes_back (s : State α) (a b : α) (now : Option α)
+    (h : s.shown = some a) (hm : now ≠ some a) (hs : s.spent = false) :
+    let t := step s (.check now)
+    t.shown = none ∧ (step t (.rest t.gen (some b))).shown = some b := by
+  have : ¬(s.shown = none ∨ s.shown = now) := by
+    rw [h]; simp; exact fun e => hm e.symm
+  simp [step, this, hs]
 
-/-- **H3**: no popup where the cursor may not show one. -/
-theorem rest_needs_ok (s : State) (g : Nat) (span : Option Span)
-    (hok : s.ok = false) (hn : s.shown = none) :
-    (step s (.rest g span)).shown = none := by
-  simp [step, hok, hn]
+theorem leave_hides (s : State α) : (step s .leave).shown = none := rfl
 
-/-- **H6**: a move inside the shown word keeps the popup. -/
-theorem move_inside_keeps (s : State) (p : Nat) (sp : Span)
-    (h : s.shown = some sp) (hp : inside p sp = true) :
-    (step s (.move p true)).shown = some sp := by
-  simp [step, h, hp]
+/-- How many times the popup appears along `es`. -/
+def appearances : State α → List (Event α) → Nat
+  | _, [] => 0
+  | s, e :: es =>
+      (if s.shown = none ∧ (step s e).shown ≠ none then 1 else 0) +
+        appearances (step s e) es
+
+def budget (s : State α) : Nat :=
+  (if s.pending then 1 else 0) + (if s.spent then 0 else 1)
+
+def isCommand : Event α → Bool
+  | .command _ => true
+  | _ => false
+
+theorem step_budget (s : State α) (e : Event α) (he : isCommand e = false) :
+    (if s.shown = none ∧ (step s e).shown ≠ none then 1 else 0) +
+      budget (step s e) ≤ budget s := by
+  cases e with
+  | command now => simp [isCommand] at he
+  | check now =>
+    simp only [step]
+    split
+    · simp
+    · rename_i h
+      have hn : s.shown ≠ none := fun e => h (.inl e)
+      cases hs : s.spent <;> simp [budget, hs, hn]
+  | rest g found =>
+    simp only [step]
+    split
+    · rename_i h
+      have one : (if s.shown = none ∧ found ≠ none then 1 else 0) ≤ 1 := by
+        split <;> omega
+      have hb : budget { s with shown := found, pending := false } + 1 = budget s := by
+        simp [budget, h.2, Nat.add_comm]
+      simp only at one ⊢
+      omega
+    · simp
+  | leave => simp [step, budget]
+
+/-- **H8**: without a command, at most as many appearances as the budget,
+which is never more than two. -/
+theorem appearances_bounded (es : List (Event α))
+    (h : ∀ e ∈ es, isCommand e = false) :
+    ∀ s : State α, appearances s es ≤ budget s ∧ budget s ≤ 2 := by
+  intro s
+  refine ⟨?_, by unfold budget; split <;> split <;> omega⟩
+  induction es generalizing s with
+  | nil => exact Nat.zero_le _
+  | cons e t ih =>
+    have h1 := step_budget s e (h e (by simp))
+    have h2 := ih (fun x hx => h x (List.mem_cons_of_mem _ hx)) (step s e)
+    simp only [appearances]
+    omega
 
 end Tuned.LeanDocHover

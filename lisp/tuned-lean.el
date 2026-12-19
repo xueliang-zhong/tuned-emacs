@@ -20,6 +20,14 @@
 ;; namespaces, variables and macros, grouped by kind.  Declarations quoted
 ;; in comments or strings are skipped.
 ;;
+;; `M-.', and Evil's `C-]', jump to where the name at point is declared, in
+;; this buffer or else in the other `.lean' files of the project.  It reads
+;; the text only; constructors, fields and library names are not found.
+;;
+;; The note under the cursor (`tuned-lean-doc-hover-mode') shows the
+;; signature and doc comment of a definition that is visible by the text:
+;; spelled from an enclosing or opened namespace.  Imports are not followed.
+;;
 ;; Keywords and tactic names are colored alike, and only whole: the tactics
 ;; are every one of Lean 4 core and the common ones of Mathlib, and the
 ;; `rfl' of `Eq.rfl' is not a tactic.  lean/Tuned/LeanHighlight.lean proves
@@ -27,13 +35,19 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'imenu)
 (require 'rx)
+(require 'seq)
+(require 'subr-x)
 (require 'tuned-help)
 
 (autoload 'tuned-lean-doc "tuned-lean-doc" nil t)
 (autoload 'tuned-lean-doc-prefetch "tuned-lean-doc")
 (autoload 'tuned-lean-doc-hover-mode "tuned-lean-doc" nil t)
+(declare-function xref-make "xref")
+(declare-function xref-make-file-location "xref")
+(declare-function xref-make-buffer-location "xref")
 (defvar evil-lookup-func)
 
 (defgroup tuned-lean nil
@@ -327,6 +341,10 @@ A block comment that starts with `/--' is a documentation comment."
     table)
   "Hash table from a declaration keyword to its imenu section.")
 
+(defconst tuned-lean--declared-name-regexp
+  "\\(?:«[^»\n]+»\\|[^ \t\n\r:({[,\"«»]\\)+"
+  "Regexp matching the name of a declaration, such as `Foo.«a b»'.")
+
 (defconst tuned-lean--imenu-regexp
   (concat "^[ \t]*"
           ;; An attribute on the same line as the declaration.
@@ -335,52 +353,61 @@ A block comment that starts with `/--' is a documentation comment."
           "\\(?:\\(?:private\\|protected\\|noncomputable\\|unsafe\\|partial\\|local\\|scoped\\|mutual\\)[ \t]+\\)*"
           "\\(\\_<" (regexp-opt tuned-lean--imenu-keywords) "\\_>\\)"
           "[ \t]+"
-          "\\(«[^»\n]+»\\|[^ \t\n\r:({[,\"«»]+\\)")
+          "\\(" tuned-lean--declared-name-regexp "\\)")
   "Regexp matching a Lean declaration and its name.
 The first group is the keyword and the second the name.")
+
+;; The callers skip comments and strings with `syntax-ppss', so the buffer
+;; must use `tuned-lean--syntax-table'.
+(defun tuned-lean--map-declarations (function)
+  "Call FUNCTION on each declaration in the buffer, in order.
+FUNCTION takes the keyword, the name and the position of the name.  A
+declaration quoted in a comment or a string is skipped."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char (point-min))
+      (while (re-search-forward tuned-lean--imenu-regexp nil t)
+        (let* ((start (match-beginning 0))
+               (end (match-end 0))
+               (keyword (match-string-no-properties 1))
+               (name (match-string-no-properties 2))
+               (position (match-beginning 2))
+               (state (save-match-data
+                        (save-excursion (syntax-ppss start)))))
+          (unless (or (nth 3 state) (nth 4 state))
+            ;; `class inductive Foo' names the type after two keywords.
+            (when (and (equal keyword "class")
+                       (equal name "inductive"))
+              (save-excursion
+                (goto-char end)
+                (when (looking-at
+                       (concat "[ \t]+\\(" tuned-lean--declared-name-regexp
+                               "\\)"))
+                  (setq name (match-string-no-properties 1)
+                        position (match-beginning 1)))))
+            (funcall function keyword name position)))))))
 
 (defun tuned-lean-imenu-create-index ()
   "Return an imenu index of the Lean 4 declarations in the buffer.
 Declarations are grouped by kind.  Comments and strings are skipped, so a
 declaration quoted in documentation is not a tag.  Constructors and
 structure fields are not listed; they are not symbols at the top level."
-  (save-excursion
-    (save-restriction
-      (widen)
-      (goto-char (point-min))
-      (let ((table (make-hash-table :test #'equal)))
-        (while (re-search-forward tuned-lean--imenu-regexp nil t)
-          (let* ((start (match-beginning 0))
-                 (end (match-end 0))
-                 (keyword (match-string-no-properties 1))
-                 (name (match-string-no-properties 2))
-                 (position (match-beginning 2))
-                 (state (save-match-data
-                          (save-excursion (syntax-ppss start)))))
-            (unless (or (nth 3 state) (nth 4 state))
-              ;; `class inductive Foo' names the type after two keywords.
-              (when (and (equal keyword "class")
-                         (equal name "inductive"))
-                (save-excursion
-                  (goto-char end)
-                  (when (looking-at
-                         "[ \t]+\\(«[^»\n]+»\\|[^ \t\n\r:({[,\"«»]+\\)")
-                    (setq name (match-string-no-properties 1)
-                          position (match-beginning 1)))))
-              (let ((section
-                     (gethash keyword tuned-lean--imenu-keyword-section)))
-                (when (and section name)
-                  (puthash section
-                           (cons (cons (copy-sequence name)
-                                       (copy-marker position))
-                                 (gethash section table))
-                           table))))))
-        (let (index)
-          (dolist (entry tuned-lean--imenu-sections)
-            (let ((items (nreverse (gethash (car entry) table))))
-              (when items
-                (push (cons (car entry) items) index))))
-          (nreverse index))))))
+  (let ((table (make-hash-table :test #'equal)))
+    (tuned-lean--map-declarations
+     (lambda (keyword name position)
+       (let ((section (gethash keyword tuned-lean--imenu-keyword-section)))
+         (when (and section name)
+           (puthash section
+                    (cons (cons (copy-sequence name) (copy-marker position))
+                          (gethash section table))
+                    table)))))
+    (let (index)
+      (dolist (entry tuned-lean--imenu-sections)
+        (let ((items (nreverse (gethash (car entry) table))))
+          (when items
+            (push (cons (car entry) items) index))))
+      (nreverse index))))
 
 (defvar tuned-lean--syntax-table
   (let ((table (make-syntax-table)))
@@ -402,16 +429,616 @@ structure fields are not listed; they are not symbols at the top level."
     table)
   "Syntax table for `tuned-lean-mode'.")
 
+;;; Character literals
+
+(defun tuned-lean--literal-quote-p (quote)
+  "Return non-nil when the `\"' at QUOTE is inside a character literal.
+The literal is `\='\"\='' or `\='\\\"\='', after no character of a name
+and no backslash, and not within a string."
+  (let ((start (1- quote)))
+    (when (eq (char-before quote) ?\\)
+      (setq start (1- start)))
+    (and (eq (char-after start) ?\')
+         (eq (char-after (1+ quote)) ?\')
+         (not (let ((before (char-before start)))
+                (and before
+                     (or (<= ?a before ?z) (<= ?A before ?Z)
+                         (<= ?0 before ?9)
+                         (memq before '(?_ ?\' ?? ?! ?\\))))))
+         (not (save-match-data
+                (nth 3 (save-excursion (syntax-ppss quote)))))
+         ;; The quote that closed the literal before opens no other one.
+         (not (and (eq (char-before start) ?\")
+                   (tuned-lean--literal-quote-p (1- start)))))))
+
+(defconst tuned-lean--syntax-propertize
+  (syntax-propertize-rules
+   ("\"" (0 (when (tuned-lean--literal-quote-p (match-beginning 0))
+              (string-to-syntax ".")))))
+  "The `syntax-propertize-function' of Lean: the quote of `\='\"\='' is no string.
+Modelled by `Tuned.LeanJump.inString'.")
+
+(defun tuned-lean--use-syntax ()
+  "Read the current buffer with the syntax of Lean."
+  (set-syntax-table tuned-lean--syntax-table)
+  (setq-local syntax-propertize-function tuned-lean--syntax-propertize)
+  (setq-local parse-sexp-lookup-properties t))
+
+;;; Jump to a declaration
+
+;; `M-.' and Evil's `C-]' ask xref, and this backend answers from the text
+;; alone: the declarations of the buffer, then those of the other `.lean'
+;; files of the project.  lean/Tuned/LeanJump.lean models the cutting of a
+;; name, the scopes and the choice among declarations.
+;;
+;; A declaration is a list (FULL PLACE NAMESPACE): its full name as a list
+;; of parts, where it is, and whether it is a `namespace' line.
+
+(defconst tuned-lean--scope-regexp
+  (concat "^[ \t]*"
+          "\\(?:@\\[[^]\n]*\\][ \t]*\\)?"
+          "\\(?:\\(?:public\\|private\\|protected\\|noncomputable\\|unsafe\\|meta\\|local\\|scoped\\)[ \t]+\\)*"
+          "\\(\\_<" (regexp-opt '("namespace" "section" "mutual" "end")) "\\_>\\)"
+          "\\(?:[ \t]+\\(\\(?:«[^»\n]*»\\|[^ \t\n\r:({[,\"«»-]\\)+\\)\\)?")
+  "Regexp matching a line that opens or closes a Lean scope.
+The first group is the keyword and the second the name, if any.")
+
+(defconst tuned-lean--name-regexp
+  "\\(?:«[^»\n]*»\\|[[:alnum:]_'!?.₀-₉ₐ-ₜᵢ-ᵪ]\\)+"
+  "Regexp matching a Lean name, its dots and `«...»' parts included.")
+
+(defconst tuned-lean--open-regexp
+  "^[ \t]*open\\_>\\([^\n]*\\)"
+  "Regexp matching a line that opens namespaces.
+The group is the rest of the line.")
+
+(defun tuned-lean--open-names (rest)
+  "Return (NAMES . IN) for REST, what follows `open' on its line.
+NAMES are lists of parts; IN is non-nil for `open ... in'.  `open scoped'
+opens notations only, so it has no names."
+  (let ((words (split-string (replace-regexp-in-string "--.*\\'" "" rest)
+                             "[ \t\r]+" t))
+        names)
+    (unless (equal (car words) "scoped")
+      (let ((left words))
+        (while (and left
+                    (not (member (car left) '("in" "hiding" "renaming")))
+                    (not (string-prefix-p "(" (car left))))
+          (push (tuned-lean--name-parts (pop left)) names))))
+    (cons (delq nil (nreverse names)) (and (member "in" words) t))))
+
+(defun tuned-lean--name-parts (name)
+  "Return the parts of NAME, cut at the dots outside `«...»'.
+Modelled by `Tuned.LeanJump.parts'."
+  (let ((start 0)
+        parts)
+    (while (string-match "«[^»]*»?\\|[^.«]+" name start)
+      (push (match-string 0 name) parts)
+      (setq start (match-end 0)))
+    (nreverse parts)))
+
+(defun tuned-lean--events ()
+  "Return the scope and declaration events of the buffer, in order.
+An event is (POSITION push FRAMES), (POSITION pop COUNT) or
+\(POSITION decl NAME NAMESPACE).  A frame is a part of a namespace name,
+or nil for a section or `mutual'."
+  (let (events)
+    (tuned-lean--map-declarations
+     (lambda (keyword name position)
+       ;; The scope lines below declare the namespaces.
+       (unless (member keyword '("namespace" "section"))
+         (push (list position 'decl (tuned-lean--name-parts name) nil)
+               events))))
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char (point-min))
+        (while (re-search-forward tuned-lean--scope-regexp nil t)
+          (let* ((keyword (match-string-no-properties 1))
+                 (start (match-beginning 1))
+                 (end (match-end 0))
+                 (name (match-string-no-properties 2))
+                 (position (match-beginning 2))
+                 (parts (and name (tuned-lean--name-parts name)))
+                 (state (save-match-data
+                          (save-excursion (syntax-ppss start)))))
+            (unless (or (nth 3 state) (nth 4 state))
+              ;; A scope changes at the end of its line, so that point on
+              ;; the name of `end Foo' is still inside Foo.
+              (pcase keyword
+                ("namespace"
+                 (when parts
+                   (push (list position 'decl parts t) events)
+                   (push (list end 'push parts) events)))
+                ("end"
+                 (push (list end 'pop (max 1 (length parts))) events))
+                (_
+                 (push (list end 'push
+                             (make-list (if (equal keyword "section")
+                                            (max 1 (length parts))
+                                          1)
+                                        nil))
+                       events)))))))
+      (save-restriction
+        (widen)
+        (goto-char (point-min))
+        (while (re-search-forward tuned-lean--open-regexp nil t)
+          (let ((start (match-beginning 0))
+                (end (match-end 0))
+                (rest (match-string-no-properties 1)))
+            (unless (save-match-data
+                      (save-excursion
+                        (let ((state (syntax-ppss start)))
+                          (or (nth 3 state) (nth 4 state)))))
+              (let ((opened (tuned-lean--open-names rest)))
+                (when (car opened)
+                  (push (list end 'open (car opened) (cdr opened))
+                        events))))))))
+    (sort (nreverse events)
+          (lambda (a b) (< (car a) (car b))))))
+
+(defun tuned-lean--walk (events)
+  "Return (DECLARATIONS . SCOPE) of EVENTS.
+DECLARATIONS are in order, their places the event positions, and SCOPE is
+the namespace parts still open at the end.  A name that starts with
+`_root_' ignores the scope.  Modelled by `Tuned.LeanJump.walk' and
+`Tuned.LeanJump.run'."
+  (let (stack declarations)
+    (pcase-dolist (`(,position ,kind ,data ,namespace) events)
+      (pcase kind
+        ('push (setq stack (append stack data)))
+        ('pop (setq stack (butlast stack data)))
+        ('decl
+         (push (list (if (equal (car data) "_root_")
+                         (cdr data)
+                       (append (delq nil (copy-sequence stack)) data))
+                     position namespace)
+               declarations))))
+    (cons (nreverse declarations) (delq nil (copy-sequence stack)))))
+
+(defun tuned-lean--opened (events)
+  "Return the namespaces still opened at the end of EVENTS.
+An `open' lasts as long as the section or namespace it is in, and an
+`open ... in' until the declaration after the next one.  Modelled by
+`Tuned.LeanJump.orun'."
+  (let ((depth 0)
+        opened)
+    ;; An entry is (DEPTH NAME LIFE), LIFE nil, `fresh' or `used'.
+    (pcase-dolist (`(,_ ,kind ,data ,flag) events)
+      (pcase kind
+        ('push (setq depth (+ depth (length data))))
+        ('pop (setq depth (max 0 (- depth data))
+                    opened (seq-filter (lambda (o) (<= (car o) depth))
+                                       opened)))
+        ('decl (setq opened
+                     (delq nil
+                           (mapcar (lambda (o)
+                                     (pcase (nth 2 o)
+                                       ('fresh (list (car o) (cadr o) 'used))
+                                       ('used nil)
+                                       (_ o)))
+                                   opened))))
+        ('open (setq opened
+                     (append opened
+                             (mapcar (lambda (name)
+                                       (list depth name (and flag 'fresh)))
+                                     data))))))
+    (mapcar #'cadr opened)))
+
+(defun tuned-lean--nearest (parts scope declarations)
+  "Return the DECLARATIONS named PARTS from the nearest namespace of SCOPE."
+  (cl-loop for k from (length scope) downto 0
+           for full = (append (take k scope) parts)
+           thereis (seq-filter (lambda (d) (equal (car d) full)) declarations)))
+
+(defun tuned-lean--visible (parts scope opened declarations)
+  "Return the DECLARATIONS that PARTS names visibly inside SCOPE.
+The name must be spelled out from an enclosing namespace, or from one of
+OPENED; the nearest enclosing one wins.  Namespace lines are left out.
+Modelled by `Tuned.LeanJump.visible'."
+  (let ((real (seq-remove (lambda (d) (nth 2 d)) declarations)))
+    (or (tuned-lean--nearest parts scope real)
+        (let ((wanted (cl-loop
+                       for k from 0 to (length scope)
+                       append (mapcar (lambda (name)
+                                        (append (take k scope) name parts))
+                                      opened))))
+          (seq-filter (lambda (d) (member (car d) wanted)) real)))))
+
+(defun tuned-lean--resolve (parts scope declarations)
+  "Return the DECLARATIONS that the name PARTS means inside SCOPE.
+The nearest enclosing namespace that has the name wins; otherwise every
+full name ending in PARTS is returned.  Namespace lines are returned only
+when nothing else is.  Modelled by `Tuned.LeanJump.resolve'."
+  (let* ((length (length parts))
+         (hits (or (tuned-lean--nearest parts scope declarations)
+                   (seq-filter
+                    (lambda (d)
+                      (and (>= (length (car d)) length)
+                           (equal (last (car d) length) parts)))
+                    declarations))))
+    (or (seq-remove (lambda (d) (nth 2 d)) hits)
+        hits)))
+
+(defun tuned-lean--attempts (parts)
+  "Return the names to look up for PARTS, in order.
+When the first part starts with a small letter the name may be a field of
+a local, as `chars' of `p.chars'.  Modelled by `Tuned.LeanJump.attempts'."
+  (when parts
+    (cons parts
+          (and (cdr parts)
+               (<= ?a (aref (car parts) 0) ?z)
+               (list (last parts))))))
+
+(defun tuned-lean--lookup (parts scope sources)
+  "Return the declarations the name PARTS means inside SCOPE.
+SOURCES are functions returning declarations, the nearest first; one is
+called only when those before it lack the whole name.  Modelled by
+`Tuned.LeanJump.lookup'."
+  (cl-loop for name in (tuned-lean--attempts parts)
+           thereis (cl-loop for source in sources
+                            thereis (tuned-lean--resolve
+                                     name scope (funcall source)))))
+
+(defun tuned-lean--buffer-declarations (&optional file)
+  "Return the declarations of the current buffer, placed as xref locations.
+FILE is where the text comes from when the buffer does not visit it."
+  (mapcar
+   (lambda (declaration)
+     (pcase-let ((`(,full ,position ,namespace) declaration))
+       (list full
+             (save-excursion
+               (save-restriction
+                 (widen)
+                 (goto-char position)
+                 (xref-make
+                  (buffer-substring-no-properties (line-beginning-position)
+                                                  (line-end-position))
+                  (if (or file buffer-file-name)
+                      (xref-make-file-location
+                       (or file buffer-file-name)
+                       (line-number-at-pos position t)
+                       (- position (line-beginning-position)))
+                    (xref-make-buffer-location (current-buffer) position)))))
+             namespace)))
+   (car (tuned-lean--walk (tuned-lean--events)))))
+
+(defun tuned-lean--project-root ()
+  "Return the root of the Lean project of the current buffer, or nil.
+It is the nearest directory with a lakefile, or else the Git root.  A
+home directory is not a project, even with a repository of dot files."
+  (and buffer-file-name
+       (not (file-remote-p buffer-file-name))
+       (let ((root (or (locate-dominating-file
+                        buffer-file-name
+                        (lambda (directory)
+                          (or (file-exists-p
+                               (expand-file-name "lakefile.toml" directory))
+                              (file-exists-p
+                               (expand-file-name "lakefile.lean" directory)))))
+                       (locate-dominating-file buffer-file-name ".git"))))
+         (and root
+              (not (file-equal-p root "~"))
+              root))))
+
+(defun tuned-lean--project-files ()
+  "Return the other `.lean' files of the project of the current buffer.
+Hidden directories, `.lake' with the packages among them, are left out."
+  (when-let* ((root (tuned-lean--project-root)))
+    (let ((own (file-truename buffer-file-name)))
+      (seq-remove
+       (lambda (file)
+         (or (string-prefix-p "." (file-name-nondirectory file))
+             (equal (file-truename file) own)))
+       (directory-files-recursively
+        root "\\.lean\\'" nil
+        (lambda (directory)
+          (not (string-prefix-p "." (file-name-nondirectory directory)))))))))
+
+(defun tuned-lean--file-declarations (file word)
+  "Return the declarations of FILE, or nil when it does not mention WORD.
+A buffer that visits FILE is read instead of the disk, so that unsaved
+edits count.  WORD nil reads every file."
+  (let ((buffer (get-file-buffer file)))
+    (if buffer
+        (with-current-buffer buffer
+          (with-syntax-table tuned-lean--syntax-table
+            (tuned-lean--buffer-declarations)))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (when (or (null word)
+                  (save-excursion (search-forward word nil t)))
+          (tuned-lean--use-syntax)
+          (tuned-lean--buffer-declarations file))))))
+
+(defun tuned-lean--definitions (identifier)
+  "Return the xref items for the declarations IDENTIFIER names."
+  (let* ((parts (tuned-lean--name-parts identifier))
+         ;; Every name tried ends in this part, so a file without it has
+         ;; nothing to offer.
+         (word (car (last parts)))
+         (files 'unread)
+         (scope (cdr (tuned-lean--walk
+                      (seq-take-while (lambda (event) (<= (car event) (point)))
+                                      (tuned-lean--events))))))
+    (mapcar
+     #'cadr
+     (tuned-lean--lookup
+      parts scope
+      (list #'tuned-lean--buffer-declarations
+            (lambda ()
+              (when (eq files 'unread)
+                (setq files (mapcan (lambda (file)
+                                      (tuned-lean--file-declarations file word))
+                                    (tuned-lean--project-files))))
+              files))))))
+
+(defun tuned-lean--name-bounds ()
+  "Return (START . END) of the whole dotted name at or before point, or nil."
+  (save-excursion
+    (let ((point (point))
+          found)
+      (goto-char (line-beginning-position))
+      (while (and (not found)
+                  (re-search-forward tuned-lean--name-regexp
+                                     (line-end-position) t))
+        (when (<= (match-beginning 0) point (match-end 0))
+          (setq found (cons (match-beginning 0) (match-end 0)))))
+      (when found
+        ;; The dot of `.mk' or of `h.' is no part of the name, and the
+        ;; marks of `!b' belong to the operator.
+        (goto-char (car found))
+        (skip-chars-forward ".!?'" (cdr found))
+        (setq found (cons (point) (cdr found)))
+        (goto-char (cdr found))
+        (skip-chars-backward "." (car found))
+        (and (< (car found) (point))
+             (cons (car found) (point)))))))
+
+(defun tuned-lean--name-at-point ()
+  "Return the whole dotted name at or just before point, or nil."
+  (when-let* ((bounds (tuned-lean--name-bounds)))
+    (buffer-substring-no-properties (car bounds) (cdr bounds))))
+
+(defun tuned-lean--xref-backend ()
+  "Return the xref backend of Lean buffers."
+  'tuned-lean)
+
+(cl-defmethod xref-backend-identifier-at-point ((_backend (eql 'tuned-lean)))
+  "Return the Lean name at point."
+  (tuned-lean--name-at-point))
+
+(cl-defmethod xref-backend-definitions ((_backend (eql 'tuned-lean)) identifier)
+  "Return where IDENTIFIER is declared."
+  (tuned-lean--definitions identifier))
+
+(cl-defmethod xref-backend-identifier-completion-table
+  ((_backend (eql 'tuned-lean)))
+  "Return the full names declared in the buffer and in its project."
+  (delete-dups
+   (mapcar (lambda (declaration)
+             (string-join (car declaration) "."))
+           (append (tuned-lean--buffer-declarations)
+                   (mapcan (lambda (file)
+                             (tuned-lean--file-declarations file nil))
+                           (tuned-lean--project-files))))))
+
+;;; What the note under the cursor shows of a definition
+
+;; The note is shown on every rest of the cursor, so the files are not read
+;; again while they stay as they were.  A declaration of this index is
+;; (FULL (SOURCE . POSITION) NAMESPACE), SOURCE a file or a buffer.
+
+(defconst tuned-lean--files-ttl 10
+  "Seconds the list of the files of a project is kept.")
+
+(defconst tuned-lean--signature-lines 12
+  "The most lines of a signature the note shows.")
+
+(defvar tuned-lean--index (make-hash-table :test #'equal)
+  "Hash table from a file to (STAMP . DECLARATIONS).")
+
+(defvar tuned-lean--file-lists (make-hash-table :test #'equal)
+  "Hash table from a project root to (TIME . FILES).")
+
+(defvar-local tuned-lean--own-index nil
+  "(TICK EVENTS DECLARATIONS) of this buffer.")
+
+(defun tuned-lean--own-index ()
+  "Return (EVENTS DECLARATIONS) of the current buffer, kept until an edit."
+  (let ((tick (buffer-chars-modified-tick)))
+    (unless (eql tick (car tuned-lean--own-index))
+      (let ((events (tuned-lean--events)))
+        (setq tuned-lean--own-index
+              (list tick events
+                    (mapcar (lambda (d)
+                              (list (car d)
+                                    (cons (current-buffer) (nth 1 d))
+                                    (nth 2 d)))
+                            (car (tuned-lean--walk events)))))))
+    (cdr tuned-lean--own-index)))
+
+(defun tuned-lean--indexed (file)
+  "Return the declarations of FILE, reading it only when it changed.
+A buffer that visits FILE is read instead of the disk."
+  (let ((buffer (get-file-buffer file)))
+    (if buffer
+        (with-current-buffer buffer
+          (with-syntax-table tuned-lean--syntax-table
+            (cadr (tuned-lean--own-index))))
+      (when-let* ((attributes (file-attributes file)))
+        (let ((stamp (list (file-attribute-modification-time attributes)
+                           (file-attribute-size attributes)))
+              (kept (gethash file tuned-lean--index)))
+          (if (equal stamp (car kept))
+              (cdr kept)
+            (let ((declarations
+                   (with-temp-buffer
+                     (insert-file-contents file)
+                     (tuned-lean--use-syntax)
+                     (mapcar (lambda (d)
+                               (list (car d) (cons file (nth 1 d)) (nth 2 d)))
+                             (car (tuned-lean--walk (tuned-lean--events)))))))
+              (puthash file (cons stamp declarations) tuned-lean--index)
+              declarations)))))))
+
+(defun tuned-lean--listed-files ()
+  "Return `tuned-lean--project-files', kept for a few seconds."
+  (when-let* ((root (tuned-lean--project-root)))
+    (let* ((key (cons root buffer-file-name))
+           (kept (gethash key tuned-lean--file-lists)))
+      (if (and kept (< (- (float-time) (car kept)) tuned-lean--files-ttl))
+          (cdr kept)
+        (cdr (puthash key (cons (float-time) (tuned-lean--project-files))
+                      tuned-lean--file-lists))))))
+
+(defun tuned-lean--signature-length (text)
+  "Return how much of TEXT, a declaration and what follows, is its head.
+It ends before the first `:=', `where', blank line, match arm or line at
+the margin that is outside brackets.  Modelled by
+`Tuned.LeanJump.sigLen'."
+  (let ((size (length text))
+        (depth 0)
+        (i 0)
+        word done)
+    (cl-flet ((id-char-p (c)
+                (or (<= ?a c ?z) (<= ?A c ?Z) (<= ?0 c ?9)
+                    (memq c '(?_ ?\' ?? ?!)))))
+      (while (and (not done) (< i size))
+        (let ((c (aref text i)))
+          (if (and (= depth 0)
+                   (pcase c
+                     (?: (and (< (1+ i) size) (eq (aref text (1+ i)) ?=)))
+                     (?w (and (not word)
+                              (<= (+ i 5) size)
+                              (string= (substring text i (+ i 5)) "where")
+                              (not (and (< (+ i 5) size)
+                                        (id-char-p (aref text (+ i 5)))))))
+                     (?\n (let ((j (1+ i)))
+                            (if (and (< j size) (memq (aref text j) '(?\s ?\t)))
+                                (progn
+                                  (while (and (< j size)
+                                              (memq (aref text j) '(?\s ?\t)))
+                                    (setq j (1+ j)))
+                                  (or (= j size)
+                                      (memq (aref text j) '(?\n ?|))))
+                              t)))))
+              (setq done t)
+            (cond ((memq c '(?\( ?\[ ?{ ?⟨ ?⦃)) (setq depth (1+ depth)))
+                  ((memq c '(?\) ?\] ?} ?⟩ ?⦄)) (setq depth (max 0 (1- depth)))))
+            (setq word (and (id-char-p c) t)
+                  i (1+ i))))))
+    i))
+
+(defun tuned-lean--doc-before (position)
+  "Return the text of the `/--' comment before POSITION, or nil.
+Attributes and other comments may stand between them."
+  (save-excursion
+    (goto-char position)
+    (let (doc done)
+      (while (not done)
+        (skip-chars-backward " \t\r\n")
+        (let* ((end (point))
+               (state (and (> end (point-min))
+                           (save-excursion (syntax-ppss (1- end))))))
+          (cond
+           ((and state (nth 4 state))
+            (goto-char (nth 8 state))
+            (when (looking-at "/--")
+              (setq done t
+                    doc (string-trim
+                         (string-remove-suffix
+                          "-/" (buffer-substring-no-properties
+                                (+ (point) 3) end))))))
+           ((and (eq (char-before) ?\])
+                 (progn (beginning-of-line)
+                        (looking-at-p "[ \t]*@\\["))))
+           (t (setq done t)))))
+      doc)))
+
+(defun tuned-lean--head-at (position)
+  "Return (SIGNATURE . DOC) of the declaration whose name is at POSITION."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char position)
+      (beginning-of-line)
+      (let* ((text (buffer-substring-no-properties
+                    (point) (min (point-max) (+ (point) 4000))))
+             (head (string-trim-right
+                    (substring text 0 (tuned-lean--signature-length text))))
+             (lines (split-string head "\n")))
+        (cons (if (> (length lines) tuned-lean--signature-lines)
+                  (concat (string-join (take tuned-lean--signature-lines lines)
+                                       "\n")
+                          " …")
+                head)
+              (tuned-lean--doc-before (point)))))))
+
+(defun tuned-lean--head (place)
+  "Return (SIGNATURE . DOC) of the declaration at PLACE of the index."
+  (pcase-let ((`(,source . ,position) place))
+    (cond
+     ((bufferp source)
+      (with-current-buffer source
+        (with-syntax-table tuned-lean--syntax-table
+          (tuned-lean--head-at position))))
+     (t (with-temp-buffer
+          (insert-file-contents source)
+          (tuned-lean--use-syntax)
+          (tuned-lean--head-at position))))))
+
+(defun tuned-lean--definition-at-point ()
+  "Return (SPAN NAME INFO) for the visible definition named at point, or nil.
+SPAN is the name's (START . END), INFO a plist of :signature, :doc and
+:more, how many other declarations have the name.  Nothing in a comment or
+a string is a name, and a declaration is not shown on its own line."
+  (when-let* ((bounds (tuned-lean--name-bounds))
+              ((< (point) (cdr bounds)))
+              ((let ((state (save-excursion (syntax-ppss))))
+                 (not (or (nth 3 state) (nth 4 state))))))
+    (let ((name (buffer-substring-no-properties (car bounds) (cdr bounds))))
+      (when-let* ((found (tuned-lean--visible-here
+                          (tuned-lean--name-parts name))))
+        (let ((head (tuned-lean--head (nth 1 (car found)))))
+          (list bounds name
+                (list :signature (car head) :doc (cdr head)
+                      :more (1- (length found)))))))))
+
+(defun tuned-lean--visible-here (parts)
+  "Return the declarations PARTS names visibly at point, but not on its line.
+Those of the buffer come first; the other files are asked only when it has
+none."
+  (let* ((own (tuned-lean--own-index))
+         (events (seq-take-while (lambda (e) (<= (car e) (point)))
+                                 (car own)))
+         (scope (cdr (tuned-lean--walk events)))
+         (opened (tuned-lean--opened events))
+         (hits (or (tuned-lean--visible parts scope opened (cadr own))
+                   (tuned-lean--visible
+                    parts scope opened
+                    (mapcan (lambda (file)
+                              (copy-sequence (tuned-lean--indexed file)))
+                            (tuned-lean--listed-files))))))
+    (seq-remove (lambda (d)
+                  (and (eq (car (nth 1 d)) (current-buffer))
+                       (<= (line-beginning-position) (cdr (nth 1 d))
+                           (line-end-position))))
+                hits)))
+
 ;;;###autoload
 (define-derived-mode tuned-lean-mode prog-mode "Lean 4"
   "Major mode for editing Lean 4 source.
 This mode highlights the source; it starts no language server or build.
 `K' shows the documentation of the syntax at point, and resting the
-cursor on it shows a short note.  The syntax table
-handles nested `/- ... -/' comments and `--' line comments.  Imenu lists the declarations in the buffer, grouped
-by kind."
+cursor on it shows a short note.  The syntax table handles nested
+`/- ... -/' comments and `--' line comments.  Imenu lists the declarations
+in the buffer, grouped by kind.
+`\\[xref-find-definitions]' jumps to where the name at point is declared,
+in the buffer or in another file of the project."
   :syntax-table tuned-lean--syntax-table
   :group 'tuned-lean
+  (setq-local syntax-propertize-function tuned-lean--syntax-propertize)
   (setq-local evil-lookup-func #'tuned-lean-doc)
   (tuned-lean--prefetch-later)
   (when (and tuned-lean-doc-hover (not noninteractive))
@@ -427,6 +1054,7 @@ by kind."
                  . tuned-lean--font-lock-syntactic-face)))
   (setq-local imenu-create-index-function
               #'tuned-lean-imenu-create-index)
+  (add-hook 'xref-backend-functions #'tuned-lean--xref-backend nil t)
   (setq-local indent-tabs-mode nil))
 
 (tuned-help-bind tuned-lean-mode-map)

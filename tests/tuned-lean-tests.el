@@ -205,6 +205,12 @@ protected lemma lem : True := trivial
     (should (equal '("«odd name»")
                    (tuned-lean-tests--section-names index "Definitions")))))
 
+(ert-deftest tuned-lean-imenu-keeps-escaped-parts-of-a-name ()
+  "An escaped part does not cut a dotted name short."
+  (let ((index (tuned-lean-tests--imenu "def Foo.«odd name».x : Nat := 0\n")))
+    (should (equal '("Foo.«odd name».x")
+                   (tuned-lean-tests--section-names index "Definitions")))))
+
 (ert-deftest tuned-lean-imenu-skips-anonymous-instances ()
   "Only a named instance becomes a tag."
   (let* ((index (tuned-lean-tests--imenu
@@ -222,6 +228,249 @@ instance instFoo : Inhabited Nat := ⟨0⟩
     (should (eq imenu-create-index-function
                 #'tuned-lean-imenu-create-index))
     (should (assoc "Definitions" (imenu--make-index-alist t)))))
+
+;;; Jumping to a declaration
+
+(require 'xref)
+
+(defun tuned-lean-tests--line (item)
+  "Return (FILE . TEXT) of the xref ITEM."
+  (let* ((location (xref-item-location item))
+         (marker (xref-location-marker location)))
+    (with-current-buffer (marker-buffer marker)
+      (save-excursion
+        (goto-char marker)
+        (cons (and buffer-file-name (file-name-nondirectory buffer-file-name))
+              (buffer-substring-no-properties (line-beginning-position)
+                                              (line-end-position)))))))
+
+(defmacro tuned-lean-tests--with-project (files &rest body)
+  "Run BODY in a new directory holding FILES, a list of (NAME . TEXT).
+The first file is visited.  `directory' is the directory."
+  (declare (indent 1))
+  `(let ((directory (file-name-as-directory
+                     (make-temp-file "tuned-lean-project-" t)))
+         (before (buffer-list)))
+     (unwind-protect
+         (let ((files ,files))
+           (dolist (file files)
+             (let ((name (expand-file-name (car file) directory))
+                   (coding-system-for-write 'utf-8-unix))
+               (make-directory (file-name-directory name) t)
+               (write-region (cdr file) nil name nil 'quiet)))
+           (with-current-buffer (find-file-noselect
+                                 (expand-file-name (caar files) directory))
+             ,@body))
+       (dolist (buffer (buffer-list))
+         (unless (memq buffer before)
+           (with-current-buffer buffer (set-buffer-modified-p nil))
+           (kill-buffer buffer)))
+       (delete-directory directory t))))
+
+(defun tuned-lean-tests--definitions (name)
+  "Return (FILE . TEXT) of each definition of NAME."
+  (mapcar #'tuned-lean-tests--line
+          (xref-backend-definitions 'tuned-lean name)))
+
+(defconst tuned-lean-tests--math
+  "namespace Tuned.MarkdownMath
+
+/- def radicand : in a comment -/
+def radicand (s : List Char) : Nat := 0
+
+theorem Piece.chars_ok : True := trivial
+
+def _root_.List.total : Nat := 0
+
+end Tuned.MarkdownMath
+
+def outside : Nat := radicand []
+")
+
+(ert-deftest tuned-lean-jump-reaches-a-name-however-it-is-qualified ()
+  "A name, partly or fully qualified, reaches the declaration."
+  (tuned-lean-tests--with-project
+      (list (cons "Math.lean" tuned-lean-tests--math))
+    (dolist (name '("radicand" "MarkdownMath.radicand"
+                    "Tuned.MarkdownMath.radicand"))
+      (should (equal '(("Math.lean"
+                        . "def radicand (s : List Char) : Nat := 0"))
+                     (tuned-lean-tests--definitions name))))
+    (should (equal '(("Math.lean" . "def _root_.List.total : Nat := 0"))
+                   (tuned-lean-tests--definitions "List.total")))
+    (should-not (tuned-lean-tests--definitions "Tuned.MarkdownMath.total"))
+    (should-not (tuned-lean-tests--definitions "Other.radicand"))
+    (should-not (tuned-lean-tests--definitions "nothing"))))
+
+(ert-deftest tuned-lean-jump-takes-the-nearest-namespace ()
+  "Inside a namespace its own declaration wins; outside, both are listed."
+  (tuned-lean-tests--with-project
+      '(("A.lean" . "namespace A
+def x : Nat := 0
+def use : Nat := x
+end A
+namespace B
+def x : Nat := 1
+def use : Nat := x
+end B
+def use : Nat := x
+"))
+    (goto-char (point-min))
+    (search-forward "def use : Nat := x")
+    (should (equal '("def x : Nat := 0")
+                   (mapcar #'cdr (tuned-lean-tests--definitions "x"))))
+    (search-forward "def use : Nat := x")
+    (should (equal '("def x : Nat := 1")
+                   (mapcar #'cdr (tuned-lean-tests--definitions "x"))))
+    (search-forward "def use : Nat := x")
+    (should (= 2 (length (tuned-lean-tests--definitions "x"))))))
+
+(ert-deftest tuned-lean-jump-searches-the-project ()
+  "Other files of the project are read, the buffer first; `.lake' is not."
+  (tuned-lean-tests--with-project
+      '(("src/Main.lean" . "def here : Nat := helper\ndef both : Nat := 0\n")
+        ("lakefile.toml" . "name = \"t\"\n")
+        ("Lib/Help.lean" . "namespace Lib\ndef helper : Nat := 1\ndef both : Nat := 1\nend Lib\n")
+        (".lake/packages/Dep.lean" . "def helper : Nat := 2\n"))
+    (should (equal '(("Help.lean" . "def helper : Nat := 1"))
+                   (tuned-lean-tests--definitions "helper")))
+    (should (equal '(("Main.lean" . "def both : Nat := 0"))
+                   (tuned-lean-tests--definitions "both")))
+    (should (equal '(("Help.lean" . "def both : Nat := 1"))
+                   (tuned-lean-tests--definitions "Lib.both")))))
+
+(ert-deftest tuned-lean-jump-reads-unsaved-buffers ()
+  "A buffer visiting a project file is read instead of the disk."
+  (tuned-lean-tests--with-project
+      '(("Main.lean" . "def here : Nat := fresh\n")
+        (".git/HEAD" . "ref: refs/heads/main\n")
+        ("Other.lean" . "def old : Nat := 0\n"))
+    (with-current-buffer (find-file-noselect
+                          (expand-file-name "Other.lean" directory))
+      (goto-char (point-max))
+      (insert "def fresh : Nat := 1\n"))
+    (should (equal '(("Other.lean" . "def fresh : Nat := 1"))
+                   (tuned-lean-tests--definitions "fresh")))))
+
+(ert-deftest tuned-lean-jump-name-at-point ()
+  "The whole dotted name is taken, wherever in it point is."
+  (with-temp-buffer
+    (insert "exact (Tuned.Math.radicand_spec s).mp h₁ «odd name».x !b")
+    (tuned-lean-mode)
+    (dolist (case '(("Tuned" . "Tuned.Math.radicand_spec")
+                    ("radicand" . "Tuned.Math.radicand_spec")
+                    ("_spec" . "Tuned.Math.radicand_spec")
+                    ("mp" . "mp")
+                    ("h₁" . "h₁")
+                    ("odd " . "«odd name».x")
+                    ("!b" . "b")))
+      (goto-char (point-min))
+      (search-forward (car case))
+      (goto-char (match-beginning 0))
+      (should (equal (cons (car case) (xref-backend-identifier-at-point
+                                       'tuned-lean))
+                     case)))))
+
+(ert-deftest tuned-lean-jump-goes-there-and-back ()
+  "`xref-find-definitions' moves to the name, and going back returns."
+  (tuned-lean-tests--with-project
+      '(("Main.lean" . "def here : Nat := there\ndef there : Nat := 0\n"))
+    (switch-to-buffer (current-buffer))
+    (should (eq 'tuned-lean (xref-find-backend)))
+    (goto-char (point-min))
+    (search-forward ":= ")
+    (let ((start (point)))
+      (xref-find-definitions (xref-backend-identifier-at-point 'tuned-lean))
+      (should (looking-at-p "there : Nat := 0"))
+      (xref-go-back)
+      (should (= start (point))))))
+
+;;; The note on a definition
+
+(require 'tuned-lean-doc)
+
+(defun tuned-lean-tests--note (needle)
+  "Return the note body at the last occurrence of NEEDLE, or nil."
+  (goto-char (point-max))
+  (search-backward needle)
+  (let ((tuned-lean-doc--hover-version nil))
+    (when-let* ((found (tuned-lean-doc--hover-at)))
+      (substring-no-properties
+       (tuned-lean-doc--hover-body (nth 1 found) (nth 2 found))))))
+
+(ert-deftest tuned-lean-note-shows-signature-and-doc ()
+  "A name shows the head of its declaration and its doc comment."
+  (tuned-lean-tests--with-project
+      '(("Main.lean" . "import Lib\nnamespace Lib\ndef use : Nat := twice 1\nend Lib\n")
+        ("lakefile.toml" . "name = \"t\"\n")
+        ("Lib.lean" . "namespace Lib
+/-- Twice `n`. -/
+@[simp]
+def twice (n : Nat := 0)
+    : Nat := n + n
+end Lib
+"))
+    (tuned-lean-mode)
+    (let ((note (tuned-lean-tests--note "twice")))
+      (should (string-match-p "\\`def twice (n : Nat := 0)\n    : Nat\nTwice n\\.\n"
+                              note))
+      (should-not (string-match-p "n \\+ n" note)))))
+
+(ert-deftest tuned-lean-note-shows-only-what-is-visible ()
+  "A name in a namespace not opened shows nothing."
+  (tuned-lean-tests--with-project
+      '(("Main.lean" . "def a : Nat := hidden\nopen B\ndef b : Nat := hidden\n"))
+    (with-current-buffer (current-buffer)
+      (goto-char (point-max))
+      (insert "namespace B\ndef hidden : Nat := 0\nend B\n"))
+    (tuned-lean-mode)
+    (should-not (progn (goto-char (point-min))
+                       (search-forward "hidden")
+                       (backward-char)
+                       (tuned-lean-doc--hover-at)))
+    (goto-char (point-min))
+    (search-forward "b : Nat := hid")
+    (should (equal "hidden" (nth 1 (tuned-lean-doc--hover-at))))))
+
+(ert-deftest tuned-lean-note-skips-comments-and-its-own-line ()
+  "No note in a comment, nor on the declaration itself."
+  (with-temp-buffer
+    (insert "def x : Nat := 0\n-- x\ndef y : Nat := x\n")
+    (tuned-lean-mode)
+    (goto-char (point-min))
+    (search-forward "def ")
+    (should-not (tuned-lean--definition-at-point))
+    (search-forward "-- ")
+    (should-not (tuned-lean--definition-at-point))
+    (search-forward ":= ")
+    (should (tuned-lean--definition-at-point))))
+
+(ert-deftest tuned-lean-note-puts-syntax-first ()
+  "Where the syntax table has a note, the definition is not asked for."
+  (cl-letf (((symbol-function 'tuned-lean-doc--hover-syntax)
+             (lambda () 'syntax))
+            ((symbol-function 'tuned-lean--definition-at-point)
+             (lambda () (error "Not asked"))))
+    (should (eq 'syntax (tuned-lean-doc--hover-at)))))
+
+(ert-deftest tuned-lean-note-reads-a-file-once ()
+  "A file is read again only when it changed."
+  (tuned-lean-tests--with-project
+      '(("Main.lean" . "def a : Nat := 0\n")
+        ("Other.lean" . "def b : Nat := 0\n"))
+    (let ((file (expand-file-name "Other.lean" directory)))
+      (should (eq (tuned-lean--indexed file) (tuned-lean--indexed file)))
+      (write-region "def c : Nat := 0\ndef d : Nat := 0\n" nil file nil 'quiet)
+      (should (equal '(("c") ("d"))
+                     (mapcar #'car (tuned-lean--indexed file)))))))
+
+(ert-deftest tuned-lean-quote-literal-opens-no-string ()
+  "A declaration after `\'\"\'' is still found."
+  (with-temp-buffer
+    (insert "def q : Char := '\"'\ndef after : Nat := 0\n")
+    (tuned-lean-mode)
+    (should (member "after" (tuned-lean-tests--imenu-names
+                             (tuned-lean-imenu-create-index))))))
 
 (provide 'tuned-lean-tests)
 ;;; tuned-lean-tests.el ends here
