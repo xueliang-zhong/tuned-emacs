@@ -16,8 +16,7 @@ The design document is in `docs/lean-elc.md`.
 - `LeanElc/Lift/` and `LeanElc/Spec/`: lifted-result relation, abstractions
   (`IsList`, `IsAlist`, `IsStringAt`) and weakest-precondition helpers.
 - `LeanElc/Equiv/`: translation-validation relation and bounded checker.
-- `Proofs/Examples/`: worked lifting/specification proofs (including my-len
-  and integer sum loops).
+- `Proofs/Examples/`: worked lifting/specification proofs (my-len, integer sum loops, and max2).
 - `gen/Opcodes.lean`: opcode table generated from Emacs' `bytecomp.el` by
   `emacs/lean-elc-gen-opcodes.el`.
 - `emacs/lean-elc-export.el`: canonical `.elcj` exporter and round-trip
