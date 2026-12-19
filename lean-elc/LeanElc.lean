@@ -8,3 +8,4 @@ import LeanElc.Semantics.Unwind
 import LeanElc.Prim.Registry
 import LeanElc.Semantics.Step
 import LeanElc.Semantics.Run
+import LeanElc.Loader
