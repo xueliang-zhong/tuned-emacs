@@ -1007,5 +1007,35 @@ to go back to."
           (xueliang-git-status-toggle)
           (should (eq (selected-window) (tuned-panel-window 'right))))))))
 
+;; The author's F8, from configs/xueliang-commands.el.
+(ert-deftest tuned-panel-author-f8-scratch-toggle ()
+  "F8 shows and hides the scratch buffer, and leaves a text file alone."
+  (require 'tuned-scratch-buffer)
+  (let ((eshell-mode-hook eshell-mode-hook))
+    (load (expand-file-name
+           "../configs/xueliang-commands.el"
+           (file-name-directory
+            (symbol-file 'tuned-panel-author-f8-scratch-toggle 'ert--test)))
+          nil t t))
+  (tuned-panel-tests--with-panels
+    (let ((text (tuned-panel-tests--buffer "*notes: f8*" #'text-mode))
+          (tuned-scratch-buffer-file (make-temp-name
+                                      (expand-file-name
+                                       "tuned-f8-" temporary-file-directory))))
+      (when (get-buffer tuned-scratch-buffer-name)
+        (kill-buffer tuned-scratch-buffer-name))
+      (switch-to-buffer text)
+      (let ((source (selected-window)))
+        (dotimes (_ 2)
+          (xueliang-scratch-toggle)
+          (should (equal tuned-scratch-buffer-name (buffer-name)))
+          (should (eq (selected-window) (tuned-panel-window 'right)))
+          (should tuned-panel-buffer-mode)
+          (xueliang-scratch-toggle)
+          (should-not (get-buffer-window tuned-scratch-buffer-name))
+          (should (eq (selected-window) source))
+          (should (eq text (window-buffer source)))))
+      (kill-buffer tuned-scratch-buffer-name))))
+
 (provide 'tuned-panel-tests)
 ;;; tuned-panel-tests.el ends here

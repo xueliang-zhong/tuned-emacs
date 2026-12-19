@@ -39,6 +39,7 @@
 (defvar tuned-panel-layout)
 (defvar tuned-home-panel-help)
 (declare-function tuned-scratch-buffer "tuned-scratch-buffer")
+(declare-function tuned-scratch-buffer--buffer "tuned-scratch-buffer")
 (declare-function tuned-panel--role-side "tuned-panel")
 (declare-function tuned-panel--buffers "tuned-panel")
 (declare-function tuned-panel-window "tuned-panel")
@@ -99,18 +100,39 @@
     (cd (file-name-directory buffer-file-name))
     (message "pwd: %s" default-directory)))
 
+;; `tuned-panel-toggle-tool' knows a tool by its major mode, and plain
+;; `text-mode' would make F8 hide every text file too.
+(define-derived-mode xueliang-scratch-mode text-mode "Scratch"
+  "The mode of *tuned-scratch*, so that F8 can tell it from other text.")
+
 (defun xueliang-open-scratch-buffer-window ()
   "Show the persistent scratch buffer on the right, or jump to it.
 With `tuned-panel-mode' on, `tuned-scratch-buffer' shows its own
 *tuned-scratch* as a tab of the side panel instead; *scratch* is unchanged."
   (interactive)
   (if (bound-and-true-p tuned-panel-mode)
-      (tuned-scratch-buffer)
+      (progn
+        (require 'tuned-scratch-buffer)
+        ;; Before it is shown: changing the mode drops the panel's tab line.
+        (with-current-buffer (tuned-scratch-buffer--buffer)
+          (unless (derived-mode-p 'xueliang-scratch-mode)
+            (xueliang-scratch-mode)))
+        (tuned-scratch-buffer))
     (let ((buffer (get-scratch-buffer-create)))
       (if-let* ((window (get-buffer-window buffer t)))
           (select-window window)
         (xueliang-split-right)
         (switch-to-buffer buffer)))))
+
+(defun xueliang-scratch-toggle ()
+  "Show the scratch buffer and select it, or hide it.
+See `tuned-panel-toggle-tool'.  Without the panel the buffer is *scratch*,
+which is in `lisp-interaction-mode'."
+  (interactive)
+  (tuned-panel-toggle-tool (if (bound-and-true-p tuned-panel-mode)
+                               'xueliang-scratch-mode
+                             'lisp-interaction-mode)
+                           #'xueliang-open-scratch-buffer-window))
 
 (defun xueliang-git-status-window ()
   "Open my Git status, preferring a right split." (interactive)
@@ -317,18 +339,18 @@ See `tuned-panel-toggle-tool'; the + page only opens."
   "Bind the function keys, F2 (the input method) excepted."
   (xueliang-panel-layout-setup)
   (setq tuned-home-panel-help         ; the home screen lists these
-        '("F5    show or hide the shell"
-          "F6    show or hide the files"
-          "F7    show or hide the tags"
-          "F8    show or hide Git status"
+        '("F5    toggle the shell"
+          "F6    toggle the files"
+          "F7    toggle the tags"
+          "F8    toggle the scratch"
           "F9    this home screen"))
   (define-keymap :keymap global-map
     "<f3>"   #'counsel-imenu
     "<f4>"   #'evil-window-delete
-    "<f5>"   #'xueliang-eshell-popup ; eshell panel on/off
+    "<f5>"   #'xueliang-eshell-popup  ; eshell panel on/off
     "<f6>"   #'xueliang-dired-sidebar ; Dired panel on/off
-    "<f7>"   #'xueliang-tagbar          ; Tagbar-like imenu sidebar
-    "<f8>"   #'xueliang-git-status-toggle ; Git status on/off
+    "<f7>"   #'xueliang-tagbar        ; Tagbar-like imenu sidebar
+    "<f8>"   #'xueliang-scratch-toggle ; scratch on/off
     "<f9>"   #'tuned-home
     "<f10>"  #'xueliang-imenu-or-org-today
     "<f11>"  #'xueliang-org-upheading-sort-by-priority ; sort Org subtree
