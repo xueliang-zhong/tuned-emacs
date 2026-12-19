@@ -1,0 +1,158 @@
+import Lean
+
+namespace LeanElc.Gen
+
+/-- One entry of the Emacs bytecode opcode table.
+Generated from Emacs' `bytecomp.el` by `emacs/lean-elc-gen-opcodes.el`;
+do not edit by hand. -/
+structure OpcodeDef where
+  code : Nat
+  name : String
+  stackAdjust : Option Int
+  doc : String
+  deriving Repr, DecidableEq
+
+/-- Emacs version whose `bytecomp.el` produced this table. -/
+def generatedFromEmacs : String := "31.1"
+
+def opcodes : List OpcodeDef := [
+  { code := 0, name := "byte-stack-ref", stackAdjust := some (1), doc := "for stack reference" },
+  { code := 8, name := "byte-varref", stackAdjust := some (1), doc := "for variable reference" },
+  { code := 16, name := "byte-varset", stackAdjust := some (-1), doc := "for setting a variable" },
+  { code := 24, name := "byte-varbind", stackAdjust := some (-1), doc := "for binding a variable" },
+  { code := 32, name := "byte-call", stackAdjust := some (0), doc := "for calling a function" },
+  { code := 40, name := "byte-unbind", stackAdjust := some (0), doc := "for unbinding special bindings" },
+  { code := 48, name := "byte-pophandler", stackAdjust := some (0), doc := "" },
+  { code := 49, name := "byte-pushconditioncase", stackAdjust := some (-1), doc := "" },
+  { code := 50, name := "byte-pushcatch", stackAdjust := some (-1), doc := "" },
+  { code := 56, name := "byte-nth", stackAdjust := some (-1), doc := "" },
+  { code := 57, name := "byte-symbolp", stackAdjust := some (0), doc := "" },
+  { code := 58, name := "byte-consp", stackAdjust := some (0), doc := "" },
+  { code := 59, name := "byte-stringp", stackAdjust := some (0), doc := "" },
+  { code := 60, name := "byte-listp", stackAdjust := some (0), doc := "" },
+  { code := 61, name := "byte-eq", stackAdjust := some (-1), doc := "" },
+  { code := 62, name := "byte-memq", stackAdjust := some (-1), doc := "" },
+  { code := 63, name := "byte-not", stackAdjust := some (0), doc := "" },
+  { code := 64, name := "byte-car", stackAdjust := some (0), doc := "" },
+  { code := 65, name := "byte-cdr", stackAdjust := some (0), doc := "" },
+  { code := 66, name := "byte-cons", stackAdjust := some (-1), doc := "" },
+  { code := 67, name := "byte-list1", stackAdjust := some (0), doc := "" },
+  { code := 68, name := "byte-list2", stackAdjust := some (-1), doc := "" },
+  { code := 69, name := "byte-list3", stackAdjust := some (-2), doc := "" },
+  { code := 70, name := "byte-list4", stackAdjust := some (-3), doc := "" },
+  { code := 71, name := "byte-length", stackAdjust := some (0), doc := "" },
+  { code := 72, name := "byte-aref", stackAdjust := some (-1), doc := "" },
+  { code := 73, name := "byte-aset", stackAdjust := some (-2), doc := "" },
+  { code := 74, name := "byte-symbol-value", stackAdjust := some (0), doc := "" },
+  { code := 75, name := "byte-symbol-function", stackAdjust := some (0), doc := "" },
+  { code := 76, name := "byte-set", stackAdjust := some (-1), doc := "" },
+  { code := 77, name := "byte-fset", stackAdjust := some (-1), doc := "" },
+  { code := 78, name := "byte-get", stackAdjust := some (-1), doc := "" },
+  { code := 79, name := "byte-substring", stackAdjust := some (-2), doc := "" },
+  { code := 80, name := "byte-concat2", stackAdjust := some (-1), doc := "" },
+  { code := 81, name := "byte-concat3", stackAdjust := some (-2), doc := "" },
+  { code := 82, name := "byte-concat4", stackAdjust := some (-3), doc := "" },
+  { code := 83, name := "byte-sub1", stackAdjust := some (0), doc := "" },
+  { code := 84, name := "byte-add1", stackAdjust := some (0), doc := "" },
+  { code := 85, name := "byte-eqlsign", stackAdjust := some (-1), doc := "" },
+  { code := 86, name := "byte-gtr", stackAdjust := some (-1), doc := "" },
+  { code := 87, name := "byte-lss", stackAdjust := some (-1), doc := "" },
+  { code := 88, name := "byte-leq", stackAdjust := some (-1), doc := "" },
+  { code := 89, name := "byte-geq", stackAdjust := some (-1), doc := "" },
+  { code := 90, name := "byte-diff", stackAdjust := some (-1), doc := "" },
+  { code := 91, name := "byte-negate", stackAdjust := some (0), doc := "" },
+  { code := 92, name := "byte-plus", stackAdjust := some (-1), doc := "" },
+  { code := 93, name := "byte-max", stackAdjust := some (-1), doc := "" },
+  { code := 94, name := "byte-min", stackAdjust := some (-1), doc := "" },
+  { code := 95, name := "byte-mult", stackAdjust := some (-1), doc := "" },
+  { code := 96, name := "byte-point", stackAdjust := some (1), doc := "" },
+  { code := 97, name := "byte-save-current-buffer-OBSOLETE", stackAdjust := some (0), doc := "" },
+  { code := 98, name := "byte-goto-char", stackAdjust := some (0), doc := "" },
+  { code := 99, name := "byte-insert", stackAdjust := some (0), doc := "" },
+  { code := 100, name := "byte-point-max", stackAdjust := some (1), doc := "" },
+  { code := 101, name := "byte-point-min", stackAdjust := some (1), doc := "" },
+  { code := 102, name := "byte-char-after", stackAdjust := some (0), doc := "" },
+  { code := 103, name := "byte-following-char", stackAdjust := some (1), doc := "" },
+  { code := 104, name := "byte-preceding-char", stackAdjust := some (1), doc := "" },
+  { code := 105, name := "byte-current-column", stackAdjust := some (1), doc := "" },
+  { code := 106, name := "byte-indent-to", stackAdjust := some (0), doc := "" },
+  { code := 107, name := "byte-scan-buffer-OBSOLETE", stackAdjust := some (0), doc := "" },
+  { code := 108, name := "byte-eolp", stackAdjust := some (1), doc := "" },
+  { code := 109, name := "byte-eobp", stackAdjust := some (1), doc := "" },
+  { code := 110, name := "byte-bolp", stackAdjust := some (1), doc := "" },
+  { code := 111, name := "byte-bobp", stackAdjust := some (1), doc := "" },
+  { code := 112, name := "byte-current-buffer", stackAdjust := some (1), doc := "" },
+  { code := 113, name := "byte-set-buffer", stackAdjust := some (0), doc := "" },
+  { code := 114, name := "byte-save-current-buffer", stackAdjust := some (0), doc := "to make a binding to record the current buffer" },
+  { code := 115, name := "byte-set-mark-OBSOLETE", stackAdjust := some (0), doc := "" },
+  { code := 116, name := "byte-interactive-p-OBSOLETE", stackAdjust := some (1), doc := "" },
+  { code := 117, name := "byte-forward-char", stackAdjust := some (0), doc := "" },
+  { code := 118, name := "byte-forward-word", stackAdjust := some (0), doc := "" },
+  { code := 119, name := "byte-skip-chars-forward", stackAdjust := some (-1), doc := "" },
+  { code := 120, name := "byte-skip-chars-backward", stackAdjust := some (-1), doc := "" },
+  { code := 121, name := "byte-forward-line", stackAdjust := some (0), doc := "" },
+  { code := 122, name := "byte-char-syntax", stackAdjust := some (0), doc := "" },
+  { code := 123, name := "byte-buffer-substring", stackAdjust := some (-1), doc := "" },
+  { code := 124, name := "byte-delete-region", stackAdjust := some (-1), doc := "" },
+  { code := 125, name := "byte-narrow-to-region", stackAdjust := some (-1), doc := "" },
+  { code := 126, name := "byte-widen", stackAdjust := some (1), doc := "" },
+  { code := 127, name := "byte-end-of-line", stackAdjust := some (0), doc := "" },
+  { code := 129, name := "byte-constant2", stackAdjust := some (1), doc := "for reference to a constant with vector\nindex >= byte-constant-limit" },
+  { code := 130, name := "byte-goto", stackAdjust := some (0), doc := "for unconditional jump" },
+  { code := 131, name := "byte-goto-if-nil", stackAdjust := some (-1), doc := "to pop value and jump if it's nil" },
+  { code := 132, name := "byte-goto-if-not-nil", stackAdjust := some (-1), doc := "to pop value and jump if it's not nil" },
+  { code := 133, name := "byte-goto-if-nil-else-pop", stackAdjust := some (-1), doc := "to examine top-of-stack, jump and don't pop it if it's nil,\notherwise pop it" },
+  { code := 134, name := "byte-goto-if-not-nil-else-pop", stackAdjust := some (-1), doc := "to examine top-of-stack, jump and don't pop it if it's non nil,\notherwise pop it" },
+  { code := 135, name := "byte-return", stackAdjust := some (-1), doc := "to pop a value and return it from `byte-code'" },
+  { code := 136, name := "byte-discard", stackAdjust := some (-1), doc := "to discard one value from stack" },
+  { code := 137, name := "byte-dup", stackAdjust := some (1), doc := "to duplicate the top of the stack" },
+  { code := 138, name := "byte-save-excursion", stackAdjust := some (0), doc := "to make a binding to record the buffer, point and mark" },
+  { code := 139, name := "byte-save-window-excursion-OBSOLETE", stackAdjust := some (0), doc := "to make a binding to record entire window configuration" },
+  { code := 140, name := "byte-save-restriction", stackAdjust := some (0), doc := "to make a binding to record the current buffer clipping\nrestrictions" },
+  { code := 141, name := "byte-catch-OBSOLETE", stackAdjust := some (-1), doc := "for catch.  Takes, on stack, the tag and an expression for\nthe body" },
+  { code := 142, name := "byte-unwind-protect", stackAdjust := some (-1), doc := "for unwind-protect.  Takes, on stack, an expression for\nthe unwind-action" },
+  { code := 143, name := "byte-condition-case-OBSOLETE", stackAdjust := some (-2), doc := "" },
+  { code := 144, name := "byte-temp-output-buffer-setup-OBSOLETE", stackAdjust := some (0), doc := "" },
+  { code := 145, name := "byte-temp-output-buffer-show-OBSOLETE", stackAdjust := some (-1), doc := "" },
+  { code := 147, name := "byte-set-marker", stackAdjust := some (-2), doc := "" },
+  { code := 148, name := "byte-match-beginning", stackAdjust := some (0), doc := "" },
+  { code := 149, name := "byte-match-end", stackAdjust := some (0), doc := "" },
+  { code := 150, name := "byte-upcase", stackAdjust := some (0), doc := "" },
+  { code := 151, name := "byte-downcase", stackAdjust := some (0), doc := "" },
+  { code := 152, name := "byte-string=", stackAdjust := some (-1), doc := "" },
+  { code := 153, name := "byte-string<", stackAdjust := some (-1), doc := "" },
+  { code := 154, name := "byte-equal", stackAdjust := some (-1), doc := "" },
+  { code := 155, name := "byte-nthcdr", stackAdjust := some (-1), doc := "" },
+  { code := 156, name := "byte-elt", stackAdjust := some (-1), doc := "" },
+  { code := 157, name := "byte-member", stackAdjust := some (-1), doc := "" },
+  { code := 158, name := "byte-assq", stackAdjust := some (-1), doc := "" },
+  { code := 159, name := "byte-nreverse", stackAdjust := some (0), doc := "" },
+  { code := 160, name := "byte-setcar", stackAdjust := some (-1), doc := "" },
+  { code := 161, name := "byte-setcdr", stackAdjust := some (-1), doc := "" },
+  { code := 162, name := "byte-car-safe", stackAdjust := some (0), doc := "" },
+  { code := 163, name := "byte-cdr-safe", stackAdjust := some (0), doc := "" },
+  { code := 164, name := "byte-nconc", stackAdjust := some (-1), doc := "" },
+  { code := 165, name := "byte-quo", stackAdjust := some (-1), doc := "" },
+  { code := 166, name := "byte-rem", stackAdjust := some (-1), doc := "" },
+  { code := 167, name := "byte-numberp", stackAdjust := some (0), doc := "" },
+  { code := 168, name := "byte-integerp", stackAdjust := some (0), doc := "" },
+  { code := 175, name := "byte-listN", stackAdjust := none, doc := "" },
+  { code := 176, name := "byte-concatN", stackAdjust := none, doc := "" },
+  { code := 177, name := "byte-insertN", stackAdjust := none, doc := "" },
+  { code := 178, name := "byte-stack-set", stackAdjust := some (-1), doc := "" },
+  { code := 179, name := "byte-stack-set2", stackAdjust := some (-1), doc := "" },
+  { code := 182, name := "byte-discardN", stackAdjust := none, doc := "" },
+  { code := 183, name := "byte-switch", stackAdjust := some (-2), doc := "to take a hash table and a value from the stack, and jump to\nthe address the value maps to, if any." },
+  { code := 192, name := "byte-constant", stackAdjust := some (1), doc := "for reference to a constant" },
+]
+
+def opcodeAt (code : Nat) : Option OpcodeDef :=
+  opcodes.find? (fun d => d.code == code)
+
+def opcodeByName (name : String) : Option OpcodeDef :=
+  opcodes.find? (fun d => d.name == name)
+
+def opcodesByCode : List (Nat × OpcodeDef) :=
+  opcodes.map (fun d => (d.code, d))
+
+end LeanElc.Gen

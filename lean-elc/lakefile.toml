@@ -4,3 +4,8 @@ defaultTargets = ["LeanElc"]
 
 [[lean_lib]]
 name = "LeanElc"
+globs = ["LeanElc", "LeanElc.*"]
+
+[[lean_lib]]
+name = "gen"
+globs = ["gen.Opcodes"]
