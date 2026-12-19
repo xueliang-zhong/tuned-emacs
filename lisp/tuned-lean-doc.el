@@ -1232,9 +1232,19 @@ no position, so only a child frame's place says where on the screen."
   (and tuned-lean-doc--hover-anchor
        (apply #'tuned-lean-doc--hover-place tuned-lean-doc--hover-anchor)))
 
+;; Emacs Lisp buffers show their own note with this popup (`tuned-elisp-doc').
+(defvar-local tuned-lean-doc-hover-at-function #'tuned-lean-doc--hover-at
+  "Function returning (SPAN TOKEN TEXT) for the word at point, or nil.")
+
+(defvar-local tuned-lean-doc-hover-body-function #'tuned-lean-doc--hover-body
+  "Function making the popup of a TOKEN and its TEXT.")
+
+(defvar-local tuned-lean-doc-hover-echo t
+  "Whether the echo area shows the note when there is no popup.")
+
 (defun tuned-lean-doc--hover-show (token text)
   "Show the note of TOKEN, TEXT, at point."
-  (let ((body (tuned-lean-doc--hover-body token text)))
+  (let ((body (funcall tuned-lean-doc-hover-body-function token text)))
     (if (tuned-lean-doc--hover-positioned-p)
         (posframe-show tuned-lean-doc--hover-buffer
                        :string body
@@ -1246,12 +1256,13 @@ no position, so only a child frame's place says where on the screen."
                        :border-width 1
                        :border-color (face-attribute 'shadow :foreground nil t)
                        :accept-focus nil)
-      (let ((message-log-max nil))
-        ;; A signature keeps its lines; the echo area grows for them.
-        (setq tuned-lean-doc--hover-text
-              (message "%s" (if (consp text)
-                                body
-                              (string-replace "\n" "  " body))))))))
+      (when tuned-lean-doc-hover-echo
+        (let ((message-log-max nil))
+          ;; A signature keeps its lines; the echo area grows for them.
+          (setq tuned-lean-doc--hover-text
+                (message "%s" (if (consp text)
+                                  body
+                                (string-replace "\n" "  " body)))))))))
 
 (defun tuned-lean-doc--hover-hide ()
   "Take the note away."
@@ -1314,7 +1325,8 @@ A note no longer shown is taken away; a new wait starts its timer."
     (with-current-buffer buffer
       (let* ((found (and (bound-and-true-p tuned-lean-doc-hover-mode)
                          (tuned-lean-doc--hover-ok)
-                         (ignore-errors (tuned-lean-doc--hover-at))))
+                         (ignore-errors
+                           (funcall tuned-lean-doc-hover-at-function))))
              (place (and found (tuned-lean-doc--hover-place
                                 window buffer (car found)))))
         (tuned-lean-doc--hover-dispatch (list 'rest gen place))

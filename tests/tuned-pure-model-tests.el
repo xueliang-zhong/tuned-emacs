@@ -31,6 +31,7 @@
 (require 'tuned-async)
 (require 'tuned-lean-doc)
 (require 'tuned-lean)
+(require 'tuned-elisp-doc)
 (require 'tuned-markdown-math)
 (require 'tuned-git-core)
 (require 'tuned-git-status)
@@ -3156,6 +3157,39 @@ and name the same definitions."
         (push (string-join (reverse words) " ") cases)
         (push (concat "=" (string-join (reverse states) "/")) expected)))
     (tuned-pure-model--compare "leandochover" cases expected)))
+
+(ert-deftest tuned-pure-model-elisp-doc-kind ()
+  "What an Emacs Lisp note is about is what the model says."
+  (tuned-pure-model--assert-source 'tuned-elisp-doc)
+  (let (cases expected)
+    ;; Every place with every set of documented kinds.
+    (dolist (place '(function call quoted plain))
+      (dotimes (bits 8)
+        (let ((have (cl-loop for kind in '(function variable face)
+                             for i from 0
+                             when (/= 0 (logand bits (ash 1 i))) collect kind)))
+          (push (format "%s\t%s" place (mapconcat #'symbol-name have ","))
+                cases)
+          (push (symbol-name (or (tuned-elisp-doc--kind place have) '-))
+                expected))))
+    (tuned-pure-model--compare "elispkind" (nreverse cases)
+                               (nreverse expected))))
+
+(ert-deftest tuned-pure-model-elisp-doc-cut ()
+  "The line of an Emacs Lisp note is cut as the model says."
+  (tuned-pure-model--assert-source 'tuned-elisp-doc)
+  (random "elisp-doc-cut")
+  (let ((pieces ["a" "b" " " "." "`" "'" "中" "\n"])
+        cases expected)
+    (dotimes (_ 500)
+      (let ((limit (random 12))
+            (text (apply #'concat
+                         (cl-loop repeat (random 20)
+                                  collect (aref pieces (random (length pieces)))))))
+        (push (format "%d\t%s" limit (string-replace "\n" "|" text)) cases)
+        (push (concat "=" (tuned-elisp-doc--cut limit text)) expected)))
+    (tuned-pure-model--compare "elispcut" (nreverse cases)
+                               (nreverse expected))))
 
 (ert-deftest tuned-pure-model-lean-highlight ()
   "The words of a Lean line colored as keywords are the model's."

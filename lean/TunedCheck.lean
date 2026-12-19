@@ -42,6 +42,7 @@ import Tuned.LeanDocFill
 import Tuned.LeanDocPrefetch
 import Tuned.LeanDocWeb
 import Tuned.LeanDocHover
+import Tuned.ElispDoc
 import Tuned.LeanHighlight
 import Tuned.MarkdownMath
 import Tuned.LeanJump
@@ -685,6 +686,35 @@ def renderDocSummary (line : String) : String :=
   match line.splitOn "\t" with
   | [n, text] =>
       "=" ++ String.ofList (Tuned.LeanDocHover.summary n.toNat! text.toList)
+  | _ => "?"
+
+/-- A line is `PLACE<tab>KINDS`, the documented kinds comma separated. -/
+def renderElispKind (line : String) : String :=
+  match line.splitOn "\t" with
+  | [p, ks] =>
+      let place : Tuned.ElispDoc.Place := match p with
+        | "function" => .function
+        | "call" => .call
+        | "quoted" => .quoted
+        | _ => .plain
+      let kinds := (ks.splitOn ",").filterMap fun
+        | "function" => some Tuned.ElispDoc.Kind.function
+        | "variable" => some .variable
+        | "face" => some .face
+        | _ => none
+      match Tuned.ElispDoc.choose place kinds with
+      | some .function => "function"
+      | some .variable => "variable"
+      | some .face => "face"
+      | none => "-"
+  | _ => "?"
+
+/-- A line is `LIMIT<tab>TEXT`, a newline of `TEXT` written as `|`. -/
+def renderElispCut (line : String) : String :=
+  match line.splitOn "\t" with
+  | [n, text] =>
+      let cs := text.toList.map fun c => if c = '|' then '\n' else c
+      "=" ++ String.ofList (Tuned.ElispDoc.cut n.toNat! cs)
   | _ => "?"
 
 /-- `c:P` a command, `k:P` a check, `r:G:P` the rest of wait `G`, `l` leave;
@@ -1483,6 +1513,8 @@ def main (args : List String) : IO Unit := do
   | "leandocweb" => runLines text fun line => IO.println (renderDocWeb line)
   | "leandocsummary" => runLines text fun line => IO.println (renderDocSummary line)
   | "leandochover" => runLines text fun line => IO.println (renderDocHover line)
+  | "elispkind" => runLines text fun line => IO.println (renderElispKind line)
+  | "elispcut" => runLines text fun line => IO.println (renderElispCut line)
   | "leanhighlight" => runLines text fun line => IO.println (renderHighlight line)
   | "leanvisible" =>
       runLines text fun line => IO.println (renderLeanVisible line)

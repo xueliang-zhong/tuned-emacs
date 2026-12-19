@@ -241,6 +241,14 @@ Tuned.Spec.lean_doc_hover_stale_rest_does_nothing
 Tuned.Spec.lean_doc_hover_same_place_keeps
 Tuned.Spec.lean_doc_hover_moved_popup_comes_back
 Tuned.Spec.lean_doc_hover_no_loop
+Tuned.Spec.elisp_doc_choose_sound
+Tuned.Spec.elisp_doc_plain_never_function
+Tuned.Spec.elisp_doc_function_first
+Tuned.Spec.elisp_doc_choose_none_iff
+Tuned.Spec.elisp_doc_cut_one_line
+Tuned.Spec.elisp_doc_cut_short
+Tuned.Spec.elisp_doc_cut_fits
+Tuned.Spec.elisp_doc_cut_long
 Tuned.Spec.lean_highlight_colored_whole
 Tuned.Spec.lean_highlight_colored_iff
 Tuned.Spec.lean_highlight_runs_alternate

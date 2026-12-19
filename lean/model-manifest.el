@@ -825,7 +825,25 @@
 	 "tuned-lean-doc--hover-place-now"
 	 "tuned-lean-doc--hover-leave")
 	:fingerprint
-	"6eb587a871399c4799cad343d0d5a4135b2232a2d311b8add04757669166a50f")
+	"ed8b5ce8c083a7c1a6cd0157d4897211daf63dc8cc4e531f08db65c7732cbbd9")
+ (:lisp "tuned-elisp-doc--kind" :lean "Tuned.ElispDoc.choose" :theorem
+	"Tuned.ElispDoc.plain_never_function" :spec
+	("Tuned.Spec.elisp_doc_choose_sound"
+	 "Tuned.Spec.elisp_doc_plain_never_function"
+	 "Tuned.Spec.elisp_doc_function_first"
+	 "Tuned.Spec.elisp_doc_choose_none_iff")
+	:level "diff" :deps
+	("tuned-elisp-doc--kind" "tuned-elisp-doc--orders")
+	:fingerprint
+	"0794c9a2fb06fbbf4ce599f25fb6c02b767780a8c147ced48341671771518bed")
+ (:lisp "tuned-elisp-doc--cut" :lean "Tuned.ElispDoc.cut" :theorem
+	"Tuned.ElispDoc.cut_short" :spec
+	("Tuned.Spec.elisp_doc_cut_one_line"
+	 "Tuned.Spec.elisp_doc_cut_short"
+	 "Tuned.Spec.elisp_doc_cut_fits"
+	 "Tuned.Spec.elisp_doc_cut_long")
+	:level "diff" :deps ("tuned-elisp-doc--cut") :fingerprint
+	"0faeb984aec618a9b5512cdfb7bbe5cebbde930a2d3126cb19f1223a10f9af1a")
  (:lisp "tuned-lean--search-known" :lean "Tuned.LeanHighlight.colored"
 	:theorem "Tuned.LeanHighlight.colored_whole" :spec
 	("Tuned.Spec.lean_highlight_colored_whole"

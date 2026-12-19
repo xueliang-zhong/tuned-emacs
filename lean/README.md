@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarrefresh`, `blamecomplete` or
-`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `elispkind`, `elispcut`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -58,6 +58,8 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-doc--shown` (the address under each entry) | `Tuned.LeanDocWeb.shown` | `shown_stays_a_prefix` | diff |
 | `tuned-lean-doc--summary` (the note under the cursor) | `Tuned.LeanDocHover.summary` | `summary_sentence` | diff |
 | `tuned-lean-doc--hover-step` (when the note shows, stays and goes) | `Tuned.LeanDocHover.step` | `check_coherent` | diff |
+| `tuned-elisp-doc--kind` (the note in Emacs Lisp files) | `Tuned.ElispDoc.choose` | `plain_never_function` | diff |
+| `tuned-elisp-doc--cut` | `Tuned.ElispDoc.cut` | `cut_short` | diff |
 | `tuned-lean--search-known` (keywords and tactics of Lean files) | `Tuned.LeanHighlight.colored` | `colored_whole` | diff |
 | `tuned-lean-doc--file` | `Tuned.LeanDocPrefetch.name` | `changes_keep_the_name` | spec |
 | `tuned-panel-toggle-tool` (F5 – F8 of both configurations) | `Tuned.FunctionKeys.press` | `press_toggles` | diff |

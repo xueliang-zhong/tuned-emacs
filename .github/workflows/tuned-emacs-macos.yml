@@ -73,6 +73,7 @@ jobs:
             tests/tuned-ivy-tests.el \
             tests/tuned-lean-tests.el \
             tests/tuned-lean-doc-tests.el \
+            tests/tuned-elisp-doc-tests.el \
             tests/tuned-markdown-math-tests.el \
             tests/tuned-panel-tests.el \
             tests/tuned-term-tests.el \

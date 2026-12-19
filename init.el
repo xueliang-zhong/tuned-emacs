@@ -135,6 +135,7 @@
     (tuned-load-module 'tuned-eshell))  ; eshell defaults, and the shell tab of the panel
   (tuned-load-module 'tuned-ivy-spinner)
   (tuned-load-module 'tuned-lookup)     ; K, without WoMan's synchronous formatting
+  (tuned-load-module 'tuned-elisp-doc)  ; K and a note under the cursor in Emacs Lisp
   ;; Idle preloader: warms the themes while Emacs is idle.  Its feature list
   ;; is empty by default; a feature listed there loads while idle, not on use.
   (tuned-load-module 'tuned-idle-preload)

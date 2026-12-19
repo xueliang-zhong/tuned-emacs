@@ -168,6 +168,39 @@ penultimate step during initialization.
 (register-definition-prefixes "tuned-early" '("ffap-c" "package-" "tuned-"))
 
 
+;;; Generated autoloads from tuned-elisp-doc.el
+
+(autoload 'tuned-elisp-doc-hover-mode "tuned-elisp-doc"
+"Show a short note on the Emacs Lisp symbol the cursor rests on.
+
+This is a minor mode.  If called interactively, toggle the
+`Tuned-Elisp-Doc-Hover mode' mode.  If the prefix argument is positive,
+enable the mode, and if it is zero or negative, disable the mode.
+
+If called from Lisp, toggle the mode if ARG is `toggle'.  Enable the
+mode if ARG is nil, omitted, or is a positive number.  Disable the mode
+if ARG is a negative number.
+
+To check whether the minor mode is enabled in the current buffer,
+evaluate the variable `tuned-elisp-doc-hover-mode'.
+
+The mode's hook is called both when the mode is enabled and when it is
+disabled.
+
+(fn &optional ARG)" t)
+(autoload 'tuned-elisp-doc-lookup "tuned-elisp-doc"
+"Describe the symbol at point, as Emacs knows it.
+Without a known symbol there, with an active region, or with FORCE-MAN, a
+prefix argument, this is `tuned-lookup'.
+
+(fn &optional FORCE-MAN)" t)
+(autoload 'tuned-elisp-doc-setup "tuned-elisp-doc"
+"Give an Emacs Lisp buffer its `K' and its note.
+The note's code loads once Emacs is idle, not while a buffer opens.  A
+hidden buffer, made for some program's own use, gets no note.")
+(register-definition-prefixes "tuned-elisp-doc" '("tuned-elisp-doc-"))
+
+
 ;;; Generated autoloads from tuned-eshell.el
 
 (autoload 'tuned-eshell "tuned-eshell"
@@ -397,15 +430,16 @@ grammars are mapped for files opened afterwards.
 (autoload 'tuned-lean-mode "tuned-lean"
 "Major mode for editing Lean 4 source.
 This mode highlights the source; it starts no language server or build.
-`K' shows the documentation of the syntax at point.  The syntax table
-handles nested `/- ... -/' comments and `--' line comments.  Imenu lists the declarations in the buffer, grouped
-by kind.
+`K' shows the documentation of the syntax at point, and resting the
+cursor on it shows a short note.  The syntax table handles nested
+`/- ... -/' comments and `--' line comments.  Imenu lists the declarations
+in the buffer, grouped by kind.
+`\\[xref-find-definitions]' jumps to where the name at point is declared,
+in the buffer or in another file of the project.
 
 In addition to any hooks its parent mode `prog-mode' might have run,
 this mode runs the hook `tuned-lean-mode-hook', as the final or
-penultimate step during initialization.
-
-\\{tuned-lean-mode-map}" t)
+penultimate step during initialization." t)
 (add-to-list 'auto-mode-alist '("\\.lean\\'" . tuned-lean-mode) t)
 (register-definition-prefixes "tuned-lean" '("tuned-lean-"))
 
@@ -419,6 +453,29 @@ Nothing is shown.  Each toolchain is tried once in a session.
 (fn DIRECTORY)")
 (autoload 'tuned-lean-doc "tuned-lean-doc"
 "Show the documentation of the Lean syntax at point, in the background." t)
+(autoload 'tuned-lean-doc-hover-mode "tuned-lean-doc"
+"Show a short note on what the cursor rests on in a Lean file.
+
+On syntax, it is the first sentence of what `K' shows, from a
+documentation table already written.  On the name of a definition of the
+project, it is its signature and doc comment, read from the text.  Resting
+the cursor never runs a program.
+
+This is a minor mode.  If called interactively, toggle the
+`Tuned-Lean-Doc-Hover mode' mode.  If the prefix argument is positive,
+enable the mode, and if it is zero or negative, disable the mode.
+
+If called from Lisp, toggle the mode if ARG is `toggle'.  Enable the
+mode if ARG is nil, omitted, or is a positive number.  Disable the mode
+if ARG is a negative number.
+
+To check whether the minor mode is enabled in the current buffer,
+evaluate the variable `tuned-lean-doc-hover-mode'.
+
+The mode's hook is called both when the mode is enabled and when it is
+disabled.
+
+(fn &optional ARG)" t)
 (register-definition-prefixes "tuned-lean-doc" '("tuned-lean-doc-"))
 
 
