@@ -125,3 +125,54 @@ theorem demoWhileEnv_run (σ : State) (hD : σ.evalDepth + 1 ≤ defaultMaxEvalD
         demoWhileEnvInit demoWhileEnvCond demoWhileEnvBody 10 10 σ code h
         demoWhileEnv_eval hD
       exact ⟨fuel, code, rfl, hfuel⟩
+
+/-- Lisp truthiness/symbol conditions: `nil` is false; `t` and nonzero
+integers (and in Emacs Lisp, zero too) are truthy. -/
+def demoTruthy : LispExpr :=
+  .ifTruthy .nilLit
+    .tLit
+    (.ifTruthy (.intExpr (.add1 .zero))
+      (.ifTruthy .tLit (.intExpr (.add1 (.add1 .zero))) .nilLit)
+      .nilLit)
+
+theorem demoTruthy_eval : demoTruthy.eval [] = .int 2 := by
+  decide
+
+theorem demoTruthy_compiles : (compileLispProgram 0 demoTruthy).isSome = true := by
+  decide
+
+theorem demoTruthy_run (σ : State) (hD : σ.evalDepth + 1 ≤ defaultMaxEvalDepth) :
+    ∃ fuel code, compileLispProgram 0 demoTruthy = some code ∧
+      run_bc fuel code [] σ = .ret (.int 2) (coreFinalState σ) := by
+  cases h : compileLispProgram 0 demoTruthy with
+  | none =>
+      have hc := demoTruthy_compiles
+      rw [h] at hc
+      cases hc
+  | some code =>
+      obtain ⟨fuel, hfuel⟩ := compileLisp_correct_run demoTruthy [] σ code h hD
+      refine ⟨fuel, code, rfl, ?_⟩
+      simpa [demoTruthy_eval] using hfuel
+
+/-- Unlike a zero test, Lisp truthiness treats integer `0` as true. -/
+def demoZeroTruthy : LispExpr :=
+  .ifTruthy (.intExpr .zero) .tLit .nilLit
+
+theorem demoZeroTruthy_eval : demoZeroTruthy.eval [] = .sym 1 := by
+  decide
+
+theorem demoZeroTruthy_compiles : (compileLispProgram 0 demoZeroTruthy).isSome = true := by
+  decide
+
+theorem demoZeroTruthy_run (σ : State) (hD : σ.evalDepth + 1 ≤ defaultMaxEvalDepth) :
+    ∃ fuel code, compileLispProgram 0 demoZeroTruthy = some code ∧
+      run_bc fuel code [] σ = .ret .t (coreFinalState σ) := by
+  cases h : compileLispProgram 0 demoZeroTruthy with
+  | none =>
+      have hc := demoZeroTruthy_compiles
+      rw [h] at hc
+      cases hc
+  | some code =>
+      obtain ⟨fuel, hfuel⟩ := compileLisp_correct_run demoZeroTruthy [] σ code h hD
+      refine ⟨fuel, code, rfl, ?_⟩
+      simpa [demoZeroTruthy_eval, Val.t] using hfuel

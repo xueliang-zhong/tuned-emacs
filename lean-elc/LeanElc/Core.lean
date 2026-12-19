@@ -40,18 +40,20 @@ def Expr.eval (env : List Int) : Expr → Int
 
 /-- Target stack-machine instruction subset used by the Core compiler. -/
 inductive Op where
-  | const0 | add1 | sub1 | negate | plus | diff | mult | max | min | ret
+  | const0 | constNil | constT | add1 | sub1 | negate | plus | diff | mult | max | min | ret
 deriving Repr, DecidableEq
 
 namespace Op
 
 def byte : Op → Nat
-  | .const0 => 192 | .add1 => 84 | .sub1 => 83 | .negate => 91
+  | .const0 => 192 | .constNil => 193 | .constT => 194
+  | .add1 => 84 | .sub1 => 83 | .negate => 91
   | .plus => 92 | .diff => 90 | .mult => 95 | .max => 93 | .min => 94
   | .ret => 135
 
 def instr : Op → Instr
-  | .const0 => .constant 0 | .add1 => .add1 | .sub1 => .sub1 | .negate => .negate
+  | .const0 => .constant 0 | .constNil => .constant 1 | .constT => .constant 2
+  | .add1 => .add1 | .sub1 => .sub1 | .negate => .negate
   | .plus => .plus | .diff => .diff | .mult => .mult | .max => .max | .min => .min
   | .ret => .ret
 
@@ -60,11 +62,12 @@ end Op
 def passBytes (xs : List Nat) : ByteArray :=
   ByteArray.mk (xs.map UInt8.ofNat).toArray
 
-/-- A code object with the single constant `0` used by the Core subset. -/
+/-- A code object for the Core subset.  Slot 0 is the integer zero; slots
+1 and 2 are the canonical `nil` and `t` symbols used by truthiness tests. -/
 def coreCode (n : Nat) (bytes : List Nat) : Code :=
   { args := { mandatory := n, rest := false, nonrest := n }
   , bytes := passBytes bytes
-  , consts := #[.int 0]
+  , consts := #[.int 0, .sym 0, .sym 1]
   , maxdepth := 1024 }
 
 /-- One-frame machine state for running a Core code body with `n` arguments. -/
@@ -111,14 +114,28 @@ theorem decodeAt_append (n : Nat) (pre suf : List Nat) (op : Op) :
   rfl
 
 theorem coreCode_consts_size (n : Nat) (bytes : List Nat) :
-    (coreCode n bytes).consts.size = 1 := rfl
+    (coreCode n bytes).consts.size = 3 := rfl
 theorem coreCode_consts_eq (n : Nat) (bytes : List Nat) :
-    (coreCode n bytes).consts = #[.int 0] := rfl
+    (coreCode n bytes).consts = #[.int 0, .sym 0, .sym 1] := rfl
 
 theorem step_const0 (n : Nat) (pre suf : List Nat) (σ : State) (st : Array Val) :
     Step.step (coreState n (pre ++ Op.const0.byte :: suf) σ pre.length st) =
       .running (coreState n (pre ++ Op.const0.byte :: suf) σ (pre.length + 1)
         (st.push (.int 0))) := by
+  simp [Step.step, coreState, Op.instr, decodeAt_append n, Step.execInstr, Step.setHead,
+    Frame.push, coreCode_consts_size, coreCode_consts_eq]
+
+theorem step_constNil (n : Nat) (pre suf : List Nat) (σ : State) (st : Array Val) :
+    Step.step (coreState n (pre ++ Op.constNil.byte :: suf) σ pre.length st) =
+      .running (coreState n (pre ++ Op.constNil.byte :: suf) σ (pre.length + 1)
+        (st.push (.sym 0))) := by
+  simp [Step.step, coreState, Op.instr, decodeAt_append n, Step.execInstr, Step.setHead,
+    Frame.push, coreCode_consts_size, coreCode_consts_eq]
+
+theorem step_constT (n : Nat) (pre suf : List Nat) (σ : State) (st : Array Val) :
+    Step.step (coreState n (pre ++ Op.constT.byte :: suf) σ pre.length st) =
+      .running (coreState n (pre ++ Op.constT.byte :: suf) σ (pre.length + 1)
+        (st.push (.sym 1))) := by
   simp [Step.step, coreState, Op.instr, decodeAt_append n, Step.execInstr, Step.setHead,
     Frame.push, coreCode_consts_size, coreCode_consts_eq]
 
@@ -191,11 +208,16 @@ theorem step_min (n : Nat) (pre suf : List Nat) (σ : State) (st : Array Val) (a
   simp only [popN_two_push]
   simp [Step.setHead, Step.applyPrimOutcome, Frame.push, Prim.primMin, Prim.value]
 
+theorem step_ret_val (n : Nat) (pre suf : List Nat) (σ : State) (st : Array Val) (v : Val) :
+    Step.step (coreState n (pre ++ Op.ret.byte :: suf) σ pre.length (st.push v)) =
+      .finished (.ret v (coreFinalState σ)) := by
+  simp [Step.step, coreState, Op.instr, decodeAt_append n, Step.execInstr, Step.setHead,
+    Frame.pop?, Array.back?_push, coreFinalState]
+
 theorem step_ret (n : Nat) (pre suf : List Nat) (σ : State) (st : Array Val) (x : Int) :
     Step.step (coreState n (pre ++ Op.ret.byte :: suf) σ pre.length (st.push (.int x))) =
       .finished (.ret (.int x) (coreFinalState σ)) := by
-  simp [Step.step, coreState, Op.instr, decodeAt_append n, Step.execInstr, Step.setHead,
-    Frame.pop?, Array.back?_push, coreFinalState]
+  simpa using step_ret_val n pre suf σ st (.int x)
 
 
 /-- Helpers for the variable-length instruction encodings. -/
@@ -1727,6 +1749,300 @@ theorem compileWhile_correct_run
                     simpa [fullB, coreCode, coreState, stack0, List.map_reverse]
                       using hrun
                   · simp at hce
+
+
+inductive LispExpr where
+  | intExpr (e : Expr)
+  | nilLit
+  | tLit
+  | ifTruthy (c t e : LispExpr)
+deriving Repr, DecidableEq
+
+namespace LispExpr
+
+def eval (env : List Int) : LispExpr → Val
+  | .intExpr e => .int (e.eval env)
+  | .nilLit => .sym 0
+  | .tLit => .sym 1
+  | .ifTruthy c t e =>
+      if (eval env c).isTruthy then eval env t else eval env e
+
+end LispExpr
+
+def compileLispExpr (base : Nat) (locals : List Nat) : LispExpr → Option (List Nat)
+  | .intExpr e => compileExpr base locals e
+  | .nilLit => some [193]
+  | .tLit => some [194]
+  | .ifTruthy c t e =>
+      match compileLispExpr base locals c with
+      | none => none
+      | some cc =>
+          let thenPos := base + cc.length + 3
+          match compileLispExpr thenPos locals t with
+          | none => none
+          | some tb =>
+              let jumpPos := thenPos + tb.length
+              match compileLispExpr (jumpPos + 3) locals e with
+              | none => none
+              | some eb =>
+                  let elseTarget := jumpPos + 3
+                  let endTarget := elseTarget + eb.length
+                  if elseTarget < 65536 && endTarget < 65536 then
+                    some (cc ++ (131 :: elseTarget % 256 :: elseTarget / 256 ::
+                      tb ++ (130 :: endTarget % 256 :: endTarget / 256 :: eb)))
+                  else none
+
+def compileLispProgram (n : Nat) (e : LispExpr) : Option Code :=
+  match compileLispExpr 0 (List.range n) e with
+  | some bytes => some (coreCode n (bytes ++ [135]))
+  | none => none
+
+theorem reaches_compileLisp (e : LispExpr) :
+    ∀ (n : Nat) (pre post : List Nat) (locals : List Nat) (env : List Int)
+      (σ : State) (st : Array Val) (bytes : List Nat),
+      LocalsMatch st locals env →
+      compileLispExpr pre.length locals e = some bytes →
+      ∃ steps, Reaches steps
+        (coreState n (pre ++ (bytes ++ post)) σ pre.length st)
+        (coreState n (pre ++ (bytes ++ post)) σ
+          (pre.length + bytes.length) (st.push (LispExpr.eval env e))) := by
+  induction e with
+  | intExpr e =>
+      intro n pre post locals env σ st bytes hlocals hcomp
+      simp only [compileLispExpr] at hcomp
+      simpa [LispExpr.eval] using
+        reaches_compile e n pre post locals env σ st bytes hlocals hcomp
+  | nilLit =>
+      intro n pre post locals env σ st bytes hlocals hcomp
+      simp only [compileLispExpr, Option.some.injEq] at hcomp
+      subst hcomp
+      refine ⟨1, ?_⟩
+      have hs := step_constNil n pre post σ st
+      simpa [LispExpr.eval, Op.byte] using reaches_running_one hs
+  | tLit =>
+      intro n pre post locals env σ st bytes hlocals hcomp
+      simp only [compileLispExpr, Option.some.injEq] at hcomp
+      subst hcomp
+      refine ⟨1, ?_⟩
+      have hs := step_constT n pre post σ st
+      simpa [LispExpr.eval, Op.byte] using reaches_running_one hs
+  | ifTruthy c t e ihC ihT ihE =>
+      intro n pre post locals env σ st bytes hlocals hcomp
+      simp only [compileLispExpr] at hcomp
+      cases hcc : compileLispExpr pre.length locals c with
+      | none => simp [hcc] at hcomp
+      | some cc =>
+          simp only [hcc] at hcomp
+          generalize hthenpos : pre.length + cc.length + 3 = thenPos at hcomp
+          cases hct : compileLispExpr thenPos locals t with
+          | none => simp [hct] at hcomp
+          | some tb =>
+              simp only [hct] at hcomp
+              generalize helsepos : thenPos + tb.length + 3 = elseTarget at hcomp
+              cases hce : compileLispExpr elseTarget locals e with
+              | none => simp [hce] at hcomp
+              | some eb =>
+                  simp only [hce] at hcomp
+                  generalize hendpos : elseTarget + eb.length = endTarget at hcomp
+                  by_cases hbounds :
+                      (decide (elseTarget < 65536) && decide (endTarget < 65536)) = true
+                  · simp only [hbounds, ite_true, Option.some.injEq] at hcomp
+                    subst hcomp
+                    have hElseLt : elseTarget < 65536 := by
+                      have h := hbounds
+                      simp [Bool.and_eq_true, decide_eq_true_eq] at h
+                      exact h.1
+                    have hEndLt : endTarget < 65536 := by
+                      have h := hbounds
+                      simp [Bool.and_eq_true, decide_eq_true_eq] at h
+                      exact h.2
+                    have hThenR : thenPos = pre.length + cc.length + 3 := hthenpos.symm
+                    have hElseR : elseTarget = thenPos + tb.length + 3 := helsepos.symm
+                    have hEndR : endTarget = elseTarget + eb.length := hendpos.symm
+                    let gotoNilB : List Nat :=
+                      131 :: elseTarget % 256 :: elseTarget / 256 :: []
+                    let gotoEndB : List Nat :=
+                      130 :: endTarget % 256 :: endTarget / 256 :: []
+                    let bodyBytes : List Nat :=
+                      cc ++ (gotoNilB ++ (tb ++ (gotoEndB ++ eb)))
+                    change ∃ steps,
+                      Reaches steps
+                        (coreState n (pre ++ (bodyBytes ++ post)) σ pre.length st)
+                        (coreState n (pre ++ (bodyBytes ++ post)) σ
+                          (pre.length + bodyBytes.length)
+                          (st.push (LispExpr.eval env (.ifTruthy c t e))))
+                    -- Run the condition expression.
+                    have hCraw := ihC n pre
+                      ((gotoNilB ++ (tb ++ (gotoEndB ++ eb))) ++ post)
+                      locals env σ st cc hlocals hcc
+                    rcases hCraw with ⟨sC, hC⟩
+                    have hC' : Reaches sC
+                        (coreState n (pre ++ (bodyBytes ++ post)) σ pre.length st)
+                        (coreState n (pre ++ (bodyBytes ++ post)) σ
+                          (pre.length + cc.length)
+                          (st.push (LispExpr.eval env c))) := by
+                      simpa [bodyBytes, gotoNilB, gotoEndB, List.append_assoc,
+                        hThenR, hElseR, hEndR] using hC
+                    -- goto-if-nil tests the Lisp truthiness of the condition.
+                    have hsGoto := step_gotoIfNil n (pre ++ cc)
+                      (tb ++ (gotoEndB ++ eb ++ post)) σ st
+                      (LispExpr.eval env c) elseTarget hElseLt
+                    have hsGoto' : Step.step
+                        (coreState n (pre ++ (bodyBytes ++ post)) σ
+                          (pre.length + cc.length)
+                          (st.push (LispExpr.eval env c))) =
+                        if (LispExpr.eval env c).isNil then
+                          .running (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            elseTarget st)
+                        else
+                          .running (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            (pre.length + cc.length + 3) st) := by
+                      simpa [bodyBytes, gotoNilB, gotoEndB, List.append_assoc,
+                        List.length_append, Nat.add_assoc, hThenR, hElseR, hEndR]
+                        using hsGoto
+                    have hendLen : endTarget = pre.length + bodyBytes.length := by
+                      simp only [hEndR, hElseR, hThenR, bodyBytes, gotoNilB, gotoEndB,
+                        List.length_append, List.length_cons, List.length_nil]
+                      omega
+                    by_cases hnil : (LispExpr.eval env c).isNil = true
+                    · -- nil: condition is false, so jump to the else branch
+                      have hElseState : Step.step
+                          (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            (pre.length + cc.length)
+                            (st.push (LispExpr.eval env c))) =
+                          .running (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            elseTarget st) := by
+                        rw [hsGoto']
+                        simp [hnil]
+                      let elsePrefix : List Nat :=
+                        pre ++ cc ++ gotoNilB ++ tb ++ gotoEndB
+                      have hElseLen : elsePrefix.length = elseTarget := by
+                        simp only [elsePrefix, gotoNilB, gotoEndB, hElseR, hThenR,
+                          List.length_append, List.length_cons, List.length_nil]
+                      have hce' : compileLispExpr elsePrefix.length locals e = some eb := by
+                        rw [hElseLen]
+                        exact hce
+                      have hEraw := ihE n elsePrefix post locals env σ st eb
+                        hlocals hce'
+                      rcases hEraw with ⟨sE, hE⟩
+                      have hE' : Reaches sE
+                          (coreState n (pre ++ (bodyBytes ++ post)) σ elseTarget st)
+                          (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            (elseTarget + eb.length)
+                            (st.push (LispExpr.eval env e))) := by
+                        simpa [elsePrefix, bodyBytes, gotoNilB, gotoEndB,
+                          List.append_assoc, List.length_append, hThenR, hElseR,
+                          hEndR, hElseLen, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hE
+                      have hBranchRun : Reaches (1 + sE)
+                          (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            (pre.length + cc.length)
+                            (st.push (LispExpr.eval env c)))
+                          (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            (elseTarget + eb.length)
+                            (st.push (LispExpr.eval env e))) :=
+                        reaches_trans (reaches_running_one hElseState) hE'
+                      have hAll := reaches_trans hC' hBranchRun
+                      refine ⟨sC + (1 + sE), ?_⟩
+                      rw [← hEndR] at hAll
+                      rw [← hendLen]
+                      simpa [LispExpr.eval, Val.isTruthy, hnil] using hAll
+                    · -- non-nil: condition is truthy, so fall through to then
+                      have hnilF : (LispExpr.eval env c).isNil = false := by
+                        cases h : (LispExpr.eval env c).isNil <;> simp_all
+                      have hThenState : Step.step
+                          (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            (pre.length + cc.length)
+                            (st.push (LispExpr.eval env c))) =
+                          .running (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            thenPos st) := by
+                        rw [hsGoto']
+                        simp [hnilF, hThenR]
+                      let thenPrefix : List Nat := pre ++ cc ++ gotoNilB
+                      let postT : List Nat := gotoEndB ++ (eb ++ post)
+                      have hThenLen : thenPrefix.length = thenPos := by
+                        simp only [thenPrefix, gotoNilB, hThenR,
+                          List.length_append, List.length_cons, List.length_nil]
+                      have hct' : compileLispExpr thenPrefix.length locals t = some tb := by
+                        rw [hThenLen]
+                        exact hct
+                      have hTraw := ihT n thenPrefix postT locals env σ st tb
+                        hlocals hct'
+                      rcases hTraw with ⟨sT, hT⟩
+                      have hT' : Reaches sT
+                          (coreState n (pre ++ (bodyBytes ++ post)) σ thenPos st)
+                          (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            (thenPos + tb.length)
+                            (st.push (LispExpr.eval env t))) := by
+                        simpa [thenPrefix, postT, bodyBytes, gotoNilB, gotoEndB,
+                          List.append_assoc, hThenR, hElseR, hEndR, hThenLen,
+                          Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using hT
+                      let jumpPrefix : List Nat := thenPrefix ++ tb
+                      have hGo := step_goto n jumpPrefix (eb ++ post) σ
+                        (st.push (LispExpr.eval env t)) endTarget hEndLt
+                      have hpc : jumpPrefix.length = thenPos + tb.length := by
+                        simp only [jumpPrefix, List.length_append]
+                        rw [hThenLen]
+                      have hGo' : Step.step
+                          (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            (thenPos + tb.length)
+                            (st.push (LispExpr.eval env t))) =
+                          .running (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            endTarget (st.push (LispExpr.eval env t))) := by
+                        simpa [jumpPrefix, thenPrefix, bodyBytes, gotoNilB, gotoEndB,
+                          List.append_assoc, List.length_append, hThenR, hElseR,
+                          hEndR, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm, hpc] using hGo
+                      have hBranchRun : Reaches (1 + (sT + 1))
+                          (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            (pre.length + cc.length)
+                            (st.push (LispExpr.eval env c)))
+                          (coreState n (pre ++ (bodyBytes ++ post)) σ
+                            endTarget (st.push (LispExpr.eval env t))) := by
+                        have h1 := reaches_trans (reaches_running_one hThenState) hT'
+                        exact reaches_trans (n := 1 + sT) (m := 1) h1 (reaches_running_one hGo')
+                      have hAll := reaches_trans hC' hBranchRun
+                      refine ⟨sC + (1 + (sT + 1)), ?_⟩
+                      rw [← hendLen]
+                      simpa [LispExpr.eval, Val.isTruthy, hnilF] using hAll
+
+                  · simp [hbounds] at hcomp
+
+/-- End-to-end correctness for the Lisp truthiness/symbol-condition layer:
+a successfully compiled program returns its Lisp value (nil, t, or int),
+with conditionals branching on actual nil-ness / truthiness. -/
+theorem compileLisp_correct_run (e : LispExpr) (env : List Int) (σ : State)
+    (code : Code)
+    (hcomp : compileLispProgram env.length e = some code)
+    (hD : σ.evalDepth + 1 ≤ defaultMaxEvalDepth) :
+    ∃ fuel, run_bc fuel code (env.reverse.map Val.int) σ =
+      .ret (LispExpr.eval env e) (coreFinalState σ) := by
+  unfold compileLispProgram at hcomp
+  cases hce : compileLispExpr 0 (List.range env.length) e with
+  | none => simp [hce] at hcomp
+  | some bytes =>
+      simp only [hce, Option.some.injEq] at hcomp
+      subst hcomp
+      rcases reaches_compileLisp e env.length [] [135] (List.range env.length)
+          env σ (env.reverse.map Val.int).toArray bytes
+          (initialLocalsMatch env) hce with
+        ⟨n, hreach⟩
+      have hreach' : Reaches n
+          (coreState env.length (bytes ++ [135]) σ 0
+            (env.reverse.map Val.int).toArray)
+          (coreState env.length (bytes ++ [135]) σ bytes.length
+            ((env.reverse.map Val.int).toArray.push (LispExpr.eval env e))) := by
+        simpa using hreach
+      have hfin : Step.step
+          (coreState env.length (bytes ++ [135]) σ bytes.length
+            ((env.reverse.map Val.int).toArray.push (LispExpr.eval env e))) =
+          .finished (.ret (LispExpr.eval env e) (coreFinalState σ)) := by
+        simpa [Op.byte] using step_ret_val env.length bytes [] σ
+          (env.reverse.map Val.int).toArray (LispExpr.eval env e)
+      have hrun := run_of_reaches_finished hreach' hfin
+      refine ⟨n + 1, ?_⟩
+      unfold run_bc
+      rw [startState_compile bytes env σ hD]
+      simp only
+      simpa [coreCode, coreState] using hrun
 
 end Core
 

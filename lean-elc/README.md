@@ -112,7 +112,12 @@ emacs --batch -l emacs/lean-elc-gen-opcodes.el
   `whileLoop_reaches`; `test/check_core.lean` exercises variables,
   let-binding, both conditional branches and compiled `while` loops (closed
   countdown and loop with captured environment), and is run in the smoke
-  suite.
+  suite. A further Core layer `LispExpr` adds Lisp truthiness and symbol
+  conditions (`nil`, `t`, and integer expressions), lowering truthiness
+  branches to `gotoIfNil` over real `Val`s and proving
+  `compileLisp_correct_run`; smoke tests check `nil` being false, `t` and
+  nonzero integers being true, and Lisp's rule that even integer `0` is
+  truthy.
 - L7/L8 foundations: `LResult`, `run_bc_rel`, heap list/string/alist
   abstractions, weakest-precondition helpers, `Refines` relation and bounded
   differential checker.
