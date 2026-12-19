@@ -615,3 +615,56 @@ Fixed: the advice starts the spinner only with the mode on, and
 `org-indent-mode-hook` stops it when the mode goes off
 (`Tuned.ModelineBusy.fixed_honest`).  The dot is now `tuned-modeline-busy`,
 whose room is set aside before the name's (`Tuned.ModelineBusy.all_seen`).
+
+## 21. Chinese input came on by itself
+
+Two input methods can read a key: pyim, per buffer, behind F2; and the macOS
+input source, one for the whole application, which `macism` and the
+`ime-app-switch` daemon switch.  (Karabiner-Elements is installed, but its
+device grabber has been stopped since 2026-11-10: its ESC rule does not run.)  `Tuned.InputMethod` models
+both, with Evil's memory of the input method (`evil-input-method`) and its
+states as evil-core.el has them.  Three failures:
+
+* The idle preload, three seconds after startup, activated pyim in the
+  current buffer and turned it off again.  In normal state Evil's hook
+  recorded the activation and turned pyim off itself, so the preload's
+  `deactivate-input-method` found nothing to do and Evil kept
+  `evil-input-method` = "pyim": the first `i` in that buffer turned pyim on,
+  F2 never pressed (`old_preload_pops`).  Reproduced in batch Emacs.
+* F2 in normal state chose Chinese for the next `i` but said "English": its
+  message read `current-input-method`, which Evil keeps off in normal state
+  (`old_f2_says_english`).
+* The macOS source belongs to the application, the Evil state to the buffer.
+  Pinyin picked in insert state went on reading the keys after `C-w l` to a
+  window in normal state (`old_window_keeps_cjk`), and after leaving replace
+  state with `fd`, which had no hook (`old_replace_keeps_cjk`).
+
+Fixed: the preload runs in a temporary buffer; F2 reports Evil's memory in a
+state without an input method; leaving replace state, and selecting a window
+out of insert or replace state, select British (configs/xueliang-input.el).
+Proved for every sequence of Evil states, F2 presses, preloads and
+`evil-local-mode` changes (`never_without_f2`, `pops_iff`): pyim reads a key
+exactly where F2 chose it, in insert or replace state, outside the minibuffer
+and isearch.  Emacs only ever selects British (`emacs_selects_only_british`),
+and a CJK source in a buffer outside insert and replace state is one the user
+picked there (`cjk_outside_text_was_picked`).  tests/tuned-input-method-tests.el
+runs 304 sequences on real Evil and pyim against the model.
+
+Not covered: `macism` is asynchronous, so keys typed in the 75 ms after ESC,
+F2, `fd` or a window change still go to the old source.  The daemon polls every 100 ms; an
+application switch within 100 ms of leaving insert state could restore the
+Pinyin picked there.  Selecting the minibuffer keeps the source, on purpose.
+The model assumes that nothing else calls `activate-input-method` in a user
+buffer (pyim's own `pyim-convert-string-at-point` does, when used).
+
+Later: the blue "A" bubble.  macOS shows its input-source bubble at the cursor
+when a source is selected.  `xueliang-ime-english` ran `macism British` on
+every exit from insert state, though the source was usually British already:
+Chinese is typed with pyim, which needs British
+(`old_selects_british_over_british`).  It now asks `macism` for
+the current source first and selects only to change it
+(`selects_only_to_change`).  A selection of the current source posts no
+`TISNotifySelectedKeyboardInputSourceChanged` (measured); whether macOS draws
+the bubble for one was not observed.  The daemon's switch when Emacs comes to the front (it already checks the source first) and
+macOS's own bubble on a real change are outside Emacs.
+

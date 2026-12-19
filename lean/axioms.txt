@@ -234,3 +234,14 @@ Tuned.Spec.markdown_math_code_opens_nothing
 Tuned.Spec.markdown_math_tokens_keep_the_formula
 Tuned.Spec.markdown_math_cells_keep_the_tokens
 Tuned.Spec.markdown_math_cells_end_at_separators
+Tuned.Spec.input_never_without_f2
+Tuned.Spec.input_invariant_kept
+Tuned.Spec.input_pops_iff
+Tuned.Spec.input_minibuffer_never_pops
+Tuned.Spec.input_search_never_pops
+Tuned.Spec.input_f2_reports_the_choice
+Tuned.Spec.input_emacs_selects_only_british
+Tuned.Spec.input_cjk_outside_text_was_picked
+Tuned.Spec.input_commands_stay_commands
+Tuned.Spec.input_british_then_pyim_decides
+Tuned.Spec.input_macism_selects_only_to_change

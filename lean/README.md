@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarrefresh`, `blamecomplete` or
-`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -78,6 +78,9 @@ equivalent -- the differential tests are for that.
 | `tuned-quickfix-close` | `Tuned.Quickfix.close'` | `close'_hides` | diff |
 | `tuned-quickfix--name` | `Tuned.Quickfix.nameOf` | `search_round_trips` | diff |
 | `tuned-quickfix-next` | `Tuned.Quickfix.errorBuffer` | `the_list_is_stepped` | diff |
+| `xueliang-pyim-preload` (pyim never turns itself on) | `Tuned.InputMethod.step` | `never_without_f2` | diff |
+| `xueliang-toggle-chinese-input` (F2) | `Tuned.InputMethod.toggle` | `report_is_want` | diff |
+| `xueliang-ime-english-on-window-change` (the macOS source) | `Tuned.InputMethod.sysStep` | `cjk_outside_text_was_picked` | spec |
 | `tuned-parity-check` | `Tuned.Parity.unexplained` | `unexplained_nil_iff` | diff |
 | `tuned-term-session-p` | `Tuned.TermSession.terminal` | `terminal_iff` | diff |
 | `tuned-tmux--move` | `Tuned.TmuxNav.move` | `saved_before_leaving` | diff |

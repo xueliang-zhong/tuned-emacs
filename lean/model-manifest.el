@@ -816,4 +816,42 @@
 	("Tuned.Spec.markdown_math_cells_keep_the_tokens"
 	 "Tuned.Spec.markdown_math_cells_end_at_separators")
 	:level "diff" :deps ("tuned-markdown-math--cut") :fingerprint
-	"25f0660820a9fe36d3240bdceb627b1b57e5111afdfa265d7abbe7d7906ef3be"))
+	"25f0660820a9fe36d3240bdceb627b1b57e5111afdfa265d7abbe7d7906ef3be")
+ (:lisp "xueliang-pyim-preload" :lean "Tuned.InputMethod.step"
+	:theorem "Tuned.InputMethod.never_without_f2" :spec
+	("Tuned.Spec.input_never_without_f2"
+	 "Tuned.Spec.input_invariant_kept" "Tuned.Spec.input_pops_iff"
+	 "Tuned.Spec.input_minibuffer_never_pops"
+	 "Tuned.Spec.input_search_never_pops")
+	:level "diff" :deps
+	("xueliang-pyim-preload" "xueliang-pyim-english-p")
+	:fingerprint
+	"7885f858320551c8b4cacec3543a367d0372d1799e1bf173815f2ff7b2fff127")
+ (:lisp "xueliang-toggle-chinese-input" :lean
+	"Tuned.InputMethod.toggle" :theorem
+	"Tuned.InputMethod.report_is_want" :spec
+	("Tuned.Spec.input_f2_reports_the_choice") :level "diff" :deps
+	("xueliang-toggle-chinese-input" "xueliang-chinese-input-p"
+	 "xueliang-ime-english")
+	:fingerprint
+	"b11237807f95b046829e115a0406fb21af417aa4f5647cfad603b72a881b9f88")
+ (:lisp "xueliang-ime-english-on-window-change" :lean
+	"Tuned.InputMethod.sysStep" :theorem
+	"Tuned.InputMethod.cjk_outside_text_was_picked" :spec
+	("Tuned.Spec.input_emacs_selects_only_british"
+	 "Tuned.Spec.input_cjk_outside_text_was_picked"
+	 "Tuned.Spec.input_commands_stay_commands"
+	 "Tuned.Spec.input_british_then_pyim_decides")
+	:level "spec" :deps
+	("xueliang-ime-english-on-window-change"
+	 "xueliang-text-state-p" "xueliang-ime-english")
+	:fingerprint
+	"e9fa13778d5c2c47de92dc52188b22587e71a556b407aa57e9163b9e721df358")
+ (:lisp "xueliang-ime-english" :lean "Tuned.InputMethod.selects"
+	:theorem "Tuned.InputMethod.selects_only_to_change" :spec
+	("Tuned.Spec.input_macism_selects_only_to_change") :level
+	"spec" :deps
+	("xueliang-ime-english" "xueliang-ime-needs-switch-p"
+	 "xueliang-ime-english-source")
+	:fingerprint
+	"6d7ed3cd83b4003552e1db36c8b046dfeee931c31e0cd66e62cc14f1ffc5e0e5"))

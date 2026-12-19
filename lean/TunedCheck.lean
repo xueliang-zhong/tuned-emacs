@@ -42,6 +42,7 @@ import Tuned.LeanDocFill
 import Tuned.LeanDocPrefetch
 import Tuned.LeanDocWeb
 import Tuned.MarkdownMath
+import Tuned.InputMethod
 
 /-!
 # Executable checks for the pure models
@@ -57,6 +58,7 @@ per line and compare the output with the real Lisp function.  Commands:
 * `term`     — `<display>\t<daemon>\t<batch>\t<zero>\t<author>` → `<0/1>`
 * `move`     — `<window>\t<in-tmux>\t<save>` → the actions, in order
 * `paste`    — `<ok>\t<text>\t<last, or ->` → `some:<text>` or `none`
+* `input`    — `<state> <op> …`, op a state, `off`, `f2` or `preload` → `<cur><pops><report>` after each op
 * `parity`   — `A|B\t<context>\t<key>\t<value>`, `X\t<a>\t<b>`, cases split by `===` → `U…`, `S…`, `end` each
 * `stale`    — `<file>\t<modified>\t<remote>\t<readable>\t<current>` → `<0/1>`
 * `head`     — `<first line of HEAD>` → `some:<branch>` or `none`
@@ -1098,6 +1100,39 @@ def renderKept (line : String) : String :=
     | _ => acc
   ((line.splitOn ";").foldl step (⟨0, 0, none⟩, "")).2
 
+/-- An Evil state, `off`, `f2` or `preload`. -/
+def parseInputOp : String → Option Tuned.InputMethod.Op
+  | "f2" => some .toggle
+  | "preload" => some .preload
+  | "off" => some (.change .off)
+  | "normal" => some (.change .normal)
+  | "insert" => some (.change .insert)
+  | "replace" => some (.change .replace)
+  | "emacs" => some (.change .emacs)
+  | "visual" => some (.change .visual)
+  | "motion" => some (.change .motion)
+  | "operator" => some (.change .operator)
+  | _ => none
+
+/-- A new buffer in the first state, then the ops; after each, three bits:
+pyim on, pyim reads a pinyin letter, F2's message says Chinese. -/
+def renderInput (line : String) : String :=
+  let bit := fun (b : Bool) => if b then "1" else "0"
+  match line.splitOn " " with
+  | first :: ops =>
+    match parseInputOp first with
+    | some (.change s) =>
+      let step := fun (acc : Tuned.InputMethod.Buf × List String) (w : String) =>
+        match parseInputOp w with
+        | some o =>
+          let b := Tuned.InputMethod.step o acc.1
+          (b, acc.2 ++ [bit b.cur ++ bit (Tuned.InputMethod.pops b) ++
+                        bit (Tuned.InputMethod.report b)])
+        | none => (acc.1, acc.2 ++ ["?"])
+      " ".intercalate (ops.foldl step (Tuned.InputMethod.fresh s, [])).2
+    | _ => "?"
+  | [] => "?"
+
 def runLines (text : String) (f : String → IO Unit) : IO Unit := do
   for line in text.splitOn "\n" do
     if !line.isEmpty then
@@ -1237,6 +1272,7 @@ def main (args : List String) : IO Unit := do
   | "nexthunk" => runLines text fun line => IO.println (renderNextHunk line)
   | "place" => runLines text fun line => IO.println (renderPlace line)
   | "kept" => runLines text fun line => IO.println (renderKept line)
+  | "input" => runLines text fun line => IO.println (renderInput line)
   | "context" => runLines text fun line => IO.println (renderContext line)
   | "timer" => runLines text fun line => IO.println (renderTimer line)
   | "waits" => runLines text fun line => IO.println (renderWaits line)

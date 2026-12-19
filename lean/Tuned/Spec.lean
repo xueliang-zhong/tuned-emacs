@@ -11,6 +11,7 @@ the one `lean/verify-axioms.sh` checks.
 -/
 
 import Tuned.AsyncQueue
+import Tuned.InputMethod
 import Tuned.TextWidth
 import Tuned.DiredBinary
 import Tuned.IvyOrderless
@@ -1442,5 +1443,66 @@ theorem markdown_math_cells_end_at_separators (d : Nat) (ts : List String) :
     ∀ p ∈ (Tuned.MarkdownMath.cut d ts).2,
       Tuned.MarkdownMath.separator p.1 = true :=
   Tuned.MarkdownMath.cut_separators d ts
+
+/-! ## Chinese input: pyim, Evil and the macOS input source -/
+
+open Tuned.InputMethod in
+theorem input_never_without_f2 (s : St) (ops : List Op) (h : ∀ o ∈ ops, o ≠ .toggle) :
+    pops (run ops (fresh s)) = false :=
+  never_without_f2 s ops h
+
+open Tuned.InputMethod in
+theorem input_invariant_kept (ops : List Op) (b : Buf) (h : inv b = true) :
+    inv (run ops b) = true :=
+  inv_run ops b h
+
+open Tuned.InputMethod in
+theorem input_pops_iff (b : Buf) (h : inv b = true) :
+    pops b = (b.want && b.st.text && !b.mini && !b.search) :=
+  pops_iff b h
+
+open Tuned.InputMethod in
+theorem input_minibuffer_never_pops (p : Buf) : pops (minibuffer p) = false :=
+  minibuffer_never_pops p
+
+open Tuned.InputMethod in
+theorem input_search_never_pops (b : Buf) (c : Bool) :
+    pops { b with search := true, cur := c } = false :=
+  search_never_pops b c
+
+open Tuned.InputMethod in
+theorem input_f2_reports_the_choice (b : Buf) (h : inv b = true) : report b = b.want :=
+  report_is_want b h
+
+open Tuned.InputMethod in
+theorem input_emacs_selects_only_british (old : Bool) (e : Ev) (s : Sys)
+    (he : ∀ c, e ≠ .pick c) (hb : e ≠ .back) (on : (sysStep old e s).cjk = true) :
+    s.cjk = true :=
+  emacs_selects_only_british old e s he hb on
+
+open Tuned.InputMethod in
+theorem input_cjk_outside_text_was_picked (evs : List Ev)
+    (hf : (sysRun false evs start).front = true) (hc : (sysRun false evs start).cjk = true)
+    (ht : (sysRun false evs start).text = false) :
+    (sysRun false evs start).chose = true :=
+  cjk_outside_text_was_picked evs hf hc ht
+
+open Tuned.InputMethod in
+theorem input_commands_stay_commands (evs : List Ev) (b : Buf) (hb : inv b = true)
+    (sel : (sysRun false evs start).text = b.st.text) (ht : b.st.text = false)
+    (hc : (sysRun false evs start).chose = false) :
+    reader (sysRun false evs start) b = .emacs :=
+  commands_stay_commands evs b hb sel ht hc
+
+open Tuned.InputMethod in
+theorem input_british_then_pyim_decides (s : Sys) (b : Buf) (hb : inv b = true)
+    (hs : s.cjk = false) :
+    reader s b = (if b.want && b.st.text && !b.mini && !b.search then .pyim else .emacs) :=
+  british_then_pyim_decides s b hb hs
+
+open Tuned.InputMethod in
+theorem input_macism_selects_only_to_change (e : Ev) (s : Sys) (h : selects e s = true) :
+    s.cjk = true ∧ (sysStep false e s).cjk = false :=
+  selects_only_to_change e s h
 
 end Tuned.Spec

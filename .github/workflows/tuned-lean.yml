@@ -80,6 +80,19 @@ jobs:
             -l tests/tuned-function-key-tests.el \
             -f ert-run-tests-batch-and-exit
 
+      # Real Evil and pyim, from GNU and NonGNU ELPA, against the model.
+      - name: Differential input-method check
+        run: |
+          export TUNED_TEST_ELPA="$RUNNER_TEMP/elpa"
+          emacs -Q --batch --eval '(progn (require (quote package))
+            (setq package-user-dir (getenv "TUNED_TEST_ELPA"))
+            (package-initialize) (package-refresh-contents)
+            (package-install (quote evil)) (package-install (quote pyim)))'
+          emacs -Q --batch --eval '(setq load-prefer-newer t)' \
+            -L lisp -L tests \
+            -l tests/tuned-input-method-tests.el \
+            -f ert-run-tests-batch-and-exit
+
       - name: Differential pure-model check
         run: |
           emacs -Q --batch --eval '(setq load-prefer-newer t)' \

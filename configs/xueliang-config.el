@@ -26,6 +26,11 @@
   "Non-nil in the light terminal editor.")
 ;; The leader keys and their commands.  A terminal loads them after its first
 ;; screen (`xueliang-term-keys').
+;; Chinese input (pyim, the macOS input source), in both: a terminal uses
+;; `xueliang-ime-english'.
+(load (expand-file-name "xueliang-input"
+                        (file-name-directory (or load-file-name buffer-file-name)))
+      nil t)
 (unless xueliang-term-p
   (load (expand-file-name "xueliang-editing"
                           (file-name-directory (or load-file-name buffer-file-name)))
@@ -71,56 +76,6 @@ line can be switched off without deleting it."
   (when (> priority 0)
     (run-with-idle-timer (* 0.5 priority) nil
                          #'xueliang-idle-require--load package)))
-
-(defun xueliang-ime-english ()
-  "Switch the macOS input source to the British layout, without waiting.
-`macism' needs about 75 ms (it starts a process and asks the system to
-switch), and `call-process' put that time between ESC and normal state:
-every insert-state exit froze for that long after typing CJK text.  Nothing
-depends on the result, so start the process and return."
-  (when xueliang-macism
-    (make-process :name "xueliang-macism" :noquery t :buffer nil
-                  :command (list xueliang-macism "com.apple.keylayout.British"))))
-
-;; ============================================================
-;; Input method - pyim behind one key
-;; ============================================================
-;; pyim runs the input method in Emacs Lisp, so the macOS IME never has to
-;; talk to Emacs while a key is being read.  These helpers keep it out of the
-;; way where the keys are commands rather than text.
-(declare-function evil-insert-state-p "evil")
-(declare-function evil-replace-state-p "evil")
-
-(defun xueliang-pyim-english-p ()
-  "Non-nil when pyim should pass keys through as English.
-CJK input is for typing text: pyim stays out of the minibuffer, out of
-isearch, and out of every Evil state except insert and replace."
-  (or (minibufferp)
-      (bound-and-true-p isearch-mode)
-      (and (bound-and-true-p evil-mode)
-           (not (or (evil-insert-state-p) (evil-replace-state-p))))))
-
-(defun xueliang-toggle-chinese-input ()
-  "Turn pyim on or off and say which one is active (F2).
-Turning it on also switches the macOS input source to English: a system
-IME left active would consume the keys before pyim sees them."
-  (interactive)
-  (toggle-input-method)
-  (if (equal current-input-method "pyim")
-      (progn (xueliang-ime-english)
-             (message "中文输入 (pyim)"))
-    (message "English")))
-
-(defun xueliang-chinese-input-title ()
-  "Frame-title prefix while pyim is the buffer's input method.
-The mode line's \"PYIM\" is easy to miss, the frame title is not."
-  (if (equal current-input-method "pyim") "(中文拼音) " ""))
-
-(defun xueliang-refresh-frame-title (&rest _)
-  "Recompute the frame title, which shows the pyim state.
-Runs from `input-method-activate-hook' and `input-method-deactivate-hook';
-the title is evaluated at the next redisplay, after the state changed."
-  (force-mode-line-update t))
 
 ;; ============================================================
 ;; Dabbrev for CJK and large buffers
@@ -532,7 +487,14 @@ would be whole sentences, and in buffers larger than
 (with-eval-after-load 'evil
   (unless xueliang-term-p (xueliang-editing-setup))
   (setq evil-flash-delay 0.15)
-  (when xueliang-macism (add-hook 'evil-insert-state-exit-hook #'xueliang-ime-english)))
+  ;; The macOS source is the application's, the Evil state the buffer's:
+  ;; leaving insert or replace state, by a key or by selecting another
+  ;; window, goes back to British (lean/Tuned/InputMethod.lean, S2).
+  (when xueliang-macism
+    (add-hook 'evil-insert-state-exit-hook #'xueliang-ime-english)
+    (add-hook 'evil-replace-state-exit-hook #'xueliang-ime-english)
+    (add-hook 'window-selection-change-functions
+              #'xueliang-ime-english-on-window-change)))
 
 ;; ============================================================
 ;; Ivy Stack - minibuffer completion (tuned-ivy does the setup)
@@ -614,13 +576,8 @@ would be whole sentences, and in buffers larger than
   (when (require 'pyim-tsinghua-dict nil t)
     (pyim-tsinghua-dict-enable))
   ;; The first activation reads the basic dictionary (about 220 ms).  Do that
-  ;; once while idle, so the first F2 is quick; the input method is switched
-  ;; straight back off, and only when nothing is in use.
-  (run-with-idle-timer 3 nil
-                       (lambda ()
-                         (when (and (require 'pyim nil t) (not current-input-method))
-                           (activate-input-method "pyim")
-                           (deactivate-input-method))))
+  ;; once while idle, in a temporary buffer, so the first F2 is quick.
+  (run-with-idle-timer 3 nil #'xueliang-pyim-preload)
   (setq default-input-method "pyim"
         pyim-default-scheme 'quanpin
         pyim-page-length 9
