@@ -1,0 +1,42 @@
+name: tuned-emacs (lean-elc)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lean-elc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Show the Lean version
+        working-directory: lean-elc
+        run: |
+          lean --version
+          lake --version
+
+      - name: Build semantics, proofs and tools
+        working-directory: lean-elc
+        run: lake build
+
+      - name: Install GNU Emacs 31
+        uses: purcell/setup-emacs@master
+        with:
+          version: '31.1'
+
+      - name: Round-trip, WF and differential smoke tests
+        working-directory: lean-elc
+        run: sh test/run-smoke.sh

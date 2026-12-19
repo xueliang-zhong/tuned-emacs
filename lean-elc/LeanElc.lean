@@ -14,3 +14,6 @@ import LeanElc.WF.Sound
 import LeanElc.Lift.LResult
 import LeanElc.Spec.Abstraction
 import LeanElc.Spec.WP
+import LeanElc.Semantics.Env
+import LeanElc.Equiv.Refines
+import LeanElc.Equiv.Bounded
