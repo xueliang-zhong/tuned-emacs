@@ -1071,7 +1071,7 @@ package posframe."
   :local t
   :group 'tuned-lean)
 
-(defcustom tuned-lean-doc-hover-delay 0.6
+(defcustom tuned-lean-doc-hover-delay 0.1
   "Seconds the cursor rests on a word before its note is shown."
   :type 'number)
 
