@@ -45,6 +45,12 @@ choice of what to show, and when the table still speaks about the text.
 * A1 Lean reads a buffer on its own only on a visit with the option on and
   never twice; after a save it reads again only a buffer it was asked to
   read, while the window is open or the option is on.
+* R1 The animation in the window is drawn exactly while a read goes on:
+  after a start, and until the one run that is going ends; an edit changes
+  nothing of it.
+* T1 The statement of the declaration around the cursor is shown exactly when
+  there is a declaration and neither a tactic nor an expansion is, and only
+  from text Lean has read.
 * G1 A goal line is marked new exactly when the goals before lack it.
 -/
 
@@ -839,5 +845,59 @@ theorem save_rereads_only_what_was_read (auto windowOpen state : Bool)
 theorem save_quiet_when_off_and_closed (state : Bool) :
     rerunsOnSave false false state = false := by
   simp [rerunsOnSave]
+
+/-! ## The animation of the window
+
+While Lean reads, the window shows the loader in place of the plain words. -/
+
+def reading (s : State) : Bool := s.run.isSome
+
+/-- R1. -/
+theorem start_reads (s : State) : reading (step s .start) = true := by
+  simp [reading, step]
+
+/-- R1: the run that ends stops it, and no other run does. -/
+theorem done_stops (s : State) (g : Nat) (ok : Bool)
+    (h : ∃ b d, s.run = some (g, b, d)) :
+    reading (step s (.done g ok)) = false := by
+  obtain ⟨b, d, hr⟩ := h
+  cases ok <;> simp [reading, step, hr]
+
+theorem stale_done_keeps_it (s : State) (g : Nat) (ok : Bool)
+    (h : ∀ b d, s.run ≠ some (g, b, d)) :
+    reading (step s (.done g ok)) = reading s := by
+  simp only [step]
+  split
+  · rename_i g' b d hr
+    have : g' ≠ g := fun e => h b d (by rw [hr, e])
+    simp [this, reading, hr]
+  · rfl
+
+/-- R1: editing the text does not start or stop it. -/
+theorem edit_keeps_reading (s : State) (e : Edit) :
+    reading (step s (.edit e)) = reading s := by
+  simp only [step]
+  split <;> simp [reading, Option.isSome_map]
+
+/-! ## The statement of a declaration
+
+On a line with no tactic and no macro, in the hypotheses of a theorem, say,
+the window shows what Lean takes the declaration to say: what it assumes and
+what it claims. -/
+
+def statementShown (hasTactic hasMacro hasDecl readable : Bool) : Bool :=
+  !hasTactic && !hasMacro && hasDecl && readable
+
+/-- T1. -/
+theorem statement_only_when_nothing_else (hasTactic hasMacro hasDecl readable : Bool)
+    (h : statementShown hasTactic hasMacro hasDecl readable = true) :
+    hasTactic = false ∧ hasMacro = false ∧ hasDecl = true ∧ readable = true := by
+  simp only [statementShown, Bool.and_eq_true, Bool.not_eq_true'] at h
+  obtain ⟨⟨⟨ht, hm⟩, hd⟩, hr⟩ := h
+  exact ⟨ht, hm, hd, hr⟩
+
+theorem statement_when_nothing_else (hasDecl readable : Bool) :
+    statementShown false false hasDecl readable = (hasDecl && readable) := by
+  simp [statementShown]
 
 end Tuned.LeanLens

@@ -348,3 +348,15 @@ Tuned.Spec.lens_visit_reads_once
 Tuned.Spec.lens_visit_then_no_more
 Tuned.Spec.lens_save_rereads_only_what_was_read
 Tuned.Spec.lens_save_quiet_when_off_and_closed
+Tuned.Spec.lean_spin_begin_spins
+Tuned.Spec.lean_spin_begin_idempotent
+Tuned.Spec.lean_spin_finish_stops_the_last
+Tuned.Spec.lean_spin_finish_keeps_the_others
+Tuned.Spec.lean_spin_finish_other_buffer
+Tuned.Spec.lean_spin_begin_other_buffer
+Tuned.Spec.lean_spin_idle_does_not_spin
+Tuned.Spec.lens_start_reads
+Tuned.Spec.lens_done_stops
+Tuned.Spec.lens_edit_keeps_reading
+Tuned.Spec.lens_statement_only_when_nothing_else
+Tuned.Spec.lens_statement_when_nothing_else

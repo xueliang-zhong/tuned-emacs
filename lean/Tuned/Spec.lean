@@ -55,6 +55,7 @@ import Tuned.LeanHighlight
 import Tuned.MarkdownMath
 import Tuned.LeanJump
 import Tuned.LeanLens
+import Tuned.LeanSpin
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
 import Tuned.GitPorcelain
@@ -2042,6 +2043,70 @@ open Tuned.LeanLens in
 theorem lens_save_quiet_when_off_and_closed (state : Bool) :
     rerunsOnSave false false state = false :=
   Tuned.LeanLens.save_quiet_when_off_and_closed state
+
+open Tuned.LeanSpin in
+theorem lean_spin_begin_spins (jobs : List Job) (j : Job) :
+    spinning (begin jobs j) j.1 = true :=
+  Tuned.LeanSpin.begin_spins jobs j
+
+open Tuned.LeanSpin in
+theorem lean_spin_begin_idempotent (jobs : List Job) (j : Job) :
+    begin (begin jobs j) j = begin jobs j :=
+  Tuned.LeanSpin.begin_idempotent jobs j
+
+open Tuned.LeanSpin in
+theorem lean_spin_finish_stops_the_last (jobs : List Job) (j : Job)
+    (only : ∀ k ∈ jobs, k.1 = j.1 → k = j) :
+    spinning (finish jobs j) j.1 = false :=
+  Tuned.LeanSpin.finish_stops_the_last jobs j only
+
+open Tuned.LeanSpin in
+theorem lean_spin_finish_keeps_the_others (jobs : List Job) (j k : Job)
+    (hk : k ∈ jobs) (ne : k ≠ j) (same : k.1 = j.1) :
+    spinning (finish jobs j) j.1 = true :=
+  Tuned.LeanSpin.finish_keeps_the_others jobs j k hk ne same
+
+open Tuned.LeanSpin in
+theorem lean_spin_finish_other_buffer (jobs : List Job) (j : Job) (b : Nat)
+    (h : b ≠ j.1) : spinning (finish jobs j) b = spinning jobs b :=
+  Tuned.LeanSpin.finish_other_buffer jobs j b h
+
+open Tuned.LeanSpin in
+theorem lean_spin_begin_other_buffer (jobs : List Job) (j : Job) (b : Nat)
+    (h : b ≠ j.1) : spinning (begin jobs j) b = spinning jobs b :=
+  Tuned.LeanSpin.begin_other_buffer jobs j b h
+
+open Tuned.LeanSpin in
+theorem lean_spin_idle_does_not_spin (jobs : List Job) (b : Nat)
+    (h : ∀ j ∈ jobs, j.1 ≠ b) : spinning jobs b = false :=
+  Tuned.LeanSpin.idle_does_not_spin jobs b h
+
+open Tuned.LeanLens in
+theorem lens_start_reads (s : State) : reading (step s .start) = true :=
+  Tuned.LeanLens.start_reads s
+
+open Tuned.LeanLens in
+theorem lens_done_stops (s : State) (g : Nat) (ok : Bool)
+    (h : ∃ b d, s.run = some (g, b, d)) :
+    reading (step s (.done g ok)) = false :=
+  Tuned.LeanLens.done_stops s g ok h
+
+open Tuned.LeanLens in
+theorem lens_edit_keeps_reading (s : State) (e : Edit) :
+    reading (step s (.edit e)) = reading s :=
+  Tuned.LeanLens.edit_keeps_reading s e
+
+open Tuned.LeanLens in
+theorem lens_statement_only_when_nothing_else (hasTactic hasMacro hasDecl readable : Bool)
+    (h : statementShown hasTactic hasMacro hasDecl readable = true) :
+    hasTactic = false ∧ hasMacro = false ∧ hasDecl = true ∧ readable = true :=
+  Tuned.LeanLens.statement_only_when_nothing_else hasTactic hasMacro hasDecl
+    readable h
+
+open Tuned.LeanLens in
+theorem lens_statement_when_nothing_else (hasDecl readable : Bool) :
+    statementShown false false hasDecl readable = (hasDecl && readable) :=
+  Tuned.LeanLens.statement_when_nothing_else hasDecl readable
 
 open Tuned.LeanLens in
 theorem lens_pick_current (c : Cursor) (dirty : Option Pos) (ts : List Span)

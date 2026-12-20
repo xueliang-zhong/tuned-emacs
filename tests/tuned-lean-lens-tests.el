@@ -13,6 +13,7 @@
 (require 'cl-lib)
 (require 'tuned-lean)
 (require 'tuned-lean-lens)
+(require 'tuned-spinner)
 
 (defconst tuned-lean-lens-tests--table
   (concat
@@ -189,6 +190,47 @@
       (should-not (memq 'tuned-lean-lens-tactic
                         (ensure-list (get-text-property (point-min) 'face)))))))
 
+(ert-deftest tuned-lean-lens-says-what-the-declaration-says ()
+  "Among the hypotheses of a theorem, where there is no tactic: its statement."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"t\",\"T.a\",3,2,3,9,\"⊢ A\",\"no goals\"]\n"
+             "[\"d\",\"A.p\",1,1,0,4,9,[],\"n : Nat\\nh : 0 < n\\n⊢ n ≠ 0\"]\n"
+             ;; Lean's own parts of a type come as wide, with longer names.
+             "[\"d\",\"A.p.aux\",0,1,0,4,9,[],\"⊢ False\"]\n"
+             "[\"end\"]\n"))
+    ;; Line 2 has no tactic: the statement, hypotheses before the claim.
+    (let ((text (tuned-lean-lens-tests--at 2 3)))
+      (should (string-match-p
+               "To prove (line 2)\n  n : Nat\n  h : 0 < n\n  ⊢ n ≠ 0" text))
+      (should-not (string-match-p "No tactic or macro" text)))
+    ;; On a tactic it is the tactic that is shown.
+    (should-not (string-match-p "To prove (line 2)"
+                                (tuned-lean-lens-tests--at 3 4)))
+    ;; An edit above it takes the statement back.
+    (goto-char (point-min))
+    (insert "x")
+    (should-not (string-match-p "To prove (line 2)"
+                                (tuned-lean-lens-tests--at 2 3)))))
+
+(ert-deftest tuned-lean-lens-statement-has-its-line-and-its-name ()
+  "The line on top, as for a tactic; `To prove' for a theorem, else `Signature'."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"d\",\"A.p\",1,1,0,4,9,[],\"n : Nat\\n⊢ n = n\"]\n"
+             "[\"d\",\"A.f\",0,5,0,5,9,[],\"n : Nat\\n⊢ Nat\"]\n"
+             "[\"end\"]\n"))
+    (let ((text (tuned-lean-lens-tests--at 2 3)))
+      (should (string-match-p "\\`2  theorem p" (substring-no-properties text)))
+      (should (string-match-p "To prove (line 2)" text)))
+    (let ((text (tuned-lean-lens-tests--at 5 3)))
+      (should (string-match-p "Signature (line 5)" text))
+      (should-not (string-match-p "To prove" text)))))
+
 (ert-deftest tuned-lean-lens-colors-as-the-source ()
   "Goals are colored as Lean, a new line marked beneath the colors, and long
 lines wrap."
@@ -286,6 +328,68 @@ from their old line numbers."
       (insert "y")
       (save-buffer)
       (should (= (length runs) 1)))))
+
+(ert-deftest tuned-lean-lens-has-the-loader-while-lean-reads ()
+  "The mode line of the buffer shows the loader from the start of a read to
+its end, a failed one included; a job of another kind keeps it going."
+  (tuned-lean-lens-tests--with runs
+    (let ((tuned-lean-lens-auto nil) (events nil) (tuned-lean--jobs nil))
+      (cl-letf (((symbol-function 'tuned-spinner-mode-line-start)
+                 (lambda (label &rest _) (push (list 'start label) events)))
+                ((symbol-function 'tuned-spinner-mode-line-label)
+                 (lambda (label) (push (list 'label label) events)))
+                ((symbol-function 'tuned-spinner-mode-line-stop)
+                 (lambda (&rest _) (push '(stop) events))))
+        (tuned-lean-lens)
+        (should (equal events '((start "Lean reading"))))
+        ;; A second job of the buffer: still one loader.
+        (tuned-lean--job-begin (current-buffer) 'table "Lean docs")
+        (should (equal (car events) '(label "Lean docs")))
+        (tuned-lean-lens-tests--finish (car runs))
+        ;; The read is over, the table is still being written.
+        (should-not (member '(stop) events))
+        (tuned-lean--job-end (current-buffer) 'table)
+        (should (equal (car events) '(stop)))
+        (should-not tuned-lean--jobs)
+        ;; A failed read ends it too.
+        (tuned-lean-lens-close)
+        (setq events nil
+              tuned-lean-lens--state nil)
+        (tuned-lean-lens)
+        (should (equal events '((start "Lean reading"))))
+        (tuned-lean-lens-tests--finish (car runs) "" 1)
+        (should (equal (car events) '(stop)))))))
+
+(ert-deftest tuned-lean-lens-window-moves-while-lean-reads ()
+  "The loader is drawn on the top line of the window while a read goes on."
+  (tuned-lean-lens-tests--with runs
+    (let ((tuned-lean-lens-auto nil) (tuned-lean--jobs nil) also)
+      (cl-letf (((symbol-function 'tuned-spinner-mode-line-start)
+                 (lambda (_label &rest args) (setq also (plist-get args :also))))
+                ((symbol-function 'tuned-spinner-mode-line-stop) #'ignore))
+        (tuned-lean-lens)
+        (should (eq also #'tuned-lean-lens--animate))
+        (funcall also "[/]")
+        (with-current-buffer tuned-lean-lens--buffer
+          (should (string-match-p "\\[/\\] Lean is reading"
+                                  (overlay-get tuned-lean-lens--frame 'display))))
+        (funcall also "[-]")
+        (with-current-buffer tuned-lean-lens--buffer
+          (let ((text (overlay-get tuned-lean-lens--frame 'display)))
+            (should (string-match-p "\\[-\\]" text))
+            ;; The frame is drawn in the hue, on the green of the line.
+            (should (plist-get (car (get-text-property 0 'face text))
+                               :foreground))
+            (should (memq 'tuned-lean-lens-line
+                          (get-text-property 0 'face text)))
+            (should (eq (overlay-get tuned-lean-lens--frame 'face)
+                        'tuned-lean-lens-line))))
+        ;; The read ends: the words go, and a late frame draws nothing.
+        (tuned-lean-lens-tests--finish (car runs))
+        (funcall also "[|]")
+        (with-current-buffer tuned-lean-lens--buffer
+          (should-not tuned-lean-lens--frame))
+        (funcall also nil)))))
 
 (ert-deftest tuned-lean-lens-says-why-lean-failed ()
   (tuned-lean-lens-tests--with runs

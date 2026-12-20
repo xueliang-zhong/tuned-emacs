@@ -94,6 +94,75 @@ its macros: turn this off to read only the buffers where F8 was pressed."
     (run-with-idle-timer 1.5 nil #'tuned-lean-lens-auto-read
                          (current-buffer))))
 
+;;; The loader of the background jobs
+
+;; The window of F8 reads a file, `K' has the documentation table written
+;; and the index of the online manual fetched: each is a job of the buffer
+;; that asked, and the mode line of that buffer shows the loader of
+;; `tuned-spinner' while it has one.  lean/Tuned/LeanSpin.lean models the
+;; list of jobs and when the loader runs.
+
+(defvar tuned-lean--jobs nil
+  "The background jobs of Lean, newest first, each (BUFFER . KIND).")
+
+(defvar-local tuned-lean--spinning nil
+  "Non-nil while this buffer's mode-line loader runs for a job of Lean.")
+
+(defun tuned-lean--jobs-begin (jobs job)
+  "Return JOBS with JOB begun, once.  Modelled by `Tuned.LeanSpin.begin'."
+  (cons job (remove job jobs)))
+
+(defun tuned-lean--jobs-finish (jobs job)
+  "Return JOBS without JOB.  Modelled by `Tuned.LeanSpin.finish'."
+  (remove job jobs))
+
+(defun tuned-lean--spinning-among (busy requested)
+  "Return those of the buffers REQUESTED that are among those BUSY.
+Modelled by `Tuned.LeanSpin.spinningAmong'."
+  (seq-filter (lambda (buffer) (member buffer busy)) requested))
+
+(declare-function tuned-spinner-mode-line-start "tuned-spinner")
+(declare-function tuned-spinner-mode-line-label "tuned-spinner")
+(declare-function tuned-spinner-mode-line-stop "tuned-spinner")
+
+(defun tuned-lean--job-sync (buffer label &optional also)
+  "Make the loader of BUFFER run if it has a job, with LABEL, else stop it.
+ALSO is a function the loader calls with each frame it draws, to draw the
+same loader somewhere else."
+  (setq tuned-lean--jobs
+        (seq-filter (lambda (job) (buffer-live-p (car job))) tuned-lean--jobs))
+  (when (buffer-live-p buffer)
+    (let ((on (and (tuned-lean--spinning-among
+                    (mapcar #'car tuned-lean--jobs) (list buffer))
+                   t)))
+      (with-current-buffer buffer
+        (cond
+         ((and on (not tuned-lean--spinning))
+          (require 'tuned-spinner)
+          (setq tuned-lean--spinning t)
+          (apply #'tuned-spinner-mode-line-start (or label "Lean")
+                 (and also (list :also also))))
+         ((and on also)
+          (tuned-spinner-mode-line-start (or label "Lean") :also also))
+         ((and on label)
+          (tuned-spinner-mode-line-label label))
+         ((and (not on) tuned-lean--spinning)
+          (setq tuned-lean--spinning nil)
+          (tuned-spinner-mode-line-stop)))))))
+
+(defun tuned-lean--job-begin (buffer kind label &optional also)
+  "Note that BUFFER has a job of KIND, and show the loader with LABEL.
+ALSO is as for `tuned-lean--job-sync'."
+  (setq tuned-lean--jobs
+        (tuned-lean--jobs-begin tuned-lean--jobs (cons buffer kind)))
+  (tuned-lean--job-sync buffer label also))
+
+(defun tuned-lean--job-end (buffer kind)
+  "Note that the job of KIND of BUFFER is over; stop the loader if it was last."
+  (setq tuned-lean--jobs
+        (tuned-lean--jobs-finish tuned-lean--jobs (cons buffer kind)))
+  (tuned-lean--job-sync buffer nil))
+
 (defun tuned-lean--prefetch-later ()
   "Write the documentation table of this file's toolchain when idle."
   (when (and tuned-lean-doc-prefetch
@@ -101,7 +170,8 @@ its macros: turn this off to read only the buffers where F8 was pressed."
              (not noninteractive)
              (not (file-remote-p buffer-file-name)))
     (run-with-idle-timer 1 nil #'tuned-lean-doc-prefetch
-                         (file-name-directory buffer-file-name))))
+                         (file-name-directory buffer-file-name)
+                         (current-buffer))))
 
 (defconst tuned-lean--keywords
   '("abbrev" "admit" "attribute" "axiom" "by" "calc" "catch" "class"

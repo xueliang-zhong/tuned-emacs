@@ -48,6 +48,7 @@ import Tuned.LeanHighlight
 import Tuned.MarkdownMath
 import Tuned.LeanJump
 import Tuned.LeanLens
+import Tuned.LeanSpin
 import Tuned.InputMethod
 
 /-!
@@ -1649,6 +1650,28 @@ def renderLensAuto (line : String) : String :=
     s!"{if Tuned.LeanLens.startsOnVisit (bit auto) (bit state) then 1 else 0};{if Tuned.LeanLens.rerunsOnSave (bit auto) (bit window) (bit state) then 1 else 0}"
   | _ => "?"
 
+/-- Events `b<buffer>:<kind>` and `f<buffer>:<kind>`; after each, which of
+the buffers 1 to 3 have their loader on. -/
+def renderLeanSpin (line : String) : String :=
+  let events := (line.splitOn " ").filterMap fun w =>
+    match (w.drop 1).toString.splitOn ":" with
+    | [b, k] => (b.toNat?).bind fun b => (k.toNat?).map fun k => (w.startsWith "b", (b, k))
+    | _ => none
+  let step (acc : List (Nat × Nat) × List String) (e : Bool × (Nat × Nat)) :=
+    let jobs := if e.1 then Tuned.LeanSpin.begin acc.1 e.2
+      else Tuned.LeanSpin.finish acc.1 e.2
+    let on := [1, 2, 3].map fun b => if Tuned.LeanSpin.spinning jobs b then "1" else "0"
+    (jobs, "".intercalate on :: acc.2)
+  "=" ++ "/".intercalate (events.foldl step ([], [])).2.reverse
+
+def renderLensStatement (line : String) : String :=
+  match line.splitOn ";" with
+  | [a, b, c, d] =>
+    let bit (s : String) := s == "1"
+    if Tuned.LeanLens.statementShown (bit a) (bit b) (bit c) (bit d)
+    then "1" else "0"
+  | _ => "?"
+
 def renderLensMix (line : String) : String :=
   match lensNums line with
   | [bg, tint, p] => toString (Tuned.LeanLens.mix bg tint p)
@@ -1791,6 +1814,9 @@ def main (args : List String) : IO Unit := do
   | "lenscloses" => runLines text fun line => IO.println (renderLensCloses line)
   | "lensmark" => runLines text fun line => IO.println (renderLensMark line)
   | "lensauto" => runLines text fun line => IO.println (renderLensAuto line)
+  | "leanspin" => runLines text fun line => IO.println (renderLeanSpin line)
+  | "lensstatement" =>
+      runLines text fun line => IO.println (renderLensStatement line)
   | "lensmix" => runLines text fun line => IO.println (renderLensMix line)
   | "lensfresh" => runLines text fun line => IO.println (renderLensFresh line)
   | "lensstep" => runLines text fun line => IO.println (renderLensStep line)

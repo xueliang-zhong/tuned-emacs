@@ -390,15 +390,18 @@ The result is a hash table from a kind to its place."
         (browse-url (car opened))))))
 
 (defun tuned-lean-doc--fetch (release)
-  "Download the index of the manual of RELEASE."
+  "Download the index of the manual of RELEASE.
+The buffer that asked shows the loader until it arrives."
   (make-directory tuned-lean-doc-directory t)
   (let ((curl (executable-find "curl"))
+        (requester (current-buffer))
         (partial (make-temp-file
                   (expand-file-name "partial" tuned-lean-doc-directory))))
     (if (not curl)
         (progn (delete-file partial)
                (tuned-lean-doc--web-dispatch (list 'failed release)))
       (message "Downloading the index of the Lean manual...")
+      (prog1
       (tuned-async-run
        :name "tuned-lean-manual"
        :command (list curl "-fsSL" "-o" partial
@@ -407,6 +410,7 @@ The result is a hash table from a kind to its place."
        :timeout 60
        :on-done
        (lambda (output code)
+         (tuned-lean--job-end requester 'manual)
          (let ((places (and (eql code 0)
                             (tuned-lean-doc--read-index partial))))
            (if (not places)
@@ -419,7 +423,8 @@ The result is a hash table from a kind to its place."
                  (rename-file partial file t)
                (delete-file partial))
              (puthash release places tuned-lean-doc--manuals)
-             (tuned-lean-doc--web-dispatch (list 'arrived release)))))))))
+             (tuned-lean-doc--web-dispatch (list 'arrived release))))))
+        (tuned-lean--job-begin requester 'manual "Lean manual")))))
 
 (defun tuned-lean-doc--load-kept (release)
   "Read the index of the manual of RELEASE kept from an earlier session."
@@ -856,8 +861,10 @@ The time of its `lean' program is part of it, so that a channel such as
   "Write the table of VERSION with PROGRAM, run in DIRECTORY."
   (make-directory tuned-lean-doc-directory t)
   (let ((file (tuned-lean-doc--file version))
+        (requester (current-buffer))
         (partial (make-temp-file
                   (expand-file-name "partial" tuned-lean-doc-directory))))
+    (prog1
     (tuned-async-run
      :name "tuned-lean-doc"
      :command (list program "--run" tuned-lean-doc--script partial)
@@ -866,6 +873,7 @@ The time of its `lean' program is part of it, so that a channel such as
      :timeout tuned-lean-doc-timeout
      :on-done
      (lambda (output code)
+       (tuned-lean--job-end requester 'table)
        (if (and (eql code 0)
                 (> (or (file-attribute-size (file-attributes partial)) 0) 0))
            (let ((old (plist-get tuned-lean-doc--state :waiting)))
@@ -880,7 +888,8 @@ The time of its `lean' program is part of it, so that a channel such as
            (tuned-lean-doc--dispatch (list 'failed version))
            (when (equal (car waiting) version)
              (message "Lean documentation table failed (%s): %s"
-                      code (string-trim output)))))))))
+                      code (string-trim output)))))))
+      (tuned-lean--job-begin requester 'table "Lean docs"))))
 
 (defun tuned-lean-doc--press (version query program directory)
   "Answer `K' on QUERY for the toolchain VERSION.
@@ -999,9 +1008,12 @@ elan override or $ELAN_TOOLCHAIN, or with a toolchain not installed."
   (expand-file-name (concat "bin/lean" (car exec-suffixes)) prefix))
 
 ;;;###autoload
-(defun tuned-lean-doc-prefetch (directory)
+(defun tuned-lean-doc-prefetch (directory &optional buffer)
   "Write the table of the toolchain of DIRECTORY, unless there is one.
-Nothing is shown.  Each toolchain is tried once in a session."
+Nothing is shown but the loader in the mode line of BUFFER, the Lean buffer
+that asked.  Each toolchain is tried once in a session."
+  (save-current-buffer
+  (when (buffer-live-p buffer) (set-buffer buffer))
   (when (file-directory-p directory)
     (when-let* ((prefix (tuned-lean-doc--installed-prefix directory)))
       (let ((version (tuned-lean-doc--version prefix))
@@ -1017,7 +1029,7 @@ Nothing is shown.  Each toolchain is tried once in a session."
                version (tuned-lean-doc--lean prefix) directory)
             (error
              (tuned-lean-doc--dispatch (list 'failed version))
-             (signal (car err) (cdr err)))))))))
+             (signal (car err) (cdr err))))))))))
 
 ;;;###autoload
 (defun tuned-lean-doc ()

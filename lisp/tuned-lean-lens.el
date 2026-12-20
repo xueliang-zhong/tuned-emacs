@@ -315,14 +315,28 @@ The widest one, with the axioms of all those around LINE, as a `where'
 function lies inside the one it helps."
   (when-let* ((around (seq-filter (lambda (d) (<= (nth 0 d) line (nth 2 d)))
                                   decls)))
+    ;; The widest; of those as wide, the one whose name is shortest, the
+    ;; type itself and not what Lean makes of it, `casesOn' and its like.
     (let ((widest (tuned-lean-lens--best
                    (lambda (d best)
-                     (> (- (nth 2 d) (nth 0 d)) (- (nth 2 best) (nth 0 best))))
+                     (let ((a (- (nth 2 d) (nth 0 d)))
+                           (b (- (nth 2 best) (nth 0 best))))
+                       (or (> a b)
+                           (and (= a b)
+                                (< (length (nth 4 d)) (length (nth 4 best)))))))
                    around)))
       (append (seq-take widest 6)
               (list (delete-dups
                      (mapcan (lambda (d) (copy-sequence (nth 6 d)))
-                             around)))))))
+                             around))
+                    (nth 7 widest))))))
+
+(defun tuned-lean-lens--statement-shown (has-tactic has-macro has-decl readable)
+  "Return non-nil when the statement of the declaration is to be shown.
+That is when there is a declaration, neither a tactic nor an expansion
+claims the cursor, and the text is as Lean read it.  Modelled by
+`Tuned.LeanLens.statementShown'."
+  (and (not has-tactic) (not has-macro) has-decl readable t))
 
 (defun tuned-lean-lens--closes (verdict decl tactic tactics after)
   "Return non-nil when TACTIC of TACTICS ends the proof of DECL.
@@ -431,7 +445,8 @@ what they have."
 
 (defun tuned-lean-lens--parse (text)
   "Return the table TEXT holds, or nil when it is not complete.
-The plist: :decls, each (L1 C1 L2 C2 NAME THEOREM AXIOMS); :tactics, each
+The plist: :decls, each (L1 C1 L2 C2 NAME THEOREM AXIOMS STATEMENT);
+:tactics, each
 \(L1 C1 L2 C2 BEFORE AFTER); :macros, each
 \(L1 C1 L2 C2 SOURCE STEPS...) with the texts to show; :errors, each
 \(L1 C1 L2 C2 MESSAGE)."
@@ -446,8 +461,10 @@ The plist: :decls, each (L1 C1 L2 C2 NAME THEOREM AXIOMS); :tactics, each
          (push (list written (list l1 c1 l2 c2) from to) macros))
         (`("e" ,l1 ,c1 ,l2 ,c2 ,message)
          (push (list l1 c1 l2 c2 message) errors))
-        (`("d" ,name ,theorem ,l1 ,c1 ,l2 ,c2 ,axioms)
-         (push (list l1 c1 l2 c2 name (eql theorem 1) axioms) decls))
+        (`("d" ,name ,theorem ,l1 ,c1 ,l2 ,c2 ,axioms . ,statement)
+         (push (list l1 c1 l2 c2 name (eql theorem 1) axioms
+                     (or (car statement) ""))
+               decls))
         (`("end") (setq complete t))))
     (when complete
       (list :tactics (nreverse tactics)
@@ -597,6 +614,21 @@ Nothing for a proved one: the words where its proof ends say that."
       (put-text-property 0 (length shown) 'wrap-prefix "      " shown)
       (concat (tuned-lean-lens--section 'tuned-lean-lens-line shown) "\n"))))
 
+(defun tuned-lean-lens--statement-text (decl line)
+  "Return the section that says what DECL says, its hypotheses and claim.
+LINE is where the cursor is.  A theorem says what is to be proved, as the
+`by' of its proof does, and the title is the same; another declaration says
+its signature."
+  (let ((lines (tuned-lean-lens--goal-lines (or (nth 7 decl) ""))))
+    (if (equal lines '(""))
+        ""
+      (tuned-lean-lens--section
+       'tuned-lean-lens-before
+       (concat (tuned-lean-lens--title
+                (format "%s (line %d)" (if (nth 5 decl) "To prove" "Signature")
+                        line))
+               (tuned-lean-lens--block (tuned-lean-lens--colored lines)))))))
+
 (defun tuned-lean-lens--errors-text (errors)
   "Return the section of ERRORS."
   (if (not errors)
@@ -695,19 +727,36 @@ gives the text of that line, to show the one spoken about."
                              (plist-get table :macros))))
          (picked (tuned-lean-lens--pick-now place blank floor dirty
                                             (plist-get table :tactics)))
+         (end (tuned-lean-lens--end-text picked dirty errors table))
+         (decl (tuned-lean-lens--declaration (car place)
+                                             (plist-get table :decls)))
+         (statement
+          (if (tuned-lean-lens--statement-shown
+               (and picked t) (and macro t) (and decl t)
+               ;; It depends on the whole head of the declaration, so on any
+               ;; change inside it.
+               (and decl (tuned-lean-lens--past
+                          dirty (tuned-lean-lens--span-stop decl))))
+              (tuned-lean-lens--statement-text decl (car place))
+            ""))
          (body (concat (tuned-lean-lens--errors-text here)
                        (tuned-lean-lens--macro-text macro)
                        (tuned-lean-lens--tactic-text
-                        picked dirty errors (plist-get table :tactics))))
-         (end (tuned-lean-lens--end-text picked dirty errors table)))
+                        picked dirty errors (plist-get table :tactics))
+                       statement)))
     (concat
      ;; A tactic not yet read by Lean has no line to name.
-     (if (and picked source
-              (not (eq (tuned-lean-lens--after dirty errors (cdr picked))
-                       'unread)))
-         (tuned-lean-lens--line-text
-          (cdr picked) (funcall source (nth 0 (cdr picked))))
-       "")
+     (cond
+      ((and picked source
+            (not (eq (tuned-lean-lens--after dirty errors (cdr picked))
+                     'unread)))
+       (tuned-lean-lens--line-text
+        (cdr picked) (funcall source (nth 0 (cdr picked)))))
+      ;; The statement is of the line the cursor is on, no tactic marked.
+      ((and source (not (equal statement "")))
+       (tuned-lean-lens--line-text
+        (list (car place) 0 (car place) 0) (funcall source (car place))))
+      (t ""))
      (tuned-lean-lens--verdict-text
       (tuned-lean-lens--declaration (car place) (plist-get table :decls))
       dirty errors)
@@ -937,12 +986,59 @@ In a Lake project Lean runs through `lake env', which finds its imports."
   (let ((data (and (eql code 0) (tuned-lean-lens--read file)))
         (current (eql gen (car (plist-get tuned-lean-lens--state :run)))))
     (when current
+      (tuned-lean--job-end (current-buffer) 'read)
       (setq tuned-lean-lens--failure
             (cond (data nil)
                   ((eql code tuned-async-timeout-code)
                    (format "Stopped after %s seconds." tuned-lean-lens-timeout))
                   (t (string-trim output))))
       (tuned-lean-lens--dispatch (list 'done gen data)))))
+
+(defvar-local tuned-lean-lens--frame nil
+  "In the window's buffer: the overlay that draws the loader on its first line.")
+
+(defun tuned-lean-lens--reading-p (state)
+  "Return non-nil while STATE has a read going on.
+The loader is drawn in the window exactly then.  Modelled by
+`Tuned.LeanLens.reading'."
+  (and (plist-get state :run) t))
+
+(defun tuned-lean-lens--animate (frame)
+  "Draw the loader FRAME in the window, in place of the words on its top line.
+The loader of the source buffer, the current one, calls this with each frame
+and with nil when it ends.  Only the first line is touched, so the goals
+shown are not drawn again at every frame."
+  (let ((source (current-buffer))
+        (lens (get-buffer tuned-lean-lens--buffer)))
+    (when lens
+      (with-current-buffer lens
+        (when (overlayp tuned-lean-lens--frame)
+          (delete-overlay tuned-lean-lens--frame)
+          (setq tuned-lean-lens--frame nil))
+        (when (and frame
+                   (eq tuned-lean-lens--source source)
+                   (tuned-lean-lens--reading-p
+                    (buffer-local-value 'tuned-lean-lens--state source))
+                   (save-excursion
+                     (goto-char (point-min))
+                     (looking-at-p "Lean is reading the file")))
+          (setq tuned-lean-lens--frame
+                (make-overlay (point-min)
+                              (save-excursion (goto-char (point-min))
+                                              (line-end-position))))
+          ;; The green of the goals, on the whole line: the frame stands out
+          ;; in it, and the words are plain.
+          (let ((hue (or (nth 1 (assq 'tuned-lean-lens-line
+                                      tuned-lean-lens-tints))
+                         "#2ac3a0")))
+            (overlay-put tuned-lean-lens--frame 'face 'tuned-lean-lens-line)
+            (overlay-put
+             tuned-lean-lens--frame 'display
+             (concat (propertize frame 'face
+                                 (list (list :foreground hue :weight 'bold)
+                                       'tuned-lean-lens-line))
+                     (propertize " Lean is reading the file..."
+                                 'face 'tuned-lean-lens-line)))))))))
 
 (defun tuned-lean-lens--start ()
   "Have Lean read the current buffer."
@@ -969,6 +1065,8 @@ In a Lake project Lean runs through `lake env', which finds its imports."
                     (tuned-lean-lens--finish gen text code output)
                     (tuned-lean-lens--redraw buffer)))))
             (setq started t)
+            (tuned-lean--job-begin buffer 'read "Lean reading"
+                                   #'tuned-lean-lens--animate)
             (tuned-async-finally
              process (lambda (_)
                        (ignore-errors (delete-file input))
@@ -1060,6 +1158,7 @@ The first use in a buffer has Lean elaborate it, which runs its code."
         ;; A read the option asked for goes on; one F8 asked for stops.
         (unless tuned-lean-lens-auto
           (tuned-async-cancel 'tuned-lean-lens)
+          (tuned-lean--job-end (current-buffer) 'read)
           (setq tuned-lean-lens--state
                 (plist-put tuned-lean-lens--state :run nil)))
         (tuned-lean-lens-close))

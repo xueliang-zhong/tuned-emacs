@@ -449,9 +449,10 @@ penultimate step during initialization." t)
 
 (autoload 'tuned-lean-doc-prefetch "tuned-lean-doc"
 "Write the table of the toolchain of DIRECTORY, unless there is one.
-Nothing is shown.  Each toolchain is tried once in a session.
+Nothing is shown but the loader in the mode line of BUFFER, the Lean buffer
+that asked.  Each toolchain is tried once in a session.
 
-(fn DIRECTORY)")
+(fn DIRECTORY &optional BUFFER)")
 (autoload 'tuned-lean-doc "tuned-lean-doc"
 "Show the documentation of the Lean syntax at point, in the background." t)
 (autoload 'tuned-lean-doc-hover-mode "tuned-lean-doc"

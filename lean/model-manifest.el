@@ -1161,7 +1161,7 @@
 	 "tuned-lean-lens--past" "tuned-lean-lens--meets"
 	 "tuned-lean-lens--tactic-text" "tuned-lean-lens--text")
 	:fingerprint
-	"be1b67b67838848776f8df577b4fdeadd54438e690dc46a4405b785dc49930f3")
+	"3bf0b95e95f111cbed4742bb50bdd0c80762cd8e16268d743f2db56f01e31c00")
  (:lisp "tuned-lean-lens--step" :lean "Tuned.LeanLens.step" :theorem
 	"Tuned.LeanLens.table_agrees" :spec
 	("Tuned.Spec.lens_table_agrees") :level "diff" :deps
@@ -1169,7 +1169,7 @@
 	 "tuned-lean-lens--changed" "tuned-lean-lens--place"
 	 "tuned-lean-lens--finish")
 	:fingerprint
-	"7c50a3daf5f54d336db5899f6f6c4f5b34e0845a0c62963128bc042723c6fefd")
+	"16b20c0129f3fe315a7d060b4264808dfc4451b30b4cfec37feaca6710201978")
  (:lisp "tuned-lean-lens--chain" :lean "Tuned.LeanLens.chain" :theorem
 	"Tuned.LeanLens.chain_connected" :spec
 	("Tuned.Spec.lens_chain_connected") :level "diff" :deps
@@ -1220,7 +1220,7 @@
 	 "tuned-lean-lens--verdict-text"
 	 "tuned-lean-lens--standard-axioms")
 	:fingerprint
-	"1048d1605da11eb74ef26dd54639eda8c027959670f1b136da896856b0a967b6")
+	"b67fe3bb2f6798118f41d077a52fb29444b605612a00e9e0ae9bc69d11180dbd")
  (:lisp "tuned-lean-lens--closes" :lean "Tuned.LeanLens.closes"
 	:theorem "Tuned.LeanLens.closes_sound" :spec
 	("Tuned.Spec.lens_closes_sound" "Tuned.Spec.lens_one_end")
@@ -1264,4 +1264,46 @@
 	:level "diff" :deps
 	("tuned-lean-lens--reruns-on-save" "tuned-lean-lens--saved")
 	:fingerprint
-	"7f952dd8127ccffd343480f63ee7a4b82f24ca3340f6aebadb0b57fd475bb926"))
+	"7f952dd8127ccffd343480f63ee7a4b82f24ca3340f6aebadb0b57fd475bb926")
+ (:lisp "tuned-lean--jobs-begin" :lean "Tuned.LeanSpin.begin" :theorem
+	"Tuned.LeanSpin.begin_spins" :spec
+	("Tuned.Spec.lean_spin_begin_spins"
+	 "Tuned.Spec.lean_spin_begin_idempotent"
+	 "Tuned.Spec.lean_spin_begin_other_buffer")
+	:level "diff" :deps
+	("tuned-lean--jobs-begin" "tuned-lean--job-begin"
+	 "tuned-lean--job-sync")
+	:fingerprint
+	"565ad4e6bd4202ede411cb50b28135e4c8ba917ea080052d0c181a0e8936bc28")
+ (:lisp "tuned-lean--jobs-finish" :lean "Tuned.LeanSpin.finish"
+	:theorem "Tuned.LeanSpin.finish_stops_the_last" :spec
+	("Tuned.Spec.lean_spin_finish_stops_the_last"
+	 "Tuned.Spec.lean_spin_finish_keeps_the_others"
+	 "Tuned.Spec.lean_spin_finish_other_buffer")
+	:level "diff" :deps
+	("tuned-lean--jobs-finish" "tuned-lean--job-end") :fingerprint
+	"68cccd6de3cfd8081fa9393797ebe5dfa26438015006971540ceceb87237faa9")
+ (:lisp "tuned-lean--spinning-among" :lean
+	"Tuned.LeanSpin.spinningAmong" :theorem
+	"Tuned.LeanSpin.idle_does_not_spin" :spec
+	("Tuned.Spec.lean_spin_idle_does_not_spin") :level "diff"
+	:deps ("tuned-lean--spinning-among") :fingerprint
+	"07682912abbf94086de867510fb2e662b9de1a3271f4e7207a8e7a6a14d410c4")
+ (:lisp "tuned-lean-lens--reading-p" :lean "Tuned.LeanLens.reading"
+	:theorem "Tuned.LeanLens.start_reads" :spec
+	("Tuned.Spec.lens_start_reads" "Tuned.Spec.lens_done_stops"
+	 "Tuned.Spec.lens_edit_keeps_reading")
+	:level "spec" :deps
+	("tuned-lean-lens--reading-p" "tuned-lean-lens--animate")
+	:fingerprint
+	"00a198e91d5e916bac8599cb478cb65e89562f195bb496f6f3c1b8f3f6cf29e7")
+ (:lisp "tuned-lean-lens--statement-shown" :lean
+	"Tuned.LeanLens.statementShown" :theorem
+	"Tuned.LeanLens.statement_only_when_nothing_else" :spec
+	("Tuned.Spec.lens_statement_only_when_nothing_else"
+	 "Tuned.Spec.lens_statement_when_nothing_else")
+	:level "diff" :deps
+	("tuned-lean-lens--statement-shown"
+	 "tuned-lean-lens--statement-text")
+	:fingerprint
+	"de403e9bb43d6720a2c12d42c4a470b065245beada0ee6369a6805ec5ffa7eab"))

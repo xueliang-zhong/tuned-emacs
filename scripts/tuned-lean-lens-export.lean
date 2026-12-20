@@ -6,9 +6,11 @@
 --   ["m", WRITTEN, L1, C1, L2, C2, FROM, TO]    a macro expansion step;
 --                        WRITTEN is 1 when FROM is the text of the file
 --   ["e", L1, C1, L2, C2, TEXT]                 an error
---   ["d", NAME, THEOREM, L1, C1, L2, C2, AXIOMS]
---                        a declaration of the file and every axiom it rests
---                        on, through the lemmas it uses
+--   ["d", NAME, THEOREM, L1, C1, L2, C2, AXIOMS, STATEMENT]
+--                        a declaration of the file, every axiom it rests on
+--                        through the lemmas it uses, and what it says: its
+--                        binders as hypotheses over a line `⊢` and its
+--                        conclusion, as the goal of a proof of it
 --   ["end"]                                     the table is complete
 import Lean
 open Lean Elab
@@ -39,6 +41,21 @@ def show' (ctx : ContextInfo) (lctx : LocalContext) (stx : Syntax) :
     return (fmt.pretty 70).replace "✝" ""
   catch _ => return (toString stx.prettyPrint).replace "✝" ""
 
+/-- The syntax kinds that only group tactics.  Nobody looks at their goals. -/
+def groups : List String :=
+  ["null", "Lean.Parser.Tactic.tacticSeq", "Lean.Parser.Tactic.tacticSeq1Indented",
+   "Lean.Parser.Tactic.tacticSeqBracketed"]
+
+/-- Whether `stx` begins with a name of Lean's internals, as `binop%`.  What
+the window makes of such an expansion is nothing, so it is not written. -/
+def internalHead (stx : Syntax) : Bool :=
+  match stx.find? (·.isAtom) with
+  | some (.atom _ v) =>
+    match v.toList.reverse with
+    | '%' :: c :: _ => c.isAlpha || c == '_'
+    | _ => false
+  | _ => false
+
 partial def walk (map : FileMap) (rows : Rows) (ctx? : Option ContextInfo) :
     InfoTree → IO Unit
   | .context c t => walk map rows (c.mergeIntoOuter? ctx?) t
@@ -55,11 +72,14 @@ partial def walk (map : FileMap) (rows : Rows) (ctx? : Option ContextInfo) :
               pure (String.Pos.Raw.extract map.source start
                 (stx.getTailPos?.getD start))
             else show' ctx m.lctx m.stx
-          push rows ([("m" : Json), (flag : Json)] ++ at' ++
-            [(from' : Json),
-              (← show' ctx m.lctx m.output : Json)])
+          -- A quotation only expands to the code that builds its syntax, and
+          -- a plain operator only to `binop%` and its like.
+          unless written stx && (from'.startsWith "`(" || internalHead m.output) do
+            push rows ([("m" : Json), (flag : Json)] ++ at' ++
+              [(from' : Json),
+                (← show' ctx m.lctx m.output : Json)])
         | .ofTacticInfo t =>
-          if written stx && !stx.isAtom then
+          if written stx && !stx.isAtom && !groups.contains stx.getKind.toString then
             let before ← { ctx with mctx := t.mctxBefore }.ppGoals t.goalsBefore
             let after ← { ctx with mctx := t.mctxAfter }.ppGoals t.goalsAfter
             push rows ([("t" : Json), (stx.getKind.toString : Json)] ++ at' ++
@@ -98,9 +118,16 @@ unsafe def main (args : List String) : IO Unit := do
       let a := ranges.range.pos
       let b := ranges.range.endPos
       let theorem' : Nat := if info matches .thmInfo _ then 1 else 0
+      let statement ← try
+          let fmt ← (Meta.forallTelescope info.type fun _ concl => do
+            let goal ← Meta.mkFreshExprSyntheticOpaqueMVar concl
+            Meta.ppGoal goal.mvarId!).run'
+          pure fmt.pretty
+        catch _ => pure ""
       let items : List Json := [("d" : Json), ((privateToUserName name).toString : Json),
         (theorem' : Json), (a.line : Json), (a.column : Json), (b.line : Json),
-        (b.column : Json), Json.arr (axioms.map fun x => (x.toString : Json))]
+        (b.column : Json), Json.arr (axioms.map fun x => (x.toString : Json)),
+        (statement : Json)]
       push rows items
       return axioms
     discard <| (core.run' { fileName := input, fileMap := map } { env }).toIO'
