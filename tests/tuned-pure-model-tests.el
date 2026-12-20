@@ -798,6 +798,22 @@ The menu starts on the line after the first, at the first line's width."
     (setq expected (nreverse expected))
     (tuned-pure-model--compare "binary" cases expected)))
 
+(ert-deftest tuned-pure-model-dired-reveal-agrees ()
+  "The Lean reveal plan and `tuned-dired--reveal-plan' agree."
+  (tuned-pure-model--assert-source 'tuned-dired)
+  (let (cases expected)
+    (dolist (listed '(nil t))
+      (dolist (found '(nil t))
+        (dolist (center '(nil t))
+          (push (format "%d;%d;%d" (if listed 1 0) (if found 1 0)
+                        (if center 1 0))
+                cases)
+          (push (if-let* ((plan (tuned-dired--reveal-plan listed found center)))
+                    (symbol-name plan)
+                  "-")
+                expected))))
+    (tuned-pure-model--compare "reveal" cases expected)))
+
 ;;; Git blame: padding and the porcelain parser
 
 (ert-deftest tuned-pure-model-gblame-pad-agrees ()

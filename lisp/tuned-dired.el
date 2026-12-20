@@ -170,6 +170,9 @@ can be listed in process.")
   "File to put point on when the next new listing arrives, or nil.
 It is the folder just left, after going up.")
 
+(defvar-local tuned-dired--focus-center nil
+  "Non-nil means center the line of `tuned-dired--focus' once it arrives.")
+
 (defun tuned-dired--directory ()
   "Return this buffer's directory as a directory name."
   (file-name-as-directory (expand-file-name default-directory)))
@@ -243,6 +246,12 @@ folders small enough that the work stays cheap."
     (dired-build-subdir-alist)
     (set-buffer-modified-p nil)))
 
+(defun tuned-dired--center-line ()
+  "Center point's line in every window that shows this buffer."
+  (dolist (window (get-buffer-window-list (current-buffer) nil t))
+    (with-selected-window window
+      (recenter))))
+
 (defun tuned-dired--goto-first ()
   "Put point on the entry a new listing should start at.
 That is `tuned-dired--focus' when it is listed, else the first entry that is
@@ -259,9 +268,13 @@ not \".\" or \"..\", else the first entry there is."
         (forward-line 1))
       (goto-char (or found first (point-min)))
       (dired-move-to-filename)))
-  (setq tuned-dired--focus nil)
-  (dolist (window (get-buffer-window-list (current-buffer) nil t))
-    (set-window-point window (point))))
+  (let ((center tuned-dired--focus-center))
+    (setq tuned-dired--focus nil
+          tuned-dired--focus-center nil)
+    (dolist (window (get-buffer-window-list (current-buffer) nil t))
+      (set-window-point window (point)))
+    (when center
+      (tuned-dired--center-line))))
 
 (defun tuned-dired--render-with (insert)
   "Replace this Dired buffer with a listing inserted by INSERT.
@@ -627,6 +640,44 @@ window and does not leave a trail of buffers behind."
   (interactive)
   (tuned-dired (or (and buffer-file-name (file-name-directory buffer-file-name))
                 default-directory)))
+
+(defun tuned-dired--reveal-plan (listed found center)
+  "Return how `tuned-dired-reveal' places point.
+LISTED: the listing is ready.  FOUND: the file is in the listing.  CENTER:
+scroll the line to the middle.  The result is `focus' or `focus-center'
+when the next render places point, `goto' or `goto-center' when the
+listing is ready and has the file, and nil otherwise."
+  (cond
+   ((not listed) (if center 'focus-center 'focus))
+   (found (if center 'goto-center 'goto))
+   (t nil)))
+
+(defun tuned-dired-reveal (file &optional center)
+  "Put point on FILE's line in this Dired buffer, and return non-nil.
+When the listing is not ready yet, its first render starts on FILE.  With
+CENTER, that line is scrolled to the middle of the window, as
+`evil-scroll-line-to-center' does."
+  (when file
+    (let* ((file (expand-file-name file))
+           (listed (> (buffer-size) 0))
+           (found (and listed (ignore-errors (dired-goto-file file))))
+           (plan (tuned-dired--reveal-plan listed found center)))
+      (pcase plan
+        ('focus
+         (setq tuned-dired--focus file
+               tuned-dired--focus-center nil)
+         t)
+        ('focus-center
+         (setq tuned-dired--focus file
+               tuned-dired--focus-center t)
+         t)
+        ((or 'goto 'goto-center)
+         (dolist (window (get-buffer-window-list (current-buffer) nil t))
+           (set-window-point window (point)))
+         (when (eq plan 'goto-center)
+           (tuned-dired--center-line))
+         t)
+        (_ nil)))))
 
 ;;;###autoload
 (defun tuned-dired-up-directory ()

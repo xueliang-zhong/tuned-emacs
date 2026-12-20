@@ -7,6 +7,7 @@ import Tuned.WrapIndex
 import Tuned.CompletionWindow
 import Tuned.OverlayMenu
 import Tuned.DiredBinary
+import Tuned.DiredReveal
 import Tuned.StartupRecent
 import Tuned.TermSession
 import Tuned.TmuxNav
@@ -350,6 +351,19 @@ def renderOpen (line : String) : String :=
       | .show w => s!"show {ws.idxOf w}"
       | .beside w => s!"beside {ws.idxOf w}"
       | .besideRoot => "root"
+  | _ => "?"
+
+/-- `LISTED;FOUND;CENTER`, each `0` or `1`; where reveal puts point. -/
+def renderReveal (line : String) : String :=
+  match line.splitOn ";" with
+  | [listed, found, center] =>
+      let bit (s : String) := s == "1"
+      match Tuned.DiredReveal.plan (bit listed) (bit found) (bit center) with
+      | some .focus => "focus"
+      | some .focusCenter => "focus-center"
+      | some .goto => "goto"
+      | some .gotoCenter => "goto-center"
+      | none => "-"
   | _ => "?"
 
 def parseSrc (text : String) : Option Tuned.PanelAdopt.Src :=
@@ -1938,6 +1952,7 @@ def main (args : List String) : IO Unit := do
   | "gitlabel" => runLines text fun line => IO.println (renderGitLabel line)
   | "panelfill" => runLines text fun line => IO.println (renderPanelFill line)
   | "open" => runLines text fun line => IO.println (renderOpen line)
+  | "reveal" => runLines text fun line => IO.println (renderReveal line)
   | "adopt" => runLines text fun line => IO.println (renderAdopt line)
   | "left" => runLines text fun line => IO.println (renderLeft line)
   | "qf" => runLines text fun line => IO.println (renderQf line)

@@ -14,6 +14,7 @@ import Tuned.AsyncQueue
 import Tuned.InputMethod
 import Tuned.TextWidth
 import Tuned.DiredBinary
+import Tuned.DiredReveal
 import Tuned.IvyOrderless
 import Tuned.WrapIndex
 import Tuned.CompletionWindow
@@ -2284,5 +2285,39 @@ theorem lens_fresh_iff (before after : List String) (i : Nat)
     (fresh before after)[i]'(by simpa [fresh_length] using h) = true ↔
       after[i] ∉ before :=
   Tuned.LeanLens.fresh_iff before after i h
+
+open Tuned.DiredReveal in
+theorem reveal_unlisted_focuses (found center : Bool) :
+    plan false found center = some (if center then .focusCenter else .focus) :=
+  Tuned.DiredReveal.unlisted_focuses found center
+
+open Tuned.DiredReveal in
+theorem reveal_listed_found_gotos (center : Bool) :
+    plan true true center = some (if center then .gotoCenter else .goto) :=
+  Tuned.DiredReveal.listed_found_gotos center
+
+open Tuned.DiredReveal in
+theorem reveal_listed_missing_leaves_point (center : Bool) :
+    plan true false center = none :=
+  Tuned.DiredReveal.listed_missing_leaves_point center
+
+open Tuned.DiredReveal in
+theorem reveal_plan_sound (listed found center : Bool) (p : Plan)
+    (h : plan listed found center = some p) :
+    (listed = false ∧ (p = .focus ∨ p = .focusCenter) ∧
+      ((p = .focusCenter) ↔ center = true)) ∨
+    (listed = true ∧ found = true ∧ (p = .goto ∨ p = .gotoCenter) ∧
+      ((p = .gotoCenter) ↔ center = true)) :=
+  Tuned.DiredReveal.plan_sound listed found center p h
+
+open Tuned.DiredReveal in
+theorem reveal_missing_never_acts (center : Bool) (p : Plan) :
+    plan true false center ≠ some p :=
+  Tuned.DiredReveal.missing_never_acts center p
+
+open Tuned.DiredReveal in
+theorem reveal_center_only_with_an_action (listed found : Bool) :
+    plan listed found true = none ↔ plan listed found false = none :=
+  Tuned.DiredReveal.center_only_with_an_action listed found
 
 end Tuned.Spec

@@ -165,7 +165,7 @@ Properties: M1 to M5, plus input order.
 
 ### Models outside the audited list
 
-`AsyncAttempts`, `DiredProbe`, `DoctorVersion`, `FetchJobs`, `OrgIndent`,
+`AsyncAttempts`, `DiredProbe`, `DiredReveal`, `DoctorVersion`, `FetchJobs`, `OrgIndent`,
 `OrgIndentRuns`, `RingBuffer`, `Spinner`, `SpinnerModeLine`, `SpinnerTiming`.
 
 ## 8. Order of work

@@ -876,6 +876,28 @@ The listing is left in the current buffer."
       (tuned-dired-tests--listing-with-icons 5)
       (should-not tuned-dired--icon-overlays))))
 
+(ert-deftest tuned-dired-reveal-puts-point-on-the-file ()
+  "Reveal finds an entry already listed, and starts a new listing on it."
+  (tuned-dired-test--with-folder dir
+    (let* ((file (expand-file-name "bin.dat" dir))
+           (buffer (tuned-dired-noselect dir)))
+      (unwind-protect
+          (with-current-buffer buffer
+            (should (tuned-dired-reveal file))
+            (should (equal (dired-get-filename 'no-dir t) "bin.dat"))
+            ;; On an empty buffer the next render starts on the file and
+            ;; keeps the request to center its line.
+            (let ((inhibit-read-only t))
+              (erase-buffer))
+            (should (tuned-dired-reveal file t))
+            (should (equal tuned-dired--focus file))
+            (should tuned-dired--focus-center)
+            (tuned-dired--render-in-process)
+            (should (equal (dired-get-filename 'no-dir t) "bin.dat"))
+            (should-not tuned-dired--focus)
+            (should-not tuned-dired--focus-center))
+        (kill-buffer buffer)))))
+
 (ert-deftest tuned-dired-new-listing-starts-on-an-entry ()
   "Point starts on a file, not the header, and going up lands on the folder."
   (let* ((root (file-name-as-directory (make-temp-file "tuned-dired-point-" t)))

@@ -590,7 +590,7 @@
 	 "xueliang-eshell-popup" "my-toggle-shell" "my-toggle-files"
 	 "my-toggle-tags" "my-toggle-git-status")
 	:fingerprint
-	"1e75f1dcd9041c7a705dd98b7793edb92d2bf1c6efd607894ef15aa5639b660c")
+	"1f47e93cba52aaf6e07afbb39871dbc123447cfc0113b43820fb0748028cb93c")
  (:lisp "xueliang-org-indent--around" :lean "Tuned.ModelineBusy.fixed"
 	:theorem "Tuned.ModelineBusy.fixed_honest" :spec
 	("Tuned.Spec.busy_disable_leaves_it_spinning"
@@ -1379,4 +1379,14 @@
 	:level "spec" :deps
 	("tuned-lean-lens--roles" "tuned-lean-lens--role-kind")
 	:fingerprint
-	"cc9e91e0e48a35e06bb25c6b456f04fee698e2450e560d98cf25d34c8271e885"))
+	"cc9e91e0e48a35e06bb25c6b456f04fee698e2450e560d98cf25d34c8271e885")
+ (:lisp "tuned-dired--reveal-plan" :lean "Tuned.DiredReveal.plan"
+	:theorem "Tuned.DiredReveal.unlisted_focuses" :spec
+	("Tuned.Spec.reveal_unlisted_focuses"
+	 "Tuned.Spec.reveal_listed_found_gotos"
+	 "Tuned.Spec.reveal_listed_missing_leaves_point"
+	 "Tuned.Spec.reveal_plan_sound"
+	 "Tuned.Spec.reveal_missing_never_acts"
+	 "Tuned.Spec.reveal_center_only_with_an_action")
+	:level "diff" :deps ("tuned-dired--reveal-plan") :fingerprint
+	"aa15777a81e873b16181a4903a6ba97f6c5d15ea268724db662b35b402206b3a"))

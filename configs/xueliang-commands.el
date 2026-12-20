@@ -33,6 +33,7 @@
 (declare-function eshell-bol "esh-mode")
 (declare-function tuned-dired "tuned-dired")
 (declare-function tuned-dired-noselect "tuned-dired")
+(declare-function tuned-dired-reveal "tuned-dired")
 (declare-function tuned-tagbar-toggle "tuned-tagbar")
 (declare-function tuned-git-status "tuned-git-status")
 (defvar tuned-tagbar-side)
@@ -236,49 +237,62 @@ window goes with the buffer, as `kill-buffer-and-window' does."
   "Return the sidebar width in columns, a fifth of the frame."
   (max 20 (round (* 0.2 (frame-width)))))
 
+(defun xueliang-dired--current-file ()
+  "Return the file the current buffer visits, or nil."
+  (and buffer-file-name (expand-file-name buffer-file-name)))
+
 (defun xueliang-dired-panel ()
   "Show the current file's directory in the panel's Dired.
 An open Dired tab is reused: it moves to the directory, so the panel keeps
-one Dired.  The line at point is highlighted."
-  (xueliang-cd-current-dir)
-  (let ((directory default-directory)
-        (dired (seq-find (lambda (buffer)
-                           (with-current-buffer buffer
-                             (derived-mode-p 'tuned-dired-mode)))
-                         (tuned-panel--buffers))))
-    ;; Select the open Dired, so `tuned-dired' moves it to the directory
-    ;; instead of opening another one.
-    (when dired
-      (tuned-panel-show dired t))
-    (tuned-dired directory)
-    (when-let* ((window (tuned-panel-window (tuned-panel--role-side 'dired))))
-      (with-current-buffer (window-buffer window)
-        (when (derived-mode-p 'dired-mode)
-          (hl-line-mode 1))))))
+one Dired.  Point is put on the current file's line, which is highlighted."
+  (let ((file (xueliang-dired--current-file)))
+    (xueliang-cd-current-dir)
+    (let ((directory default-directory)
+          (dired (seq-find (lambda (buffer)
+                             (with-current-buffer buffer
+                               (derived-mode-p 'tuned-dired-mode)))
+                           (tuned-panel--buffers))))
+      ;; Select the open Dired, so `tuned-dired' moves it to the directory
+      ;; instead of opening another one.
+      (when dired
+        (tuned-panel-show dired t))
+      (tuned-dired directory)
+      (when-let* ((window (tuned-panel-window (tuned-panel--role-side 'dired))))
+        (with-current-buffer (window-buffer window)
+          (when (derived-mode-p 'dired-mode)
+            (tuned-dired-reveal file t)
+            (hl-line-mode 1)))))))
 
 (defun xueliang-dired-show ()
   "Show Dired: a tab of the side panel, else a sidebar on the far left.
 Without the panel, the sidebar is its own window split off the frame root,
-so opening it never deletes, reuses or replaces another window."
+so opening it never deletes, reuses or replaces another window.  Point is
+put on the current file's line."
   (interactive)
-  (cond
-   ((bound-and-true-p tuned-panel-mode)
-    (xueliang-dired-panel))
-   ((xueliang-dired-sidebar--window)
-    ;; The sidebar was turned into something else; give it back to Dired.
-    (select-window (xueliang-dired-sidebar--window))
-    (tuned-dired default-directory)
-    (dired-hide-details-mode 1))
-   (t
-    (xueliang-cd-current-dir)
-    (let ((buffer (tuned-dired-noselect default-directory))
-          (window (split-window (frame-root-window)
-                                (- (xueliang-dired-sidebar--width)) 'left)))
-      (set-window-parameter window xueliang-dired-sidebar--parameter t)
-      (set-window-buffer window buffer)
-      (select-window window)
+  (let ((file (xueliang-dired--current-file)))
+    (cond
+     ((bound-and-true-p tuned-panel-mode)
+      (xueliang-dired-panel))
+     ((xueliang-dired-sidebar--window)
+      ;; The sidebar was turned into something else; give it back to Dired.
+      (select-window (xueliang-dired-sidebar--window))
+      (tuned-dired default-directory)
       (dired-hide-details-mode 1)
-      (hl-line-mode 1)))))
+      (when-let* ((window (xueliang-dired-sidebar--window)))
+        (with-current-buffer (window-buffer window)
+          (tuned-dired-reveal file t))))
+     (t
+      (xueliang-cd-current-dir)
+      (let ((buffer (tuned-dired-noselect default-directory))
+            (window (split-window (frame-root-window)
+                                  (- (xueliang-dired-sidebar--width)) 'left)))
+        (set-window-parameter window xueliang-dired-sidebar--parameter t)
+        (set-window-buffer window buffer)
+        (select-window window)
+        (dired-hide-details-mode 1)
+        (with-current-buffer buffer
+          (tuned-dired-reveal file t))
+        (hl-line-mode 1))))))
 
 (defun xueliang-dired-sidebar ()
   "Show or hide Dired; see `xueliang-dired-show' and `tuned-panel-toggle-tool'."
