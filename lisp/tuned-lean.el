@@ -50,6 +50,8 @@
 
 (autoload 'tuned-lean-doc "tuned-lean-doc" nil t)
 (autoload 'tuned-lean-lens "tuned-lean-lens" nil t)
+(autoload 'tuned-lean-lens-auto-read "tuned-lean-lens")
+(declare-function tuned-lean-doc-hover-dismiss "tuned-lean-doc")
 (autoload 'tuned-lean-doc-prefetch "tuned-lean-doc")
 (autoload 'tuned-lean-doc-hover-mode "tuned-lean-doc" nil t)
 (declare-function xref-make "xref")
@@ -74,6 +76,23 @@ first `K' does not wait."
 See `tuned-lean-doc-hover-mode'."
   :type 'boolean
   :group 'tuned-lean)
+
+(defcustom tuned-lean-lens-auto t
+  "Whether visiting a Lean file has Lean read it in the background.
+The table of `tuned-lean-lens' is then ready when F8 is pressed, and is
+read again after each save.  Reading a file runs it, its `#eval' lines and
+its macros: turn this off to read only the buffers where F8 was pressed."
+  :type 'boolean
+  :group 'tuned-lean)
+
+(defun tuned-lean--lens-later ()
+  "Have Lean read this file in the background when Emacs is idle."
+  (when (and tuned-lean-lens-auto
+             buffer-file-name
+             (not noninteractive)
+             (not (file-remote-p buffer-file-name)))
+    (run-with-idle-timer 1.5 nil #'tuned-lean-lens-auto-read
+                         (current-buffer))))
 
 (defun tuned-lean--prefetch-later ()
   "Write the documentation table of this file's toolchain when idle."
@@ -1148,6 +1167,7 @@ in the buffer or in another file of the project.
   (setq-local syntax-propertize-function tuned-lean--syntax-propertize)
   (setq-local evil-lookup-func #'tuned-lean-doc)
   (tuned-lean--prefetch-later)
+  (tuned-lean--lens-later)
   (when (and tuned-lean-doc-hover (not noninteractive))
     (tuned-lean-doc-hover-mode 1))
   (setq-local comment-start "--")
@@ -1164,7 +1184,19 @@ in the buffer or in another file of the project.
 ;; Over the global F8, in Lean buffers only.
 (keymap-set tuned-lean-mode-map "<f8>" #'tuned-lean-lens)
 
+(defun tuned-lean-escape ()
+  "Take the note under the cursor away, then do what ESC does.
+The note stays away while the cursor stays on its word."
+  (interactive)
+  (when (featurep 'tuned-lean-doc)
+    (tuned-lean-doc-hover-dismiss))
+  (if (fboundp 'evil-force-normal-state)
+      (call-interactively #'evil-force-normal-state)
+    (keyboard-quit)))
+
 (with-eval-after-load 'evil
+  (evil-define-key* '(normal motion insert visual) tuned-lean-mode-map
+    (kbd "<escape>") #'tuned-lean-escape)
   ;; A jump list entry, so that `C-o' comes back.
   (evil-set-command-property 'tuned-lean-jump-or-doc :jump t)
   (evil-define-key* '(normal motion) tuned-lean-mode-map

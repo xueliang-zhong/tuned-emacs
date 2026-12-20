@@ -864,7 +864,7 @@
 	 "tuned-lean-doc--hover-place-now"
 	 "tuned-lean-doc--hover-leave")
 	:fingerprint
-	"ed8b5ce8c083a7c1a6cd0157d4897211daf63dc8cc4e531f08db65c7732cbbd9")
+	"b014c054a453c773a98820aaecd905eb943fa689f26924185c1720d43e45d21c")
  (:lisp "tuned-elisp-doc--kind" :lean "Tuned.ElispDoc.choose" :theorem
 	"Tuned.ElispDoc.plain_never_function" :spec
 	("Tuned.Spec.elisp_doc_choose_sound"
@@ -1161,7 +1161,7 @@
 	 "tuned-lean-lens--past" "tuned-lean-lens--meets"
 	 "tuned-lean-lens--tactic-text" "tuned-lean-lens--text")
 	:fingerprint
-	"4889b1f01520eac7305af65f2a4964eaf57273dbfdafb364117d3cf38aebc3b0")
+	"be1b67b67838848776f8df577b4fdeadd54438e690dc46a4405b785dc49930f3")
  (:lisp "tuned-lean-lens--step" :lean "Tuned.LeanLens.step" :theorem
 	"Tuned.LeanLens.table_agrees" :spec
 	("Tuned.Spec.lens_table_agrees") :level "diff" :deps
@@ -1205,12 +1205,12 @@
 	("tuned-lean-lens--result" "tuned-lean-lens--block-p"
 	 "tuned-lean-lens--tactic-text")
 	:fingerprint
-	"4394ebc94665d7daf3060401d1ffd949d2d49b762e9a159007e892f3b77e2f11")
+	"ba7dfbc6b942999d03ca357acb583fe1b53edf416577f99adb703ed891ee8f26")
  (:lisp "tuned-lean-lens--mix" :lean "Tuned.LeanLens.mix" :theorem
 	"Tuned.LeanLens.mix_between" :spec
 	("Tuned.Spec.lens_mix_between") :level "diff" :deps
 	("tuned-lean-lens--mix" "tuned-lean-lens--paint") :fingerprint
-	"12ad713527e3e877439aeac6f8cc61615c42801b90eacc02777a6d6674aa0a8a")
+	"db40857028ee5bcc99008a799cb4868f9dba8d90902f8548742d2f7d7ce39e02")
  (:lisp "tuned-lean-lens--verdict" :lean "Tuned.LeanLens.verdict"
 	:theorem "Tuned.LeanLens.proved_sound" :spec
 	("Tuned.Spec.lens_proved_sound"
@@ -1228,4 +1228,40 @@
 	("tuned-lean-lens--closes" "tuned-lean-lens--end-text"
 	 "tuned-lean-lens--block-p" "tuned-lean-lens--short")
 	:fingerprint
-	"728230784499677624e21029a47db768f6ff5bc75bb746a771b2f78f0b2e26f5"))
+	"728230784499677624e21029a47db768f6ff5bc75bb746a771b2f78f0b2e26f5")
+ (:lisp "tuned-lean-lens--mark" :lean "Tuned.LeanLens.mark" :theorem
+	"Tuned.LeanLens.mark_within" :spec
+	("Tuned.Spec.lens_mark_within" "Tuned.Spec.lens_mark_exact")
+	:level "diff" :deps
+	("tuned-lean-lens--mark" "tuned-lean-lens--line-text")
+	:fingerprint
+	"475773bb2e615ee6bdfd154bab5d306ba1e9130b5f346355c9e590416ffe0bb5")
+ (:lisp "tuned-lean-doc--hover-mute" :lean "Tuned.LeanDocHover.mute"
+	:theorem "Tuned.LeanDocHover.mute_hides" :spec
+	("Tuned.Spec.lean_doc_hover_mute_hides"
+	 "Tuned.Spec.lean_doc_hover_mute_forgets"
+	 "Tuned.Spec.lean_doc_hover_mute_nowhere"
+	 "Tuned.Spec.lean_doc_hover_mute_shows_only_a_word")
+	:level "diff" :deps
+	("tuned-lean-doc--hover-mute" "tuned-lean-doc-hover-dismiss")
+	:fingerprint
+	"8aa0a885ec3e62bcca518c29d5dc33c9ba8bc472f6075b3f203704ee4f8f2cba")
+ (:lisp "tuned-lean-lens--starts-on-visit" :lean
+	"Tuned.LeanLens.startsOnVisit" :theorem
+	"Tuned.LeanLens.visit_reads_once" :spec
+	("Tuned.Spec.lens_visit_reads_once"
+	 "Tuned.Spec.lens_visit_then_no_more")
+	:level "diff" :deps
+	("tuned-lean-lens--starts-on-visit"
+	 "tuned-lean-lens-auto-read")
+	:fingerprint
+	"ef119dea0fe396a227a119d35741a8024222128a94c6991b15689f223eb3035d")
+ (:lisp "tuned-lean-lens--reruns-on-save" :lean
+	"Tuned.LeanLens.rerunsOnSave" :theorem
+	"Tuned.LeanLens.save_rereads_only_what_was_read" :spec
+	("Tuned.Spec.lens_save_rereads_only_what_was_read"
+	 "Tuned.Spec.lens_save_quiet_when_off_and_closed")
+	:level "diff" :deps
+	("tuned-lean-lens--reruns-on-save" "tuned-lean-lens--saved")
+	:fingerprint
+	"7f952dd8127ccffd343480f63ee7a4b82f24ca3340f6aebadb0b57fd475bb926"))

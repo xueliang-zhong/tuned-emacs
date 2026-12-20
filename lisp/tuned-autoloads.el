@@ -482,6 +482,11 @@ disabled.
 
 ;;; Generated autoloads from tuned-lean-lens.el
 
+(autoload 'tuned-lean-lens-auto-read "tuned-lean-lens"
+"Have Lean read BUFFER in the background, once, when the option is on.
+Nothing is shown; F8 finds the table ready.
+
+(fn BUFFER)")
 (autoload 'tuned-lean-lens "tuned-lean-lens"
 "Show or hide what Lean sees at the cursor.
 The first use in a buffer has Lean elaborate it, which runs its code." t)

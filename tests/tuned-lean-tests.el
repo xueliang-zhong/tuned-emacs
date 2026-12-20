@@ -513,5 +513,18 @@ theorem t : left = 0 := by
     (should (member "after" (tuned-lean-tests--imenu-names
                              (tuned-lean-imenu-create-index))))))
 
+(ert-deftest tuned-lean-escape-is-bound-in-lean-files ()
+  "ESC in a Lean buffer takes the note away first."
+  (should (commandp #'tuned-lean-escape))
+  (with-temp-buffer
+    (tuned-lean-mode)
+    (let ((dismissed nil))
+      (cl-letf (((symbol-function 'tuned-lean-doc-hover-dismiss)
+                 (lambda () (setq dismissed t)))
+                ((symbol-function 'evil-force-normal-state) #'ignore))
+        (provide 'tuned-lean-doc)
+        (tuned-lean-escape)
+        (should dismissed)))))
+
 (provide 'tuned-lean-tests)
 ;;; tuned-lean-tests.el ends here

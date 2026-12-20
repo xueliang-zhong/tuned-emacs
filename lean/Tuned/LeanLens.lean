@@ -40,6 +40,11 @@ choice of what to show, and when the table still speaks about the text.
 * E1 The end of a proof is announced only for a proved declaration, after a
   single step (not a `by`, which holds the steps) that leaves no goal and
   that no other tactic of it outlasts; so all such places end together.
+* H1 The part marked in the source line shown on top lies within the line,
+  and for a tactic written on that line it is exactly the tactic.
+* A1 Lean reads a buffer on its own only on a visit with the option on and
+  never twice; after a save it reads again only a buffer it was asked to
+  read, while the window is open or the option is on.
 * G1 A goal line is marked new exactly when the goals before lack it.
 -/
 
@@ -772,5 +777,67 @@ theorem one_end (v : Verdict) (decl t u : Span) (ts : List Span)
   have y := closes_sound _ _ _ _ _ hu
   exact Pos.eq_of_not_lt _ _ (x.2.2.2.2 u mu y.2.2.1)
     (y.2.2.2.2 t mt x.2.2.1)
+
+/-! ## The source line on top
+
+The window repeats the line it speaks about, without its indentation, and
+marks the tactic in it. -/
+
+/-- From and to which column of a line of `len` characters, `indent` of them
+cut off, the tactic `t` is marked.  One that goes on below is marked to the
+end. -/
+def mark (indent len : Nat) (t : Span) : Nat × Nat :=
+  let stop := if t.stop.line = t.start.line then t.stop.col else len
+  let lo := min (t.start.col - indent) (len - indent)
+  (lo, max lo (min (stop - indent) (len - indent)))
+
+/-- H1: the mark stays in the line shown. -/
+theorem mark_within (indent len : Nat) (t : Span) :
+    (mark indent len t).1 ≤ (mark indent len t).2 ∧
+      (mark indent len t).2 ≤ len - indent := by
+  simp only [mark]
+  omega
+
+/-- H1: on one line it covers the tactic and nothing else. -/
+theorem mark_exact (indent len : Nat) (t : Span)
+    (one : t.stop.line = t.start.line) (hi : indent ≤ t.start.col)
+    (hs : t.start.col ≤ t.stop.col) (hl : t.stop.col ≤ len) :
+    mark indent len t = (t.start.col - indent, t.stop.col - indent) := by
+  simp only [mark, ite_eq_left one, Prod.mk.injEq]
+  omega
+
+/-! ## Reading on its own
+
+Reading runs the file.  `auto` is the option, `state` says that the buffer
+was read once already, whether by F8 or by a visit. -/
+
+def startsOnVisit (auto state : Bool) : Bool := auto && !state
+
+def rerunsOnSave (auto windowOpen state : Bool) : Bool :=
+  state && (auto || windowOpen)
+
+/-- A1: a visit reads only with the option on, and only once. -/
+theorem visit_reads_once (auto state : Bool)
+    (h : startsOnVisit auto state = true) :
+    auto = true ∧ state = false := by
+  simp only [startsOnVisit, Bool.and_eq_true, Bool.not_eq_true'] at h
+  exact h
+
+theorem visit_then_no_more (auto : Bool) :
+    startsOnVisit auto true = false := by
+  simp [startsOnVisit]
+
+/-- A1: a save reads again only a buffer that was read, and only while
+someone looks or the option asks for it. -/
+theorem save_rereads_only_what_was_read (auto windowOpen state : Bool)
+    (h : rerunsOnSave auto windowOpen state = true) :
+    state = true ∧ (auto = true ∨ windowOpen = true) := by
+  simp only [rerunsOnSave, Bool.and_eq_true, Bool.or_eq_true] at h
+  exact h
+
+/-- With the option off and no window, a save runs nothing. -/
+theorem save_quiet_when_off_and_closed (state : Bool) :
+    rerunsOnSave false false state = false := by
+  simp [rerunsOnSave]
 
 end Tuned.LeanLens

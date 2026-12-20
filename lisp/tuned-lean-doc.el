@@ -703,6 +703,7 @@ CATEGORY), (back) or (close)."
 (defvar-keymap tuned-lean-doc-mode-map
   :doc "Keymap for `tuned-lean-doc-mode'."
   "K" #'tuned-lean-doc-follow
+  "<escape>" #'quit-window
   "C-o" #'tuned-lean-doc-back
   "o" #'tuned-lean-doc-browse)
 
@@ -1283,6 +1284,28 @@ no position, so only a child frame's place says where on the screen."
                                   body
                                 (string-replace "\n" "  " body)))))))))
 
+(defvar tuned-lean-doc--hover-muted nil
+  "The word whose note ESC put away, as `tuned-lean-doc--hover-anchor'.
+Its note stays away while the cursor stays on it.")
+
+(defun tuned-lean-doc--hover-mute (muted word)
+  "Return (SHOW . MUTED) for the WORD under the cursor, given the one MUTED.
+SHOW says whether its note may be shown.  A word put away stays so while the
+cursor is on it, and any other word, or none, forgets it.  Modelled by
+`Tuned.LeanDocHover.mute'."
+  (cond ((not word) (cons nil nil))
+        ((equal muted word) (cons nil muted))
+        (t (cons t nil))))
+
+(defun tuned-lean-doc-hover-dismiss ()
+  "Take the note away, and keep it away while the cursor stays on its word.
+Return non-nil when there was a note."
+  (interactive)
+  (when (plist-get tuned-lean-doc--hover :shown)
+    (setq tuned-lean-doc--hover-muted tuned-lean-doc--hover-anchor)
+    (tuned-lean-doc--hover-leave)
+    t))
+
 (defun tuned-lean-doc--hover-hide ()
   "Take the note away."
   (when (fboundp 'posframe-hide)
@@ -1346,8 +1369,13 @@ A note no longer shown is taken away; a new wait starts its timer."
                          (tuned-lean-doc--hover-ok)
                          (ignore-errors
                            (funcall tuned-lean-doc-hover-at-function))))
-             (place (and found (tuned-lean-doc--hover-place
-                                window buffer (car found)))))
+             (muting (tuned-lean-doc--hover-mute
+                      tuned-lean-doc--hover-muted
+                      (and found (list window buffer (car found)))))
+             (place (and found (car muting)
+                         (tuned-lean-doc--hover-place
+                          window buffer (car found)))))
+        (setq tuned-lean-doc--hover-muted (cdr muting))
         (tuned-lean-doc--hover-dispatch (list 'rest gen place))
         (when (and place
                    (equal (plist-get tuned-lean-doc--hover :shown) place))
@@ -1381,6 +1409,11 @@ the cursor never runs a program."
     (remove-hook 'post-command-hook #'tuned-lean-doc--hover-command t)
     (remove-hook 'kill-buffer-hook #'tuned-lean-doc--hover-leave t)
     (tuned-lean-doc--hover-leave)))
+
+(with-eval-after-load 'evil
+  (declare-function evil-define-key* "evil-core")
+  (evil-define-key* 'motion tuned-lean-doc-mode-map
+    (kbd "<escape>") #'quit-window))
 
 (provide 'tuned-lean-doc)
 ;;; tuned-lean-doc.el ends here

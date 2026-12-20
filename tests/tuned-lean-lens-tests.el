@@ -132,7 +132,10 @@
                           '(tuned-lean-lens-before tuned-lean-lens-after
                                                    tuned-lean-lens-new))))
       (should (= 3 (length (delete-dups (copy-sequence colors)))))
-      (should-not (member "#23233a" colors)))))
+      (should-not (member "#23233a" colors))
+      ;; The line on top has the color of the goals after.
+      (should (equal (face-attribute 'tuned-lean-lens-line :background)
+                     (face-attribute 'tuned-lean-lens-after :background))))))
 
 (ert-deftest tuned-lean-lens-says-what-a-declaration-lacks ()
   "A proved one needs no line at the top; a hole and an edit do."
@@ -169,6 +172,22 @@
                                 (tuned-lean-lens-tests--at 2 0)))
     (should (string-match-p "no goals\n\n✓ Proof complete: p\n"
                             (tuned-lean-lens-tests--at 4 4)))))
+
+(ert-deftest tuned-lean-lens-shows-the-line-it-speaks-of ()
+  "On top, without its indentation and with the tactic marked."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish (car runs))
+    (tuned-lean-lens-tests--at 4 4)
+    (with-current-buffer tuned-lean-lens--buffer
+      (goto-char (point-min))
+      (should (looking-at-p "4  exact h\n"))
+      (search-forward "exact")
+      (should (memq 'tuned-lean-lens-tactic
+                    (ensure-list (get-text-property (match-beginning 0)
+                                                    'face))))
+      (should-not (memq 'tuned-lean-lens-tactic
+                        (ensure-list (get-text-property (point-min) 'face)))))))
 
 (ert-deftest tuned-lean-lens-colors-as-the-source ()
   "Goals are colored as Lean, a new line marked beneath the colors, and long
@@ -225,6 +244,48 @@ from their old line numbers."
     (let ((text (with-current-buffer tuned-lean-lens--buffer (buffer-string))))
       (should (string-match-p "Goals after line 3\n  h : A\n  ⊢ P" text))
       (should-not (string-match-p "no goals\|exact" text)))))
+
+(ert-deftest tuned-lean-lens-reads-a-visited-file-on-its-own ()
+  "In the background, once; F8 then finds the table; a save reads again."
+  (tuned-lean-lens-tests--with runs
+    (let ((tuned-lean-lens-auto t)
+          (buffer (current-buffer)))
+      (tuned-lean-lens-auto-read buffer)
+      (should (= (length runs) 1))
+      (should (= (length (window-list)) 1))
+      (should-not (get-buffer tuned-lean-lens--buffer))
+      ;; Once only.
+      (tuned-lean-lens-auto-read buffer)
+      (should (= (length runs) 1))
+      (tuned-lean-lens-tests--finish (car runs))
+      ;; F8 shows what is there, and reads nothing.
+      (tuned-lean-lens)
+      (should (= (length runs) 1))
+      (should (string-match-p "Goals before" (tuned-lean-lens-tests--at 3 4)))
+      ;; Closed, a save still reads it again, the option being on.
+      (tuned-lean-lens)
+      (should (= (length (window-list)) 1))
+      (goto-char (point-max))
+      (insert "\n")
+      (save-buffer)
+      (should (= (length runs) 2)))))
+
+(ert-deftest tuned-lean-lens-option-off-reads-only-where-asked ()
+  (tuned-lean-lens-tests--with runs
+    (let ((tuned-lean-lens-auto nil))
+      (tuned-lean-lens-auto-read (current-buffer))
+      (should-not runs)
+      (insert "x")
+      (save-buffer)
+      (should-not runs)
+      (tuned-lean-lens)
+      (should (= (length runs) 1))
+      ;; Closed again, a save reads nothing more.
+      (tuned-async-cancel 'tuned-lean-lens)
+      (tuned-lean-lens)
+      (insert "y")
+      (save-buffer)
+      (should (= (length runs) 1)))))
 
 (ert-deftest tuned-lean-lens-says-why-lean-failed ()
   (tuned-lean-lens-tests--with runs

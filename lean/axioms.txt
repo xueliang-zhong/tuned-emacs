@@ -338,3 +338,13 @@ Tuned.Spec.lens_proved_sound
 Tuned.Spec.lens_sorry_never_proved
 Tuned.Spec.lens_closes_sound
 Tuned.Spec.lens_one_end
+Tuned.Spec.lens_mark_within
+Tuned.Spec.lens_mark_exact
+Tuned.Spec.lean_doc_hover_mute_hides
+Tuned.Spec.lean_doc_hover_mute_forgets
+Tuned.Spec.lean_doc_hover_mute_nowhere
+Tuned.Spec.lean_doc_hover_mute_shows_only_a_word
+Tuned.Spec.lens_visit_reads_once
+Tuned.Spec.lens_visit_then_no_more
+Tuned.Spec.lens_save_rereads_only_what_was_read
+Tuned.Spec.lens_save_quiet_when_off_and_closed

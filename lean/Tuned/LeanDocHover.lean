@@ -353,4 +353,40 @@ theorem appearances_bounded (es : List (Event α))
     simp only [appearances]
     omega
 
+/-! ## A note put away with ESC
+
+ESC takes the note away, and the cursor is still on its word.  The next rest
+would bring the note back at once, so the word is remembered as put away: the
+note stays away while the cursor is on that word, and the next other word
+(or none) forgets it. -/
+
+/-- Whether the note may show for the word under the cursor, and the word
+put away after it. -/
+def mute (muted word : Option α) : Bool × Option α :=
+  match word with
+  | none => (false, none)
+  | some w => if muted = some w then (false, muted) else (true, none)
+
+/-- A word put away is not shown again while the cursor stays on it. -/
+theorem mute_hides (w : α) :
+    (mute (some w) (some w)).1 = false := by
+  simp [mute]
+
+/-- Any other word shows, and the word put away is forgotten. -/
+theorem mute_forgets (m w : α) (h : m ≠ w) :
+    mute (some m) (some w) = (true, none) := by
+  simp [mute, h]
+
+/-- With nothing under the cursor nothing shows and nothing stays put away,
+so coming back to the word shows its note again. -/
+theorem mute_nowhere (m : Option α) :
+    mute m none = (false, none) := rfl
+
+/-- A note is shown only for a word that is there. -/
+theorem mute_shows_only_a_word (m : Option α)
+    (word : Option α) (h : (mute m word).1 = true) : word ≠ none := by
+  cases word with
+  | none => simp [mute] at h
+  | some w => simp
+
 end Tuned.LeanDocHover

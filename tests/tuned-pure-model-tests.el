@@ -333,6 +333,38 @@ The caller must delete the file."
               expected)))
     (tuned-pure-model--compare "lenscloses" cases expected)))
 
+(ert-deftest tuned-pure-model-lean-lens-mark ()
+  "The columns marked in the source line are the model's."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-mark")
+  (let (cases expected)
+    (dotimes (_ 1000)
+      (let* ((indent (random 5))
+             (length (random 8))
+             (tactic (tuned-pure-model--lens-span))
+             (mark (tuned-lean-lens--mark indent length tactic)))
+        (push (format "%d %d;%s" indent length
+                      (tuned-pure-model--lens-words tactic))
+              cases)
+        (push (format "%d %d" (car mark) (cdr mark)) expected)))
+    (tuned-pure-model--compare "lensmark" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-auto ()
+  "Lean reads on its own where the model says."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (let (cases expected)
+    (dolist (auto '(nil t))
+      (dolist (window '(nil t))
+        (dolist (state '(nil t))
+          (push (format "%d;%d;%d" (if auto 1 0) (if window 1 0) (if state 1 0))
+                cases)
+          (push (format "%d;%d"
+                        (if (tuned-lean-lens--starts-on-visit auto state) 1 0)
+                        (if (tuned-lean-lens--reruns-on-save auto window state)
+                            1 0))
+                expected))))
+    (tuned-pure-model--compare "lensauto" cases expected)))
+
 (ert-deftest tuned-pure-model-lean-lens-fresh ()
   "The goal lines marked new are the model's."
   (tuned-pure-model--assert-source 'tuned-lean-lens)
@@ -3582,6 +3614,21 @@ and name the same definitions."
         (push (concat "=" (string-join (reverse states) "/")) expected)))
     (tuned-pure-model--compare "leandochover" cases expected)))
 
+(ert-deftest tuned-pure-model-lean-doc-mute ()
+  "A note put away stays away as the model says."
+  (tuned-pure-model--assert-source 'tuned-lean-doc)
+  (random "lean-doc-mute")
+  (let (cases expected)
+    (dotimes (_ 300)
+      (let* ((pick (lambda () (let ((n (random 4))) (and (> n 0) n))))
+             (muted (funcall pick))
+             (word (funcall pick))
+             (got (tuned-lean-doc--hover-mute muted word)))
+        (push (format "%s;%s" (or muted "-") (or word "-")) cases)
+        (push (format "%d;%s" (if (car got) 1 0) (or (cdr got) "-"))
+              expected)))
+    (tuned-pure-model--compare "leandocmute" cases expected)))
+
 (ert-deftest tuned-pure-model-elisp-doc-kind ()
   "What an Emacs Lisp note is about is what the model says."
   (tuned-pure-model--assert-source 'tuned-elisp-doc)
@@ -4103,9 +4150,19 @@ and name the same definitions."
                  (blocks 0))
             (dolist (token '(":=" ":" "=>" "|" "def" "theorem" "example"
                              "structure" "inductive" "class" "instance" "where"
-                             "fun" "→" "import" "#check"))
+                             "fun" "→" "import" "#check"
+                             "⊢" "|-" "at" "with" "then" "else" "in" ".."
+                             "attribute"))
               (should (equal (car (car (tuned-lean-doc--entries rows token "term")))
                              "basic")))
+            ;; `K' on the turnstile finds it, in its two spellings.
+            (pcase-let ((`(,_ ,tokens ,longest) (tuned-lean-doc--read table)))
+              (dolist (case '(("simp at h ⊢" 10 "⊢") ("simp at h |-" 10 "|-")))
+                (let ((span (tuned-lean-doc--token-at
+                             tokens longest (car case) (nth 1 case))))
+                  (should span)
+                  (should (equal (substring (car case) (car span) (cdr span))
+                                 (nth 2 case))))))
             (dolist (token '("Nat" "Int" "String" "List" "Array" "Option" "Bool"
                              "Unit" "And" "Or" "Not" "Iff" "Exists" "Prod"
                              "Prop" "Type" "List.range" "List.map" "Nat.succ"))
@@ -4126,7 +4183,7 @@ and name the same definitions."
                                                      "env" "lean" source))
                           (ert-fail (format "%s: %s" (nth 1 row)
                                             (buffer-string))))))))))
-            (should (> blocks 15))))
+            (should (> blocks 24))))
       (delete-directory directory t))))
 
 (provide 'tuned-pure-model-tests)

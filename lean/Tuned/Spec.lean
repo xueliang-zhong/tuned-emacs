@@ -605,6 +605,26 @@ theorem lean_doc_hover_summary_short (limit : Nat) (cs : List Char) :
   Tuned.LeanDocHover.summary_short limit cs
 
 open Tuned.LeanDocHover in
+theorem lean_doc_hover_mute_hides {α : Type} [DecidableEq α] (w : α) :
+    (mute (some w) (some w)).1 = false :=
+  Tuned.LeanDocHover.mute_hides w
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_mute_forgets {α : Type} [DecidableEq α] (m w : α)
+    (h : m ≠ w) : mute (some m) (some w) = (true, none) :=
+  Tuned.LeanDocHover.mute_forgets m w h
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_mute_nowhere {α : Type} [DecidableEq α]
+    (m : Option α) : mute m none = (false, none) :=
+  Tuned.LeanDocHover.mute_nowhere m
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_mute_shows_only_a_word {α : Type} [DecidableEq α]
+    (m word : Option α) (h : (mute m word).1 = true) : word ≠ none :=
+  Tuned.LeanDocHover.mute_shows_only_a_word m word h
+
+open Tuned.LeanDocHover in
 theorem lean_doc_hover_check_coherent {α : Type} [DecidableEq α]
     (s : State α) (now : Option α) (a : α)
     (h : (step s (.check now)).shown = some a) : now = some a :=
@@ -1988,6 +2008,40 @@ theorem lens_one_end (v : Verdict) (decl t u : Span) (ts : List Span)
     (hu : closes v decl u ts b = true) (mt : t ∈ ts) (mu : u ∈ ts) :
     t.stop = u.stop :=
   Tuned.LeanLens.one_end v decl t u ts a b ht hu mt mu
+
+open Tuned.LeanLens in
+theorem lens_mark_within (indent len : Nat) (t : Span) :
+    (mark indent len t).1 ≤ (mark indent len t).2 ∧
+      (mark indent len t).2 ≤ len - indent :=
+  Tuned.LeanLens.mark_within indent len t
+
+open Tuned.LeanLens in
+theorem lens_mark_exact (indent len : Nat) (t : Span)
+    (one : t.stop.line = t.start.line) (hi : indent ≤ t.start.col)
+    (hs : t.start.col ≤ t.stop.col) (hl : t.stop.col ≤ len) :
+    mark indent len t = (t.start.col - indent, t.stop.col - indent) :=
+  Tuned.LeanLens.mark_exact indent len t one hi hs hl
+
+open Tuned.LeanLens in
+theorem lens_visit_reads_once (auto state : Bool)
+    (h : startsOnVisit auto state = true) : auto = true ∧ state = false :=
+  Tuned.LeanLens.visit_reads_once auto state h
+
+open Tuned.LeanLens in
+theorem lens_visit_then_no_more (auto : Bool) :
+    startsOnVisit auto true = false :=
+  Tuned.LeanLens.visit_then_no_more auto
+
+open Tuned.LeanLens in
+theorem lens_save_rereads_only_what_was_read (auto windowOpen state : Bool)
+    (h : rerunsOnSave auto windowOpen state = true) :
+    state = true ∧ (auto = true ∨ windowOpen = true) :=
+  Tuned.LeanLens.save_rereads_only_what_was_read auto windowOpen state h
+
+open Tuned.LeanLens in
+theorem lens_save_quiet_when_off_and_closed (state : Bool) :
+    rerunsOnSave false false state = false :=
+  Tuned.LeanLens.save_quiet_when_off_and_closed state
 
 open Tuned.LeanLens in
 theorem lens_pick_current (c : Cursor) (dirty : Option Pos) (ts : List Span)

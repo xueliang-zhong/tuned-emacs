@@ -294,7 +294,10 @@ Each process started is pushed on RUNS as its plist instead."
           (setq buffer-file-name
                 (expand-file-name "a.lean" temporary-file-directory))
           (tuned-lean-mode)
-          (should (eq (nth 2 (car scheduled)) #'tuned-lean-doc-prefetch))
+          (dolist (function '(tuned-lean-doc-prefetch
+                              tuned-lean-lens-auto-read))
+            (should (seq-find (lambda (args) (eq (nth 2 args) function))
+                              scheduled)))
           (set-buffer-modified-p nil))))))
 
 (ert-deftest tuned-lean-doc-release-of-a-toolchain ()
@@ -419,6 +422,7 @@ notes put up and taken away, `rest' fires the newest timer."
      (let ((tuned-lean-doc-hover-mode t)
            (tuned-lean-doc--hover nil)
            (tuned-lean-doc--hover-anchor nil)
+           (tuned-lean-doc--hover-muted nil)
            (tuned-lean-doc--hover-timer nil)
            (place 'here) (shown 0) (hidden 0) timers)
        (cl-letf (((symbol-function 'tuned-lean-doc--hover-ok) (lambda () t))
@@ -455,6 +459,31 @@ notes put up and taken away, `rest' fires the newest timer."
     (tuned-lean-doc--hover-leave)
     (should (= hidden 1))
     (should-not (memq #'tuned-lean-doc--hover-check pre-redisplay-functions))))
+
+(ert-deftest tuned-lean-doc-escape-puts-the-note-away ()
+  "ESC takes the note away and it stays away on that word, not on another."
+  (tuned-lean-doc-tests--with-note
+    (tuned-lean-doc--hover-command)
+    (rest)
+    (should (= shown 1))
+    (should (tuned-lean-doc-hover-dismiss))
+    (should (= hidden 1))
+    ;; The command of ESC starts a wait; its rest finds the same word.
+    (tuned-lean-doc--hover-command)
+    (rest)
+    (should (= shown 1))
+    ;; Nothing to put away when no note shows.
+    (should-not (tuned-lean-doc-hover-dismiss))
+    ;; Away to a word with no note, and back: put away no more.
+    (search-forward "simp")
+    (tuned-lean-doc--hover-command)
+    (rest)
+    (should (= shown 1))
+    (goto-char (point-min))
+    (search-forward "cas")
+    (tuned-lean-doc--hover-command)
+    (rest)
+    (should (= shown 2))))
 
 (ert-deftest tuned-lean-doc-hover-follows-a-scroll ()
   "A word that moves takes its note away, and a rest brings it back."
