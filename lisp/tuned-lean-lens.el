@@ -364,6 +364,15 @@ on below is marked to the end.  Modelled by `Tuned.LeanLens.mark'."
          (from (min (max 0 (- (nth 1 tactic) indent)) width)))
     (cons from (max from (min (max 0 (- stop indent)) width)))))
 
+(defun tuned-lean-lens--suggestion (tactic suggestions)
+  "Return the suggestion of Lean that begins where TACTIC does, or nil.
+SUGGESTIONS are (LINE COLUMN TEXT).  Modelled by
+`Tuned.LeanLens.suggestionFor'."
+  (nth 2 (seq-find (lambda (s)
+                     (and (= (nth 0 s) (nth 0 tactic))
+                          (= (nth 1 s) (nth 1 tactic))))
+                   suggestions)))
+
 (defun tuned-lean-lens--fresh (before after)
   "Return for each line of AFTER whether the lines BEFORE lack it."
   (mapcar (lambda (line) (not (member line before))) after))
@@ -445,12 +454,12 @@ what they have."
 
 (defun tuned-lean-lens--parse (text)
   "Return the table TEXT holds, or nil when it is not complete.
-The plist: :decls, each (L1 C1 L2 C2 NAME THEOREM AXIOMS STATEMENT);
-:tactics, each
+The plist: :suggestions, each (L1 C1 TEXT); :decls, each
+\(L1 C1 L2 C2 NAME THEOREM AXIOMS STATEMENT); :tactics, each
 \(L1 C1 L2 C2 BEFORE AFTER); :macros, each
 \(L1 C1 L2 C2 SOURCE STEPS...) with the texts to show; :errors, each
 \(L1 C1 L2 C2 MESSAGE)."
-  (let (tactics macros errors decls complete)
+  (let (tactics macros errors decls suggestions complete)
     (dolist (line (split-string text "\n" t))
       (pcase (ignore-errors
                (json-parse-string line :array-type 'list))
@@ -465,12 +474,15 @@ The plist: :decls, each (L1 C1 L2 C2 NAME THEOREM AXIOMS STATEMENT);
          (push (list l1 c1 l2 c2 name (eql theorem 1) axioms
                      (or (car statement) ""))
                decls))
+        (`("s" ,l1 ,c1 ,_ ,_ ,text)
+         (push (list l1 c1 text) suggestions))
         (`("end") (setq complete t))))
     (when complete
       (list :tactics (nreverse tactics)
             :macros (tuned-lean-lens--chains (nreverse macros))
             :errors (nreverse errors)
-            :decls (nreverse decls)))))
+            :decls (nreverse decls)
+            :suggestions (nreverse suggestions)))))
 
 (defun tuned-lean-lens--chains (rows)
   "Return (L1 C1 L2 C2 SOURCE STEPS...) for the expansions of ROWS.
@@ -629,6 +641,20 @@ its signature."
                         line))
                (tuned-lean-lens--block (tuned-lean-lens--colored lines)))))))
 
+(defun tuned-lean-lens--suggestion-text (tactic suggestions)
+  "Return the section of what Lean suggests for TACTIC, nil for nothing."
+  (when-let* ((text (tuned-lean-lens--suggestion tactic suggestions)))
+    (concat
+     "\n"
+     (tuned-lean-lens--section
+      'tuned-lean-lens-after
+      (concat (tuned-lean-lens--title
+               (if (string-match-p "\\`\\(?:simp\\|dsimp\\|simpa\\)" text)
+                   "Simp used"
+                 "Suggestion"))
+              (tuned-lean-lens--block
+               (tuned-lean-lens--colored (split-string text "\n" t))))))))
+
 (defun tuned-lean-lens--errors-text (errors)
   "Return the section of ERRORS."
   (if (not errors)
@@ -743,6 +769,14 @@ gives the text of that line, to show the one spoken about."
                        (tuned-lean-lens--macro-text macro)
                        (tuned-lean-lens--tactic-text
                         picked dirty errors (plist-get table :tactics))
+                       (or (and picked
+                                (eq (tuned-lean-lens--after
+                                     dirty errors (cdr picked))
+                                    'goals)
+                                (tuned-lean-lens--suggestion-text
+                                 (cdr picked)
+                                 (plist-get table :suggestions)))
+                           "")
                        statement)))
     (concat
      ;; A tactic not yet read by Lean has no line to name.

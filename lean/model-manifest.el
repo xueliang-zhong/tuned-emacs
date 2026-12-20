@@ -1161,7 +1161,7 @@
 	 "tuned-lean-lens--past" "tuned-lean-lens--meets"
 	 "tuned-lean-lens--tactic-text" "tuned-lean-lens--text")
 	:fingerprint
-	"3bf0b95e95f111cbed4742bb50bdd0c80762cd8e16268d743f2db56f01e31c00")
+	"14642023e9ad7a53a9b17ce179a55e29e2a01cfc145e29a378923dd648bb62aa")
  (:lisp "tuned-lean-lens--step" :lean "Tuned.LeanLens.step" :theorem
 	"Tuned.LeanLens.table_agrees" :spec
 	("Tuned.Spec.lens_table_agrees") :level "diff" :deps
@@ -1306,4 +1306,14 @@
 	("tuned-lean-lens--statement-shown"
 	 "tuned-lean-lens--statement-text")
 	:fingerprint
-	"de403e9bb43d6720a2c12d42c4a470b065245beada0ee6369a6805ec5ffa7eab"))
+	"de403e9bb43d6720a2c12d42c4a470b065245beada0ee6369a6805ec5ffa7eab")
+ (:lisp "tuned-lean-lens--suggestion" :lean
+	"Tuned.LeanLens.suggestionFor" :theorem
+	"Tuned.LeanLens.suggestion_at_start" :spec
+	("Tuned.Spec.lens_suggestion_at_start"
+	 "Tuned.Spec.lens_no_suggestion_elsewhere")
+	:level "diff" :deps
+	("tuned-lean-lens--suggestion"
+	 "tuned-lean-lens--suggestion-text")
+	:fingerprint
+	"7ef3c1b1c0c8f61fec2b71f961729e3efa2c137d630f32f60e11ef9a1fcad271"))

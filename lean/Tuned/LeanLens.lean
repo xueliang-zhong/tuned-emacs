@@ -51,6 +51,8 @@ choice of what to show, and when the table still speaks about the text.
 * T1 The statement of the declaration around the cursor is shown exactly when
   there is a declaration and neither a tactic nor an expansion is, and only
   from text Lean has read.
+* S3 A suggestion of Lean, `simp only [...]` and its like, goes with the
+  tactic it begins at and with no other.
 * G1 A goal line is marked new exactly when the goals before lack it.
 -/
 
@@ -899,5 +901,36 @@ theorem statement_only_when_nothing_else (hasTactic hasMacro hasDecl readable : 
 theorem statement_when_nothing_else (hasDecl readable : Bool) :
     statementShown false false hasDecl readable = (hasDecl && readable) := by
   simp [statementShown]
+
+/-! ## What Lean suggests for a tactic
+
+With `tactic.simp.trace` every `simp` says which lemmas it used, as `simp?`
+does, and `exact?` and its like say what they found.  The message stands on
+the word of the tactic, not on all of it. -/
+
+/-- The suggestion that begins where `t` does. -/
+def suggestionFor (t : Span) (ss : List (Pos × List Char)) : Option (List Char) :=
+  (ss.find? (fun s => s.1 == t.start)).map (·.2)
+
+/-- S3: what is found was made for this place. -/
+theorem suggestion_at_start (t : Span) (ss : List (Pos × List Char))
+    (x : List Char) (h : suggestionFor t ss = some x) :
+    (t.start, x) ∈ ss := by
+  simp only [suggestionFor, Option.map_eq_some_iff] at h
+  obtain ⟨⟨p, y⟩, hf, e⟩ := h
+  have hp := List.find?_some hf
+  have hmem := List.mem_of_find?_eq_some hf
+  simp only [beq_iff_eq] at hp
+  simp only at e hp
+  subst e hp
+  exact hmem
+
+/-- S3: and nothing is found where no suggestion begins. -/
+theorem no_suggestion_elsewhere (t : Span) (ss : List (Pos × List Char))
+    (h : ∀ s ∈ ss, s.1 ≠ t.start) : suggestionFor t ss = none := by
+  simp only [suggestionFor, Option.map_eq_none_iff]
+  apply List.find?_eq_none.mpr
+  intro s hs
+  simpa using h s hs
 
 end Tuned.LeanLens

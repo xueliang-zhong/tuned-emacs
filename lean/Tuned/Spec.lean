@@ -2109,6 +2109,16 @@ theorem lens_statement_when_nothing_else (hasDecl readable : Bool) :
   Tuned.LeanLens.statement_when_nothing_else hasDecl readable
 
 open Tuned.LeanLens in
+theorem lens_suggestion_at_start (t : Span) (ss : List (Pos × List Char))
+    (x : List Char) (h : suggestionFor t ss = some x) : (t.start, x) ∈ ss :=
+  Tuned.LeanLens.suggestion_at_start t ss x h
+
+open Tuned.LeanLens in
+theorem lens_no_suggestion_elsewhere (t : Span) (ss : List (Pos × List Char))
+    (h : ∀ s ∈ ss, s.1 ≠ t.start) : suggestionFor t ss = none :=
+  Tuned.LeanLens.no_suggestion_elsewhere t ss h
+
+open Tuned.LeanLens in
 theorem lens_pick_current (c : Cursor) (dirty : Option Pos) (ts : List Span)
     (w : Where) (t : Span) (h : pickNow c dirty ts = some (w, t)) :
     t ∈ ts ∧ clean dirty t.start = true ∧

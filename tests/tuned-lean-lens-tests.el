@@ -231,6 +231,23 @@
       (should (string-match-p "Signature (line 5)" text))
       (should-not (string-match-p "To prove" text)))))
 
+(ert-deftest tuned-lean-lens-shows-what-simp-used ()
+  "The lemmas Lean suggests go with the tactic that begins there."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"t\",\"T.simp\",3,2,3,9,\"⊢ A\",\"⊢ B\"]\n"
+             "[\"t\",\"T.exact\",4,2,4,7,\"⊢ B\",\"⊢ C\"]\n"
+             "[\"s\",3,2,3,6,\"simp only [foo, h, ↓reduceIte]\"]\n"
+             "[\"s\",4,2,4,8,\"exact bar\"]\n"
+             "[\"end\"]\n"))
+    (let ((text (tuned-lean-lens-tests--at 3 4)))
+      (should (string-match-p "Simp used\n  simp only \\[foo, h, ↓reduceIte\\]" text)))
+    (let ((text (tuned-lean-lens-tests--at 4 4)))
+      (should (string-match-p "Suggestion\n  exact bar" text))
+      (should-not (string-match-p "simp only" text)))))
+
 (ert-deftest tuned-lean-lens-colors-as-the-source ()
   "Goals are colored as Lean, a new line marked beneath the colors, and long
 lines wrap."
@@ -445,7 +462,9 @@ its end, a failed one included; a job of another kind keeps it going."
                                 "namespace Ns\n"
                                 "def helper (n : Nat) : Nat := n\n"
                                 "theorem uses (n : Nat) (h : helper n = 0) : n = 0 := h\n"
-                                "end Ns\n")
+                                "end Ns\n"
+                                "theorem sm (a : Nat) : a + 0 = a := by\n"
+                                "  simp\n")
                         nil input nil 'silent)
           (should (eql 0 (call-process
                           (tuned-lean-lens--program "lean") nil nil nil
@@ -467,6 +486,9 @@ its end, a failed one included; a job of another kind keeps it going."
               (should (string-match-p "To prove (line 11)" text))
               (should (string-match-p "h : helper n = 0" text))
               (should-not (string-match-p "Ns\\.helper" text)))
+            ;; What the `simp' used, from Lean.
+            (should (string-match-p "Simp used\n  simp only \\[[^]]*Nat.add_zero"
+                                    (funcall at 14 3)))
             ;; A hole in a lemma it uses counts.
             (should (string-match-p "leans is not proved" (funcall at 8 0)))))
       (delete-file input)

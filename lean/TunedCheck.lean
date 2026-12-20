@@ -1672,6 +1672,21 @@ def renderLensStatement (line : String) : String :=
     then "1" else "0"
   | _ => "?"
 
+/-- `TACTIC;L C TEXT;...`: the text of the suggestion that begins where the
+tactic does, or `-`. -/
+def renderLensSuggest (line : String) : String :=
+  match line.splitOn ";" with
+  | tactic :: rest =>
+    let ss : List (Tuned.LeanLens.Pos × List Char) := rest.filterMap fun r =>
+      match r.splitOn " " with
+      | [l, c, text] => (l.toNat?).bind fun l => (c.toNat?).map fun c =>
+          (⟨l, c⟩, text.toList)
+      | _ => none
+    match Tuned.LeanLens.suggestionFor (lensSpan tactic) ss with
+    | some x => String.ofList x
+    | none => "-"
+  | _ => "?"
+
 def renderLensMix (line : String) : String :=
   match lensNums line with
   | [bg, tint, p] => toString (Tuned.LeanLens.mix bg tint p)
@@ -1817,6 +1832,7 @@ def main (args : List String) : IO Unit := do
   | "leanspin" => runLines text fun line => IO.println (renderLeanSpin line)
   | "lensstatement" =>
       runLines text fun line => IO.println (renderLensStatement line)
+  | "lenssuggest" => runLines text fun line => IO.println (renderLensSuggest line)
   | "lensmix" => runLines text fun line => IO.println (renderLensMix line)
   | "lensfresh" => runLines text fun line => IO.println (renderLensFresh line)
   | "lensstep" => runLines text fun line => IO.println (renderLensStep line)

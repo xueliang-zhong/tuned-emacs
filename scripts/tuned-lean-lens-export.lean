@@ -11,6 +11,9 @@
 --                        through the lemmas it uses, and what it says: its
 --                        binders as hypotheses over a line `⊢` and its
 --                        conclusion, as the goal of a proof of it
+--   ["s", L1, C1, L2, C2, TEXT]                 what Lean suggests for the tactic
+--                        at that place: the lemmas a `simp' used, as
+--                        `simp only [...]', and what `exact?' found
 --   ["end"]                                     the table is complete
 import Lean
 open Lean Elab
@@ -96,7 +99,8 @@ unsafe def main (args : List String) : IO Unit := do
   let context := Parser.mkInputContext (← IO.FS.readFile input) input
   let map := context.fileMap
   let (header, parser, messages) ← Parser.parseHeader context
-  let opts := Elab.async.set {} false
+  -- Every `simp' says which lemmas it used, as `simp?' does.
+  let opts := (Elab.async.set {} false).setBool `tactic.simp.trace true
   let (env, messages) ← processHeader header opts messages context
   let start := Command.mkState env messages opts
   let state ← IO.processCommands context parser
@@ -104,6 +108,13 @@ unsafe def main (args : List String) : IO Unit := do
   for tree in state.commandState.infoState.trees do
     walk map rows none tree
   for message in state.commandState.messages.toList do
+    if message.severity matches .information then
+      let text ← message.data.toString
+      if text.startsWith "Try this: " then
+        let a := message.pos
+        let b := message.endPos.getD a
+        push rows ["s", a.line, a.column, b.line, b.column,
+          (text.drop 10).toString]
     if message.severity matches .error then
       let a := message.pos
       let b := message.endPos.getD a
