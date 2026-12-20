@@ -490,5 +490,42 @@ notes put up and taken away, `rest' fires the newest timer."
     (should-not (memq #'tuned-lean-doc--hover-check
                       pre-redisplay-functions))))
 
+(ert-deftest tuned-lean-doc-explains-a-basic-symbol-first ()
+  "`:=' and a type open their page; a basic one has no manual link."
+  (tuned-lean-doc-tests--with runs
+    (with-temp-buffer
+      (insert "def a : Nat := 1")
+      (search-backward ":=")
+      (tuned-lean-doc)
+      (tuned-lean-doc-tests--finish (pop runs) "/toolchain\n")
+      (with-temp-file (car (last (plist-get (car runs) :command)))
+        (insert "[\"basic\",\":=\",\":=\",\"`:=` gives the definition.\"]\n"
+                "[\"type\",\"Nat\",\"Nat\",\"The natural numbers.\"]\n"))
+      (tuned-lean-doc-tests--finish (pop runs) ""))
+    (with-current-buffer "*lookup: lean :=*"
+      (should (string-prefix-p "basic  :=\n\n:= gives the definition."
+                               (buffer-string)))
+      (should-not (string-search "Online manual" (buffer-string))))
+    (with-temp-buffer
+      (insert "Nat")
+      (goto-char 2)
+      (tuned-lean-doc)
+      (tuned-lean-doc-tests--finish (pop runs) "/toolchain\n"))
+    (with-current-buffer "*lookup: lean Nat*"
+      (should (string-search "The natural numbers." (buffer-string)))
+      (should (string-search "Online manual" (buffer-string))))))
+
+(ert-deftest tuned-lean-doc-takes-the-longest-name ()
+  "`List.range' is one name; the field of a variable is not a global one."
+  (let ((tokens (make-hash-table :test #'equal)))
+    (dolist (token '("List" "List.range" "max"))
+      (puthash token t tokens))
+    (should (equal (tuned-lean-doc--token-at tokens 10 "List.range n" 1)
+                   '(0 . 10)))
+    (should (equal (tuned-lean-doc--token-at tokens 10 "List.range n" 7)
+                   '(0 . 10)))
+    (should (equal (tuned-lean-doc--token-at tokens 10 "List.foo" 1) '(0 . 4)))
+    (should-not (tuned-lean-doc--token-at tokens 10 "x.max" 3))))
+
 (provide 'tuned-lean-doc-tests)
 ;;; tuned-lean-doc-tests.el ends here

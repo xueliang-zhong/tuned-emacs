@@ -436,6 +436,7 @@ cursor on it shows a short note.  The syntax table handles nested
 in the buffer, grouped by kind.
 `\\[xref-find-definitions]' jumps to where the name at point is declared,
 in the buffer or in another file of the project.
+`\\[tuned-lean-lens]' shows the goals and macro expansions at the cursor.
 
 In addition to any hooks its parent mode `prog-mode' might have run,
 this mode runs the hook `tuned-lean-mode-hook', as the final or
@@ -477,6 +478,14 @@ disabled.
 
 (fn &optional ARG)" t)
 (register-definition-prefixes "tuned-lean-doc" '("tuned-lean-doc-"))
+
+
+;;; Generated autoloads from tuned-lean-lens.el
+
+(autoload 'tuned-lean-lens "tuned-lean-lens"
+"Show or hide what Lean sees at the cursor.
+The first use in a buffer has Lean elaborate it, which runs its code." t)
+(register-definition-prefixes "tuned-lean-lens" '("tuned-lean-lens-"))
 
 
 ;;; Generated autoloads from tuned-lookup.el

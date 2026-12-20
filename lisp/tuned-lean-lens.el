@@ -1,0 +1,972 @@
+;;; tuned-lean-lens.el --- what Lean sees at the cursor  -*- lexical-binding: t; -*-
+
+;; Author: Xueliang Zhong
+;; Version: 0.1.0
+;; Package-Requires: ((emacs "30.1"))
+;; Keywords: languages
+
+;;; Commentary:
+
+;; F8 in a `.lean' buffer opens a window on the right that follows the
+;; cursor and shows what Lean sees there: the goals before and after the
+;; tactic, with the new lines marked, and how a macro expands, step by step.
+;; F8 again, or q in that window, closes it.
+;;
+;; There is no language server.  Lean elaborates a copy of the buffer, when
+;; the window is opened and after each save, and writes a table that
+;; `scripts/tuned-lean-lens-export.lean' describes; the window only looks
+;; the cursor up in it.  Elaborating a file runs it: its `#eval' lines and
+;; macros execute.  So Lean reads a buffer only once F8 was pressed in it.
+;;
+;; Between saves the table is kept: what stands before the first change is
+;; still true, so the goals there are shown, and those of a changed or new
+;; tactic are not.  On a blank line inside a proof the goals after the
+;; tactic above are shown, which is where the next tactic starts from.
+;;
+;; The choices made here are modelled and proved in lean/Tuned/LeanLens.lean.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'seq)
+(require 'subr-x)
+(require 'tuned-async)
+(require 'tuned-help)
+(require 'tuned-lean)
+
+(declare-function evil-define-key* "evil-core")
+(declare-function evil-set-initial-state "evil-core")
+
+(defcustom tuned-lean-lens-timeout 300
+  "Seconds before Lean is stopped while reading a file."
+  :type 'number
+  :group 'tuned-lean)
+
+(defface tuned-lean-lens-before '((t :extend t))
+  "The goals a tactic starts from.
+Its background follows the theme, see `tuned-lean-lens--tints'."
+  :group 'tuned-lean)
+
+(defface tuned-lean-lens-after '((t :extend t))
+  "The goals a tactic leaves.
+Its background follows the theme, see `tuned-lean-lens--tints'."
+  :group 'tuned-lean)
+
+(defface tuned-lean-lens-new '((t :inherit diff-added :extend t))
+  "A goal line the tactic added or changed.
+Its background follows the theme, see `tuned-lean-lens--tints'."
+  :group 'tuned-lean)
+
+(defconst tuned-lean-lens--tints
+  '((tuned-lean-lens-before "#9d7cd8" 14)
+    (tuned-lean-lens-after "#2ac3a0" 12)
+    (tuned-lean-lens-new "#73d060" 30))
+  "For each face of the goals: its hue and how much of it, in percent.")
+
+(defconst tuned-lean-lens--script
+  (expand-file-name
+   "../scripts/tuned-lean-lens-export.lean"
+   (file-name-directory (or load-file-name buffer-file-name
+                            (locate-library "tuned-lean-lens"))))
+  "The Lean program that writes the table.")
+
+(defconst tuned-lean-lens--buffer "*lean-lens*"
+  "The buffer of the window.")
+
+;; ============================================================
+;; The choices, all pure
+;; ============================================================
+
+;; A place is (LINE . COLUMN), lines from 1 and columns in characters.  A
+;; span is a list that begins (LINE1 COL1 LINE2 COL2).
+
+(defsubst tuned-lean-lens--span-start (span) (cons (nth 0 span) (nth 1 span)))
+(defsubst tuned-lean-lens--span-stop (span) (cons (nth 2 span) (nth 3 span)))
+
+(defun tuned-lean-lens--le (a b)
+  "Return non-nil when the place A is not after B."
+  (or (< (car a) (car b))
+      (and (= (car a) (car b)) (<= (cdr a) (cdr b)))))
+
+(defun tuned-lean-lens--lt (a b)
+  "Return non-nil when the place A is before B."
+  (and (tuned-lean-lens--le a b) (not (equal a b))))
+
+(defun tuned-lean-lens--has (span place)
+  "Return non-nil when SPAN contains PLACE."
+  (and (tuned-lean-lens--le (tuned-lean-lens--span-start span) place)
+       (tuned-lean-lens--lt place (tuned-lean-lens--span-stop span))))
+
+(defun tuned-lean-lens--meets (a b)
+  "Return non-nil when neither of the spans A and B ends before the other."
+  (and (tuned-lean-lens--le (tuned-lean-lens--span-start a)
+                            (tuned-lean-lens--span-stop b))
+       (tuned-lean-lens--le (tuned-lean-lens--span-start b)
+                            (tuned-lean-lens--span-stop a))))
+
+(defun tuned-lean-lens--best (beats spans)
+  "Return the first of SPANS that no later one BEATS, or nil."
+  (let ((best nil))
+    (dolist (span spans best)
+      (when (or (not best) (funcall beats span best))
+        (setq best span)))))
+
+(defun tuned-lean-lens--pick (place blank floor tactics &optional ended)
+  "Return (WHERE . TACTIC) of TACTICS to show at PLACE, or nil.
+BLANK: the line of PLACE holds only blanks.  FLOOR: the line where the
+declaration around it starts.  WHERE is `here' for a tactic of the line,
+`above' for the one that ended last over a blank line, and `around' for the
+innermost one containing PLACE.  ENDED, when non-nil, is a list to take
+`above' from instead of TACTICS.  Modelled by `Tuned.LeanLens.pick'."
+  (let* ((on-line (seq-filter (lambda (s) (= (nth 0 s) (car place))) tactics))
+         (here
+          (or (tuned-lean-lens--best
+               (lambda (s best)
+                 (tuned-lean-lens--lt (tuned-lean-lens--span-start best)
+                                      (tuned-lean-lens--span-start s)))
+               (seq-filter (lambda (s)
+                             (tuned-lean-lens--le (tuned-lean-lens--span-start s)
+                                                  place))
+                           on-line))
+              (tuned-lean-lens--best
+               (lambda (s best)
+                 (tuned-lean-lens--lt (tuned-lean-lens--span-start s)
+                                      (tuned-lean-lens--span-start best)))
+               on-line)))
+         (above
+          (and (not here) blank
+               (tuned-lean-lens--best
+                (lambda (s best)
+                  (let ((a (tuned-lean-lens--span-stop best))
+                        (b (tuned-lean-lens--span-stop s)))
+                    (or (tuned-lean-lens--lt a b)
+                        (and (equal a b)
+                             (tuned-lean-lens--lt
+                              (tuned-lean-lens--span-start best)
+                              (tuned-lean-lens--span-start s))))))
+                (seq-filter (lambda (s)
+                              (and (tuned-lean-lens--le
+                                    (tuned-lean-lens--span-stop s) place)
+                                   (<= floor (nth 2 s))))
+                            (if ended (car ended) tactics))))))
+    (cond
+     (here (cons 'here here))
+     (above (cons 'above above))
+     (t (when-let* ((around
+                     (tuned-lean-lens--best
+                      (lambda (s best)
+                        (tuned-lean-lens--lt (tuned-lean-lens--span-start best)
+                                             (tuned-lean-lens--span-start s)))
+                      (seq-filter (lambda (s) (tuned-lean-lens--has s place))
+                                  tactics))))
+          (cons 'around around))))))
+
+(defun tuned-lean-lens--clean (dirty place)
+  "Return non-nil when no change since the snapshot precedes PLACE.
+DIRTY is the place of the first change, or nil."
+  (or (not dirty) (tuned-lean-lens--le place dirty)))
+
+(defun tuned-lean-lens--past (dirty place)
+  "Return non-nil when the first change, at DIRTY, is strictly after PLACE.
+Ending there is not enough: text typed at its end extends a tactic."
+  (or (not dirty) (tuned-lean-lens--lt place dirty)))
+
+(defun tuned-lean-lens--after (dirty errors tactic)
+  "Return what of TACTIC may be shown, given DIRTY and the ERRORS spans.
+`unread': nothing; `stale': the goals before it; `failed': those, and Lean
+reported an error in it; `goals': those before and after.  Modelled by
+`Tuned.LeanLens.after'."
+  (cond
+   ((not (tuned-lean-lens--clean dirty (tuned-lean-lens--span-start tactic)))
+    'unread)
+   ((not (tuned-lean-lens--past dirty (tuned-lean-lens--span-stop tactic)))
+    'stale)
+   ((seq-some (lambda (e) (tuned-lean-lens--meets e tactic)) errors)
+    'failed)
+   (t 'goals)))
+
+(defun tuned-lean-lens--internal-p (text)
+  "Return non-nil when TEXT has a name of Lean's internals, as `binop%'."
+  (let ((case-fold-search nil))
+    (and (string-match-p "[[:alpha:]_]%" text) t)))
+
+(defun tuned-lean-lens--chain (from steps)
+  "Return the texts reached from FROM by STEPS, a list of (INPUT . OUTPUT).
+Modelled by `Tuned.LeanLens.chain'."
+  (let (found)
+    (dolist (step steps (nreverse found))
+      (when (equal (car step) from)
+        (setq from (cdr step))
+        (push from found)))))
+
+(defun tuned-lean-lens--shown (chain)
+  "Return the texts of CHAIN to show.
+Those up to the first internal one, with it; nothing when the first is
+already internal, as for a plain operator.  Modelled by
+`Tuned.LeanLens.shown'."
+  (if (or (not chain) (tuned-lean-lens--internal-p (car chain)))
+      nil
+    (let (found)
+      (while chain
+        (let ((text (pop chain)))
+          (push text found)
+          (when (tuned-lean-lens--internal-p text)
+            (setq chain nil))))
+      (nreverse found))))
+
+(defun tuned-lean-lens--pick-now (place blank floor dirty tactics)
+  "As `tuned-lean-lens--pick', for TACTICS of a buffer changed at DIRTY.
+Only those starting before the first change have a place that still means
+something, and above a blank line only one wholly unchanged is taken.
+Modelled by `Tuned.LeanLens.pickNow'."
+  (let* ((known (seq-filter (lambda (s)
+                              (tuned-lean-lens--clean
+                               dirty (tuned-lean-lens--span-start s)))
+                            tactics))
+         (whole (seq-filter (lambda (s)
+                              (tuned-lean-lens--past
+                               dirty (tuned-lean-lens--span-stop s)))
+                            known)))
+    ;; A list in a list, so that an empty one is not taken for none.
+    (let ((picked (tuned-lean-lens--pick place blank floor known
+                                         (list whole))))
+      ;; Nothing around a cursor in text Lean has not read.
+      (and (not (and (eq (car picked) 'around)
+                     (not (tuned-lean-lens--clean dirty place))))
+           picked))))
+
+(defun tuned-lean-lens--pick-macro (place spans)
+  "Return the span of SPANS whose expansion to show at PLACE, or nil.
+The innermost containing PLACE.  Modelled by `Tuned.LeanLens.pickMacro'."
+  (tuned-lean-lens--best
+   (lambda (s best)
+     (let ((a (tuned-lean-lens--span-start best))
+           (b (tuned-lean-lens--span-start s)))
+       (or (tuned-lean-lens--lt a b)
+           (and (equal a b)
+                (tuned-lean-lens--lt (tuned-lean-lens--span-stop s)
+                                     (tuned-lean-lens--span-stop best))))))
+   (seq-filter (lambda (s) (tuned-lean-lens--has s place)) spans)))
+
+(defun tuned-lean-lens--block-p (tactic tactics)
+  "Return non-nil when TACTIC holds others of TACTICS, as `by' does."
+  (seq-some (lambda (s)
+              (and (tuned-lean-lens--lt (tuned-lean-lens--span-start tactic)
+                                        (tuned-lean-lens--span-start s))
+                   (tuned-lean-lens--le (tuned-lean-lens--span-stop s)
+                                        (tuned-lean-lens--span-stop tactic))))
+            tactics))
+
+(defun tuned-lean-lens--result (block before after)
+  "Return what to say of the goal lines AFTER a tactic, given those BEFORE.
+`hidden' for a BLOCK that leaves none, which says only that the proof is
+finished; `same' when it changed nothing; else `changed'.  Modelled by
+`Tuned.LeanLens.result'."
+  (cond ((and block (equal after '("no goals"))) 'hidden)
+        ((equal after before) 'same)
+        (t 'changed)))
+
+(defconst tuned-lean-lens--standard-axioms
+  '("propext" "Classical.choice" "Quot.sound")
+  "The axioms of Lean's own logic, which a proof may rest on.")
+
+(defun tuned-lean-lens--verdict (dirty errors decl axioms)
+  "Return whether the declaration of the span DECL is proved.
+DIRTY and the ERRORS spans are as for `tuned-lean-lens--after', AXIOMS
+those it rests on.  `unknown' after an edit, `failed' with an error,
+`holed' when a `sorry' is anywhere below, else `proved', or
+\(assumes . OTHERS) for axioms of its own.  Modelled by
+`Tuned.LeanLens.verdict'."
+  (cond
+   ((not (tuned-lean-lens--past dirty (tuned-lean-lens--span-stop decl)))
+    'unknown)
+   ((seq-some (lambda (e) (tuned-lean-lens--meets e decl)) errors) 'failed)
+   ((member "sorryAx" axioms) 'holed)
+   (t (let ((others (seq-remove
+                     (lambda (a) (member a tuned-lean-lens--standard-axioms))
+                     axioms)))
+        (if others (cons 'assumes others) 'proved)))))
+
+(defun tuned-lean-lens--declaration (line decls)
+  "Return the declaration of DECLS around LINE, or nil.
+The widest one, with the axioms of all those around LINE, as a `where'
+function lies inside the one it helps."
+  (when-let* ((around (seq-filter (lambda (d) (<= (nth 0 d) line (nth 2 d)))
+                                  decls)))
+    (let ((widest (tuned-lean-lens--best
+                   (lambda (d best)
+                     (> (- (nth 2 d) (nth 0 d)) (- (nth 2 best) (nth 0 best))))
+                   around)))
+      (append (seq-take widest 6)
+              (list (delete-dups
+                     (mapcan (lambda (d) (copy-sequence (nth 6 d)))
+                             around)))))))
+
+(defun tuned-lean-lens--closes (verdict decl tactic tactics after)
+  "Return non-nil when TACTIC of TACTICS ends the proof of DECL.
+VERDICT is that of DECL and AFTER the goal lines it leaves: the declaration
+is proved, no goal is left, TACTIC is a single step and not a `by' that
+holds them, and no other tactic of it outlasts this one.
+Modelled by `Tuned.LeanLens.closes'."
+  (and (eq verdict 'proved)
+       (equal after '("no goals"))
+       (tuned-lean-lens--has decl (tuned-lean-lens--span-start tactic))
+       (not (tuned-lean-lens--block-p tactic tactics))
+       (not (seq-some
+             (lambda (s)
+               (and (tuned-lean-lens--has decl (tuned-lean-lens--span-start s))
+                    (tuned-lean-lens--lt (tuned-lean-lens--span-stop tactic)
+                                         (tuned-lean-lens--span-stop s))))
+             tactics))))
+
+(defun tuned-lean-lens--fresh (before after)
+  "Return for each line of AFTER whether the lines BEFORE lack it."
+  (mapcar (lambda (line) (not (member line before))) after))
+
+(defun tuned-lean-lens--lower (dirty offset)
+  "Return the first change after one at OFFSET, given DIRTY so far."
+  (if dirty (min dirty offset) offset))
+
+(defun tuned-lean-lens--step (state event)
+  "Return STATE after EVENT.
+STATE is a plist: :table is (DATA . DIRTY) of the table shown, :run is
+\(GEN . DIRTY) of the Lean run going on, :next the number of the next run,
+DIRTY being the offset of the first change since that snapshot.  EVENT is
+\(edit OFFSET), (start) or (done GEN DATA), DATA nil for a run that
+failed.  Modelled by `Tuned.LeanLens.step'."
+  (let ((table (plist-get state :table))
+        (run (plist-get state :run))
+        (next (or (plist-get state :next) 0)))
+    (pcase event
+      (`(edit ,offset)
+       (list :table (and table (cons (car table) (tuned-lean-lens--lower
+                                                  (cdr table) offset)))
+             :run (and run (cons (car run) (tuned-lean-lens--lower
+                                            (cdr run) offset)))
+             :next next))
+      (`(start)
+       (list :table table :run (cons next nil) :next (1+ next)))
+      (`(done ,gen ,data)
+       (cond
+        ((not (and run (eql (car run) gen))) state)
+        (data (list :table (cons data (cdr run)) :run nil :next next))
+        (t (list :table table :run nil :next next))))
+      (_ state))))
+
+(defun tuned-lean-lens--channels (color)
+  "Return the red, green and blue of COLOR, each 0 to 255, or nil."
+  (cond
+   ((not (stringp color)) nil)
+   ((string-match-p "\\`#[[:xdigit:]]\\{6\\}\\'" color)
+    (mapcar (lambda (at)
+              (string-to-number (substring color at (+ at 2)) 16))
+            '(1 3 5)))
+   (t (when-let* ((values (color-values color)))
+        (mapcar (lambda (v) (/ v 257)) values)))))
+
+(defun tuned-lean-lens--mix (background tint percent)
+  "Return the channel TINT laid over BACKGROUND at PERCENT.
+Modelled by `Tuned.LeanLens.mix'."
+  (/ (+ (* background (- 100 percent)) (* tint percent)) 100))
+
+(defun tuned-lean-lens--paint ()
+  "Give the faces of the goals backgrounds that suit the theme.
+Without a background color to start from, as in some terminals, they keep
+what they have."
+  (when-let* ((base (tuned-lean-lens--channels
+                     (face-background 'default nil t))))
+    (pcase-dolist (`(,face ,hue ,percent) tuned-lean-lens--tints)
+      (let ((color (apply #'format "#%02x%02x%02x"
+                          (cl-mapcar (lambda (b tint)
+                                       (tuned-lean-lens--mix b tint percent))
+                                     base
+                                     (tuned-lean-lens--channels hue)))))
+        (unless (equal color (face-attribute face :background))
+          (set-face-attribute face nil :background color))))))
+
+;; ============================================================
+;; The table
+;; ============================================================
+
+(defconst tuned-lean-lens--wrappers
+  '("null" "Lean.Parser.Tactic.tacticSeq"
+    "Lean.Parser.Tactic.tacticSeq1Indented"
+    "Lean.Parser.Tactic.tacticSeqBracketed")
+  "Syntax kinds that only group tactics.")
+
+(defun tuned-lean-lens--goal-lines (text)
+  "Return the lines of the goals TEXT."
+  (split-string (string-trim text) "\n"))
+
+(defun tuned-lean-lens--parse (text)
+  "Return the table TEXT holds, or nil when it is not complete.
+The plist: :decls, each (L1 C1 L2 C2 NAME THEOREM AXIOMS); :tactics, each
+\(L1 C1 L2 C2 BEFORE AFTER); :macros, each
+\(L1 C1 L2 C2 SOURCE STEPS...) with the texts to show; :errors, each
+\(L1 C1 L2 C2 MESSAGE)."
+  (let (tactics macros errors decls complete)
+    (dolist (line (split-string text "\n" t))
+      (pcase (ignore-errors
+               (json-parse-string line :array-type 'list))
+        (`("t" ,kind ,l1 ,c1 ,l2 ,c2 ,before ,after)
+         (unless (member kind tuned-lean-lens--wrappers)
+           (push (list l1 c1 l2 c2 before after) tactics)))
+        (`("m" ,written ,l1 ,c1 ,l2 ,c2 ,from ,to)
+         (push (list written (list l1 c1 l2 c2) from to) macros))
+        (`("e" ,l1 ,c1 ,l2 ,c2 ,message)
+         (push (list l1 c1 l2 c2 message) errors))
+        (`("d" ,name ,theorem ,l1 ,c1 ,l2 ,c2 ,axioms)
+         (push (list l1 c1 l2 c2 name (eql theorem 1) axioms) decls))
+        (`("end") (setq complete t))))
+    (when complete
+      (list :tactics (nreverse tactics)
+            :macros (tuned-lean-lens--chains (nreverse macros))
+            :errors (nreverse errors)
+            :decls (nreverse decls)))))
+
+(defun tuned-lean-lens--chains (rows)
+  "Return (L1 C1 L2 C2 SOURCE STEPS...) for the expansions of ROWS.
+ROWS are (WRITTEN SPAN FROM TO) in Lean's order.  A chain starts at text
+the user wrote, a quotation aside, once for each span, and follows the rows
+of its span."
+  (let ((of-span (make-hash-table :test #'equal))
+        (seen (make-hash-table :test #'equal))
+        found)
+    (dolist (row (reverse rows))
+      (pcase-let ((`(,_ ,span ,from ,to) row))
+        (push (cons from to) (gethash span of-span))))
+    (dolist (row rows (nreverse found))
+      (pcase-let ((`(,written ,span ,from ,_) row))
+        ;; A quotation only expands to the code that builds its syntax.
+        (when (and (eql written 1) (not (gethash span seen))
+                   (not (string-prefix-p "`(" from)))
+          (when-let* ((shown (tuned-lean-lens--shown
+                              (tuned-lean-lens--chain
+                               from (gethash span of-span)))))
+            (puthash span t seen)
+            (push (append span (cons from shown)) found)))))))
+
+;; ============================================================
+;; The text of the window
+;; ============================================================
+
+(defun tuned-lean-lens--colored (lines)
+  "Return LINES colored as Lean source."
+  (if (not lines)
+      nil
+    (with-current-buffer (get-buffer-create " *lean-lens-colors*")
+      (unless font-lock-defaults
+        (tuned-lean--use-syntax)
+        (tuned-lean--use-font-lock))
+      (erase-buffer)
+      (insert (string-join lines "\n"))
+      (font-lock-ensure)
+      (split-string (buffer-string) "\n"))))
+
+(defun tuned-lean-lens--block (lines &optional fresh)
+  "Return LINES indented, marking those FRESH says are new."
+  (mapconcat (lambda (line)
+               (let ((text (propertize (concat "  " line "\n")
+                                       'wrap-prefix "      ")))
+                 (when (pop fresh)
+                   ;; Under the colors of the syntax, not over them.
+                   (add-face-text-property
+                    0 (length text) 'tuned-lean-lens-new t text))
+                 text))
+             lines ""))
+
+(defun tuned-lean-lens--section (face text)
+  "Return TEXT on the background of FACE, to the edge of the window."
+  (let ((text (copy-sequence text))
+        (at 0))
+    ;; Under the faces already there.
+    (add-face-text-property 0 (length text) face t text)
+    ;; A wrapped line keeps the background in its indentation too.
+    (while (< at (length text))
+      (let ((end (next-single-property-change at 'wrap-prefix text
+                                              (length text))))
+        (when (get-text-property at 'wrap-prefix text)
+          (put-text-property at end 'wrap-prefix
+                             (propertize "      " 'face face) text))
+        (setq at end)))
+    text))
+
+(defun tuned-lean-lens--title (text)
+  "Return TEXT as a heading."
+  (concat (propertize text 'face 'bold) "\n"))
+
+(defun tuned-lean-lens--note (text)
+  "Return TEXT as a remark."
+  (concat (propertize text 'face 'shadow) "\n"))
+
+(defun tuned-lean-lens--short (name)
+  "Return NAME without its namespaces, as the source most often writes it."
+  (or (car (last (tuned-lean--name-parts name))) name))
+
+(defun tuned-lean-lens--verdict-text (decl dirty errors)
+  "Return the line that says what DECL lacks, given DIRTY and ERRORS.
+Nothing for a proved one: the words where its proof ends say that."
+  (if (not decl)
+      ""
+    (pcase-let* ((`(,_ ,_ ,_ ,_ ,full ,theorem ,axioms) decl)
+                 (name (tuned-lean-lens--short full))
+                 (`(,text . ,face)
+                  (pcase (tuned-lean-lens--verdict dirty errors decl axioms)
+                    ('unknown
+                     (cons (format "Edited; save to check %s." name) 'shadow))
+                    ('failed
+                     (cons (format "✗ %s has errors." name) 'error))
+                    ('holed
+                     (cons (format "✗ %s is not %s: it rests on sorry."
+                                   name (if theorem "proved" "complete"))
+                           'error))
+                    (`(assumes . ,others)
+                     (cons (format "! %s also rests on: %s" name
+                                   (string-join others ", "))
+                           'warning)))))
+      (if text
+          (concat (propertize text 'face face) "\n\n")
+        ""))))
+
+(defun tuned-lean-lens--end-text (picked dirty errors table)
+  "Return the words for the tactic PICKED when it ends a theorem of TABLE."
+  (let* ((tactic (cdr picked))
+         (decl (and tactic (tuned-lean-lens--declaration
+                            (nth 0 tactic) (plist-get table :decls)))))
+    (if (and decl
+             (nth 5 decl)             ; a theorem
+             (eq (tuned-lean-lens--after dirty errors tactic) 'goals)
+             (tuned-lean-lens--closes
+              (tuned-lean-lens--verdict dirty errors decl (nth 6 decl))
+              decl tactic (plist-get table :tactics)
+              (tuned-lean-lens--goal-lines (nth 5 tactic))))
+        (concat "\n" (tuned-lean-lens--section
+                      'tuned-lean-lens-new
+                      (propertize
+                       (format "✓ Proof complete: %s\n"
+                               (tuned-lean-lens--short (nth 4 decl)))
+                       'face 'success)))
+      "")))
+
+(defun tuned-lean-lens--errors-text (errors)
+  "Return the section of ERRORS."
+  (if (not errors)
+      ""
+    (concat (propertize "Error\n" 'face 'error)
+            (mapconcat (lambda (e)
+                         (tuned-lean-lens--block
+                          (split-string (nth 4 e) "\n")))
+                       errors "")
+            "\n")))
+
+(defun tuned-lean-lens--macro-text (macro)
+  "Return the section of the expansion MACRO, nil for none."
+  (if (not macro)
+      ""
+    (let ((steps (nthcdr 5 macro)))
+      (concat
+       (tuned-lean-lens--title "Expansion")
+       (tuned-lean-lens--block
+        (tuned-lean-lens--colored (split-string (nth 4 macro) "\n" t)))
+       (mapconcat (lambda (step)
+                    (let ((lines (tuned-lean-lens--colored
+                                  (split-string step "\n" t))))
+                      (concat "→ " (car lines) "\n"
+                              (tuned-lean-lens--block (cdr lines)))))
+                  steps "")
+       "\n"))))
+
+(defun tuned-lean-lens--tactic-text (picked dirty errors tactics)
+  "Return the section of the tactic PICKED of TACTICS, given DIRTY and ERRORS."
+  (if (not picked)
+      ""
+    (pcase-let* ((`(,where . ,tactic) picked)
+                 (`(,line ,_ ,_ ,_ ,before ,after) tactic)
+                 (state (tuned-lean-lens--after dirty errors tactic))
+                 (old (tuned-lean-lens--goal-lines before))
+                 (new (tuned-lean-lens--goal-lines after))
+                 (result (tuned-lean-lens--result
+                          (tuned-lean-lens--block-p tactic tactics) old new))
+                 (label (pcase where
+                          ('here (format "line %d" line))
+                          ('above (format "after line %d" (nth 2 tactic)))
+                          (_ (format "inside the tactic of line %d" line)))))
+      (cond
+       ((eq state 'unread)
+        (tuned-lean-lens--note
+         "Changed since Lean read the file; save to see its goals."))
+       ;; Over a blank line the next tactic starts from the goals after.
+       ((and (eq where 'above) (eq state 'goals))
+        (tuned-lean-lens--section
+         'tuned-lean-lens-after
+         (concat (tuned-lean-lens--title (concat "Goals " label))
+                 (tuned-lean-lens--block (tuned-lean-lens--colored new)))))
+       (t
+        (concat
+         (tuned-lean-lens--section
+          'tuned-lean-lens-before
+          (concat
+           (tuned-lean-lens--title
+            (format (if (and (eq state 'goals) (eq result 'hidden))
+                        "To prove (%s)"
+                      "Goals before (%s)")
+                    label))
+           (tuned-lean-lens--block (tuned-lean-lens--colored old))))
+         (if (and (eq state 'goals) (eq result 'hidden)) "" "\n")
+         (pcase state
+           ('stale (tuned-lean-lens--note
+                    "The tactic has changed; save to see what it does."))
+           ('failed (propertize "The tactic failed.\n" 'face 'error))
+           (_ (pcase result
+                ('hidden "")
+                ('same (tuned-lean-lens--note "The goals are unchanged."))
+                (_ (tuned-lean-lens--section
+                    'tuned-lean-lens-after
+                    (concat (tuned-lean-lens--title "Goals after")
+                            (tuned-lean-lens--block
+                             (tuned-lean-lens--colored new)
+                             (tuned-lean-lens--fresh old new))))))))))))))
+
+(defun tuned-lean-lens--text (table dirty place blank floor)
+  "Return what the window says of TABLE at PLACE.
+DIRTY, BLANK and FLOOR are as `tuned-lean-lens--after' and
+`tuned-lean-lens--pick' take them."
+  (let* ((errors (plist-get table :errors))
+         (here (seq-filter (lambda (e)
+                             (and (<= (nth 0 e) (car place) (nth 2 e))
+                                  (tuned-lean-lens--clean
+                                   dirty (tuned-lean-lens--span-start e))))
+                           errors))
+         (macro (tuned-lean-lens--pick-macro
+                 place
+                 (seq-filter (lambda (m)
+                               (tuned-lean-lens--past
+                                dirty (tuned-lean-lens--span-stop m)))
+                             (plist-get table :macros))))
+         (picked (tuned-lean-lens--pick-now place blank floor dirty
+                                            (plist-get table :tactics)))
+         (body (concat (tuned-lean-lens--errors-text here)
+                       (tuned-lean-lens--macro-text macro)
+                       (tuned-lean-lens--tactic-text
+                        picked dirty errors (plist-get table :tactics))))
+         (end (tuned-lean-lens--end-text picked dirty errors table)))
+    (concat
+     (tuned-lean-lens--verdict-text
+      (tuned-lean-lens--declaration (car place) (plist-get table :decls))
+      dirty errors)
+     (if (and errors (not here))
+         (concat (propertize
+                  (format "%d error%s in the file, the first on line %d\n\n"
+                          (length errors) (if (cdr errors) "s" "")
+                          (car (car errors)))
+                  'face 'error))
+       "")
+     (if (equal body "")
+         (tuned-lean-lens--note
+          (if (tuned-lean-lens--clean dirty place)
+              "No tactic or macro here."
+            "Changed since Lean read the file; save to see its goals."))
+       (concat body end)))))
+
+;; ============================================================
+;; The buffers and the window
+;; ============================================================
+
+(defvar-local tuned-lean-lens--state nil
+  "The state of this source buffer, nil until F8 was pressed in it.
+See `tuned-lean-lens--step'.")
+
+(defvar-local tuned-lean-lens--failure nil
+  "Why the last run of this buffer failed, or nil.")
+
+(defvar tuned-lean-lens--source nil
+  "The source buffer the window last showed.")
+
+(defvar tuned-lean-lens--key nil
+  "What the window was last drawn from.")
+
+(defvar-keymap tuned-lean-lens-mode-map
+  :doc "Keys of the window."
+  "q" #'tuned-lean-lens-close
+  "<f8>" #'tuned-lean-lens-close)
+
+(define-derived-mode tuned-lean-lens-mode special-mode "Lean-Lens"
+  "Mode of the window that shows what Lean sees."
+  :group 'tuned-lean
+  (setq-local truncate-lines nil
+              truncate-partial-width-windows nil
+              word-wrap t))
+
+(tuned-help-bind tuned-lean-lens-mode-map)
+
+(with-eval-after-load 'evil
+  (evil-set-initial-state 'tuned-lean-lens-mode 'motion)
+  (evil-define-key* 'motion tuned-lean-lens-mode-map
+    "q" #'tuned-lean-lens-close))
+
+(defun tuned-lean-lens--window ()
+  "Return the window that is open, or nil."
+  (when-let* ((buffer (get-buffer tuned-lean-lens--buffer)))
+    (get-buffer-window buffer 'visible)))
+
+(defun tuned-lean-lens--dispatch (event)
+  "Step the state of the current buffer by EVENT."
+  (setq tuned-lean-lens--state
+        (tuned-lean-lens--step tuned-lean-lens--state event)))
+
+(defun tuned-lean-lens--place (offset)
+  "Return the place of the first change, at OFFSET of the buffer.
+A change that begins with a new line leaves the line before it whole, so it
+counts as one column further on."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char (min (1+ offset) (point-max)))
+      (cons (line-number-at-pos)
+            (+ (- (point) (line-beginning-position))
+               (if (memq (char-after) '(?\n nil)) 1 0))))))
+
+(defun tuned-lean-lens--here (dirty)
+  "Return (PLACE BLANK FLOOR) of point.
+BLANK also when the line has been written since Lean read the file, the
+first change being at the place DIRTY."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (let ((place (cons (line-number-at-pos)
+                         (- (point) (line-beginning-position))))
+            (blank (progn
+                     (back-to-indentation)
+                     (or (eolp)
+                         (not (tuned-lean-lens--clean
+                               dirty (cons (line-number-at-pos)
+                                           (current-column))))))))
+        (end-of-line)
+        (list place blank
+              ;; A line starting at the left margin starts a declaration;
+              ;; comments and the arms of a match do not.
+              (if (re-search-backward "^[^ \t\n|/-]" nil t)
+                  (line-number-at-pos)
+                1))))))
+
+(defun tuned-lean-lens--content ()
+  "Return the text of the window for the current source buffer."
+  (let* ((table (plist-get tuned-lean-lens--state :table))
+         (dirty (and table (cdr table)
+                     (tuned-lean-lens--place (cdr table))))
+         (header
+          (cond
+           ((plist-get tuned-lean-lens--state :run)
+            (tuned-lean-lens--note "Lean is reading the file..."))
+           (tuned-lean-lens--failure
+            (concat (propertize "Lean could not read the file\n" 'face 'error)
+                    tuned-lean-lens--failure "\n"))
+           (dirty
+            (tuned-lean-lens--note
+             (format "Edited since line %d; save to refresh." (car dirty))))
+           (t ""))))
+    (concat header
+            (if (string-empty-p header) "" "\n")
+            (if table
+                (apply #'tuned-lean-lens--text (car table) dirty
+                       (tuned-lean-lens--here dirty))
+              ""))))
+
+(defun tuned-lean-lens--draw (text)
+  "Show TEXT in the window, keeping its scroll when nothing changed."
+  (tuned-lean-lens--paint)
+  (with-current-buffer (get-buffer-create tuned-lean-lens--buffer)
+    (unless (derived-mode-p 'tuned-lean-lens-mode)
+      (tuned-lean-lens-mode))
+    ;; Again each time: showing a buffer can set these to cut long lines.
+    (setq-local truncate-lines nil
+                truncate-partial-width-windows nil)
+    (unless (equal-including-properties text (buffer-string))
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert text))
+      (goto-char (point-min))
+      (dolist (window (get-buffer-window-list nil nil t))
+        (set-window-start window (point-min))
+        (set-window-point window (point-min))))))
+
+(defun tuned-lean-lens--refresh ()
+  "Draw the window for the current buffer, if it is open."
+  (cond
+   ((not (tuned-lean-lens--window))
+    (remove-hook 'post-command-hook #'tuned-lean-lens--follow))
+   ((derived-mode-p 'tuned-lean-mode)
+    (setq tuned-lean-lens--source (current-buffer))
+    (let ((key (list (current-buffer) (point) (buffer-chars-modified-tick)
+                     tuned-lean-lens--state tuned-lean-lens--failure)))
+      (unless (equal key tuned-lean-lens--key)
+        (setq tuned-lean-lens--key key)
+        (tuned-lean-lens--draw
+         (if tuned-lean-lens--state
+             (tuned-lean-lens--content)
+           (tuned-lean-lens--note
+            "Press F8 to let Lean read this file.  Reading it runs it."))))))
+   ((and tuned-lean-lens--source
+         (not (buffer-live-p tuned-lean-lens--source)))
+    (tuned-lean-lens-close))))
+
+(defun tuned-lean-lens--follow ()
+  "Keep the window with the cursor."
+  ;; An error here would take the function off the hook.
+  (with-demoted-errors "Lean lens: %S"
+    (tuned-lean-lens--refresh)))
+
+(defun tuned-lean-lens--redraw (buffer)
+  "Draw again after something happened to BUFFER."
+  (when (eq buffer (window-buffer (selected-window)))
+    (with-current-buffer buffer
+      (tuned-lean-lens--refresh)))
+  (when (and (tuned-lean-lens--window)
+             (eq buffer tuned-lean-lens--source)
+             (not (eq buffer (window-buffer (selected-window)))))
+    (with-current-buffer buffer
+      (setq tuned-lean-lens--key nil)
+      (tuned-lean-lens--draw (tuned-lean-lens--content)))))
+
+(defun tuned-lean-lens--changed (beg _end _length)
+  "Note a change at BEG."
+  (when tuned-lean-lens--state
+    (tuned-lean-lens--dispatch
+     (list 'edit (1- (save-restriction (widen) beg))))))
+
+;; ============================================================
+;; The Lean run
+;; ============================================================
+
+(defun tuned-lean-lens--program (name)
+  "Return the program NAME of elan, or signal a `user-error'."
+  (or (executable-find name)
+      (executable-find (expand-file-name (concat "~/.elan/bin/" name)))
+      (user-error "No `%s' program found" name)))
+
+(defun tuned-lean-lens--command (input output)
+  "Return (DIRECTORY . COMMAND) to write the table of INPUT to OUTPUT.
+In a Lake project Lean runs through `lake env', which finds its imports."
+  (let ((root (or (locate-dominating-file default-directory "lakefile.toml")
+                  (locate-dominating-file default-directory "lakefile.lean")))
+        (arguments (list "--run" tuned-lean-lens--script input output)))
+    (cons (expand-file-name (or root default-directory))
+          (if root
+              (append (list (tuned-lean-lens--program "lake") "env" "lean")
+                      arguments)
+            (cons (tuned-lean-lens--program "lean") arguments)))))
+
+(defun tuned-lean-lens--read (file)
+  "Return the table of FILE, or nil."
+  (with-temp-buffer
+    (let ((coding-system-for-read 'utf-8-unix))
+      (insert-file-contents file))
+    (tuned-lean-lens--parse (buffer-string))))
+
+(defun tuned-lean-lens--finish (gen output code file)
+  "Take the result of run GEN: its OUTPUT, exit CODE and table FILE."
+  (let ((data (and (eql code 0) (tuned-lean-lens--read file)))
+        (current (eql gen (car (plist-get tuned-lean-lens--state :run)))))
+    (when current
+      (setq tuned-lean-lens--failure
+            (cond (data nil)
+                  ((eql code tuned-async-timeout-code)
+                   (format "Stopped after %s seconds." tuned-lean-lens-timeout))
+                  (t (string-trim output))))
+      (tuned-lean-lens--dispatch (list 'done gen data)))))
+
+(defun tuned-lean-lens--start ()
+  "Have Lean read the current buffer."
+  (let* ((input (make-temp-file "lean-lens" nil ".lean"))
+         (output (make-temp-file "lean-lens" nil ".jsonl"))
+         (buffer (current-buffer))
+         (gen (or (plist-get tuned-lean-lens--state :next) 0))
+         started)
+    (unwind-protect
+        (let ((command (tuned-lean-lens--command input output))
+              (coding-system-for-write 'utf-8-unix))
+          (save-restriction
+            (widen)
+            (write-region (point-min) (point-max) input nil 'silent))
+          (let ((process
+                 (tuned-async-run
+                  :name "tuned-lean-lens"
+                  :command (cdr command)
+                  :directory (car command)
+                  :slot 'tuned-lean-lens
+                  :timeout tuned-lean-lens-timeout
+                  :on-done
+                  (lambda (text code)
+                    (tuned-lean-lens--finish gen text code output)
+                    (tuned-lean-lens--redraw buffer)))))
+            (setq started t)
+            (tuned-async-finally
+             process (lambda (_)
+                       (ignore-errors (delete-file input))
+                       (ignore-errors (delete-file output))))
+            (setq tuned-lean-lens--failure nil)
+            (tuned-lean-lens--dispatch '(start))))
+      (unless started
+        (delete-file input)
+        (delete-file output)))))
+
+(defun tuned-lean-lens--saved ()
+  "Read the buffer again after a save, while the window is open."
+  (when (and tuned-lean-lens--state (tuned-lean-lens--window))
+    (tuned-lean-lens--start)
+    (tuned-lean-lens--redraw (current-buffer))))
+
+;; ============================================================
+;; Commands
+;; ============================================================
+
+(defun tuned-lean-lens-close ()
+  "Close the window that shows what Lean sees."
+  (interactive)
+  (remove-hook 'post-command-hook #'tuned-lean-lens--follow)
+  (setq tuned-lean-lens--key nil
+        tuned-lean-lens--source nil)
+  (when-let* ((buffer (get-buffer tuned-lean-lens--buffer)))
+    (dolist (window (get-buffer-window-list buffer nil t))
+      (ignore-errors (delete-window window)))
+    (kill-buffer buffer)))
+
+(defun tuned-lean-lens--open ()
+  "Open the window to the right of the selected one."
+  (let ((buffer (get-buffer-create tuned-lean-lens--buffer)))
+    (with-current-buffer buffer
+      (tuned-lean-lens-mode))
+    (let ((window (or (ignore-errors (split-window nil nil 'right))
+                      (ignore-errors (split-window nil nil 'below)))))
+      (if (not window)
+          (display-buffer buffer)
+        (set-window-buffer window buffer)
+        ;; No other buffer takes its place, and it goes with its buffer.
+        (set-window-dedicated-p window t)))))
+
+;;;###autoload
+(defun tuned-lean-lens ()
+  "Show or hide what Lean sees at the cursor.
+The first use in a buffer has Lean elaborate it, which runs its code."
+  (interactive)
+  (unless (derived-mode-p 'tuned-lean-mode)
+    (user-error "Not a Lean buffer"))
+  (if (and tuned-lean-lens--state (tuned-lean-lens--window))
+      (progn
+        (tuned-async-cancel 'tuned-lean-lens)
+        (setq tuned-lean-lens--state
+              (plist-put tuned-lean-lens--state :run nil))
+        (tuned-lean-lens-close))
+    (add-hook 'after-change-functions #'tuned-lean-lens--changed nil t)
+    (add-hook 'after-save-hook #'tuned-lean-lens--saved nil t)
+    (unless (tuned-lean-lens--window)
+      (tuned-lean-lens--open))
+    (when (or (not (plist-get tuned-lean-lens--state :table))
+              (cdr (plist-get tuned-lean-lens--state :table)))
+      (tuned-lean-lens--start))
+    (add-hook 'post-command-hook #'tuned-lean-lens--follow)
+    (setq tuned-lean-lens--key nil)
+    (tuned-lean-lens--refresh)))
+
+(provide 'tuned-lean-lens)
+;;; tuned-lean-lens.el ends here

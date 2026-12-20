@@ -54,6 +54,7 @@ import Tuned.ElispDoc
 import Tuned.LeanHighlight
 import Tuned.MarkdownMath
 import Tuned.LeanJump
+import Tuned.LeanLens
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
 import Tuned.GitPorcelain
@@ -429,10 +430,19 @@ theorem lean_doc_mem_entries (table : List Row) (tok : Str) (here : Cat) (r : Ro
   Tuned.LeanDoc.mem_entries table tok here r
 
 open Tuned.LeanDoc in
-theorem lean_doc_here_comes_first (table : List Row) (tok : Str) (here : Cat) :
-    ∃ a b, entries table tok here = a ++ b ∧
-      (∀ r ∈ a, r.cat = here) ∧ (∀ r ∈ b, r.cat ≠ here) :=
-  Tuned.LeanDoc.here_comes_first table tok here
+theorem lean_doc_basic_then_here (table : List Row) (tok : Str) (here : Cat) :
+    ∃ g a b, entries table tok here = g ++ (a ++ b) ∧
+      (∀ r ∈ g, r.cat = .basic) ∧
+      (∀ r ∈ a, r.cat = here ∧ r.cat ≠ .basic) ∧
+      (∀ r ∈ b, r.cat ≠ here ∧ r.cat ≠ .basic) :=
+  Tuned.LeanDoc.basic_then_here table tok here
+
+open Tuned.LeanDoc in
+theorem lean_doc_basic_is_first (table : List Row) (tok : Str) (here : Cat)
+    (r : Row) (h : r ∈ table) (hc : r.cat = .basic) (ht : r.token = tok)
+    (hd : r.doc ≠ "") :
+    ∃ first, (entries table tok here).head? = some first ∧ first.cat = .basic :=
+  Tuned.LeanDoc.basic_is_first table tok here r h hc ht hd
 
 open Tuned.LeanDoc in
 theorem lean_doc_run_ok (es : List Event) : Ok (run es) :=
@@ -1843,6 +1853,33 @@ theorem lean_jump_no_quote_no_change (b w : Bool) (s : List Char)
     (h : '"' ∉ s) : inString b w s = b :=
   Tuned.LeanJump.no_quote_no_change b w s h
 
+theorem lean_jump_no_name_is_syntax (w : Word) (h : w.name = false) :
+    meaning w = .syntactic :=
+  Tuned.LeanJump.no_name_is_syntax w h
+
+theorem lean_jump_keyword_is_syntax (w : Word) (hd : w.declaring = false)
+    (hr : w.reserved = true) : meaning w = .syntactic :=
+  Tuned.LeanJump.keyword_is_syntax w hd hr
+
+theorem lean_jump_tactic_head_is_syntax (w : Word) (hd : w.declaring = false)
+    (hh : w.head = true) (hk : w.known = true) : meaning w = .syntactic :=
+  Tuned.LeanJump.tactic_head_is_syntax w hd hh hk
+
+theorem lean_jump_visible_definition_wins (w : Word) (hn : w.name = true)
+    (hr : w.reserved = false) (hh : w.head = false) (hv : w.visible = true) :
+    meaning w = .definition :=
+  Tuned.LeanJump.visible_definition_wins w hn hr hh hv
+
+theorem lean_jump_jump_kept (w : Word) (hn : w.name = true)
+    (hr : w.reserved = false) (hk : w.known = false) :
+    meaning w = .definition :=
+  Tuned.LeanJump.jump_kept w hn hr hk
+
+theorem lean_jump_syntax_has_a_reason (w : Word)
+    (h : meaning w = .syntactic) :
+    w.name = false ∨ w.reserved = true ∨ w.known = true :=
+  Tuned.LeanJump.syntax_has_a_reason w h
+
 end LeanJump
 
 open Tuned.ElispDoc in
@@ -1908,5 +1945,119 @@ theorem markdown_math_underbrace_stacked (line column body label : Nat)
 theorem markdown_math_arrows_listed_once :
     (Tuned.MarkdownMath.arrows.map (·.1)).Nodup :=
   Tuned.MarkdownMath.arrows_once
+
+open Tuned.LeanLens in
+theorem lens_pick_sound (c : Cursor) (ts : List Span) (w : Where) (t : Span)
+    (h : pick c ts = some (w, t)) :
+    t ∈ ts ∧
+      (w = .here → t.start.line = c.pos.line) ∧
+      (w = .above → c.blank = true ∧ t.stop.le c.pos = true ∧
+        c.floor ≤ t.stop.line) ∧
+      (w = .around → t.has c.pos = true) :=
+  Tuned.LeanLens.pick_sound c ts w t h
+
+open Tuned.LeanLens in
+theorem lens_mix_between (bg tint p : Nat) (h : p ≤ 100) :
+    min bg tint ≤ mix bg tint p ∧ mix bg tint p ≤ max bg tint :=
+  Tuned.LeanLens.mix_between bg tint p h
+
+open Tuned.LeanLens in
+theorem lens_proved_sound (dirty : Option Pos) (errors : List Span)
+    (decl : Span) (axioms : List String)
+    (h : verdict dirty errors decl axioms = .proved) :
+    past dirty decl.stop = true ∧ (∀ e ∈ errors, e.meets decl = false) ∧
+      "sorryAx" ∉ axioms ∧ ∀ a ∈ axioms, a ∈ standardAxioms :=
+  Tuned.LeanLens.proved_sound dirty errors decl axioms h
+
+open Tuned.LeanLens in
+theorem lens_sorry_never_proved (dirty : Option Pos) (errors : List Span)
+    (decl : Span) (axioms : List String) (h : "sorryAx" ∈ axioms) :
+    verdict dirty errors decl axioms ≠ .proved :=
+  Tuned.LeanLens.sorry_never_proved dirty errors decl axioms h
+
+open Tuned.LeanLens in
+theorem lens_closes_sound (v : Verdict) (decl t : Span) (ts : List Span)
+    (after : List String) (h : closes v decl t ts after = true) :
+    v = .proved ∧ after = ["no goals"] ∧ decl.has t.start = true ∧
+      block t ts = false ∧ ∀ s ∈ ts, decl.has s.start = true → t.stop.lt s.stop = false :=
+  Tuned.LeanLens.closes_sound v decl t ts after h
+
+open Tuned.LeanLens in
+theorem lens_one_end (v : Verdict) (decl t u : Span) (ts : List Span)
+    (a b : List String) (ht : closes v decl t ts a = true)
+    (hu : closes v decl u ts b = true) (mt : t ∈ ts) (mu : u ∈ ts) :
+    t.stop = u.stop :=
+  Tuned.LeanLens.one_end v decl t u ts a b ht hu mt mu
+
+open Tuned.LeanLens in
+theorem lens_pick_current (c : Cursor) (dirty : Option Pos) (ts : List Span)
+    (w : Where) (t : Span) (h : pickNow c dirty ts = some (w, t)) :
+    t ∈ ts ∧ clean dirty t.start = true ∧
+      (w = .above → past dirty t.stop = true) ∧
+      (w = .around → clean dirty c.pos = true) :=
+  Tuned.LeanLens.pickNow_current c dirty ts w t h
+
+open Tuned.LeanLens in
+theorem lens_line_wins (c : Cursor) (ts : List Span) (u : Span) (hu : u ∈ ts)
+    (hl : u.start.line = c.pos.line) :
+    ∃ t, pick c ts = some (.here, t) ∧ t.start.line = c.pos.line :=
+  Tuned.LeanLens.line_wins c ts u hu hl
+
+open Tuned.LeanLens in
+theorem lens_goals_are_current (dirty : Option Pos) (errors : List Span)
+    (t : Span) (h : after dirty errors t = .goals) :
+    past dirty t.stop = true ∧ ∀ e ∈ errors, e.meets t = false :=
+  Tuned.LeanLens.goals_are_current dirty errors t h
+
+open Tuned.LeanLens in
+theorem lens_before_is_current (dirty : Option Pos) (errors : List Span)
+    (t : Span) (h : after dirty errors t ≠ .unread) :
+    clean dirty t.start = true :=
+  Tuned.LeanLens.before_is_current dirty errors t h
+
+open Tuned.LeanLens in
+theorem lens_table_agrees (text : List Char) (es : List Event) (b : List Char)
+    (d : Option Nat) (h : (run (init text) es).table = some (b, d)) :
+    Agree b (run (init text) es).text d :=
+  Tuned.LeanLens.table_agrees text es b d h
+
+open Tuned.LeanLens in
+theorem lens_chain_connected (rows : List (List Char × List Char))
+    (cur : List Char) : Connected rows cur (chain cur rows) :=
+  Tuned.LeanLens.chain_connected rows cur
+
+open Tuned.LeanLens in
+theorem lens_shown_internal (os : List (List Char)) :
+    (∀ o ∈ (shown os).dropLast, internal o = false) ∧
+    (∀ o, (shown os).head? = some o → internal o = false) :=
+  Tuned.LeanLens.shown_internal os
+
+open Tuned.LeanLens in
+theorem lens_operator_alone_hidden (o : List Char) (os : List (List Char))
+    (h : internal o = true) : shown (o :: os) = [] :=
+  Tuned.LeanLens.operator_alone_hidden o os h
+
+open Tuned.LeanLens in
+theorem lens_pick_macro_sound (c : Pos) (ms : List Span) (m : Span)
+    (h : pickMacro c ms = some m) : m ∈ ms ∧ m.has c = true :=
+  Tuned.LeanLens.pickMacro_sound c ms m h
+
+open Tuned.LeanLens in
+theorem lens_hidden_iff (isBlock : Bool) (before after : List String) :
+    result isBlock before after = .hidden ↔
+      isBlock = true ∧ after = ["no goals"] :=
+  Tuned.LeanLens.hidden_iff isBlock before after
+
+open Tuned.LeanLens in
+theorem lens_changed_differs (isBlock : Bool) (before after : List String)
+    (h : result isBlock before after = .changed) : after ≠ before :=
+  Tuned.LeanLens.changed_differs isBlock before after h
+
+open Tuned.LeanLens in
+theorem lens_fresh_iff (before after : List String) (i : Nat)
+    (h : i < after.length) :
+    (fresh before after)[i]'(by simpa [fresh_length] using h) = true ↔
+      after[i] ∉ before :=
+  Tuned.LeanLens.fresh_iff before after i h
 
 end Tuned.Spec

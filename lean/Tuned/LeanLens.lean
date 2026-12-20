@@ -1,0 +1,776 @@
+/-
+# The window that shows what Lean sees
+
+The Lisp is `tuned-lean-lens--pick`, `tuned-lean-lens--after`,
+`tuned-lean-lens--chain`, `tuned-lean-lens--shown`,
+`tuned-lean-lens--pick-macro`, `tuned-lean-lens--fresh` and
+`tuned-lean-lens--step` in `../../lisp/tuned-lean-lens.el`, behind `F8`.
+
+Lean reads a snapshot of the buffer and writes a table: the goals before
+and after every tactic, and every macro expansion.  The window looks the
+cursor up in that table.  Lean itself is trusted; what is modelled is the
+choice of what to show, and when the table still speaks about the text.
+
+## Goals
+
+* P1 What is shown is a tactic of the table.
+* P2 A tactic that starts on the cursor's line wins over any other.
+* P3 On a blank line inside a proof, the tactic shown ended before the
+  cursor and after the line where the declaration starts.
+* P4 Otherwise the tactic shown contains the cursor.
+* P5 After an edit, only a tactic starting before the first change is shown,
+  one taken from above a blank line is wholly unchanged, and none is taken
+  from around a cursor in text Lean has not read.
+* S1 The goals after a tactic are shown only if the first change is strictly
+  after its end and Lean reported no error in it.
+* S2 Whatever was edited, the buffer and the snapshot of the table agree up
+  to the recorded first change.
+* M1 An expansion chain is connected: each step expands the one before.
+* M2 The window never starts with a step into Lean's internal notation, and
+  shows at most one, at the end.
+* M3 A plain operator, which expands only to internal notation, shows
+  nothing.
+* B1 The goals after are left out only for a block that leaves none.
+* B2 A tactic said to have changed the goals did.
+* C1 A background tint stays between the theme's background and the hue, so
+  it follows a light theme as well as a dark one.
+* D1 A declaration is said to be proved only if its text is unchanged, Lean
+  reported no error in it, and it rests on no axiom but the standard ones,
+  `sorryAx` among those it does not.
+* E1 The end of a proof is announced only for a proved declaration, after a
+  single step (not a `by`, which holds the steps) that leaves no goal and
+  that no other tactic of it outlasts; so all such places end together.
+* G1 A goal line is marked new exactly when the goals before lack it.
+-/
+
+namespace Tuned.LeanLens
+
+/-! ## Places -/
+
+structure Pos where
+  line : Nat
+  col : Nat
+  deriving DecidableEq, Repr
+
+def Pos.le (a b : Pos) : Bool :=
+  a.line < b.line || (a.line == b.line && a.col ≤ b.col)
+
+def Pos.lt (a b : Pos) : Bool := a.le b && a != b
+
+structure Span where
+  start : Pos
+  stop : Pos
+  deriving DecidableEq, Repr
+
+def Span.has (s : Span) (c : Pos) : Bool := s.start.le c && c.lt s.stop
+
+/-- Two spans touch: neither ends before the other begins. -/
+def Span.meets (a b : Span) : Bool := a.start.le b.stop && b.start.le a.stop
+
+/-! ## The first best element of a list -/
+
+/-- The first element that no later one beats. -/
+def best (beats : α → α → Bool) : List α → Option α
+  | [] => none
+  | x :: xs =>
+    match best beats xs with
+    | none => some x
+    | some y => if beats y x then some y else some x
+
+theorem best_mem (beats : α → α → Bool) :
+    ∀ (xs : List α) (y : α), best beats xs = some y → y ∈ xs := by
+  intro xs
+  induction xs with
+  | nil => intro y h; simp [best] at h
+  | cons x xs ih =>
+    intro y h
+    simp only [best] at h
+    split at h
+    · simp_all
+    · rename_i z hz
+      split at h
+      · injection h with h; subst h; exact List.mem_cons_of_mem _ (ih _ hz)
+      · injection h with h; subst h; exact List.mem_cons_self
+
+theorem best_none (beats : α → α → Bool) (xs : List α) :
+    best beats xs = none ↔ xs = [] := by
+  cases xs with
+  | nil => simp [best]
+  | cons x xs =>
+    simp only [best]
+    split
+    · simp
+    · split <;> simp
+
+/-! ## What the snapshot still says -/
+
+/-- Text up to `p` is unchanged since the snapshot; `dirty` is the first
+change. -/
+def clean (dirty : Option Pos) (p : Pos) : Bool :=
+  match dirty with
+  | none => true
+  | some d => p.le d
+
+/-- The first change is strictly after `p`.  Ending exactly at `p` is not
+enough: text typed there extends the tactic.  (The Lisp counts a change that
+begins with a new line as one column further on.) -/
+def past (dirty : Option Pos) (p : Pos) : Bool :=
+  match dirty with
+  | none => true
+  | some d => p.lt d
+
+/-! ## Which tactic -/
+
+/-- Where the chosen tactic stands: on the cursor's line, above a blank
+line, or around the cursor. -/
+inductive Where | here | above | around
+  deriving DecidableEq, Repr
+
+structure Cursor where
+  pos : Pos
+  /-- The line holds nothing but blanks. -/
+  blank : Bool
+  /-- The line where the enclosing declaration starts. -/
+  floor : Nat
+
+def onLine (c : Cursor) (ts : List Span) : List Span :=
+  ts.filter (fun t => t.start.line == c.pos.line)
+
+/-- On the line: the last tactic starting before the cursor, else the first
+tactic of the line. -/
+def pickHere (c : Cursor) (ts : List Span) : Option Span :=
+  match best (fun y x => x.start.lt y.start)
+      ((onLine c ts).filter (fun t => t.start.le c.pos)) with
+  | some t => some t
+  | none => best (fun y x => y.start.lt x.start) (onLine c ts)
+
+def ended (c : Cursor) (ts : List Span) : List Span :=
+  ts.filter (fun t => t.stop.le c.pos && c.floor ≤ t.stop.line)
+
+/-- The tactic that ended last; of those ending together, the innermost. -/
+def pickAbove (c : Cursor) (ts : List Span) : Option Span :=
+  best (fun y x => x.stop.lt y.stop || (x.stop == y.stop && x.start.lt y.start))
+    (ended c ts)
+
+/-- The innermost tactic containing the cursor. -/
+def pickAround (c : Cursor) (ts : List Span) : Option Span :=
+  best (fun y x => x.start.lt y.start) (ts.filter (fun t => t.has c.pos))
+
+def pick (c : Cursor) (ts : List Span) : Option (Where × Span) :=
+  match pickHere c ts with
+  | some t => some (.here, t)
+  | none =>
+    match (if c.blank then pickAbove c ts else none) with
+    | some t => some (.above, t)
+    | none => (pickAround c ts).map (fun t => (.around, t))
+
+/-- The tactics whose place still means something: those that start before
+the first change.  Line numbers after it have moved. -/
+def known (dirty : Option Pos) (ts : List Span) : List Span :=
+  ts.filter (fun t => clean dirty t.start)
+
+/-- As `pick`, among `known` tactics; above a blank line only one that lies
+wholly in unchanged text, and around the cursor only where Lean has read.  A
+line Lean has not read counts as blank. -/
+def pickNow (c : Cursor) (dirty : Option Pos) (ts : List Span) :
+    Option (Where × Span) :=
+  match pickHere c (known dirty ts) with
+  | some t => some (.here, t)
+  | none =>
+    match (if c.blank then
+        pickAbove c ((known dirty ts).filter (fun t => past dirty t.stop))
+      else none) with
+    | some t => some (.above, t)
+    | none =>
+      if clean dirty c.pos then
+        (pickAround c (known dirty ts)).map (fun t => (.around, t))
+      else none
+
+theorem pickHere_mem (c : Cursor) (ts : List Span) (t : Span)
+    (h : pickHere c ts = some t) : t ∈ ts ∧ t.start.line = c.pos.line := by
+  have mem : t ∈ onLine c ts → t ∈ ts ∧ t.start.line = c.pos.line := by
+    intro m
+    simpa [onLine, List.mem_filter] using m
+  unfold pickHere at h
+  split at h
+  · rename_i u hu
+    injection h with h; subst h
+    exact mem (List.mem_filter.mp (best_mem _ _ _ hu)).1
+  · exact mem (best_mem _ _ _ h)
+
+theorem pickHere_none (c : Cursor) (ts : List Span)
+    (h : pickHere c ts = none) : onLine c ts = [] := by
+  unfold pickHere at h
+  split at h
+  · cases h
+  · exact (best_none _ _).mp h
+
+theorem pickAbove_spec (c : Cursor) (ts : List Span) (t : Span)
+    (h : pickAbove c ts = some t) :
+    t ∈ ts ∧ t.stop.le c.pos = true ∧ c.floor ≤ t.stop.line := by
+  have := best_mem _ _ _ h
+  simpa [ended, List.mem_filter] using this
+
+theorem pickAround_spec (c : Cursor) (ts : List Span) (t : Span)
+    (h : pickAround c ts = some t) : t ∈ ts ∧ t.has c.pos = true :=
+  List.mem_filter.mp (best_mem _ _ _ h)
+
+/-- P1–P4 in one statement: what `pick` returns, by where it says it is. -/
+theorem pick_sound (c : Cursor) (ts : List Span) (w : Where) (t : Span)
+    (h : pick c ts = some (w, t)) :
+    t ∈ ts ∧
+      (w = .here → t.start.line = c.pos.line) ∧
+      (w = .above → c.blank = true ∧ t.stop.le c.pos = true ∧
+        c.floor ≤ t.stop.line) ∧
+      (w = .around → t.has c.pos = true) := by
+  unfold pick at h
+  split at h
+  · rename_i u hu
+    injection h with h; injection h with h₁ h₂; subst h₁ h₂
+    exact ⟨(pickHere_mem _ _ _ hu).1, fun _ => (pickHere_mem _ _ _ hu).2,
+      by simp, by simp⟩
+  · split at h
+    · rename_i u hu
+      injection h with h; injection h with h₁ h₂; subst h₁ h₂
+      split at hu
+      · rename_i hb
+        have := pickAbove_spec _ _ _ hu
+        exact ⟨this.1, by simp, fun _ => ⟨hb, this.2⟩, by simp⟩
+      · cases hu
+    · simp only [Option.map_eq_some_iff] at h
+      obtain ⟨u, hu, e⟩ := h
+      injection e with h₁ h₂; subst h₁ h₂
+      have := pickAround_spec _ _ _ hu
+      exact ⟨this.1, by simp, by simp, fun _ => this.2⟩
+
+/-- P2: a tactic starting on the cursor's line is never passed over. -/
+theorem line_wins (c : Cursor) (ts : List Span) (u : Span) (hu : u ∈ ts)
+    (hl : u.start.line = c.pos.line) :
+    ∃ t, pick c ts = some (.here, t) ∧ t.start.line = c.pos.line := by
+  cases h : pickHere c ts with
+  | none =>
+    have e := pickHere_none c ts h
+    have : u ∈ onLine c ts := by
+      simp [onLine, List.mem_filter, hu, hl]
+    rw [e] at this
+    cases this
+  | some t => exact ⟨t, by simp [pick, h], (pickHere_mem _ _ _ h).2⟩
+
+/-- P5: whatever is picked starts before the first change, and one picked
+from above a blank line is wholly unchanged, so its goals after are current. -/
+theorem pickNow_current (c : Cursor) (dirty : Option Pos) (ts : List Span)
+    (w : Where) (t : Span) (h : pickNow c dirty ts = some (w, t)) :
+    t ∈ ts ∧ clean dirty t.start = true ∧
+      (w = .above → past dirty t.stop = true) ∧
+      (w = .around → clean dirty c.pos = true) := by
+  have mem : t ∈ known dirty ts → t ∈ ts ∧ clean dirty t.start = true := by
+    intro m; simpa [known, List.mem_filter] using m
+  unfold pickNow at h
+  split at h
+  · rename_i u hu
+    injection h with h; injection h with h₁ h₂; subst h₁ h₂
+    have := mem (pickHere_mem _ _ _ hu).1
+    exact ⟨this.1, this.2, by simp, by simp⟩
+  · split at h
+    · rename_i u hu
+      injection h with h; injection h with h₁ h₂; subst h₁ h₂
+      split at hu
+      · have m := List.mem_filter.mp (pickAbove_spec _ _ _ hu).1
+        exact ⟨(mem m.1).1, (mem m.1).2, fun _ => m.2, by simp⟩
+      · cases hu
+    · split at h
+      · rename_i hc
+        simp only [Option.map_eq_some_iff] at h
+        obtain ⟨u, hu, e⟩ := h
+        injection e with h₁ h₂; subst h₁ h₂
+        have := mem (pickAround_spec _ _ _ hu).1
+        exact ⟨this.1, this.2, by simp, fun _ => hc⟩
+      · cases h
+
+/-! ## What of it may be shown -/
+
+/-- `unread`: the tactic was changed or written after the snapshot, so
+nothing about it is shown; `stale`: only the goals before it are. -/
+inductive After | goals | stale | failed | unread
+  deriving DecidableEq, Repr
+
+def after (dirty : Option Pos) (errors : List Span) (t : Span) : After :=
+  if !clean dirty t.start then .unread
+  else if !past dirty t.stop then .stale
+  else if errors.any (fun e => e.meets t) then .failed
+  else .goals
+
+/-- S1. -/
+theorem goals_are_current (dirty : Option Pos) (errors : List Span) (t : Span)
+    (h : after dirty errors t = .goals) :
+    past dirty t.stop = true ∧ ∀ e ∈ errors, e.meets t = false := by
+  unfold after at h
+  split at h
+  · cases h
+  split at h
+  · cases h
+  · rename_i hc
+    split at h
+    · cases h
+    · rename_i he
+      refine ⟨by simpa using hc, fun e m => ?_⟩
+      cases hm : e.meets t with
+      | false => rfl
+      | true => exact absurd (List.any_eq_true.mpr ⟨e, m, hm⟩) he
+
+/-- Goals before a tactic are shown only if it is not `unread`. -/
+theorem before_is_current (dirty : Option Pos) (errors : List Span) (t : Span)
+    (h : after dirty errors t ≠ .unread) : clean dirty t.start = true := by
+  unfold after at h
+  split at h
+  · exact absurd rfl h
+  · rename_i hc; simpa using hc
+
+/-! ## The snapshot and the buffer
+
+Text is a list of characters.  An edit replaces `del` characters at `at_`
+by `ins`.  Lean reads a snapshot; while it runs, the buffer goes on
+changing, and the table that arrives speaks about that snapshot. -/
+
+structure Edit where
+  at_ : Nat
+  del : Nat
+  ins : List Char
+
+def apply (e : Edit) (s : List Char) : List Char :=
+  s.take e.at_ ++ e.ins ++ s.drop (e.at_ + e.del)
+
+/-- The first change so far; `none` is no change. -/
+def lower (d : Option Nat) (n : Nat) : Nat :=
+  match d with
+  | none => n
+  | some m => min m n
+
+/-- A text `s` and a snapshot `b` agree up to the first change `d`. -/
+def Agree (b s : List Char) : Option Nat → Prop
+  | none => s = b
+  | some n => s.take n = b.take n ∧ n ≤ s.length ∧ n ≤ b.length
+
+theorem take_apply (e : Edit) (s : List Char) (n : Nat)
+    (hn : n ≤ e.at_) (hs : e.at_ ≤ s.length) :
+    (apply e s).take n = s.take n := by
+  unfold apply
+  have h₁ : n ≤ (s.take e.at_).length := by
+    simp [List.length_take]; omega
+  rw [List.append_assoc, List.take_append_of_le_length h₁, List.take_take]
+  congr 1
+  omega
+
+theorem le_length_apply (e : Edit) (s : List Char)
+    (hs : e.at_ ≤ s.length) : e.at_ ≤ (apply e s).length := by
+  unfold apply
+  simp [List.length_take]; omega
+
+theorem agree_edit (b s : List Char) (d : Option Nat) (e : Edit)
+    (h : Agree b s d) (hs : e.at_ ≤ s.length) :
+    Agree b (apply e s) (some (lower d e.at_)) := by
+  have low : lower d e.at_ ≤ e.at_ := by
+    cases d <;> simp [lower] <;> omega
+  refine ⟨?_, Nat.le_trans low (le_length_apply e s hs), ?_⟩
+  · rw [take_apply e s _ low hs]
+    cases d with
+    | none => simp only [Agree] at h; subst h; rfl
+    | some n =>
+      obtain ⟨ht, _, _⟩ := h
+      have : lower (some n) e.at_ ≤ n := by simp [lower]; omega
+      have := congrArg (List.take (lower (some n) e.at_)) ht
+      simpa [List.take_take, Nat.min_eq_left ‹lower (some n) e.at_ ≤ n›]
+        using this
+  · cases d with
+    | none => simp only [Agree] at h; subst h; simpa [lower] using hs
+    | some n =>
+      obtain ⟨_, _, hb⟩ := h
+      simp [lower]; omega
+
+/-- The text, the table shown and the run going on, each with the first
+change made since its snapshot. -/
+structure State where
+  text : List Char
+  /-- Snapshot and first change of the table shown. -/
+  table : Option (List Char × Option Nat)
+  /-- Number, snapshot and first change of the run going on. -/
+  run : Option (Nat × List Char × Option Nat)
+  next : Nat
+
+inductive Event
+  | edit (e : Edit)
+  | start
+  | done (gen : Nat) (ok : Bool)
+
+def step (s : State) : Event → State
+  | .edit e =>
+    if e.at_ ≤ s.text.length then
+      { s with
+        text := apply e s.text
+        table := s.table.map (fun (b, d) => (b, some (lower d e.at_)))
+        run := s.run.map (fun (g, b, d) => (g, b, some (lower d e.at_))) }
+    else s
+  | .start => { s with run := some (s.next, s.text, none), next := s.next + 1 }
+  | .done gen ok =>
+    match s.run with
+    | some (g, b, d) =>
+      if g = gen then
+        if ok then { s with table := some (b, d), run := none }
+        else { s with run := none }
+      else s
+    | none => s
+
+def init (text : List Char) : State := ⟨text, none, none, 0⟩
+
+def Inv (s : State) : Prop :=
+  (∀ b d, s.table = some (b, d) → Agree b s.text d) ∧
+  (∀ g b d, s.run = some (g, b, d) → Agree b s.text d ∧ g < s.next)
+
+theorem inv_init (text : List Char) : Inv (init text) := by
+  simp [Inv, init]
+
+theorem inv_step (s : State) (ev : Event) (h : Inv s) : Inv (step s ev) := by
+  obtain ⟨ht, hr⟩ := h
+  cases ev with
+  | edit e =>
+    simp only [step]
+    split
+    · rename_i hs
+      refine ⟨fun b d m => ?_, fun g b d m => ?_⟩
+      · simp only [Option.map_eq_some_iff] at m
+        obtain ⟨⟨b', d'⟩, m, eq⟩ := m
+        injection eq with h₁ h₂; subst h₁ h₂
+        exact agree_edit _ _ _ _ (ht _ _ m) hs
+      · simp only [Option.map_eq_some_iff] at m
+        obtain ⟨⟨g', b', d'⟩, m, eq⟩ := m
+        injection eq with h₁ h₂; injection h₂ with h₂ h₃; subst h₁ h₂ h₃
+        have := hr _ _ _ m
+        exact ⟨agree_edit _ _ _ _ this.1 hs, this.2⟩
+    · exact ⟨ht, hr⟩
+  | start =>
+    refine ⟨ht, fun g b d m => ?_⟩
+    simp only [step] at m
+    injection m with m; injection m with h₁ m; injection m with h₂ h₃
+    subst h₁ h₂ h₃
+    exact ⟨rfl, Nat.lt_succ_self _⟩
+  | done gen ok =>
+    simp only [step]
+    split
+    · rename_i g b d hrun
+      split
+      · split
+        · refine ⟨fun b' d' m => ?_, by simp⟩
+          injection m with m; injection m with h₁ h₂; subst h₁ h₂
+          exact (hr _ _ _ hrun).1
+        · exact ⟨ht, by simp⟩
+      · exact ⟨ht, hr⟩
+    · exact ⟨ht, hr⟩
+
+def run (s : State) (es : List Event) : State := es.foldl step s
+
+theorem inv_run (es : List Event) : ∀ s, Inv s → Inv (run s es) := by
+  induction es with
+  | nil => intro s h; exact h
+  | cons e es ih => intro s h; exact ih _ (inv_step s e h)
+
+/-- S2: after any history, the buffer and the snapshot of the table shown
+agree up to the first change recorded for it. -/
+theorem table_agrees (text : List Char) (es : List Event) (b : List Char)
+    (d : Option Nat) (h : (run (init text) es).table = some (b, d)) :
+    Agree b (run (init text) es).text d :=
+  (inv_run es _ (inv_init text)).1 b d h
+
+/-! ## Macro expansion chains -/
+
+/-- A letter or `_` followed by `%`: `binop%`, `binrel%`, `clear%`. -/
+def internal : List Char → Bool
+  | [] => false
+  | [_] => false
+  | c :: d :: r => ((c.isAlpha || c = '_') && d = '%') || internal (d :: r)
+
+/-- The outputs reached from `cur` by the steps of `rows`, which are
+`(input, output)` in the order Lean made them. -/
+def chain (cur : List Char) : List (List Char × List Char) → List (List Char)
+  | [] => []
+  | (i, o) :: rows =>
+    if i = cur then o :: chain o rows else chain cur rows
+
+/-- Each element expands the one before. -/
+def Connected (rows : List (List Char × List Char)) :
+    List Char → List (List Char) → Prop
+  | _, [] => True
+  | cur, o :: os => (cur, o) ∈ rows ∧ Connected rows o os
+
+theorem connected_mono (r : List Char × List Char)
+    (rows : List (List Char × List Char)) :
+    ∀ (os : List (List Char)) (cur : List Char),
+      Connected rows cur os → Connected (r :: rows) cur os := by
+  intro os
+  induction os with
+  | nil => simp [Connected]
+  | cons o os ih =>
+    intro cur h
+    exact ⟨List.mem_cons_of_mem _ h.1, ih _ h.2⟩
+
+/-- M1. -/
+theorem chain_connected (rows : List (List Char × List Char)) :
+    ∀ cur, Connected rows cur (chain cur rows) := by
+  induction rows with
+  | nil => simp [chain, Connected]
+  | cons r rows ih =>
+    obtain ⟨i, o⟩ := r
+    intro cur
+    simp only [chain]
+    split
+    · rename_i h; subst h
+      exact ⟨List.mem_cons_self, connected_mono _ _ _ _ (ih o)⟩
+    · exact connected_mono _ _ _ _ (ih cur)
+
+/-- The steps up to the first internal one, and that one; nothing if the
+first is already internal. -/
+def upTo : List (List Char) → List (List Char)
+  | [] => []
+  | o :: os => if internal o then [o] else o :: upTo os
+
+def shown : List (List Char) → List (List Char)
+  | [] => []
+  | o :: os => if internal o then [] else upTo (o :: os)
+
+theorem upTo_prefix (os : List (List Char)) : upTo os <+: os := by
+  induction os with
+  | nil => simp [upTo]
+  | cons o os ih =>
+    simp only [upTo]
+    split
+    · simp
+    · exact List.cons_prefix_cons.mpr ⟨rfl, ih⟩
+
+theorem shown_prefix (os : List (List Char)) : shown os <+: os := by
+  cases os with
+  | nil => simp [shown]
+  | cons o os =>
+    simp only [shown]
+    split
+    · exact List.nil_prefix
+    · exact upTo_prefix _
+
+theorem upTo_internal_last (os : List (List Char)) :
+    ∀ o ∈ (upTo os).dropLast, internal o = false := by
+  induction os with
+  | nil => simp [upTo]
+  | cons p os ih =>
+    intro o m
+    simp only [upTo] at m
+    split at m
+    · simp at m
+    · rename_i hp
+      cases e : upTo os with
+      | nil => rw [e] at m; simp at m
+      | cons q qs =>
+        rw [e, List.dropLast_cons_cons] at m
+        rcases List.mem_cons.mp m with rfl | m
+        · simpa using hp
+        · exact ih o (e ▸ m)
+
+/-- M2: only the last step shown may be internal, and never the first. -/
+theorem shown_internal (os : List (List Char)) :
+    (∀ o ∈ (shown os).dropLast, internal o = false) ∧
+    (∀ o, (shown os).head? = some o → internal o = false) := by
+  cases os with
+  | nil => simp [shown]
+  | cons p os =>
+    simp only [shown]
+    split
+    · simp
+    · rename_i hp
+      refine ⟨upTo_internal_last _, fun o m => ?_⟩
+      simp [upTo, hp] at m
+      subst m; simpa using hp
+
+/-- M3. -/
+theorem operator_alone_hidden (o : List Char) (os : List (List Char))
+    (h : internal o = true) : shown (o :: os) = [] := by
+  simp [shown, h]
+
+/-- The expansion under the cursor: the innermost that contains it.  One
+elsewhere on the line says nothing about where the cursor is. -/
+def pickMacro (c : Pos) (ms : List Span) : Option Span :=
+  best (fun y x => x.start.lt y.start ||
+      (x.start == y.start && y.stop.lt x.stop))
+    (ms.filter (fun m => m.has c))
+
+theorem pickMacro_sound (c : Pos) (ms : List Span) (m : Span)
+    (h : pickMacro c ms = some m) : m ∈ ms ∧ m.has c = true :=
+  List.mem_filter.mp (best_mem _ _ _ h)
+
+/-! ## What a tactic did
+
+A `by`, or an `induction`, holds other tactics.  That it leaves no goal says
+only that the proof is finished; what each step did is at that step. -/
+
+def block (t : Span) (ts : List Span) : Bool :=
+  ts.any (fun s => t.start.lt s.start && s.stop.le t.stop)
+
+inductive Result | hidden | same | changed
+  deriving DecidableEq, Repr
+
+def result (isBlock : Bool) (before after : List String) : Result :=
+  if isBlock && after == ["no goals"] then .hidden
+  else if after == before then .same
+  else .changed
+
+/-- B1: nothing is left out but the empty end of a block. -/
+theorem hidden_iff (isBlock : Bool) (before after : List String) :
+    result isBlock before after = .hidden ↔
+      isBlock = true ∧ after = ["no goals"] := by
+  unfold result
+  split
+  · rename_i h; simpa using h
+  · rename_i h
+    split <;> simpa using h
+
+/-- B2: what is said to have changed did. -/
+theorem changed_differs (isBlock : Bool) (before after : List String)
+    (h : result isBlock before after = .changed) : after ≠ before := by
+  unfold result at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · rename_i hne; simpa using hne
+
+/-! ## Which goal lines are new -/
+
+def fresh (before after : List String) : List Bool :=
+  after.map (fun l => !before.contains l)
+
+theorem fresh_length (before after : List String) :
+    (fresh before after).length = after.length := by
+  simp [fresh]
+
+/-- G1. -/
+theorem fresh_iff (before after : List String) (i : Nat)
+    (h : i < after.length) :
+    (fresh before after)[i]'(by simpa [fresh_length] using h) = true ↔
+      after[i] ∉ before := by
+  simp [fresh]
+
+/-! ## The backgrounds of the two sections -/
+
+/-- One channel of `tint` laid over `bg` at `p` percent. -/
+def mix (bg tint p : Nat) : Nat := (bg * (100 - p) + tint * p) / 100
+
+/-- C1. -/
+theorem mix_between (bg tint p : Nat) (h : p ≤ 100) :
+    min bg tint ≤ mix bg tint p ∧ mix bg tint p ≤ max bg tint := by
+  have split (k : Nat) : k * (100 - p) + k * p = k * 100 := by
+    rw [← Nat.mul_add, Nat.sub_add_cancel h]
+  unfold mix
+  constructor
+  · rw [Nat.le_div_iff_mul_le (by decide), ← split (min bg tint)]
+    exact Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.min_le_left _ _))
+      (Nat.mul_le_mul_right _ (Nat.min_le_right _ _))
+  · apply Nat.div_le_of_le_mul
+    rw [Nat.mul_comm 100, ← split (max bg tint)]
+    exact Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.le_max_left _ _))
+      (Nat.mul_le_mul_right _ (Nat.le_max_right _ _))
+
+/-! ## Whether a declaration is proved
+
+`no goals` after a tactic speaks of that tactic.  Of the whole declaration
+Lean says more: its errors, and the axioms it rests on, through every lemma
+it uses. -/
+
+def standardAxioms : List String := ["propext", "Classical.choice", "Quot.sound"]
+
+inductive Verdict
+  | unknown
+  | failed
+  | holed
+  | assumes (others : List String)
+  | proved
+  deriving DecidableEq, Repr
+
+def extra (axioms : List String) : List String :=
+  axioms.filter (fun a => !standardAxioms.contains a)
+
+def verdict (dirty : Option Pos) (errors : List Span) (decl : Span)
+    (axioms : List String) : Verdict :=
+  if !past dirty decl.stop then .unknown
+  else if errors.any (fun e => e.meets decl) then .failed
+  else if axioms.contains "sorryAx" then .holed
+  else if extra axioms = [] then .proved
+  else .assumes (extra axioms)
+
+/-- D1. -/
+theorem proved_sound (dirty : Option Pos) (errors : List Span) (decl : Span)
+    (axioms : List String) (h : verdict dirty errors decl axioms = .proved) :
+    past dirty decl.stop = true ∧ (∀ e ∈ errors, e.meets decl = false) ∧
+      "sorryAx" ∉ axioms ∧ ∀ a ∈ axioms, a ∈ standardAxioms := by
+  unfold verdict at h
+  split at h
+  · cases h
+  rename_i hp
+  split at h
+  · cases h
+  rename_i he
+  split at h
+  · cases h
+  rename_i hs
+  split at h
+  rotate_left
+  · cases h
+  rename_i hx
+  refine ⟨by simpa using hp, fun e m => ?_, by simpa using hs, fun a m => ?_⟩
+  · cases hm : e.meets decl with
+    | false => rfl
+    | true => exact absurd (List.any_eq_true.mpr ⟨e, m, hm⟩) he
+  · have := List.filter_eq_nil_iff.mp hx a m
+    simpa using this
+
+/-- A hole anywhere below is never passed over. -/
+theorem sorry_never_proved (dirty : Option Pos) (errors : List Span)
+    (decl : Span) (axioms : List String) (h : "sorryAx" ∈ axioms) :
+    verdict dirty errors decl axioms ≠ .proved :=
+  fun p => (proved_sound _ _ _ _ p).2.2.1 h
+
+/-! ## Where the proof ends
+
+`omega` closing a branch and `omega` closing the theorem both leave
+`no goals`.  Only the second ends the proof. -/
+
+def closes (v : Verdict) (decl t : Span) (ts : List Span)
+    (after : List String) : Bool :=
+  v == .proved && after == ["no goals"] && decl.has t.start && !block t ts &&
+    ts.all (fun s => !(decl.has s.start && t.stop.lt s.stop))
+
+/-- E1. -/
+theorem closes_sound (v : Verdict) (decl t : Span) (ts : List Span)
+    (after : List String) (h : closes v decl t ts after = true) :
+    v = .proved ∧ after = ["no goals"] ∧ decl.has t.start = true ∧
+      block t ts = false ∧ ∀ s ∈ ts, decl.has s.start = true → t.stop.lt s.stop = false := by
+  simp only [closes, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
+    Bool.not_eq_true'] at h
+  obtain ⟨⟨⟨⟨hv, ha⟩, ht⟩, hb⟩, hs⟩ := h
+  refine ⟨hv, ha, ht, hb, fun s m hd => ?_⟩
+  simpa [hd] using hs s m
+
+theorem Pos.eq_of_not_lt (a b : Pos) (h₁ : a.lt b = false)
+    (h₂ : b.lt a = false) : a = b := by
+  obtain ⟨al, ac⟩ := a
+  obtain ⟨bl, bc⟩ := b
+  simp [Pos.lt, Pos.le] at h₁ h₂ ⊢
+  omega
+
+/-- There is one end: two tactics announced in a declaration stop at the
+same place. -/
+theorem one_end (v : Verdict) (decl t u : Span) (ts : List Span)
+    (a b : List String) (ht : closes v decl t ts a = true)
+    (hu : closes v decl u ts b = true) (mt : t ∈ ts) (mu : u ∈ ts) :
+    t.stop = u.stop := by
+  have x := closes_sound _ _ _ _ _ ht
+  have y := closes_sound _ _ _ _ _ hu
+  exact Pos.eq_of_not_lt _ _ (x.2.2.2.2 u mu y.2.2.1)
+    (y.2.2.2.2 t mt x.2.2.1)
+
+end Tuned.LeanLens

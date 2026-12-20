@@ -91,6 +91,7 @@ jobs:
             tests/tuned-idle-preload-tests.el \
             tests/tuned-languages-tests.el \
             tests/tuned-lean-tests.el \
+            tests/tuned-lean-lens-tests.el \
             tests/tuned-lean-doc-tests.el \
             tests/tuned-elisp-doc-tests.el \
             tests/tuned-markdown-math-tests.el \

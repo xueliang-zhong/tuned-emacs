@@ -1,0 +1,302 @@
+;;; tuned-lean-lens-tests.el --- tests for F8 in Lean files -*- lexical-binding: t; -*-
+
+;; Run: emacs -Q --batch -L lisp -L tests -l tests/tuned-lean-lens-tests.el -f ert-run-tests-batch-and-exit
+;;
+;; The Lean process is replaced, except in the last test, which needs a
+;; toolchain and is skipped without one.
+
+;;; Code:
+
+(setq load-prefer-newer t)
+
+(require 'ert)
+(require 'cl-lib)
+(require 'tuned-lean)
+(require 'tuned-lean-lens)
+
+(defconst tuned-lean-lens-tests--table
+  (concat
+   "[\"m\",1,1,8,1,15,\"twice 1\",\"1 + 1\"]\n"
+   "[\"m\",0,1,8,1,15,\"1 + 1\",\"binop% HAdd.hAdd 1 1\"]\n"
+   "[\"m\",1,1,16,1,21,\"a + b\",\"binop% HAdd.hAdd a b\"]\n"
+   "[\"m\",1,1,22,1,28,\"`($e)\",\"Bind.bind x\"]\n"
+   "[\"t\",\"Lean.Parser.Term.byTactic\",2,14,4,7,\"\\n⊢ P\",\"no goals\"]\n"
+   "[\"t\",\"null\",3,2,3,9,\"\\n⊢ P\",\"no goals\"]\n"
+   "[\"t\",\"Lean.Parser.Tactic.intro\",3,2,3,9,\"\\n⊢ P\",\"\\nh : A\\n⊢ P\"]\n"
+   "[\"t\",\"Lean.Parser.Tactic.exact\",4,2,4,7,\"\\nh : A\\n⊢ P\",\"no goals\"]\n"
+   "[\"end\"]\n")
+  "A table as the export program writes it.")
+
+(defconst tuned-lean-lens-tests--source
+  "def x := twice 1\ntheorem p := by\n  intro h\n  exact h\n"
+  "The text the table is of.")
+
+(defmacro tuned-lean-lens-tests--with (runs &rest body)
+  "Run BODY in a Lean file; each Lean run is pushed on RUNS instead."
+  (declare (indent 1))
+  `(let* ((directory (file-name-as-directory (make-temp-file "lens" t)))
+          (file (expand-file-name "a.lean" directory))
+          (tuned-lean-doc-hover nil)
+          (tuned-lean-doc-prefetch nil)
+          ,runs)
+     (write-region tuned-lean-lens-tests--source nil file nil 'silent)
+     (unwind-protect
+         (cl-letf (((symbol-function 'tuned-async-run)
+                    (lambda (&rest args) (push args ,runs) nil))
+                   ((symbol-function 'tuned-async-finally) #'ignore)
+                   ((symbol-function 'tuned-lean-lens--program) #'identity))
+           (save-window-excursion
+             (delete-other-windows)
+             (switch-to-buffer (find-file-noselect file))
+             ,@body))
+       (tuned-lean-lens-close)
+       (when-let* ((buffer (find-buffer-visiting file)))
+         (with-current-buffer buffer (set-buffer-modified-p nil))
+         (kill-buffer buffer))
+       (delete-directory directory t))))
+
+(defun tuned-lean-lens-tests--finish (run &optional table code)
+  "End RUN, writing TABLE to its output file, with exit CODE."
+  (write-region (or table tuned-lean-lens-tests--table) nil
+                (car (last (plist-get run :command))) nil 'silent)
+  (funcall (plist-get run :on-done) "boom" (or code 0)))
+
+(defun tuned-lean-lens-tests--at (line column)
+  "Move to LINE and COLUMN, run the hook and return the window's text."
+  (goto-char (point-min))
+  (forward-line (1- line))
+  (move-to-column column)
+  (tuned-lean-lens--follow)
+  (with-current-buffer tuned-lean-lens--buffer (buffer-string)))
+
+(ert-deftest tuned-lean-lens-f8-is-bound-in-lean-files ()
+  (should (eq (keymap-lookup tuned-lean-mode-map "<f8>") #'tuned-lean-lens))
+  (should (eq (keymap-lookup tuned-lean-lens-mode-map "<f8>")
+              #'tuned-lean-lens-close)))
+
+(ert-deftest tuned-lean-lens-incomplete-table-is-refused ()
+  (should-not (tuned-lean-lens--parse
+               (string-remove-suffix "[\"end\"]\n"
+                                     tuned-lean-lens-tests--table))))
+
+(ert-deftest tuned-lean-lens-opens-follows-and-closes ()
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (should (= (length (window-list)) 2))
+    (should (= (length runs) 1))
+    (tuned-lean-lens-tests--finish (car runs))
+    (let ((text (tuned-lean-lens-tests--at 1 10)))
+      (should (string-match-p "twice 1\n→ 1 \\+ 1\n→ binop%" text)))
+    ;; A plain operator and a quotation say nothing of their own.
+    (should-not (string-match-p "Bind\\|HAdd\\.hAdd a b"
+                                (tuned-lean-lens-tests--at 1 18)))
+    (let ((text (tuned-lean-lens-tests--at 3 4)))
+      (should (string-match-p "Goals before (line 3)" text))
+      (should (string-match-p "Goals after\n  h : A\n" text)))
+    (tuned-lean-lens)
+    (should (= (length (window-list)) 1))
+    (should-not (get-buffer tuned-lean-lens--buffer))))
+
+(ert-deftest tuned-lean-lens-a-finished-proof-shows-only-what-it-proves ()
+  "On the line of the statement the whole `by' is no step to compare."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish (car runs))
+    (let ((text (tuned-lean-lens-tests--at 2 0)))
+      (should (string-match-p "To prove (line 2)\n  ⊢ P" text))
+      (should-not (string-match-p "Goals after\\|no goals\\|Expansion" text)))
+    ;; A macro elsewhere on the line is not what the cursor is on.
+    (should-not (string-match-p "Expansion" (tuned-lean-lens-tests--at 1 0)))))
+
+(ert-deftest tuned-lean-lens-sections-have-their-own-backgrounds ()
+  "Before and after are told apart, and a new line from the rest."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish (car runs))
+    (tuned-lean-lens-tests--at 3 4)
+    (with-current-buffer tuned-lean-lens--buffer
+      (let ((faces (lambda (text)
+                     (goto-char (point-min))
+                     (search-forward text)
+                     (ensure-list (get-text-property (1- (point)) 'face)))))
+        (should (memq 'tuned-lean-lens-before (funcall faces "Goals before")))
+        (should (memq 'tuned-lean-lens-after (funcall faces "Goals after")))
+        (let ((new (funcall faces "h : A")))
+          ;; The mark of a new line comes over that of its section.
+          (should (< (seq-position new 'tuned-lean-lens-new)
+                     (seq-position new 'tuned-lean-lens-after))))))
+    (cl-letf (((symbol-function 'face-background)
+               (lambda (&rest _) "#23233a")))
+      (tuned-lean-lens--paint))
+    (let ((colors (mapcar (lambda (face) (face-attribute face :background))
+                          '(tuned-lean-lens-before tuned-lean-lens-after
+                                                   tuned-lean-lens-new))))
+      (should (= 3 (length (delete-dups (copy-sequence colors)))))
+      (should-not (member "#23233a" colors)))))
+
+(ert-deftest tuned-lean-lens-says-what-a-declaration-lacks ()
+  "A proved one needs no line at the top; a hole and an edit do."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"d\",\"p\",1,2,0,3,9,[\"propext\"]]\n"
+             "[\"d\",\"q\",1,4,0,4,9,[\"sorryAx\"]]\n[\"end\"]\n"))
+    (should-not (string-match-p "proved\\|✓" (tuned-lean-lens-tests--at 3 4)))
+    (should (string-match-p "✗ q is not proved: it rests on sorry"
+                            (tuned-lean-lens-tests--at 4 4)))
+    ;; A change before its end leaves it unchecked.
+    (goto-char (point-min))
+    (end-of-line)
+    (insert " x")
+    (should (string-match-p "save to check p"
+                            (tuned-lean-lens-tests--at 3 4)))))
+
+(ert-deftest tuned-lean-lens-announces-the-end-of-a-proof ()
+  "After the tactic that ends a theorem, not after one that ends a branch."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"t\",\"Lean.Parser.Term.byTactic\",2,14,4,7,\"⊢ P\",\"no goals\"]\n"
+             "[\"t\",\"T.a\",3,2,3,9,\"⊢ A\",\"no goals\"]\n"
+             "[\"t\",\"T.b\",4,2,4,7,\"⊢ B\",\"no goals\"]\n"
+             "[\"d\",\"A.B.p\",1,2,0,4,7,[]]\n[\"end\"]\n"))
+    (should-not (string-match-p "Proof complete"
+                                (tuned-lean-lens-tests--at 3 4)))
+    ;; On the statement the `by' ends where the proof does, and is no step.
+    (should-not (string-match-p "Proof complete"
+                                (tuned-lean-lens-tests--at 2 0)))
+    (should (string-match-p "no goals\n\n✓ Proof complete: p\n"
+                            (tuned-lean-lens-tests--at 4 4)))))
+
+(ert-deftest tuned-lean-lens-colors-as-the-source ()
+  "Goals are colored as Lean, a new line marked beneath the colors, and long
+lines wrap."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"t\",\"Lean.Parser.Tactic.intro\",3,2,3,9,\"\\n⊢ P\","
+             "\"\\nn : Nat\\n⊢ P\"]\n[\"end\"]\n"))
+    (tuned-lean-lens-tests--at 3 4)
+    (with-current-buffer tuned-lean-lens--buffer
+      (should-not truncate-lines)
+      (goto-char (point-min))
+      (search-forward "Nat")
+      (let ((face (ensure-list (get-text-property (1- (point)) 'face))))
+        (should (memq 'font-lock-type-face face))
+        (should (memq 'tuned-lean-lens-new face))))))
+
+(ert-deftest tuned-lean-lens-keeps-what-precedes-an-edit ()
+  "Without a save: the goals above stay, those of a changed tactic go."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish (car runs))
+    (goto-char (point-max))
+    (insert "  ")
+    (tuned-lean-lens--follow)
+    (let ((text (with-current-buffer tuned-lean-lens--buffer (buffer-string))))
+      (should (string-match-p "Edited since line 5" text))
+      (should (string-match-p "Goals after line 4" text)))
+    (goto-char (point-min))
+    (forward-line 2)
+    (end-of-line)
+    (insert " k")
+    (should (string-match-p "tactic has changed"
+                            (tuned-lean-lens-tests--at 3 4)))
+    (should (string-match-p "Changed since Lean read"
+                            (tuned-lean-lens-tests--at 4 4)))
+    (should (= (length runs) 1))
+    (save-buffer)
+    (should (= (length runs) 2))))
+
+(ert-deftest tuned-lean-lens-new-line-starts-from-the-tactic-above ()
+  "A line typed without a save pushes later tactics down; they are not read
+from their old line numbers."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish (car runs))
+    (goto-char (point-min))
+    (forward-line 2)
+    (end-of-line)
+    (insert "\n  apply f")
+    (tuned-lean-lens--follow)
+    (let ((text (with-current-buffer tuned-lean-lens--buffer (buffer-string))))
+      (should (string-match-p "Goals after line 3\n  h : A\n  ⊢ P" text))
+      (should-not (string-match-p "no goals\|exact" text)))))
+
+(ert-deftest tuned-lean-lens-says-why-lean-failed ()
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish (car runs) "" 1)
+    (should (string-match-p "could not read the file\nboom"
+                            (tuned-lean-lens-tests--at 1 0)))))
+
+(ert-deftest tuned-lean-lens-runs-only-where-asked ()
+  "Another Lean file is not run until F8 is pressed in it."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (let ((other (expand-file-name "b.lean" directory)))
+      (write-region "#eval 1\n" nil other nil 'silent)
+      (switch-to-buffer (find-file-noselect other))
+      (unwind-protect
+          (progn
+            (tuned-lean-lens--follow)
+            (should (string-match-p
+                     "Press F8"
+                     (with-current-buffer tuned-lean-lens--buffer
+                       (buffer-string))))
+            (should (= (length runs) 1))
+            (tuned-lean-lens)
+            (should (= (length runs) 2))
+            (should (= (length (window-list)) 2)))
+        (kill-buffer)))))
+
+(ert-deftest tuned-lean-lens-window-goes-with-its-source ()
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (kill-buffer (current-buffer))
+    (tuned-lean-lens--follow)
+    (should-not (get-buffer tuned-lean-lens--buffer))))
+
+(ert-deftest tuned-lean-lens-reads-a-real-file ()
+  "The export program's table, end to end."
+  (skip-unless (or (executable-find "lean")
+                   (file-executable-p (expand-file-name "~/.elan/bin/lean"))))
+  (let ((input (make-temp-file "lens" nil ".lean"))
+        (output (make-temp-file "lens" nil ".jsonl"))
+        (coding-system-for-write 'utf-8-unix))
+    (unwind-protect
+        (progn
+          (write-region (concat "macro \"twice!\" e:term : term => `($e + $e)\n"
+                                "def f (n : Nat) := twice! n\n"
+                                "theorem t (p : Prop) (h : p) : p := by\n"
+                                "  exact h\n"
+                                "theorem u : 1 = 2 := by\n"
+                                "  rfl\n"
+                                "private theorem hole : 0 = 0 := by sorry\n"
+                                "theorem leans : 0 = 0 := hole\n")
+                        nil input nil 'silent)
+          (should (eql 0 (call-process
+                          (tuned-lean-lens--program "lean") nil nil nil
+                          "--run" tuned-lean-lens--script input output)))
+          (let* ((table (tuned-lean-lens--read output))
+                 (at (lambda (line col)
+                       (substring-no-properties
+                        (tuned-lean-lens--text table nil (cons line col)
+                                               nil line)))))
+            (should (string-match-p "twice! n\n→ n \\+ n\n" (funcall at 2 20)))
+            (should (string-match-p "h : p\n  ⊢ p\n\nGoals after\n  no goals"
+                                    (funcall at 4 4)))
+            (should (string-match-p "tactic failed" (funcall at 6 3)))
+            (should (string-match-p "✓ Proof complete: t" (funcall at 4 4)))
+            (should (string-match-p "✗ u has errors" (funcall at 6 3)))
+            (should (string-match-p "hole is not proved" (funcall at 7 0)))
+            ;; A hole in a lemma it uses counts.
+            (should (string-match-p "leans is not proved" (funcall at 8 0)))))
+      (delete-file input)
+      (delete-file output))))
+
+(provide 'tuned-lean-lens-tests)
+;;; tuned-lean-lens-tests.el ends here

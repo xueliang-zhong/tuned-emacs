@@ -31,6 +31,7 @@
 (require 'tuned-async)
 (require 'tuned-lean-doc)
 (require 'tuned-lean)
+(require 'tuned-lean-lens)
 (require 'tuned-elisp-doc)
 (require 'tuned-markdown-math)
 (require 'tuned-git-core)
@@ -148,6 +149,246 @@ The caller must delete the file."
                  (format "%s case %d %S\n  Lean: %s\n  Lisp: %s"
                          command index case got want)))
     (should (= (length actual) (length cases)))))
+
+;;; The window of what Lean sees
+
+(defun tuned-pure-model--lens-span ()
+  "Return a random span, small so that places often coincide."
+  (let* ((l1 (1+ (random 4))) (c1 (random 4))
+         (l2 (+ l1 (random 3))) (c2 (if (= l1 l2) (+ c1 (random 4)) (random 4))))
+    (list l1 c1 l2 c2)))
+
+(defun tuned-pure-model--lens-words (numbers)
+  "Return NUMBERS as the checker reads them."
+  (mapconcat #'number-to-string numbers " "))
+
+(ert-deftest tuned-pure-model-lean-lens-pick ()
+  "The tactic and the expansion shown are those the model picks."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-pick")
+  (let (cases expected)
+    (dotimes (_ 1500)
+      (let* ((spans (cl-loop repeat (random 7)
+                             collect (tuned-pure-model--lens-span)))
+             (place (cons (1+ (random 6)) (random 5)))
+             (blank (zerop (random 2)))
+             (floor (1+ (random 4)))
+             (dirty (and (zerop (random 2))
+                         (cons (1+ (random 5)) (random 5))))
+             (picked (tuned-lean-lens--pick-now place blank floor dirty spans))
+             (macro (tuned-lean-lens--pick-macro place spans)))
+        (push (string-join
+               (append (list (tuned-pure-model--lens-words
+                              (list (car place) (cdr place)
+                                    (if blank 1 0) floor))
+                             (if dirty
+                                 (format "%d %d" (car dirty) (cdr dirty))
+                               "-"))
+                       (mapcar #'tuned-pure-model--lens-words spans))
+               ";")
+              cases)
+        (push (concat (if picked
+                          (format "%s %s" (car picked)
+                                  (tuned-pure-model--lens-words (cdr picked)))
+                        "none")
+                      ";"
+                      (if macro (tuned-pure-model--lens-words macro) "none"))
+              expected)))
+    (tuned-pure-model--compare "lenspick" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-after ()
+  "What may be shown of a tactic is what the model allows."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-after")
+  (let (cases expected)
+    (dotimes (_ 1000)
+      (let ((dirty (and (< 0 (random 4)) (cons (1+ (random 5)) (random 5))))
+            (tactic (tuned-pure-model--lens-span))
+            (errors (cl-loop repeat (random 3)
+                             collect (tuned-pure-model--lens-span))))
+        (push (string-join
+               (append (list (if dirty
+                                 (format "%d %d" (car dirty) (cdr dirty))
+                               "-")
+                             (tuned-pure-model--lens-words tactic))
+                       (mapcar #'tuned-pure-model--lens-words errors))
+               ";")
+              cases)
+        (push (symbol-name (tuned-lean-lens--after dirty errors tactic))
+              expected)))
+    (tuned-pure-model--compare "lensafter" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-chain ()
+  "Expansions are chained and cut as the model does."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-chain")
+  (let ((pool ["a" "b" "c" "x % y" "50%" "f%" "binop% a" "%" "_%"])
+        cases expected)
+    (dotimes (_ 1500)
+      (let* ((word (lambda () (aref pool (random (if (zerop (random 3)) 9 3)))))
+             (source (funcall word))
+             (steps (cl-loop repeat (random 8)
+                             collect (cons (funcall word) (funcall word))))
+             (chain (tuned-lean-lens--chain source steps)))
+        (push (string-join
+               (cons source (mapcar (lambda (s) (concat (car s) "|" (cdr s)))
+                                    steps))
+               "\t")
+              cases)
+        (push (concat "=" (string-join chain "|") "\t"
+                      (string-join (tuned-lean-lens--shown chain) "|"))
+              expected)))
+    (tuned-pure-model--compare "lenschain" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-result ()
+  "A block, its end and an idle tactic are told apart as the model does."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-result")
+  (let ((goals (lambda ()
+                 (nth (random 3) '(("no goals") ("a") ("a" "b")))))
+        cases expected)
+    (dotimes (_ 1000)
+      (let ((tactic (tuned-pure-model--lens-span))
+            (others (cl-loop repeat (random 4)
+                             collect (tuned-pure-model--lens-span)))
+            (before (funcall goals))
+            (after (funcall goals)))
+        (push (string-join
+               (append (list (tuned-pure-model--lens-words tactic)
+                             (string-join before "|")
+                             (string-join after "|"))
+                       (mapcar #'tuned-pure-model--lens-words others))
+               ";")
+              cases)
+        (push (symbol-name (tuned-lean-lens--result
+                            (tuned-lean-lens--block-p tactic others)
+                            before after))
+              expected)))
+    (tuned-pure-model--compare "lensresult" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-mix ()
+  "A background is mixed as the model mixes it."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-mix")
+  (let (cases expected)
+    (dotimes (_ 500)
+      (let ((numbers (list (random 256) (random 256) (random 101))))
+        (push (tuned-pure-model--lens-words numbers) cases)
+        (push (number-to-string (apply #'tuned-lean-lens--mix numbers))
+              expected)))
+    (tuned-pure-model--compare "lensmix" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-verdict ()
+  "A declaration is called proved only where the model calls it so."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-verdict")
+  (let ((pool ["propext" "Quot.sound" "Classical.choice" "sorryAx" "mine" "its"])
+        cases expected)
+    (dotimes (_ 1500)
+      (let* ((dirty (and (zerop (random 3)) (cons (1+ (random 5)) (random 5))))
+             (decl (tuned-pure-model--lens-span))
+             (axioms (cl-loop repeat (random 4)
+                              collect (aref pool (random (length pool)))))
+             (errors (and (zerop (random 3))
+                          (list (tuned-pure-model--lens-span))))
+             (got (tuned-lean-lens--verdict dirty errors decl axioms)))
+        (push (string-join
+               (append (list (if dirty
+                                 (format "%d %d" (car dirty) (cdr dirty))
+                               "-")
+                             (tuned-pure-model--lens-words decl)
+                             (string-join axioms " "))
+                       (mapcar #'tuned-pure-model--lens-words errors))
+               ";")
+              cases)
+        (push (if (consp got)
+                  (concat "assumes " (string-join (cdr got) " "))
+                (symbol-name got))
+              expected)))
+    (tuned-pure-model--compare "lensverdict" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-closes ()
+  "The end of a proof is announced where the model announces it."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-closes")
+  (let (cases expected)
+    (dotimes (_ 1500)
+      (let ((proved (< 0 (random 4)))
+            (decl (tuned-pure-model--lens-span))
+            (tactic (tuned-pure-model--lens-span))
+            (after (nth (random 3) '(("no goals") ("no goals") ("⊢ P"))))
+            (others (cl-loop repeat (random 3)
+                             collect (tuned-pure-model--lens-span))))
+        (push (string-join
+               (append (list (if proved "1" "0")
+                             (tuned-pure-model--lens-words decl)
+                             (tuned-pure-model--lens-words tactic)
+                             (string-join after "|"))
+                       (mapcar #'tuned-pure-model--lens-words others))
+               ";")
+              cases)
+        (push (if (tuned-lean-lens--closes (if proved 'proved 'holed)
+                                           decl tactic others after)
+                  "1" "0")
+              expected)))
+    (tuned-pure-model--compare "lenscloses" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-fresh ()
+  "The goal lines marked new are the model's."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-fresh")
+  (let ((words (lambda ()
+                 (cl-loop repeat (random 6)
+                          collect (nth (random 4) '("a" "b" "c" "d")))))
+        cases expected)
+    (dotimes (_ 500)
+      (let ((before (funcall words))
+            (after (funcall words)))
+        (push (concat (string-join before " ") ";" (string-join after " "))
+              cases)
+        (push (concat "=" (mapconcat (lambda (new) (if new "1" "0"))
+                                     (tuned-lean-lens--fresh before after) ""))
+              expected)))
+    (tuned-pure-model--compare "lensfresh" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-step ()
+  "Edits and runs, in any order, leave the state the model leaves."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-step")
+  (let (cases expected)
+    (dotimes (_ 1500)
+      (let ((state nil) (edits 0) words starts)
+        (dotimes (_ (1+ (random 12)))
+          (pcase (random 3)
+            (0 (let ((offset (random 20)))
+                 (push (format "e%d" offset) words)
+                 (setq edits (1+ edits)
+                       state (tuned-lean-lens--step state (list 'edit offset)))))
+            (1 (push "s" words)
+               (push (cons (or (plist-get state :next) 0) edits) starts)
+               (setq state (tuned-lean-lens--step state '(start))))
+            (_ (let* ((gen (random (1+ (length starts))))
+                      (ok (< 0 (random 4)))
+                      ;; The data of a run stands for its snapshot.
+                      (data (and ok (or (cdr (assq gen starts)) 0))))
+                 (push (format "d%d%s" gen (if ok "+" "-")) words)
+                 (setq state (tuned-lean-lens--step
+                              state (list 'done gen data)))))))
+        (push (string-join (nreverse words) " ") cases)
+        (let ((table (plist-get state :table))
+              (run (plist-get state :run))
+              (first (lambda (d) (if d (number-to-string d) "-"))))
+          (push (format "%s %s %d"
+                        (if table
+                            (format "%d:%s" (car table)
+                                    (funcall first (cdr table)))
+                          "none")
+                        (if run
+                            (format "%d:%s" (car run) (funcall first (cdr run)))
+                          "none")
+                        (or (plist-get state :next) 0))
+                expected))))
+    (tuned-pure-model--compare "lensstep" cases expected)))
 
 ;;; Truncate
 
@@ -3072,15 +3313,16 @@ and name the same definitions."
 (ert-deftest tuned-pure-model-lean-doc-entries ()
   "The entries of a token, and their order, are the model's."
   (random "lean-doc-entries")
-  (let ((cats ["tactic" "conv" "term" "command" "attr"])
+  (let ((cats ["tactic" "conv" "term" "command" "attr" "basic" "type"
+               "decl"])
         cases expected)
-    (dotimes (_ 200)
+    (dotimes (_ 300)
       (let ((rows (cl-loop for n below (1+ (random 8))
-                           collect (list (aref cats (random 5))
+                           collect (list (aref cats (random 8))
                                          (if (zerop (random 3)) "b" "a")
                                          (number-to-string n)
                                          (if (zerop (random 4)) "" "d"))))
-            (here (aref cats (random 5))))
+            (here (aref cats (random 8))))
         (push (format "a\t%s\t%s" here
                       (mapconcat (pcase-lambda (`(,cat ,token ,n ,doc))
                                    (format "%s,%s,%d,%s" cat token
@@ -3590,6 +3832,16 @@ and name the same definitions."
               expected)))
     (tuned-pure-model--compare "leanstring" cases expected)))
 
+(ert-deftest tuned-pure-model-lean-meaning ()
+  "Every word means to `C-]' what the model says."
+  (tuned-pure-model--assert-source 'tuned-lean)
+  (let (cases expected)
+    (dotimes (i 64)
+      (let ((bits (cl-loop for k below 6 collect (= 1 (logand (ash i (- k)) 1)))))
+        (push (mapconcat (lambda (b) (if b "1" "0")) bits "") cases)
+        (push (symbol-name (apply #'tuned-lean--meaning bits)) expected)))
+    (tuned-pure-model--compare "leanmeaning" cases expected)))
+
 (ert-deftest tuned-pure-model-markdown-math-spans ()
   "Formulas are found where the model finds them."
   (tuned-pure-model--assert-source 'tuned-markdown-math)
@@ -3836,6 +4088,46 @@ and name the same definitions."
    "matharrow"
    (mapcar #'car tuned-markdown-math--arrows)
    (mapcar (lambda (arrow) (concat "=" (cdr arrow))) tuned-markdown-math--arrows)))
+
+(ert-deftest tuned-pure-model-lean-doc-table ()
+  "The table Lean writes explains the basics, and their examples compile."
+  (tuned-pure-model--require-lake)
+  (let* ((directory (file-name-as-directory (make-temp-file "tuned-doc" t)))
+         (table (expand-file-name "table.jsonl" directory)))
+    (unwind-protect
+        (let ((default-directory tuned-pure-model--lean-dir))
+          (should (zerop (call-process "lake" nil nil nil "env" "lean" "--run"
+                                       tuned-lean-doc--script table)))
+          (let* ((tuned-lean-doc--tables (make-hash-table :test #'equal))
+                 (rows (car (tuned-lean-doc--read table)))
+                 (blocks 0))
+            (dolist (token '(":=" ":" "=>" "|" "def" "theorem" "example"
+                             "structure" "inductive" "class" "instance" "where"
+                             "fun" "→" "import" "#check"))
+              (should (equal (car (car (tuned-lean-doc--entries rows token "term")))
+                             "basic")))
+            (dolist (token '("Nat" "Int" "String" "List" "Array" "Option" "Bool"
+                             "Unit" "And" "Or" "Not" "Iff" "Exists" "Prod"
+                             "Prop" "Type" "List.range" "List.map" "Nat.succ"))
+              (should (tuned-lean-doc--entries rows token "term")))
+            (dolist (row rows)
+              (when (equal (car row) "basic")
+                (let ((start 0))
+                  (while (string-match "```lean\n\\(\\(?:.\\|\n\\)*?\\)\n```"
+                                       (nth 3 row) start)
+                    (setq start (match-end 0)
+                          blocks (1+ blocks))
+                    (let ((source (expand-file-name
+                                   (format "b%d.lean" blocks) directory))
+                          (code (match-string 1 (nth 3 row))))
+                      (write-region (concat code "\n") nil source)
+                      (with-temp-buffer
+                        (unless (zerop (call-process "lake" nil t nil
+                                                     "env" "lean" source))
+                          (ert-fail (format "%s: %s" (nth 1 row)
+                                            (buffer-string))))))))))
+            (should (> blocks 15))))
+      (delete-directory directory t))))
 
 (provide 'tuned-pure-model-tests)
 ;;; tuned-pure-model-tests.el ends here

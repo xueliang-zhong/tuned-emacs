@@ -445,13 +445,54 @@ end Lib
     (search-forward ":= ")
     (should (tuned-lean--definition-at-point))))
 
-(ert-deftest tuned-lean-note-puts-syntax-first ()
-  "Where the syntax table has a note, the definition is not asked for."
-  (cl-letf (((symbol-function 'tuned-lean-doc--hover-syntax)
-             (lambda () 'syntax))
-            ((symbol-function 'tuned-lean--definition-at-point)
-             (lambda () (error "Not asked"))))
-    (should (eq 'syntax (tuned-lean-doc--hover-at)))))
+(defmacro tuned-lean-tests--at (needle &rest body)
+  "Run BODY in a buffer of clashing names, point at the end of NEEDLE."
+  (declare (indent 1))
+  `(with-temp-buffer
+     (insert "def left : Nat := 0
+theorem t : left = 0 := by
+  left
+  exact left -- ([
+  repeat left
+  first | left
+")
+     (tuned-lean-mode)
+     (goto-char (point-min))
+     (search-forward ,needle)
+     (backward-char)
+     (let ((tuned-lean-doc--hover-version nil))
+       ,@body)))
+
+(ert-deftest tuned-lean-word-means-what-its-place-says ()
+  "A tactic at the head of a line is one; the same word elsewhere is a name."
+  (dolist (case '(("def left" . definition) ("t : left" . definition)
+                  ("\n  left" . syntax) ("exact left" . definition)
+                  ("  exact" . syntax) ("theorem" . syntax)
+                  ("([" . syntax) ("repeat left" . syntax)
+                  ("first | left" . syntax)))
+    (tuned-lean-tests--at (car case)
+      (should (equal (list (car case) (tuned-lean--meaning-at-point))
+                     (list (car case) (cdr case)))))))
+
+(ert-deftest tuned-lean-jump-or-doc-and-the-note-agree ()
+  "`C-]' jumps where the note names a definition, and documents elsewhere."
+  (dolist (case '(("exact left" . jump) ("\n  left" . doc)))
+    (tuned-lean-tests--at (car case)
+      (let (did)
+        (cl-letf (((symbol-function 'xref-find-definitions)
+                   (lambda (&rest _) (interactive) (setq did 'jump)))
+                  ((symbol-function 'tuned-lean-doc)
+                   (lambda () (interactive) (setq did 'doc)))
+                  ((symbol-function 'tuned-lean-doc--hover-syntax)
+                   (lambda () (list 'syntax-note)))
+                  ((symbol-function 'tuned-lean--definition-at-point)
+                   (lambda () (list 'definition-note))))
+          (tuned-lean-jump-or-doc)
+          (should (eq did (cdr case)))
+          (should (equal (tuned-lean-doc--hover-at)
+                         (if (eq did 'jump)
+                             '(definition-note)
+                           '(syntax-note)))))))))
 
 (ert-deftest tuned-lean-note-reads-a-file-once ()
   "A file is read again only when it changed."

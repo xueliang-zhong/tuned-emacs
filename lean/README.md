@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarindex`, `tagbarrefresh`, `blameleader`, `blameheader`, `panelsettle`, `blamecomplete` or
-`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `mathgroup`, `mathunder`, `matharrow`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `elispkind`, `elispcut`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `mathgroup`, `mathunder`, `matharrow`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `elispkind`, `elispcut`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `leanmeaning`, `lenspick`, `lensafter`, `lenschain`, `lensfresh`, `lensresult`, `lensmix`, `lensverdict`, `lenscloses`, `lensstep`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -152,6 +152,18 @@ equivalent -- the differential tests are for that.
 | `tuned-markdown-math--group-end` | `Tuned.MarkdownMath.groupEnd` | `groupEnd_closes` | diff |
 | `tuned-markdown-math--under-geometry` | `Tuned.MarkdownMath.under` | `under_stacked` | diff |
 | `tuned-markdown-math--arrows` | `Tuned.MarkdownMath.arrows` | `arrows_once` | diff |
+| `tuned-lean--meaning` (`C-]` and the note: definition or syntax) | `Tuned.LeanJump.meaning` | `visible_definition_wins` | diff |
+| `tuned-lean-lens--pick` (`F8`: which tactic is shown) | `Tuned.LeanLens.pick` | `pick_sound` | diff |
+| `tuned-lean-lens--after` (what of it may be shown) | `Tuned.LeanLens.after` | `goals_are_current` | diff |
+| `tuned-lean-lens--step` (the table, edits and runs) | `Tuned.LeanLens.step` | `table_agrees` | diff |
+| `tuned-lean-lens--chain` | `Tuned.LeanLens.chain` | `chain_connected` | diff |
+| `tuned-lean-lens--shown` (the steps of an expansion shown) | `Tuned.LeanLens.shown` | `shown_internal` | diff |
+| `tuned-lean-lens--pick-macro` | `Tuned.LeanLens.pickMacro` | `pickMacro_sound` | diff |
+| `tuned-lean-lens--result` (a finished block shows only what it proves) | `Tuned.LeanLens.result` | `hidden_iff` | diff |
+| `tuned-lean-lens--mix` (the backgrounds of the two sections) | `Tuned.LeanLens.mix` | `mix_between` | diff |
+| `tuned-lean-lens--verdict` (whether a declaration is proved) | `Tuned.LeanLens.verdict` | `proved_sound` | diff |
+| `tuned-lean-lens--closes` (the tactic that ends a proof) | `Tuned.LeanLens.closes` | `closes_sound` | diff |
+| `tuned-lean-lens--fresh` (new goal lines) | `Tuned.LeanLens.fresh` | `fresh_iff` | diff |
 | `tuned-context--walk` | `Tuned.Context.jumps` | `jumps_are_the_walk` | diff |
 | `tuned-context--fit` | `Tuned.Context.pass` | `three_passes_settle` | spec |
 | `tuned-context--after-change` | `Tuned.Context.Kept.step` | `a_look_is_current` | diff |
@@ -270,6 +282,11 @@ mutation check.
 | `Tuned.Context` | `tuned-context.el` | The walk up returns exactly the blocks still open at the top line, each indented less than the one before; jumping from hit to hit by regexp finds the same; a header kept under the text's version and the top line is never stale.  Showing the bar only when it names something settles in three redisplay passes, though the row it takes can scroll the window.  Nothing below the top line matters, and a header carried through edits there is still that of the present text. |
 | `Tuned.Composition` | loader slot, shared clock, async `:slot`, mode-line columns | Event sequences, not single calls: what holds in every order is proved, what does not is a shortest sequence that breaks it.  See [COMPOSITION.md](COMPOSITION.md). |
 | `Tuned.Modeline` | `tuned-modeline.el`, `tuned-spinner-mode-line-install` | A HEAD line gives back the branch that was written, or seven characters of a detached head; a name with `%` is drawn as it is; a wider window never shows less; through any order of the mode going on and off, loaders, major modes and Evil's copies, a buffer has at most one loader slot and a running loader is drawn (turning the mode off used to lose it, pinned by a theorem); the right part's list draws every element; a blended colour stays between its two colours. |
+
+`Tuned/LeanLens.lean` is the window `F8` opens in Lean files: which tactic
+and which expansion the cursor gets, what of a table may still be shown after
+edits without a save, and how an expansion chain is cut.  Lean's own answers,
+written by `../scripts/tuned-lean-lens-export.lean`, are trusted.
 
 ## Modeling notes
 

@@ -20,9 +20,11 @@
 ;; namespaces, variables and macros, grouped by kind.  Declarations quoted
 ;; in comments or strings are skipped.
 ;;
-;; `M-.', and Evil's `C-]', jump to where the name at point is declared, in
-;; this buffer or else in the other `.lean' files of the project.  It reads
-;; the text only; constructors, fields and library names are not found.
+;; `M-.' jumps to where the name at point is declared, in this buffer or else
+;; in the other `.lean' files of the project.  It reads the text only;
+;; constructors, fields and library names are not found.  Evil's `C-]' does
+;; the same on a name of the project, and documents syntax as `K' does
+;; elsewhere, see `tuned-lean-jump-or-doc'.
 ;;
 ;; The note under the cursor (`tuned-lean-doc-hover-mode') shows the
 ;; signature and doc comment of a definition that is visible by the text:
@@ -33,6 +35,10 @@
 ;; `rfl' of `Eq.rfl' is not a tactic.  lean/Tuned/LeanHighlight.lean proves
 ;; that only a whole name is colored and that its color is its own.
 
+;; F8 opens a window beside the source that shows the goals and macro
+;; expansions at the cursor.  That one does run Lean on the file; see
+;; `tuned-lean-lens'.
+;;
 ;;; Code:
 
 (require 'cl-lib)
@@ -43,6 +49,7 @@
 (require 'tuned-help)
 
 (autoload 'tuned-lean-doc "tuned-lean-doc" nil t)
+(autoload 'tuned-lean-lens "tuned-lean-lens" nil t)
 (autoload 'tuned-lean-doc-prefetch "tuned-lean-doc")
 (autoload 'tuned-lean-doc-hover-mode "tuned-lean-doc" nil t)
 (declare-function xref-make "xref")
@@ -457,6 +464,14 @@ and no backslash, and not within a string."
               (string-to-syntax ".")))))
   "The `syntax-propertize-function' of Lean: the quote of `\='\"\='' is no string.
 Modelled by `Tuned.LeanJump.inString'.")
+
+(defun tuned-lean--use-font-lock ()
+  "Color the current buffer as Lean source."
+  (setq-local font-lock-defaults
+              `(,tuned-lean--font-lock-keywords
+                nil nil nil
+                (font-lock-syntactic-face-function
+                 . tuned-lean--font-lock-syntactic-face))))
 
 (defun tuned-lean--use-syntax ()
   "Read the current buffer with the syntax of Lean."
@@ -1026,6 +1041,97 @@ none."
                            (line-end-position))))
                 hits)))
 
+;;; `C-]' and the note: a definition, or syntax
+
+;; `K' explains syntax and Lean's own names, `C-]' jumps to the names of the
+;; project.  One word can be both, as a `def left' beside the tactic `left',
+;; so where the word stands decides.  `C-]' and the note ask the same
+;; question, so they never disagree.
+
+(declare-function tuned-lean-doc "tuned-lean-doc")
+(declare-function tuned-lean-doc--category "tuned-lean-doc")
+(declare-function tuned-lean-doc--entries "tuned-lean-doc")
+(declare-function tuned-lean-doc--hover-table "tuned-lean-doc")
+(declare-function tuned-lean-doc--read "tuned-lean-doc")
+(declare-function tuned-lean-doc--token-at "tuned-lean-doc")
+(declare-function evil-define-key* "evil-core")
+(declare-function evil-set-command-property "evil-common")
+(defvar xref-prompt-for-identifier)
+
+(defun tuned-lean--meaning (name declaring reserved head known visible)
+  "Return `definition' or `syntax', what the word at point means.
+NAME: point is on a name.  DECLARING: a declaration keyword stands before
+it.  RESERVED: it is a keyword.  HEAD: it stands where a tactic begins.
+KNOWN: `K' has documentation for it.  VISIBLE: a definition of the project
+is visible under it.  Modelled by `Tuned.LeanJump.meaning'."
+  (cond ((not name) 'syntax)
+        (declaring 'definition)
+        (reserved 'syntax)
+        ((and head known) 'syntax)
+        (visible 'definition)
+        (known 'syntax)
+        (t 'definition)))
+
+(defun tuned-lean--known-word-p (name)
+  "Return non-nil when `K' has documentation for the word NAME at point.
+Without a table, the keywords and tactics stand for it."
+  (require 'tuned-lean-doc)
+  (let ((file (tuned-lean-doc--hover-table)))
+    (if (not file)
+        (and (or (member name tuned-lean--tactics)
+                 (member name tuned-lean--types))
+             t)
+      (pcase-let* ((`(,rows ,tokens ,longest) (tuned-lean-doc--read file))
+                   (line (buffer-substring-no-properties
+                          (line-beginning-position) (line-end-position)))
+                   (span (tuned-lean-doc--token-at
+                          tokens longest line
+                          (- (point) (line-beginning-position)))))
+        (and span
+             (tuned-lean-doc--entries
+              rows (substring line (car span) (cdr span))
+              (tuned-lean-doc--category))
+             t)))))
+
+(defun tuned-lean--meaning-at-point ()
+  "Return `definition' or `syntax', what the word at point means."
+  (require 'tuned-lean-doc)
+  (let ((bounds (tuned-lean--name-bounds)))
+    (if (not (and bounds (< (point) (cdr bounds))))
+        'syntax
+      (let ((name (buffer-substring-no-properties (car bounds) (cdr bounds)))
+            (before (buffer-substring-no-properties
+                     (line-beginning-position) (car bounds))))
+        (tuned-lean--meaning
+         t
+         (string-match-p
+          (concat "\\_<" (regexp-opt tuned-lean--imenu-keywords)
+                  "[ \t]+\\'")
+          before)
+         (member name tuned-lean--keywords)
+         (and (string-match-p
+               ;; The start of a line or bullet, after `by', `;', `<;>', `=>'
+               ;; or `|', or after a tactic that takes a tactic.
+               (concat "\\(?:\\`[ \t]*\\(?:·[ \t]*\\)?"
+                       "\\|\\(?:\\_<"
+                       (regexp-opt '("by" "try" "repeat" "all_goals"
+                                     "any_goals" "focus"))
+                       "\\_>\\|;\\|<;>\\|=>\\||\\)[ \t]*\\)\\'")
+               before)
+              (equal (tuned-lean-doc--category) "tactic"))
+         (tuned-lean--known-word-p name)
+         (tuned-lean--visible-here (tuned-lean--name-parts name)))))))
+
+(defun tuned-lean-jump-or-doc (&optional prompt)
+  "Jump to the definition named at point, or document the syntax there.
+With PROMPT, a prefix argument, ask for a name and jump to it.  `M-.' jumps
+always, and `K' documents always."
+  (interactive "P")
+  (if (or prompt (eq (tuned-lean--meaning-at-point) 'definition))
+      (let ((xref-prompt-for-identifier (and prompt t)))
+        (call-interactively #'xref-find-definitions))
+    (tuned-lean-doc)))
+
 ;;;###autoload
 (define-derived-mode tuned-lean-mode prog-mode "Lean 4"
   "Major mode for editing Lean 4 source.
@@ -1035,7 +1141,8 @@ cursor on it shows a short note.  The syntax table handles nested
 `/- ... -/' comments and `--' line comments.  Imenu lists the declarations
 in the buffer, grouped by kind.
 `\\[xref-find-definitions]' jumps to where the name at point is declared,
-in the buffer or in another file of the project."
+in the buffer or in another file of the project.
+`\\[tuned-lean-lens]' shows the goals and macro expansions at the cursor."
   :syntax-table tuned-lean--syntax-table
   :group 'tuned-lean
   (setq-local syntax-propertize-function tuned-lean--syntax-propertize)
@@ -1047,17 +1154,21 @@ in the buffer or in another file of the project."
   (setq-local comment-start-skip "--+[ \t]*")
   (setq-local comment-end "")
   (setq-local comment-use-syntax t)
-  (setq-local font-lock-defaults
-              `(,tuned-lean--font-lock-keywords
-                nil nil nil
-                (font-lock-syntactic-face-function
-                 . tuned-lean--font-lock-syntactic-face)))
+  (tuned-lean--use-font-lock)
   (setq-local imenu-create-index-function
               #'tuned-lean-imenu-create-index)
   (add-hook 'xref-backend-functions #'tuned-lean--xref-backend nil t)
   (setq-local indent-tabs-mode nil))
 
 (tuned-help-bind tuned-lean-mode-map)
+;; Over the global F8, in Lean buffers only.
+(keymap-set tuned-lean-mode-map "<f8>" #'tuned-lean-lens)
+
+(with-eval-after-load 'evil
+  ;; A jump list entry, so that `C-o' comes back.
+  (evil-set-command-property 'tuned-lean-jump-or-doc :jump t)
+  (evil-define-key* '(normal motion) tuned-lean-mode-map
+    (kbd "C-]") #'tuned-lean-jump-or-doc))
 
 ;;;###autoload
 (add-to-list 'auto-mode-alist '("\\.lean\\'" . tuned-lean-mode) t)

@@ -12,10 +12,12 @@ table on Lean 4.36.0 and found 186 of 231 documented tactic tokens and 25 of
 ## Goals
 
 * G1 `K` finds the token under point, also `#check`, `exact?` and `<;>`.
-* G2 A token is never found inside a longer identifier.
+* G2 A token is never found inside a longer identifier, and the last part of
+  a dotted name such as `x.max` is never taken for the global `max`.
 * G3 Every documented entry of the token is shown; none is hidden.
 * G4 Nothing else is shown.
-* G5 The entries of the kind of place point is in come first.
+* G5 Our explanation of a basic symbol comes first; then the entries of the
+  kind of place point is in.
 * G6 After any sequence of commands, a page that is shown answers the last
   `K` and comes from the toolchain of the file it was pressed in.
 * G7 After any sequence of commands, at most one build runs for a toolchain,
@@ -38,10 +40,15 @@ def slice (line : Str) (i j : Nat) : Str := (line.drop i).take (j - i)
 /-- There is an identifier character at `i`. -/
 def idAt (line : Str) (i : Nat) : Bool := (line[i]?).any isId
 
+/-- `[i, j)` is a name that follows `name.`: a part of that longer name. -/
+def afterDot (line : Str) (i : Nat) : Bool :=
+  decide (2 ≤ i) && idAt line i && line[i - 1]? == some '.' && idAt line (i - 2)
+
 /-- The text `[i, j)` is not cut out of a longer identifier. -/
 def bounded (line : Str) (i j : Nat) : Bool :=
   !(idAt line i && decide (0 < i) && idAt line (i - 1)) &&
-  !(idAt line (j - 1) && idAt line j)
+  !(idAt line (j - 1) && idAt line j) &&
+  !afterDot line i
 
 /-- `[i, j)` is a token of the table, covers `point` and is bounded. -/
 def covers (toks : List Str) (line : Str) (point i j : Nat) : Bool :=
@@ -135,11 +142,20 @@ example : tokenAt ["exact".toList, "exact?".toList] "exact?".toList 2 = some (0,
   decide
 example : tokenAt ["simp".toList] "simpa_x".toList 1 = none := by decide
 example : tokenAt ["simp".toList] "αsimp".toList 2 = none := by decide
+/-- **The longest name**: `List.range` is explained, not `List`. -/
+example : tokenAt ["List".toList, "List.range".toList] "List.range n".toList 1
+    = some (0, 10) := by decide
+/-- The part after the dot is not a global name, the part before it is. -/
+example : tokenAt ["max".toList] "x.max".toList 3 = none := by decide
+example : tokenAt ["List".toList] "List.foo".toList 1 = some (0, 4) := by decide
 example : tokenAt ["<;>".toList, ";".toList] "a <;> b".toList 3 = some (2, 5) := by decide
 
 /-! ## The entries of a token -/
 
-inductive Cat | tactic | conv | term | command | attr
+/-- `basic` is our explanation of a symbol or keyword that Lean gives no
+documentation, `type` a documented type and `decl` any other documented
+declaration. -/
+inductive Cat | tactic | conv | term | command | attr | basic | type | decl
   deriving DecidableEq, Repr
 
 structure Row where
@@ -151,10 +167,13 @@ structure Row where
 
 def wanted (tok : Str) (r : Row) : Bool := r.token == tok && r.doc != ""
 
-/-- The documented entries of `tok`, those of category `here` first. -/
+/-- The documented entries of `tok`: the basic explanation, then those of
+category `here`, then the others. -/
 def entries (table : List Row) (tok : Str) (here : Cat) : List Row :=
   let all := table.filter (wanted tok)
-  all.filter (·.cat == here) ++ all.filter (fun r => !(r.cat == here))
+  let rest := all.filter (fun r => !(r.cat == .basic))
+  all.filter (·.cat == .basic) ++
+    (rest.filter (·.cat == here) ++ rest.filter (fun r => !(r.cat == here)))
 
 /-- **G3 and G4**: shown exactly when in the table, of this token and
 documented. -/
@@ -162,16 +181,38 @@ theorem mem_entries (table tok here r) :
     r ∈ entries table tok here ↔ r ∈ table ∧ r.token = tok ∧ r.doc ≠ "" := by
   simp only [entries, wanted, List.mem_append, List.mem_filter,
     Bool.and_eq_true, beq_iff_eq, bne_iff_ne, Bool.not_eq_true', beq_eq_false_iff_ne]
-  by_cases h : r.cat = here <;> simp [h]
+  by_cases hb : r.cat = .basic <;> by_cases h : r.cat = here <;> simp_all
 
-/-- **G5**: after the first entry of another category, none of this one
-follows. -/
-theorem here_comes_first (table tok here) :
-    ∃ a b, entries table tok here = a ++ b ∧
-      (∀ r ∈ a, r.cat = here) ∧ (∀ r ∈ b, r.cat ≠ here) := by
-  refine ⟨_, _, rfl, ?_, ?_⟩
+/-- **G5**: basic explanations, then this category, then the rest; none of
+an earlier group follows a later one. -/
+theorem basic_then_here (table tok here) :
+    ∃ g a b, entries table tok here = g ++ (a ++ b) ∧
+      (∀ r ∈ g, r.cat = .basic) ∧
+      (∀ r ∈ a, r.cat = here ∧ r.cat ≠ .basic) ∧
+      (∀ r ∈ b, r.cat ≠ here ∧ r.cat ≠ .basic) := by
+  refine ⟨_, _, _, rfl, ?_, ?_, ?_⟩
   · intro r h; simpa using (List.mem_filter.mp h).2
-  · intro r h; simpa using (List.mem_filter.mp h).2
+  · intro r h
+    obtain ⟨h1, h2⟩ := List.mem_filter.mp h
+    exact ⟨by simpa using h2, by simpa using (List.mem_filter.mp h1).2⟩
+  · intro r h
+    obtain ⟨h1, h2⟩ := List.mem_filter.mp h
+    exact ⟨by simpa using h2, by simpa using (List.mem_filter.mp h1).2⟩
+
+/-- A documented basic explanation is what the page and the note start with. -/
+theorem basic_is_first (table tok here) (r : Row) (h : r ∈ table)
+    (hc : r.cat = .basic) (ht : r.token = tok) (hd : r.doc ≠ "") :
+    ∃ first, (entries table tok here).head? = some first ∧ first.cat = .basic := by
+  have hm : r ∈ (table.filter (wanted tok)).filter (fun r => r.cat == .basic) := by
+    simp [List.mem_filter, wanted, h, hc, ht, hd]
+  unfold entries
+  cases hl : (table.filter (wanted tok)).filter (fun r => r.cat == .basic) with
+  | nil => rw [hl] at hm; simp at hm
+  | cons first more =>
+      refine ⟨first, by simp [hl], ?_⟩
+      have : first ∈ (table.filter (wanted tok)).filter (fun r => r.cat == .basic) := by
+        rw [hl]; simp
+      simpa using (List.mem_filter.mp this).2
 
 /-! ## Pressing `K`, building the table, switching toolchains -/
 

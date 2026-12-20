@@ -60,6 +60,7 @@ import Tuned.HelpEntries
 
 import Tuned.Spec
 import Tuned.LeanJump
+import Tuned.LeanLens
 import Tuned.Composition
 import Tuned.ModelineBusy
 import Tuned.GitStatusFlow

@@ -47,6 +47,7 @@ import Tuned.ElispDoc
 import Tuned.LeanHighlight
 import Tuned.MarkdownMath
 import Tuned.LeanJump
+import Tuned.LeanLens
 import Tuned.InputMethod
 
 /-!
@@ -551,7 +552,8 @@ def parseDocRow (s : String) : Option Tuned.LeanDoc.Row :=
       let cat : Option Tuned.LeanDoc.Cat :=
         match c with
         | "tactic" => some .tactic | "conv" => some .conv | "term" => some .term
-        | "command" => some .command | "attr" => some .attr | _ => none
+        | "command" => some .command | "attr" => some .attr
+        | "basic" => some .basic | "type" => some .type | "decl" => some .decl | _ => none
       cat.map fun cat =>
         ⟨cat, token.toList, n, if documented == "1" then "d" else ""⟩
   | _ => none
@@ -784,6 +786,15 @@ def renderLeanJump (line : String) : String :=
         scope (Tuned.LeanJump.parts q.toList)
       "=" ++ String.intercalate "," (found.map fun d =>
         s!"{d.place}:" ++ String.intercalate "." (d.full.map String.ofList))
+  | _ => "?"
+
+/-- Six bits: name, declaring, reserved, head, known, visible. -/
+def renderLeanMeaning (line : String) : String :=
+  match line.toList.map (· == '1') with
+  | [a, b, c, d, e, f] =>
+      match Tuned.LeanJump.meaning ⟨a, b, c, d, e, f⟩ with
+      | .definition => "definition"
+      | .syntactic => "syntax"
   | _ => "?"
 
 def renderLeanSig (line : String) : String :=
@@ -1515,6 +1526,139 @@ def fkeyRun (line : String) : String :=
       | none => "bad case"
   | _ => "bad case"
 
+/-! ## The window that shows what Lean sees -/
+
+def lensNums (s : String) : List Nat :=
+  (s.splitOn " ").filterMap (·.toNat?)
+
+def lensSpan (s : String) : Tuned.LeanLens.Span :=
+  match lensNums s with
+  | [a, b, c, d] => ⟨⟨a, b⟩, ⟨c, d⟩⟩
+  | _ => ⟨⟨0, 0⟩, ⟨0, 0⟩⟩
+
+def lensShow (t : Tuned.LeanLens.Span) : String :=
+  s!"{t.start.line} {t.start.col} {t.stop.line} {t.stop.col}"
+
+def renderLensPick (line : String) : String :=
+  match line.splitOn ";" with
+  | head :: change :: spans =>
+    let d : Option Tuned.LeanLens.Pos := match lensNums change with
+      | [l, c] => some ⟨l, c⟩
+      | _ => none
+    match lensNums head with
+    | [l, c, blank, floor] =>
+      let ts := spans.map lensSpan
+      let picked := match Tuned.LeanLens.pickNow
+          ⟨⟨l, c⟩, blank == 1, floor⟩ d ts with
+        | some (.here, t) => "here " ++ lensShow t
+        | some (.above, t) => "above " ++ lensShow t
+        | some (.around, t) => "around " ++ lensShow t
+        | none => "none"
+      let expanded := match Tuned.LeanLens.pickMacro ⟨l, c⟩ ts with
+        | some m => lensShow m
+        | none => "none"
+      picked ++ ";" ++ expanded
+    | _ => "?"
+  | _ => "?"
+
+def renderLensAfter (line : String) : String :=
+  match line.splitOn ";" with
+  | dirty :: tactic :: errors =>
+    let d : Option Tuned.LeanLens.Pos := match lensNums dirty with
+      | [l, c] => some ⟨l, c⟩
+      | _ => none
+    match Tuned.LeanLens.after d (errors.map lensSpan) (lensSpan tactic) with
+    | .goals => "goals"
+    | .stale => "stale"
+    | .failed => "failed"
+    | .unread => "unread"
+  | _ => "?"
+
+def renderLensChain (line : String) : String :=
+  match line.splitOn "\t" with
+  | source :: rows =>
+    let pairs := rows.filterMap fun r =>
+      match r.splitOn "|" with
+      | [i, o] => some (i.toList, o.toList)
+      | _ => none
+    let found := Tuned.LeanLens.chain source.toList pairs
+    let text (l : List (List Char)) := "|".intercalate (l.map String.ofList)
+    "=" ++ text found ++ "\t" ++ text (Tuned.LeanLens.shown found)
+  | _ => "?"
+
+def renderLensResult (line : String) : String :=
+  match line.splitOn ";" with
+  | tactic :: before :: after :: others =>
+    let lines (s : String) := s.splitOn "|"
+    let t := lensSpan tactic
+    let isBlock := Tuned.LeanLens.block t (others.map lensSpan)
+    match Tuned.LeanLens.result isBlock (lines before) (lines after) with
+    | .hidden => "hidden"
+    | .same => "same"
+    | .changed => "changed"
+  | _ => "?"
+
+def renderLensVerdict (line : String) : String :=
+  match line.splitOn ";" with
+  | change :: decl :: axioms :: errors =>
+    let d : Option Tuned.LeanLens.Pos := match lensNums change with
+      | [l, c] => some ⟨l, c⟩
+      | _ => none
+    match Tuned.LeanLens.verdict d (errors.map lensSpan) (lensSpan decl)
+        ((axioms.splitOn " ").filter (· ≠ "")) with
+    | .unknown => "unknown"
+    | .failed => "failed"
+    | .holed => "holed"
+    | .proved => "proved"
+    | .assumes others => "assumes " ++ " ".intercalate others
+  | _ => "?"
+
+def renderLensCloses (line : String) : String :=
+  match line.splitOn ";" with
+  | proved :: decl :: t :: after :: others =>
+    let v : Tuned.LeanLens.Verdict := if proved == "1" then .proved else .holed
+    if Tuned.LeanLens.closes v (lensSpan decl) (lensSpan t)
+        (others.map lensSpan) (after.splitOn "|")
+    then "1" else "0"
+  | _ => "?"
+
+def renderLensMix (line : String) : String :=
+  match lensNums line with
+  | [bg, tint, p] => toString (Tuned.LeanLens.mix bg tint p)
+  | _ => "?"
+
+def renderLensFresh (line : String) : String :=
+  match line.splitOn ";" with
+  | [before, after] =>
+    let words (s : String) := (s.splitOn " ").filter (· ≠ "")
+    "=" ++ String.ofList ((Tuned.LeanLens.fresh (words before) (words after)).map
+      fun b => if b then '1' else '0')
+  | _ => "?"
+
+/-- Events: `e<offset>` inserts a character there, `s` starts a run, `d<n>+`
+and `d<n>-` end run `n` well or badly.  Every edit makes the text one longer,
+so a snapshot's length says how many edits came before it. -/
+def renderLensStep (line : String) : String :=
+  let events := (line.splitOn " ").filterMap fun w =>
+    let rest := (w.drop 1).toString
+    if w.startsWith "e" then
+      rest.toNat?.map fun n => Tuned.LeanLens.Event.edit ⟨n, 0, ['x']⟩
+    else if w == "s" then some .start
+    else if w.startsWith "d" then
+      (rest.dropEnd 1).toString.toNat?.map fun g => .done g (w.endsWith "+")
+    else none
+  let s := Tuned.LeanLens.run (Tuned.LeanLens.init (List.replicate 20 'a')) events
+  let d : Option Nat → String
+    | some n => toString n
+    | none => "-"
+  let table := match s.table with
+    | some (b, first) => s!"{b.length - 20}:{d first}"
+    | none => "none"
+  let run := match s.run with
+    | some (g, _, first) => s!"{g}:{d first}"
+    | none => "none"
+  s!"{table} {run} {s.next}"
+
 def main (args : List String) : IO Unit := do
   let (command, rest) := match args with
     | c :: r => (c, r)
@@ -1603,11 +1747,23 @@ def main (args : List String) : IO Unit := do
   | "leanhighlight" => runLines text fun line => IO.println (renderHighlight line)
   | "leanvisible" =>
       runLines text fun line => IO.println (renderLeanVisible line)
+  | "leanmeaning" =>
+      runLines text fun line => IO.println (renderLeanMeaning line)
   | "leansig" =>
       runLines text fun line => IO.println (renderLeanSig line)
   | "leanstring" =>
       runLines text fun line => IO.println (renderLeanString line)
   | "leanparts" => runLines text fun line => IO.println (renderLeanParts line)
+  | "lenspick" => runLines text fun line => IO.println (renderLensPick line)
+  | "lensafter" => runLines text fun line => IO.println (renderLensAfter line)
+  | "lenschain" => runLines text fun line => IO.println (renderLensChain line)
+  | "lensresult" => runLines text fun line => IO.println (renderLensResult line)
+  | "lensverdict" =>
+      runLines text fun line => IO.println (renderLensVerdict line)
+  | "lenscloses" => runLines text fun line => IO.println (renderLensCloses line)
+  | "lensmix" => runLines text fun line => IO.println (renderLensMix line)
+  | "lensfresh" => runLines text fun line => IO.println (renderLensFresh line)
+  | "lensstep" => runLines text fun line => IO.println (renderLensStep line)
   | "leanjump" => runLines text fun line => IO.println (renderLeanJump line)
   | "mathspans" => runLines text fun line => IO.println ("=" ++ renderMathSpans line)
   | "mathcolumn" => runLines text fun line => IO.println ("=" ++ renderMathColumn line)

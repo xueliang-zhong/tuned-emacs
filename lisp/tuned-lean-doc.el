@@ -8,15 +8,17 @@
 ;;; Commentary:
 
 ;; `K' in `tuned-lean-mode' shows the documentation of the tactic, command,
-;; term or attribute syntax at point.
+;; term or attribute syntax at point, of a declaration of Lean's own library
+;; such as `Nat' or `List.range', or of a basic symbol or keyword such as
+;; `:=' and `def'.  The longest name at point wins.
 ;;
 ;; Lean itself writes the data: `tuned-lean-doc-export.lean' lists the first
 ;; token and the documentation of every syntax kind.  It runs once for each
 ;; toolchain, in the background, once Emacs is idle after a `.lean' file is
 ;; opened, or else the first time `K' is pressed; the table is kept in
-;; `tuned-lean-doc-directory'.  Only Lean's own syntax is in it, not
-;; that of Mathlib or of the project.  `def' and `theorem' have no
-;; documentation in Lean, so there is nothing to show for them.
+;; `tuned-lean-doc-directory'.  Only Lean's own syntax and declarations are
+;; in it, not those of Mathlib or of the project.  Lean documents neither `:=' nor
+;; `def' and its like; the export program carries our explanations of them.
 ;;
 ;; `K' on a word of a page opens the page of that word in the same window,
 ;; in the toolchain of the page, and C-o goes back.
@@ -77,7 +79,7 @@ used."
 
 (defconst tuned-lean-doc--script
   (expand-file-name
-   "tuned-lean-doc-export.lean"
+   "../scripts/tuned-lean-doc-export.lean"
    (file-name-directory (or load-file-name buffer-file-name
                             (locate-library "tuned-lean-doc"))))
   "The Lean program that writes the table.")
@@ -112,7 +114,11 @@ This is `Lean.isIdRest'."
               (and (< i (length line))
                    (tuned-lean-doc--id-char-p (aref line i))))))
     (not (or (and (> start 0) (funcall id start) (funcall id (1- start)))
-             (and (funcall id (1- end)) (funcall id end))))))
+             (and (funcall id (1- end)) (funcall id end))
+             ;; The part after the dot of `x.max' is not the global `max'.
+             (and (> start 1) (funcall id start)
+                  (eq (aref line (1- start)) ?.)
+                  (funcall id (- start 2)))))))
 
 (defun tuned-lean-doc--token-at (tokens longest line point)
   "Return (START . END) of the longest token at POINT of LINE, or nil.
@@ -144,13 +150,19 @@ the longest one.  Among equally long ones the leftmost wins."
 ;; there, so the first `K' of a toolchain is as exact as the later ones.
 
 (defun tuned-lean-doc--entries (rows token here)
-  "Return the documented ROWS of TOKEN, those of category HERE first."
-  (let ((all (seq-filter (lambda (row)
-                           (and (equal (nth 1 row) token)
-                                (not (equal (nth 3 row) ""))))
-                         rows))
-        (here-p (lambda (row) (equal (car row) here))))
-    (append (seq-filter here-p all) (seq-remove here-p all))))
+  "Return the documented ROWS of TOKEN.
+The explanation of a basic symbol comes first, then the rows of category
+HERE, then the others."
+  (let* ((all (seq-filter (lambda (row)
+                            (and (equal (nth 1 row) token)
+                                 (not (equal (nth 3 row) ""))))
+                          rows))
+         (basic-p (lambda (row) (equal (car row) "basic")))
+         (here-p (lambda (row) (equal (car row) here)))
+         (rest (seq-remove basic-p all)))
+    (append (seq-filter basic-p all)
+            (seq-filter here-p rest)
+            (seq-remove here-p rest))))
 
 (defvar tuned-lean-doc--tables (make-hash-table :test #'equal)
   "Hash table from a table file to (ROWS TOKENS LONGEST).")
@@ -259,8 +271,8 @@ INSTALLED), which also keeps :tried."
 
 (defconst tuned-lean-doc--domains
   '("Verso.Genre.Manual.doc.tactic" "Verso.Genre.Manual.doc.tactic.conv"
-    "Verso.Genre.Manual.doc.syntaxKind")
-  "The parts of the manual's index that are keyed by syntax kind.")
+    "Verso.Genre.Manual.doc.syntaxKind" "Verso.Genre.Manual.doc")
+  "The parts of the manual's index keyed by syntax kind or declaration.")
 
 (defun tuned-lean-doc--release (version)
   "Return the Lean release of toolchain VERSION, or nil."
@@ -727,22 +739,26 @@ the manual, which \\`RET' or a click opens too."
         (dolist (row entries)
           (pcase-let ((`(,category ,_ ,kind ,doc) row)
                       (start (point)))
-            (insert (propertize (format "%s  %s" category token) 'face 'bold)
-                    "  " (propertize kind 'face 'shadow) "\n\n"
-                    (tuned-lean-doc--markdown doc) "\n\n"
-                    (propertize "Online manual: " 'face 'shadow))
-            ;; Says where `o' goes, so the key need not be known.
-            (insert-text-button
-             (tuned-lean-doc--shown-url
-              (list (tuned-lean-doc--release version) kind
-                    (equal category "tactic")))
-             'action (lambda (button)
-                       (goto-char (button-start button))
-                       (tuned-lean-doc-browse))
-             'follow-link t
-             'help-echo "RET, a click or o opens it in the web browser")
-            (insert (propertize "  (RET, click or o opens it)" 'face 'shadow)
-                    "\n\n\n")
+            (insert (propertize (format "%s  %s" category token) 'face 'bold))
+            ;; A basic symbol is our own text: no kind, no page of its own.
+            (unless (equal category "basic")
+              (insert "  " (propertize kind 'face 'shadow)))
+            (insert "\n\n" (tuned-lean-doc--markdown doc) "\n\n")
+            (unless (equal category "basic")
+              (insert (propertize "Online manual: " 'face 'shadow))
+              ;; Says where `o' goes, so the key need not be known.
+              (insert-text-button
+               (tuned-lean-doc--shown-url
+                (list (tuned-lean-doc--release version) kind
+                      (equal category "tactic")))
+               'action (lambda (button)
+                         (goto-char (button-start button))
+                         (tuned-lean-doc-browse))
+               'follow-link t
+               'help-echo "RET, a click or o opens it in the web browser")
+              (insert (propertize "  (RET, click or o opens it)" 'face 'shadow)
+                      "\n"))
+            (insert "\n\n")
             (add-text-properties start (point)
                                  (list 'tuned-lean-doc-category category
                                        'tuned-lean-doc-kind kind))))
@@ -1134,11 +1150,14 @@ nil when it cannot be found so.")
 
 (defun tuned-lean-doc--hover-at ()
   "Return (SPAN TOKEN TEXT) for what the note at point tells, or nil.
-The syntax of the word at point comes first, then the definition it names."
-  (or (tuned-lean-doc--hover-syntax)
-      ;; Reading a large project gives way to the next key.
-      (let ((found (while-no-input (tuned-lean--definition-at-point))))
-        (and (consp found) found))))
+It is the definition named at point or the syntax there, whichever `C-]'
+would go to; see `tuned-lean--meaning'."
+  ;; Reading a large project gives way to the next key.
+  (let ((found (while-no-input
+                 (if (eq (tuned-lean--meaning-at-point) 'definition)
+                     (tuned-lean--definition-at-point)
+                   (tuned-lean-doc--hover-syntax)))))
+    (and (consp found) found)))
 
 (defun tuned-lean-doc--hover-syntax ()
   "Return (SPAN TOKEN TEXT) for the documented word at point, or nil.

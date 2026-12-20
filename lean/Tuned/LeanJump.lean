@@ -654,4 +654,79 @@ theorem no_quote_no_change (b w : Bool) (s : List Char) (h : '"' ∉ s) :
     rw [inString.eq_6 _ _ _ hne h1 h2, show (c == '"') = false by simpa using hc] at *
     exact ih hr
 
+/-! ## `C-]` and the note: a definition, or syntax
+
+`K` explains syntax and Lean's own names; `C-]` jumps to the project's.
+One word can be both, as a `def left` beside the tactic `left`.
+
+* M1 Where the cursor is on no name, only syntax can be meant.
+* M2 A keyword is never a definition's name, except where one is declared.
+* M3 A tactic name at the head of a tactic is the tactic.
+* M4 Elsewhere a definition visible here wins.
+* M5 Without `K` knowing the word, `C-]` jumps as it did before.
+-/
+
+inductive Meaning
+  | definition
+  | syntactic
+  deriving DecidableEq
+
+structure Word where
+  /-- The cursor is on a name. -/
+  name : Bool
+  /-- A declaration keyword stands before it. -/
+  declaring : Bool
+  /-- It is a keyword. -/
+  reserved : Bool
+  /-- It stands where a tactic begins. -/
+  head : Bool
+  /-- `K` has documentation for it. -/
+  known : Bool
+  /-- A definition of the project is visible under this name. -/
+  visible : Bool
+
+def meaning (w : Word) : Meaning :=
+  if !w.name then .syntactic
+  else if w.declaring then .definition
+  else if w.reserved then .syntactic
+  else if w.head && w.known then .syntactic
+  else if w.visible then .definition
+  else if w.known then .syntactic
+  else .definition
+
+/-- **M1.** -/
+theorem no_name_is_syntax (w : Word) (h : w.name = false) :
+    meaning w = .syntactic := by simp [meaning, h]
+
+/-- **M2.** -/
+theorem keyword_is_syntax (w : Word) (hd : w.declaring = false)
+    (hr : w.reserved = true) : meaning w = .syntactic := by
+  cases hn : w.name <;> simp [meaning, hn, hd, hr]
+
+/-- **M3.** -/
+theorem tactic_head_is_syntax (w : Word) (hd : w.declaring = false)
+    (hh : w.head = true) (hk : w.known = true) : meaning w = .syntactic := by
+  cases hn : w.name <;> cases hr : w.reserved <;> simp [meaning, hn, hd, hr, hh, hk]
+
+/-- **M4.** -/
+theorem visible_definition_wins (w : Word) (hn : w.name = true)
+    (hr : w.reserved = false) (hh : w.head = false) (hv : w.visible = true) :
+    meaning w = .definition := by
+  cases hd : w.declaring <;> simp [meaning, hn, hd, hr, hh, hv]
+
+/-- **M5.** -/
+theorem jump_kept (w : Word) (hn : w.name = true) (hr : w.reserved = false)
+    (hk : w.known = false) : meaning w = .definition := by
+  cases hd : w.declaring <;> cases hv : w.visible <;>
+    simp [meaning, hn, hd, hr, hk, hv]
+
+/-- `K` is asked only where there is no name, or for a word it knows or a
+keyword. -/
+theorem syntax_has_a_reason (w : Word) (h : meaning w = .syntactic) :
+    w.name = false ∨ w.reserved = true ∨ w.known = true := by
+  revert h
+  cases hn : w.name <;> cases hr : w.reserved <;> cases hk : w.known <;>
+    cases hd : w.declaring <;> cases hv : w.visible <;>
+    simp [meaning, hn, hr, hk, hd, hv]
+
 end Tuned.LeanJump
