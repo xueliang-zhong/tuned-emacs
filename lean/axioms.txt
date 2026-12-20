@@ -310,3 +310,6 @@ Tuned.Spec.markdown_math_group_ends_at_its_brace
 Tuned.Spec.markdown_math_underbrace_wide_enough
 Tuned.Spec.markdown_math_underbrace_stacked
 Tuned.Spec.markdown_math_arrows_listed_once
+Tuned.Spec.panel_no_tool_in_a_source_window
+Tuned.Spec.panel_only_panels_are_marked
+Tuned.Spec.panel_a_source_window_stays

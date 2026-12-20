@@ -612,6 +612,91 @@ and reads the same as one drawn from nothing."
     (tuned-pure-model--compare "blameheader"
                                (nreverse cases) (nreverse expected))))
 
+(ert-deftest tuned-pure-model-panel-settle-agrees ()
+  "Over random source windows, the fix leaves what the model says."
+  (require 'tuned-panel)
+  (tuned-pure-model--assert-source 'tuned-panel)
+  (let ((state tuned-pure-model--seed)
+        (tool (generate-new-buffer "tuned-pure-tool"))
+        (next-tool (generate-new-buffer "tuned-pure-tool-2"))
+        (file (generate-new-buffer "tuned-pure-file"))
+        (cases nil)
+        (expected nil))
+    (unwind-protect
+        (dotimes (_ 120)
+          (let* ((draw (lambda (n)
+                         (setq state (cdr (tuned-pure-model--next state)))
+                         (mod (/ state 65536) n)))
+                 (pick (if (= 0 (funcall draw 2)) 'tool 'other))
+                 (specs nil))
+            (dotimes (_ (1+ (funcall draw 4)))
+              (push (list (= 0 (funcall draw 3))   ; marked
+                          (= 0 (funcall draw 6))   ; fills the frame
+                          (= 0 (funcall draw 2))   ; shows a tool
+                          (= 0 (funcall draw 2)))  ; has a buffer to go back to
+                    specs))
+            (setq specs (nreverse specs))
+            (save-window-excursion
+              (delete-other-windows)
+              (let ((windows (list (selected-window)))
+                    (tuned-panel--maximized nil)
+                    (tuned-panel-mode t)
+                    (backs nil))
+                (dotimes (_ (1- (length specs)))
+                  (setq windows (append windows
+                                        (list (split-window (car (last windows)) nil
+                                                            'right)))))
+                (cl-loop for window in windows
+                         for (marked filled tooled back) in specs
+                         do (set-window-buffer window (if tooled tool file))
+                         (set-window-parameter window 'tuned-panel
+                                               (and marked 'left))
+                         (when (and filled (not tuned-panel--maximized))
+                           (setq tuned-panel--maximized window))
+                         (when back (push window backs)))
+                (cl-letf (((symbol-function 'tuned-panel-buffer-p)
+                           (lambda (b) (memq b (list tool next-tool))))
+                          ((symbol-function 'tuned-panel--own-previous)
+                           (lambda (window _)
+                             (and (memq window backs) (list file 1 1))))
+                          ((symbol-function 'switch-to-prev-buffer)
+                           (lambda (window &rest _)
+                             (set-window-buffer
+                              window (if (eq pick 'tool) next-tool file))))
+                          ((symbol-function 'tuned-panel-show) #'ignore)
+                          ((symbol-function 'tuned-panel-window) #'ignore)
+                          ((symbol-function 'tuned-panel--side-of) #'ignore))
+                  ;; Only one window can fill the frame.
+                  (push (format "%s|%s" pick
+                                (mapconcat
+                                 (lambda (window)
+                                   (let ((spec (nth (seq-position windows window)
+                                                    specs)))
+                                     (format "%d%d%d%d"
+                                             (if (nth 0 spec) 1 0)
+                                             (if (eq window tuned-panel--maximized) 1 0)
+                                             (if (nth 2 spec) 1 0)
+                                             (if (nth 3 spec) 1 0))))
+                                 windows " "))
+                        cases)
+                  (tuned-panel--disown)
+                  (tuned-panel--fix-source-windows)
+                  (push (mapconcat
+                         (lambda (window)
+                           (format "%d%d%d"
+                                   (if (window-parameter window 'tuned-panel) 1 0)
+                                   (if (eq window tuned-panel--maximized) 1 0)
+                                   (if (memq (window-buffer window)
+                                             (list tool next-tool))
+                                       1 0)))
+                         (seq-filter #'window-live-p windows) " ")
+                        expected))
+                (dolist (window (window-list nil 'nomini))
+                  (set-window-parameter window 'tuned-panel nil))))))
+      (mapc #'kill-buffer (list tool next-tool file)))
+    (tuned-pure-model--compare "panelsettle"
+                               (nreverse cases) (nreverse expected))))
+
 (ert-deftest tuned-pure-model-gblame-complete-agrees ()
   "Missing authors and times are filled as the model fills them."
   (tuned-pure-model--assert-source 'tuned-git-commands)

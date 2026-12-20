@@ -63,6 +63,7 @@ import Tuned.Composition
 import Tuned.ModelineBusy
 import Tuned.GitStatusFlow
 import Tuned.PanelFill
+import Tuned.PanelSettle
 import Tuned.FunctionKeys
 import Tuned.StartupLoads
 
@@ -742,6 +743,29 @@ theorem git_old_buffer_watches_the_other :
   Tuned.GitStatusFlow.Buffers.old_watches_the_other_repository
 
 /-! ## A panel that fills the frame -/
+
+theorem panel_no_tool_in_a_source_window (pick :
+    Tuned.PanelSettle.Win → Tuned.PanelSettle.Buf)
+    (frame : List Tuned.PanelSettle.Win) :
+    ∀ w ∈ Tuned.PanelSettle.settle pick frame,
+      Tuned.PanelSettle.stray w = false :=
+  Tuned.PanelSettle.no_tool_in_a_source_window pick frame
+
+theorem panel_only_panels_are_marked (pick :
+    Tuned.PanelSettle.Win → Tuned.PanelSettle.Buf)
+    (frame : List Tuned.PanelSettle.Win) :
+    ∀ w ∈ Tuned.PanelSettle.settle pick frame,
+      w.marked = true → w.side = true ∨ w.filled = true :=
+  Tuned.PanelSettle.only_panels_are_marked pick frame
+
+theorem panel_a_source_window_stays (pick :
+    Tuned.PanelSettle.Win → Tuned.PanelSettle.Buf)
+    (frame : List Tuned.PanelSettle.Win)
+    (h : (frame.map Tuned.PanelSettle.disown).any
+      Tuned.PanelSettle.editing = true) :
+    (Tuned.PanelSettle.settle pick frame).any
+      Tuned.PanelSettle.editing = true :=
+  Tuned.PanelSettle.a_source_window_stays pick frame h
 
 theorem panel_fill_keeps_the_last_file (events : List Tuned.PanelFill.Event) :
     Tuned.PanelFill.target

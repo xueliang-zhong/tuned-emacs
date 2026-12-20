@@ -36,6 +36,7 @@ import Tuned.MarkdownMath
 import Tuned.DoctorVersion
 import Tuned.TagbarFlatten
 import Tuned.TagbarRefresh
+import Tuned.PanelSettle
 import Tuned.PrebuildSlices
 import Tuned.LoadPathFilter
 import Tuned.GitStatusLazy

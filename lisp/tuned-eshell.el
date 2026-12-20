@@ -120,10 +120,15 @@ unchanged."
                       (tuned-panel--buffers))))
       (if existing
           (tuned-panel-show existing t)
-        ;; `(eshell t)' makes a new buffer; keep the windows as they are.
-        (let ((buffer (save-window-excursion
-                        (eshell t)
-                        (current-buffer))))
+        ;; `(eshell t)' makes a new buffer.  It must show it nowhere: showing
+        ;; it and putting the windows back afterwards would also put back a
+        ;; panel filling the frame, after the panel mode had left it.
+        (let ((buffer (save-current-buffer
+                        (let ((display-buffer-overriding-action
+                               '((display-buffer-no-window)
+                                 (allow-no-window . t))))
+                          (eshell t)
+                          (current-buffer)))))
           ;; No label: the tab names the shell after its folder, as the Dired tab does.
           (tuned-panel-pin buffer 'eshell nil)
           (tuned-panel-show buffer t))))))

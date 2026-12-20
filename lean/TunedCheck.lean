@@ -15,6 +15,7 @@ import Tuned.Modeline
 import Tuned.ModelineBusy
 import Tuned.Gblame
 import Tuned.TagbarRefresh
+import Tuned.PanelSettle
 import Tuned.LoadPathFilter
 import Tuned.GitStatusLazy
 import Tuned.OrgBabelOutput
@@ -1051,6 +1052,23 @@ def renderBlameHeader (line : String) : String :=
       if Tuned.Gblame.hasHeader p (own == "1") then "1" else "0"
   | _ => "?"
 
+/-- `pick|windows`: a window is `marked filled tool back` as four digits, and
+`pick` says what `switch-to-prev-buffer` gives, `tool` or `other`. -/
+def renderPanelSettle (line : String) : String :=
+  match line.splitOn "|" with
+  | [pick, windows] =>
+      let pick : Tuned.PanelSettle.Buf := if pick == "tool" then .tool else .other
+      let frame : List Tuned.PanelSettle.Win :=
+        (windows.splitOn " ").map fun text =>
+          match text.toList with
+          | [m, f, t, b] =>
+              ⟨false, m == '1', f == '1', if t == '1' then .tool else .other, b == '1'⟩
+          | _ => ⟨false, false, false, .other, false⟩
+      let digit := fun b : Bool => if b then "1" else "0"
+      " ".intercalate ((Tuned.PanelSettle.settle (fun _ => pick) frame).map fun w =>
+        digit w.marked ++ digit w.filled ++ digit (w.buf == .tool))
+  | _ => "?"
+
 /-- Records `line,hash,author,time` separated by `;`, `-` for no time. -/
 def renderBlameComplete (line : String) : String :=
   let record (text : String) : Option Tuned.Gblame.Record :=
@@ -1616,6 +1634,8 @@ def main (args : List String) : IO Unit := do
       runLines text fun line => IO.println (renderBlameLeader line)
   | "blameheader" =>
       runLines text fun line => IO.println (renderBlameHeader line)
+  | "panelsettle" =>
+      runLines text fun line => IO.println (renderPanelSettle line)
   | "blamecomplete" =>
       runLines text fun line => IO.println (renderBlameComplete line)
   | "tagbar" => runLines text fun line => IO.println (renderTagbar line)

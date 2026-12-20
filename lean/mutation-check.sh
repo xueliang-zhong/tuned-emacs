@@ -490,6 +490,18 @@ PY
 expect_caught "a saved large buffer keeps its old tags" tuned-pure-model-tests.el \
     tuned-pure-model-tagbar-index-agrees
 
+# Another tool must not take the only source window.
+python3 - "$tmp/lisp/tuned-panel.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "(tuned-panel-buffer-p (window-buffer window)))"
+assert old in text, "a tool stays in the only source window: text not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "nil)", 1))
+PY
+expect_caught "a tool stays in the only source window" tuned-pure-model-tests.el \
+    tuned-pure-model-panel-settle-agrees
+
 # Moving in the GBlame window must lead.
 python3 - "$tmp/lisp/tuned-git-commands.el" <<'PY'
 import sys

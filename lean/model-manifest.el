@@ -239,7 +239,7 @@
 	 "tuned-panel--own-previous" "tuned-panel--placeholder-p"
 	 "tuned-panel--editing-window-besides")
 	:fingerprint
-	"5643994de1420aeb8a9d31ec3c8e42714d16a0751e66b98d2fe889acf21a61da")
+	"bd92493da08cc3518203f974f07ee7b273a2a2722592c4a4f2f12fe04957be32")
  (:lisp "tuned-quickfix-close" :lean "Tuned.Quickfix.close'" :theorem
 	"Tuned.Quickfix.close'_hides" :spec
 	("Tuned.Spec.quickfix_close_hides"
@@ -510,6 +510,16 @@
 	("tuned-gblame--level-rows" "tuned-gblame--heights")
 	:fingerprint
 	"462655df46ed378c19ca0730001d837ab49f6dc2d1c37944ee8efe530695e44e")
+ (:lisp "tuned-panel--leave" :lean "Tuned.PanelSettle.settle" :theorem
+	"Tuned.PanelSettle.no_tool_in_a_source_window" :spec
+	("Tuned.Spec.panel_no_tool_in_a_source_window"
+	 "Tuned.Spec.panel_only_panels_are_marked"
+	 "Tuned.Spec.panel_a_source_window_stays")
+	:level "diff" :deps
+	("tuned-panel--leave" "tuned-panel--disown"
+	 "tuned-panel--fix-source-windows" "tuned-panel--fix")
+	:fingerprint
+	"bde1110ef0fc4cad9ef79fcaff69de6523567c1d6fe875255e5ff2d468c3749f")
  (:lisp "tuned-gblame--complete" :lean "Tuned.Gblame.complete"
 	:theorem "Tuned.Gblame.complete_porcelain" :spec
 	("Tuned.Spec.blame_complete_porcelain") :level "diff" :deps

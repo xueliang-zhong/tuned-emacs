@@ -812,6 +812,26 @@ in its own panel."
       (kill-buffer tuned-panel--launcher-name)
       (should (eq dired (window-buffer (tuned-panel-window 'left)))))))
 
+(ert-deftest tuned-panel-new-shell-from-a-filled-frame-leaves-no-tool-behind ()
+  "A new shell while a panel fills the frame puts the panels back for good.
+Making it used to restore the window configuration afterwards, which left
+the tool in the source window, marked as a panel."
+  (tuned-panel-tests--with-panels
+    (let ((dired (tuned-panel-tests--buffer "*tuned-dired: lisp*"))
+          (eshell-directory-name (make-temp-file "tuned-panel-eshell" t)))
+      (select-window (tuned-panel-show dired))
+      (delete-other-windows)
+      (should (tuned-panel--maximized-p))
+      (unwind-protect
+          (progn
+            (tuned-eshell)
+            (push (window-buffer (tuned-panel-window 'bottom))
+                  tuned-panel-tests--buffers)
+            (dolist (window (window-list nil 'nomini))
+              (should (eq (and (window-parameter window 'tuned-panel) t)
+                          (and (window-parameter window 'window-side) t)))))
+        (delete-directory eshell-directory-name t)))))
+
 (ert-deftest tuned-panel-maximized-panel-brings-the-others-back ()
   "A panel filling the frame hides the other panels; back at its side, they
 come back with their tabs."

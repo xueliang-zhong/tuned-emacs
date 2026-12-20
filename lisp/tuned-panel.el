@@ -1492,8 +1492,9 @@ only editing window stays, with another buffer."
     (if (tuned-panel--editing-window-besides window)
         (delete-window window)
       (switch-to-prev-buffer window)
-      (when (eq (window-buffer window) buffer)
-        ;; No other buffer at all: keep the window, empty.
+      (when (or (eq (window-buffer window) buffer)
+                (tuned-panel-buffer-p (window-buffer window)))
+        ;; No other buffer, or another tool: keep the window, empty.
         (set-window-buffer window (get-scratch-buffer-create))))))
 
 (defun tuned-panel--fix-source-windows ()
@@ -1512,12 +1513,28 @@ left behind in an editing window never replaces what a panel is showing."
             (tuned-panel--leave window buffer)
             (when (or selected
                       (not (tuned-panel-window (tuned-panel--side-of buffer))))
-              (tuned-panel-show buffer selected))))))))
+              ;; A panel with no room must not leave the next windows as
+              ;; they are.
+              (with-demoted-errors "Tuned panel: %S"
+                (tuned-panel-show buffer selected)))))))))
+
+(defun tuned-panel--disown ()
+  "Unmark the windows that are marked as a panel and are none.
+Only a side window is a panel, and the one window that fills the frame.
+Restoring a window configuration, as `winner-undo' does, can bring back a
+filled frame the mode has left: its window is a source window again, and the
+tool in it goes back to its panel."
+  (dolist (window (window-list nil 'nomini))
+    (when (and (window-parameter window 'tuned-panel)
+               (not (window-parameter window 'window-side))
+               (not (eq window tuned-panel--maximized)))
+      (set-window-parameter window 'tuned-panel nil))))
 
 (defun tuned-panel--fix ()
   "Keep tool buffers in their panels and every other buffer out of them."
   (setq tuned-panel--fix-timer nil)
   (when tuned-panel-mode
+    (tuned-panel--disown)
     (dolist (panel (tuned-panel--windows))
       (when (window-live-p panel)
         (tuned-panel--grow-small panel)
