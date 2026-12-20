@@ -904,7 +904,7 @@ built-in mode such as `text-mode' costs nothing and is kept."
             (add-to-list 'load-path (expand-file-name found directory))))))))
 
 (defconst xueliang-term-key-packages
-  '("evil" "goto-chg" "evil-surround" "evil-escape" "evil-nerd-commenter"
+  '("evil" "goto-chg" "evil-surround" "evil-nerd-commenter"
     "ivy" "swiper" "counsel" "orderless" "avy" "winum" "golden-ratio"
     "yasnippet" "yasnippet-snippets" "spacemacs-theme"
     "evil-collection" "magit" "magit-section" "dash" "transient" "with-editor" "llama"

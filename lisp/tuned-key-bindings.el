@@ -28,8 +28,6 @@
 ;; the byte compiler's "not known to be defined" warnings for this file.  The
 ;; smoke test `tuned-leader-commands-exist' checks every bound command exists
 ;; in a fully loaded profile instead.
-(defvar evil-escape-key-sequence)
-(defvar evil-escape-delay)
 (defvar winum-auto-setup-mode-line)
 (autoload 'flymake-show-buffer-diagnostics "flymake" nil t) ; SPC e l before flymake loads
 
@@ -669,14 +667,6 @@ backward search in ordinary buffers."
   "w g" "golden ratio"   #'golden-ratio)
 
 ;;; Vim extras that ship with Spacemacs
-(setq evil-escape-key-sequence "fd" evil-escape-delay 0.1)
-;; Not in the minibuffer: after every `f' evil-escape waits up to the delay for
-;; a `d', and the ivy list waits with it (100 ms per `f', seen in traces).
-;; C-g and ESC leave the minibuffer.
-(defvar evil-escape-inhibit-functions)
-(with-eval-after-load 'evil-escape
-  (add-hook 'evil-escape-inhibit-functions #'minibufferp))
-(when (fboundp 'evil-escape-mode) (evil-escape-mode 1))
 (when (fboundp 'global-evil-surround-mode) (global-evil-surround-mode 1))
 ;; `tuned-modeline' draws the number itself: when it is on already, winum must
 ;; not put a second one in front.

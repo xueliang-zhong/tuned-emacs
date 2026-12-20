@@ -53,7 +53,7 @@
                    #'tuned-crafted-select-packages))
 
   (defconst tuned-packages
-    '(evil-escape evil-surround winum avy yasnippet yasnippet-snippets
+    '(evil-surround winum avy yasnippet yasnippet-snippets
 		  magit evil-org golden-ratio))
   (dolist (pkg (append tuned-packages tuned-user-packages))
     (add-to-list 'package-selected-packages pkg))

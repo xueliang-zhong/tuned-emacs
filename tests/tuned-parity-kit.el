@@ -26,8 +26,7 @@
     electric-pair-mode column-number-mode save-place-mode savehist-mode
     global-auto-revert-mode global-auto-revert-non-file-buffers
     kill-do-not-save-duplicates winner-mode winum-mode
-    global-evil-surround-mode evil-escape-mode evil-escape-key-sequence
-    evil-escape-delay evil-shift-width evil-want-C-u-scroll
+    global-evil-surround-mode evil-shift-width evil-want-C-u-scroll
     evil-want-C-i-jump evil-want-C-h-delete evil-want-Y-yank-to-eol
     evil-want-fine-undo evil-undo-system evil-search-module
     evil-symbol-word-search evil-respect-visual-line-mode
