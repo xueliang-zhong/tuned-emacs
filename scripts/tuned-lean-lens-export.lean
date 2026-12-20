@@ -130,6 +130,10 @@ unsafe def main (args : List String) : IO Unit := do
         (statement : Json)]
       push rows items
       return axioms
-    discard <| (core.run' { fileName := input, fileMap := map } { env }).toIO'
+    -- Printed in the namespace of the declaration: `textWidth', not
+    -- `Tuned.TextWidth.textWidth', as in the goals of its proof.
+    let ns := (privateToUserName name).getPrefix
+    discard <| (core.run' { fileName := input, fileMap := map, currNamespace := ns }
+      { env }).toIO'
   push rows ["end"]
   IO.FS.writeFile output (String.intercalate "\n" (← rows.get).toList ++ "\n")

@@ -441,7 +441,11 @@ its end, a failed one included; a job of another kind keeps it going."
                                 "theorem u : 1 = 2 := by\n"
                                 "  rfl\n"
                                 "private theorem hole : 0 = 0 := by sorry\n"
-                                "theorem leans : 0 = 0 := hole\n")
+                                "theorem leans : 0 = 0 := hole\n"
+                                "namespace Ns\n"
+                                "def helper (n : Nat) : Nat := n\n"
+                                "theorem uses (n : Nat) (h : helper n = 0) : n = 0 := h\n"
+                                "end Ns\n")
                         nil input nil 'silent)
           (should (eql 0 (call-process
                           (tuned-lean-lens--program "lean") nil nil nil
@@ -458,6 +462,11 @@ its end, a failed one included; a job of another kind keeps it going."
             (should (string-match-p "✓ Proof complete: t" (funcall at 4 4)))
             (should (string-match-p "✗ u has errors" (funcall at 6 3)))
             (should (string-match-p "hole is not proved" (funcall at 7 0)))
+            ;; The statement is printed as inside the namespace, short names.
+            (let ((text (funcall at 11 3)))
+              (should (string-match-p "To prove (line 11)" text))
+              (should (string-match-p "h : helper n = 0" text))
+              (should-not (string-match-p "Ns\\.helper" text)))
             ;; A hole in a lemma it uses counts.
             (should (string-match-p "leans is not proved" (funcall at 8 0)))))
       (delete-file input)
