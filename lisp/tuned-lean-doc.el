@@ -53,6 +53,7 @@
 (require 'tuned-windows)
 
 (defvar evil-lookup-func)
+(declare-function tuned-lean-lens-local-at-point "tuned-lean-lens")
 (declare-function posframe-show "posframe")
 (declare-function posframe-hide "posframe")
 (declare-function posframe-poshandler-point-bottom-left-corner "posframe")
@@ -1060,6 +1061,16 @@ that asked.  Each toolchain is tried once in a session."
 ;; A note on the word under the cursor
 ;; ============================================================
 
+(defcustom tuned-lean-doc-hover-display 'echo
+  "Where the note under the cursor shows.
+`echo' is the echo area, in one line that fits it, which leaves the text
+alone; `popup' is a child frame at the word, in a graphic display with the
+package posframe."
+  :type '(choice (const :tag "Echo area" echo)
+                 (const :tag "Popup at the word" popup))
+  :local t
+  :group 'tuned-lean)
+
 (defcustom tuned-lean-doc-hover-delay 0.6
   "Seconds the cursor rests on a word before its note is shown."
   :type 'number)
@@ -1164,11 +1175,14 @@ nil when it cannot be found so.")
 (defun tuned-lean-doc--hover-at ()
   "Return (SPAN TOKEN TEXT) for what the note at point tells, or nil.
 It is the definition named at point or the syntax there, whichever `C-]'
-would go to; see `tuned-lean--meaning'."
+would go to; see `tuned-lean--meaning'.  A name that is neither may be a
+hypothesis, which Lean's table of the file knows."
   ;; Reading a large project gives way to the next key.
   (let ((found (while-no-input
                  (if (eq (tuned-lean--meaning-at-point) 'definition)
-                     (tuned-lean--definition-at-point)
+                     (or (tuned-lean--definition-at-point)
+                         (and (featurep 'tuned-lean-lens)
+                              (tuned-lean-lens-local-at-point)))
                    (tuned-lean-doc--hover-syntax)))))
     (and (consp found) found)))
 
@@ -1209,13 +1223,16 @@ It shows the signature, then the doc comment."
                           (and (> (length lines) tuned-lean-doc-hover-doc-lines)
                                '("…")))
                   "\n"))
-            (propertize
-             (concat (if (bound-and-true-p evil-local-mode)
-                         "C-]"
-                       (substitute-command-keys "\\[xref-find-definitions]"))
-                     ": go to the definition"
-                     (and (> more 0) (format " (%d more)" more)))
-             'face 'shadow)))
+            ;; A hypothesis has no definition to go to.
+            (and (not (plist-get info :local))
+                 (propertize
+                  (concat (if (bound-and-true-p evil-local-mode)
+                              "C-]"
+                            (substitute-command-keys
+                             "\\[xref-find-definitions]"))
+                          ": go to the definition"
+                          (and (> more 0) (format " (%d more)" more)))
+                  'face 'shadow))))
      "\n")))
 
 (defun tuned-lean-doc--hover-body (token text)
@@ -1233,9 +1250,27 @@ TEXT may be the plist of a definition instead."
       (insert "\n" (propertize "K: the full documentation" 'face 'shadow))
       (buffer-string))))
 
+(defun tuned-lean-doc--uses-popup (style graphic posframe)
+  "Return non-nil when a note of STYLE is a child frame at its word.
+GRAPHIC: the display is graphic.  POSFRAME: the package that draws it is
+there.  Modelled by `Tuned.LeanDocHover.usesPopup'."
+  (and (eq style 'popup) graphic posframe t))
+
 (defun tuned-lean-doc--hover-positioned-p ()
   "Return non-nil when the note is a child frame at its word."
-  (and (display-graphic-p) (require 'posframe nil t)))
+  (tuned-lean-doc--uses-popup
+   tuned-lean-doc-hover-display
+   (display-graphic-p)
+   (and (eq tuned-lean-doc-hover-display 'popup)
+        (require 'posframe nil t)
+        t)))
+
+(defun tuned-lean-doc--hover-echo-line (body)
+  "Return BODY as one line that fits the echo area."
+  (truncate-string-to-width
+   (string-trim (replace-regexp-in-string "[ \t\n]+" " " body))
+   (max 20 (1- (window-width (minibuffer-window))))
+   nil nil "…"))
 
 (defun tuned-lean-doc--hover-place (window buffer span)
   "Return where the word at SPAN of BUFFER is in WINDOW, or nil.
@@ -1290,11 +1325,10 @@ no position, so only a child frame's place says where on the screen."
                        :accept-focus nil)
       (when tuned-lean-doc-hover-echo
         (let ((message-log-max nil))
-          ;; A signature keeps its lines; the echo area grows for them.
+          ;; One line: a note of many lines would grow the echo area over
+          ;; the text.
           (setq tuned-lean-doc--hover-text
-                (message "%s" (if (consp text)
-                                  body
-                                (string-replace "\n" "  " body)))))))))
+                (message "%s" (tuned-lean-doc--hover-echo-line body))))))))
 
 (defvar tuned-lean-doc--hover-muted nil
   "The word whose note ESC put away, as `tuned-lean-doc--hover-anchor'.

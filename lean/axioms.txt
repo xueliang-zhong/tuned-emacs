@@ -370,3 +370,13 @@ Tuned.Spec.lens_all_shut
 Tuned.Spec.lens_all_other
 Tuned.Spec.lens_section_at_contains
 Tuned.Spec.lens_section_at_none
+Tuned.Spec.lean_doc_hover_echo_never_a_popup
+Tuned.Spec.lean_doc_hover_popup_needs_all
+Tuned.Spec.lens_hyp_for_sound
+Tuned.Spec.lens_hyp_for_none
+Tuned.Spec.lens_goals_hide_the_statement
+Tuned.Spec.lens_statement_when_goals_lack
+Tuned.Spec.lens_role_kind_injective
+Tuned.Spec.lens_hidden_by_kind
+Tuned.Spec.lens_fold_isolated
+Tuned.Spec.lens_fold_hides_its_role

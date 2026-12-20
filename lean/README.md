@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarindex`, `tagbarrefresh`, `blameleader`, `blameheader`, `panelsettle`, `blamecomplete` or
-`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `mathgroup`, `mathunder`, `matharrow`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `leandocmute`, `elispkind`, `elispcut`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `leanmeaning`, `lenspick`, `lensafter`, `lenschain`, `lensfresh`, `lensresult`, `lensmix`, `lensfold`, `lenssection`, `lenssuggest`, `lensstatement`, `leanspin`, `lensauto`, `lensmark`, `lensverdict`, `lenscloses`, `lensstep`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `mathgroup`, `mathunder`, `matharrow`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `leandocmute`, `leandocdisplay`, `elispkind`, `elispcut`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `leanmeaning`, `lenspick`, `lensafter`, `lenschain`, `lensfresh`, `lensresult`, `lensmix`, `lenslocal`, `lensfold`, `lenssection`, `lenssuggest`, `lensstatement`, `leanspin`, `lensauto`, `lensmark`, `lensverdict`, `lenscloses`, `lensstep`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -58,6 +58,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-doc--shown` (the address under each entry) | `Tuned.LeanDocWeb.shown` | `shown_stays_a_prefix` | diff |
 | `tuned-lean-doc--summary` (the note under the cursor) | `Tuned.LeanDocHover.summary` | `summary_sentence` | diff |
 | `tuned-lean-doc--hover-mute` (a note put away with ESC) | `Tuned.LeanDocHover.mute` | `mute_hides` | diff |
+| `tuned-lean-doc--uses-popup` (the note in the echo area or in a frame) | `Tuned.LeanDocHover.usesPopup` | `echo_never_a_popup` | diff |
 | `tuned-lean-doc--hover-step` (when the note shows, stays and goes) | `Tuned.LeanDocHover.step` | `check_coherent` | diff |
 | `tuned-elisp-doc--kind` (the note in Emacs Lisp files) | `Tuned.ElispDoc.choose` | `plain_never_function` | diff |
 | `tuned-elisp-doc--cut` | `Tuned.ElispDoc.cut` | `cut_short` | diff |
@@ -176,6 +177,9 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--toggle-fold` (TAB on a section of the window) | `Tuned.LeanLens.toggleFold` | `toggle_flips` | diff |
 | `tuned-lean-lens--toggle-all-folds` (S-TAB) | `Tuned.LeanLens.toggleAllFolds` | `all_open` | diff |
 | `tuned-lean-lens--section-at` (the section drawn brighter) | `Tuned.LeanLens.sectionAt` | `sectionAt_contains` | diff |
+| `tuned-lean-lens--local-type` (the note of a hypothesis under the cursor) | `Tuned.LeanLens.localType` | `goals_hide_the_statement` | diff |
+| `tuned-lean-lens--hyp-for` | `Tuned.LeanLens.hypFor` | `hypFor_sound` | diff |
+| `tuned-lean-lens--roles` (a kind for each thing a section says, folded alone) | `Tuned.LeanLens.roleKind` | `roleKind_injective` | spec |
 | `tuned-lean-lens--fresh` (new goal lines) | `Tuned.LeanLens.fresh` | `fresh_iff` | diff |
 | `tuned-context--walk` | `Tuned.Context.jumps` | `jumps_are_the_walk` | diff |
 | `tuned-context--fit` | `Tuned.Context.pass` | `three_passes_settle` | spec |

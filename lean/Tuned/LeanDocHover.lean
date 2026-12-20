@@ -389,4 +389,27 @@ theorem mute_shows_only_a_word (m : Option α)
   | none => simp [mute] at h
   | some w => simp
 
+/-! ## Where the note shows
+
+In the echo area, or in a child frame at its word.  The echo area is the
+default; the frame needs a graphic display and the package that draws it. -/
+
+inductive Style | echo | popup
+  deriving DecidableEq
+
+def usesPopup (style : Style) (graphic posframe : Bool) : Bool :=
+  style == .popup && graphic && posframe
+
+/-- The echo area never opens a frame, whatever the display can do. -/
+theorem echo_never_a_popup (graphic posframe : Bool) :
+    usesPopup .echo graphic posframe = false := by
+  simp [usesPopup]
+
+/-- A frame only where it was asked for and can be drawn. -/
+theorem popup_needs_all (style : Style) (graphic posframe : Bool)
+    (h : usesPopup style graphic posframe = true) :
+    style = .popup ∧ graphic = true ∧ posframe = true := by
+  simp only [usesPopup, Bool.and_eq_true, beq_iff_eq] at h
+  exact ⟨h.1.1, h.1.2, h.2⟩
+
 end Tuned.LeanDocHover

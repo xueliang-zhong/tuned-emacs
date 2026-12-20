@@ -393,6 +393,37 @@ SUGGESTIONS are (LINE COLUMN TEXT).  Modelled by
                           (= (nth 1 s) (nth 1 tactic))))
                    suggestions)))
 
+(defun tuned-lean-lens--hyp-for (name hypotheses)
+  "Return the type of the first of HYPOTHESES that has NAME, or nil.
+Each is (NAMES . TYPE).  Modelled by `Tuned.LeanLens.hypFor'."
+  (cdr (seq-find (lambda (hypothesis) (member name (car hypothesis)))
+                 hypotheses)))
+
+(defun tuned-lean-lens--local-type (name goals statement)
+  "Return the type of NAME among the hypotheses GOALS, else those of STATEMENT.
+What a proof introduced hides what the statement said.  Modelled by
+`Tuned.LeanLens.localType'."
+  (or (tuned-lean-lens--hyp-for name goals)
+      (tuned-lean-lens--hyp-for name statement)))
+
+(defun tuned-lean-lens--hypotheses (text)
+  "Return the hypotheses in the goals TEXT, each (NAMES . TYPE).
+A line `a b : type' begins one, and a line that begins with blanks goes on
+with the one before.  A `case' line and the line of `⊢' are none."
+  (let (found)
+    (dolist (line (split-string text "\n"))
+      (cond
+       ((string-match "\\`\\([^ \t:⊢][^:]*?\\) : \\(.*\\)\\'" line)
+        ;; Both matches first: `split-string' matches too.
+        (let ((names (match-string 1 line))
+              (type (match-string 2 line)))
+          (unless (string-prefix-p "case " line)
+            (push (cons (split-string names) type) found))))
+       ((and found (string-match-p "\\`[ \t]+[^ \t⊢]" line))
+        (setcdr (car found)
+                (concat (cdr (car found)) " " (string-trim line))))))
+    (nreverse found)))
+
 (defun tuned-lean-lens--fresh (before after)
   "Return for each line of AFTER whether the lines BEFORE lack it."
   (mapcar (lambda (line) (not (member line before))) after))
@@ -555,10 +586,25 @@ of its span."
                  text))
              lines ""))
 
+(defconst tuned-lean-lens--roles
+  '(prove before after next suggestion expansion)
+  "What a section of the window says; each is its own kind, folded alone.
+`prove' is what is to be proved, from the statement or from the `by'.
+`next' is where to go on, the goals after the tactic above a blank line.
+Modelled by `Tuned.LeanLens.Role'.")
+
+(defun tuned-lean-lens--role-kind (role)
+  "Return the kind of the sections that say ROLE, which is ROLE itself.
+Signal an error for what is no role, so that a kind cannot be misspelled."
+  (unless (memq role tuned-lean-lens--roles)
+    (error "Not a role of a section of the Lean lens: %S" role))
+  role)
+
 (defun tuned-lean-lens--kind (kind text)
   "Return TEXT as a section of KIND, which TAB folds."
   (let ((text (copy-sequence text)))
-    (put-text-property 0 (length text) 'tuned-lean-lens-section kind text)
+    (put-text-property 0 (length text) 'tuned-lean-lens-section
+                       (tuned-lean-lens--role-kind kind) text)
     text))
 
 (defun tuned-lean-lens--section (face text &optional kind)
@@ -567,7 +613,8 @@ With KIND, the text is a section of that kind, which TAB folds."
   (let ((text (copy-sequence text))
         (at 0))
     (when kind
-      (put-text-property 0 (length text) 'tuned-lean-lens-section kind text))
+      (put-text-property 0 (length text) 'tuned-lean-lens-section
+                         (tuned-lean-lens--role-kind kind) text))
     ;; Under the faces already there.
     (add-face-text-property 0 (length text) face t text)
     ;; A wrapped line keeps the background in its indentation too.
@@ -669,7 +716,7 @@ its signature."
                 (format "%s (line %d)" (if (nth 5 decl) "To prove" "Signature")
                         line))
                (tuned-lean-lens--block (tuned-lean-lens--colored lines)))
-       'statement))))
+       'prove))))
 
 (defun tuned-lean-lens--suggestion-text (tactic suggestions)
   "Return the section of what Lean suggests for TACTIC, nil for nothing."
@@ -741,7 +788,7 @@ its signature."
          'tuned-lean-lens-after
          (concat (tuned-lean-lens--title (concat "Goals " label))
                  (tuned-lean-lens--block (tuned-lean-lens--colored new)))
-         'after))
+         'next))
        (t
         (concat
          (tuned-lean-lens--section
@@ -753,7 +800,9 @@ its signature."
                       "Goals before")
                     (and label (format " (%s)" label))))
            (tuned-lean-lens--block (tuned-lean-lens--colored old)))
-          'before)
+          ;; What is to be proved is one thing, from the statement or from
+          ;; the `by'; the goals before a step are another.
+          (if (and (eq state 'goals) (eq result 'hidden)) 'prove 'before))
          (if (and (eq state 'goals) (eq result 'hidden)) "" "\n")
          (pcase state
            ('stale (tuned-lean-lens--note
@@ -868,7 +917,8 @@ See `tuned-lean-lens--step'.")
   "<f8>" #'tuned-lean-lens-close
   "TAB" #'tuned-lean-lens-toggle
   "<tab>" #'tuned-lean-lens-toggle
-  "<backtab>" #'tuned-lean-lens-toggle-all)
+  "<backtab>" #'tuned-lean-lens-toggle-all
+  "K" #'tuned-lean-lens-lookup)
 
 (defvar-local tuned-lean-lens--folds nil
   "The kinds of section that are folded, in the window's buffer.
@@ -886,11 +936,13 @@ cursor in the source.")
 
 (define-derived-mode tuned-lean-lens-mode special-mode "Lean-Lens"
   "Mode of the window that shows what Lean sees.
-TAB folds or unfolds the section at point, S-TAB every section."
+TAB folds or unfolds the section at point, S-TAB every section, and K
+shows the Lean documentation of the word at point."
   :group 'tuned-lean
   (setq-local truncate-lines nil
               truncate-partial-width-windows nil
               word-wrap t)
+  (setq-local evil-lookup-func #'tuned-lean-lens-lookup)
   (add-hook 'post-command-hook #'tuned-lean-lens--highlight nil t))
 
 (tuned-help-bind tuned-lean-lens-mode-map)
@@ -903,7 +955,8 @@ TAB folds or unfolds the section at point, S-TAB every section."
     (kbd "<escape>") #'tuned-lean-lens-close
     (kbd "TAB") #'tuned-lean-lens-toggle
     (kbd "<tab>") #'tuned-lean-lens-toggle
-    (kbd "<backtab>") #'tuned-lean-lens-toggle-all))
+    (kbd "<backtab>") #'tuned-lean-lens-toggle-all
+    "K" #'tuned-lean-lens-lookup))
 
 (defun tuned-lean-lens--window ()
   "Return the window that is open, or nil."
@@ -1030,6 +1083,39 @@ first change being at the place DIRTY."
   (with-demoted-errors "Lean lens: %S"
     (tuned-lean-lens--refresh)))
 
+(defun tuned-lean-lens-local-at-point ()
+  "Return (SPAN NAME INFO) for the hypothesis named at point, or nil.
+The form is that of `tuned-lean--definition-at-point', for the note under
+the cursor.  The type is read from the table of Lean: from the goals before
+the tactic at point, else from the statement of the declaration."
+  (when-let* ((table (car (plist-get tuned-lean-lens--state :table)))
+              (bounds (tuned-lean--name-bounds))
+              ((< (point) (cdr bounds)))
+              ((let ((state (save-excursion (syntax-ppss))))
+                 (not (or (nth 3 state) (nth 4 state))))))
+    (let* ((dirty (let ((d (cdr (plist-get tuned-lean-lens--state :table))))
+                    (and d (tuned-lean-lens--place d))))
+           (name (car (tuned-lean--name-parts
+                       (buffer-substring-no-properties (car bounds)
+                                                       (cdr bounds)))))
+           (here (tuned-lean-lens--here dirty))
+           (picked (tuned-lean-lens--pick-now
+                    (nth 0 here) (nth 1 here) (nth 2 here) dirty
+                    (plist-get table :tactics)))
+           (decl (tuned-lean-lens--declaration (car (nth 0 here))
+                                               (plist-get table :decls)))
+           (goals (pcase (car picked)
+                    ('here (tuned-lean-lens--hypotheses (nth 4 (cdr picked))))
+                    ('above (tuned-lean-lens--hypotheses (nth 5 (cdr picked))))))
+           (statement (and decl
+                           (tuned-lean-lens--past
+                            dirty (tuned-lean-lens--span-stop decl))
+                           (tuned-lean-lens--hypotheses (or (nth 7 decl) "")))))
+      (when-let* ((type (tuned-lean-lens--local-type name goals statement)))
+        (list bounds name
+              (list :signature (concat name " : " type) :doc nil :more 0
+                    :local t))))))
+
 (defun tuned-lean-lens--redraw (buffer)
   "Draw again after something happened to BUFFER."
   (when (eq buffer (window-buffer (selected-window)))
@@ -1107,6 +1193,20 @@ Modelled by `Tuned.LeanLens.sectionAt'."
               (push hidden tuned-lean-lens--fold-overlays)
               (push mark tuned-lean-lens--fold-overlays))))))))
 
+(declare-function tuned-lean-doc "tuned-lean-doc")
+(defvar evil-lookup-func)
+
+(defun tuned-lean-lens-lookup ()
+  "Show the Lean documentation of the word at point, as K does in a Lean file.
+The toolchain is that of the file the window speaks of, not of this buffer."
+  (interactive)
+  (require 'tuned-lean-doc)
+  (let ((default-directory
+         (if (buffer-live-p tuned-lean-lens--source)
+             (buffer-local-value 'default-directory tuned-lean-lens--source)
+           default-directory)))
+    (tuned-lean-doc)))
+
 (defun tuned-lean-lens-toggle ()
   "Fold or unfold the section at point."
   (interactive)
@@ -1142,8 +1242,8 @@ Modelled by `Tuned.LeanLens.sectionAt'."
   "Return the brighter face for text of FACE in a section of KIND."
   (let ((faces (ensure-list face)))
     (cond ((memq 'tuned-lean-lens-new faces) 'tuned-lean-lens-new-current)
-          ((memq kind '(before statement)) 'tuned-lean-lens-before-current)
-          ((memq kind '(after suggestion)) 'tuned-lean-lens-after-current)
+          ((memq kind '(prove before)) 'tuned-lean-lens-before-current)
+          ((memq kind '(after next suggestion)) 'tuned-lean-lens-after-current)
           (t 'tuned-lean-lens-current))))
 
 (defun tuned-lean-lens--highlight ()

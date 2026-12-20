@@ -1139,7 +1139,7 @@
 	 "tuned-lean--known-word-p" "tuned-lean-jump-or-doc"
 	 "tuned-lean-doc--hover-at")
 	:fingerprint
-	"b0f8554ea584b441cd21ad937d5d01c57c1b7425dd94b574da1c9371b99724d7")
+	"89c4efa8b4c363c06191a7598f1d468c98a5a4ec494dd797414506b377917ac2")
  (:lisp "tuned-lean-lens--pick" :lean "Tuned.LeanLens.pick" :theorem
 	"Tuned.LeanLens.pick_sound" :spec
 	("Tuned.Spec.lens_pick_sound" "Tuned.Spec.lens_line_wins"
@@ -1161,7 +1161,7 @@
 	 "tuned-lean-lens--past" "tuned-lean-lens--meets"
 	 "tuned-lean-lens--tactic-text" "tuned-lean-lens--text")
 	:fingerprint
-	"46a24fc35996a270e53028ff90074ae549732510ac6c57019646c7cf9e6ac8ea")
+	"8f7cbbcf493de365e261a948706ada87541184323c7e9a7282e38c07d7b5e088")
  (:lisp "tuned-lean-lens--step" :lean "Tuned.LeanLens.step" :theorem
 	"Tuned.LeanLens.table_agrees" :spec
 	("Tuned.Spec.lens_table_agrees") :level "diff" :deps
@@ -1205,7 +1205,7 @@
 	("tuned-lean-lens--result" "tuned-lean-lens--block-p"
 	 "tuned-lean-lens--tactic-text")
 	:fingerprint
-	"dac3dff2a0ad4f71cad23f2aaa6c295572c23de04bc9524379a23f792e91ab31")
+	"dab06c88c0e63cc51b09047ccd189eedd1880ea8a66259e58b28df20523e56af")
  (:lisp "tuned-lean-lens--mix" :lean "Tuned.LeanLens.mix" :theorem
 	"Tuned.LeanLens.mix_between" :spec
 	("Tuned.Spec.lens_mix_between") :level "diff" :deps
@@ -1306,7 +1306,7 @@
 	("tuned-lean-lens--statement-shown"
 	 "tuned-lean-lens--statement-text")
 	:fingerprint
-	"7e561a35bb5927936d07e981ad58628754d04517238bc950a358033ab0522c78")
+	"dd6c264f74b73432ea9672f1e9ee5a187ac0725b3af4889339769750a8f8a8c9")
  (:lisp "tuned-lean-lens--suggestion" :lean
 	"Tuned.LeanLens.suggestionFor" :theorem
 	"Tuned.LeanLens.suggestion_at_start" :spec
@@ -1343,4 +1343,40 @@
 	:level "diff" :deps
 	("tuned-lean-lens--section-at" "tuned-lean-lens--highlight")
 	:fingerprint
-	"0624f64119deda787fa4b42cbacb48c29d36f11a0fa021ce7ad8f7371e8e39c8"))
+	"0624f64119deda787fa4b42cbacb48c29d36f11a0fa021ce7ad8f7371e8e39c8")
+ (:lisp "tuned-lean-doc--uses-popup" :lean
+	"Tuned.LeanDocHover.usesPopup" :theorem
+	"Tuned.LeanDocHover.echo_never_a_popup" :spec
+	("Tuned.Spec.lean_doc_hover_echo_never_a_popup"
+	 "Tuned.Spec.lean_doc_hover_popup_needs_all")
+	:level "diff" :deps
+	("tuned-lean-doc--uses-popup"
+	 "tuned-lean-doc--hover-positioned-p"
+	 "tuned-lean-doc--hover-echo-line")
+	:fingerprint
+	"712df57c2e20064b1822aaa2557e14b4931dc4974554580fb0e70d5ede9d9887")
+ (:lisp "tuned-lean-lens--local-type" :lean "Tuned.LeanLens.localType"
+	:theorem "Tuned.LeanLens.goals_hide_the_statement" :spec
+	("Tuned.Spec.lens_goals_hide_the_statement"
+	 "Tuned.Spec.lens_statement_when_goals_lack")
+	:level "diff" :deps
+	("tuned-lean-lens--local-type" "tuned-lean-lens--hyp-for"
+	 "tuned-lean-lens-local-at-point")
+	:fingerprint
+	"061710ec8379960c919e68d5b324a909859b8f6926e366c668023858ab533772")
+ (:lisp "tuned-lean-lens--hyp-for" :lean "Tuned.LeanLens.hypFor"
+	:theorem "Tuned.LeanLens.hypFor_sound" :spec
+	("Tuned.Spec.lens_hyp_for_sound"
+	 "Tuned.Spec.lens_hyp_for_none")
+	:level "diff" :deps ("tuned-lean-lens--hyp-for") :fingerprint
+	"96ff23731b06cdfda02137f23a7311666dc62ace73dbaf03765e75f2d207f9c4")
+ (:lisp "tuned-lean-lens--roles" :lean "Tuned.LeanLens.roleKind"
+	:theorem "Tuned.LeanLens.roleKind_injective" :spec
+	("Tuned.Spec.lens_role_kind_injective"
+	 "Tuned.Spec.lens_hidden_by_kind"
+	 "Tuned.Spec.lens_fold_isolated"
+	 "Tuned.Spec.lens_fold_hides_its_role")
+	:level "spec" :deps
+	("tuned-lean-lens--roles" "tuned-lean-lens--role-kind")
+	:fingerprint
+	"cc9e91e0e48a35e06bb25c6b456f04fee698e2450e560d98cf25d34c8271e885"))

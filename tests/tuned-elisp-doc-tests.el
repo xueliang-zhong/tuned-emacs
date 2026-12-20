@@ -158,18 +158,24 @@ A second line that no note shows."
     (should-not tuned-lean-doc-hover-mode)
     (should (eq tuned-lean-doc-hover-at-function #'tuned-lean-doc--hover-at))))
 
-(ert-deftest tuned-elisp-doc-terminal-leaves-the-echo-area ()
-  "Without a child frame the echo area stays ElDoc's."
+(ert-deftest tuned-elisp-doc-note-shows-in-the-echo-area ()
+  "The note is one line in the echo area, in a graphic display too."
   (let (said)
-    (cl-letf (((symbol-function 'display-graphic-p) #'ignore)
+    (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
               ((symbol-function 'message)
-               (lambda (&rest args) (push args said))))
+               (lambda (format &rest args)
+                 (let ((text (apply #'format format args)))
+                   (push text said)
+                   text))))
       (tuned-elisp-doc-tests--in "(ca¦r x)"
         (tuned-elisp-doc-hover-mode 1)
+        (should (eq tuned-lean-doc-hover-display 'echo))
         (let (tuned-lean-doc--hover-text)
           (pcase-let ((`(,_ ,name ,note) (tuned-elisp-doc--at)))
             (tuned-lean-doc--hover-show name note))))
-      (should-not said))))
+      (should (= (length said) 1))
+      (should (string-prefix-p "car " (car said)))
+      (should-not (string-match-p "\n" (car said))))))
 
 (provide 'tuned-elisp-doc-tests)
 ;;; tuned-elisp-doc-tests.el ends here

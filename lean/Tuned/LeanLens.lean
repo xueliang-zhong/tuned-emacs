@@ -59,6 +59,13 @@ choice of what to show, and when the table still speaks about the text.
   list are left as they are.
 * C2 The section drawn brighter is the one the cursor is in, and there is none
   where the cursor is in no section.
+* N1 A name in a proof is looked up among the hypotheses of the goals at the
+  cursor, and only if it is not there, among those of the statement: what
+  the proof introduced hides what the statement said.
+* F3 What is folded outlives the drawing again: a section of a kind is
+  hidden or shown by its kind alone, whatever the text of this drawing.
+* F4 Sections that mean different things are of different kinds, so that
+  folding one never hides another.
 * G1 A goal line is marked new exactly when the goals before lack it.
 -/
 
@@ -1019,5 +1026,104 @@ theorem sectionAt_none (ss : List Sec) (p : Nat)
   apply List.find?_eq_none.mpr
   intro s hs
   simpa using h s hs
+
+/-! ## What a name under the cursor is
+
+A hypothesis is a list of names and a type: `w w' : Win` is one.  The note
+of a name that is no syntax and no definition of the project says its type. -/
+
+abbrev Hyp := List String × String
+
+def hypFor (name : String) (hs : List Hyp) : Option String :=
+  (hs.find? (fun h => h.1.contains name)).map (·.2)
+
+/-- N1: what is found is the type of a hypothesis that has the name. -/
+theorem hypFor_sound (name : String) (hs : List Hyp) (t : String)
+    (h : hypFor name hs = some t) : ∃ e ∈ hs, name ∈ e.1 ∧ e.2 = t := by
+  simp only [hypFor, Option.map_eq_some_iff] at h
+  obtain ⟨e, hf, rfl⟩ := h
+  have hp := List.find?_some hf
+  exact ⟨e, List.mem_of_find?_eq_some hf, by simpa using hp, rfl⟩
+
+/-- N1: and nothing, where no hypothesis has it. -/
+theorem hypFor_none (name : String) (hs : List Hyp)
+    (h : ∀ e ∈ hs, name ∉ e.1) : hypFor name hs = none := by
+  simp only [hypFor, Option.map_eq_none_iff]
+  apply List.find?_eq_none.mpr
+  intro e he
+  simpa using h e he
+
+/-- The goals first, then the statement. -/
+def localType (name : String) (goals statement : List Hyp) : Option String :=
+  (hypFor name goals).or (hypFor name statement)
+
+/-- N1: a name the goals have is the goals' own, whatever the statement says. -/
+theorem goals_hide_the_statement (name : String) (goals statement : List Hyp)
+    (t : String) (h : hypFor name goals = some t) :
+    localType name goals statement = some t := by
+  simp [localType, h]
+
+/-- N1: the statement is asked only where the goals have no such name. -/
+theorem statement_when_goals_lack (name : String) (goals statement : List Hyp)
+    (h : hypFor name goals = none) :
+    localType name goals statement = hypFor name statement := by
+  simp [localType, h]
+
+/-! ## What a fold means after the window is drawn again
+
+The window is drawn again as the cursor goes to another tactic.  The folds
+are kept by the kind of the section, so that whoever folded the goals before
+has them folded at the next tactic too.  Which kind a section has is by what
+it says. -/
+
+/-- What a section says. -/
+inductive Role
+  /-- What is to be proved: the statement, and the `by` that begins its proof. -/
+  | prove
+  /-- The goals before a tactic. -/
+  | before
+  /-- The goals after a tactic. -/
+  | after
+  /-- Where to go on, above a blank line: the goals after the tactic above. -/
+  | next
+  /-- What `simp` used, or Lean suggests. -/
+  | suggestion
+  /-- How a macro expands. -/
+  | expansion
+  deriving DecidableEq, Repr
+
+def roleKind : Role → Kind
+  | .prove => 0
+  | .before => 1
+  | .after => 2
+  | .next => 3
+  | .suggestion => 4
+  | .expansion => 5
+
+/-- F4. -/
+theorem roleKind_injective : Function.Injective roleKind := by
+  intro a b h
+  cases a <;> cases b <;> simp_all [roleKind]
+
+/-- Whether a section that says `r` is hidden, given what is folded. -/
+def hidden (c : Folds) (r : Role) : Bool := folded c (roleKind r)
+
+/-- F3: the text of a drawing is not an argument: the same folds hide the same
+roles, drawing after drawing. -/
+theorem hidden_by_kind (c : Folds) (r : Role) :
+    hidden c r = folded c (roleKind r) := rfl
+
+/-- F4: folding what one says leaves what another says as it was. -/
+theorem fold_isolated (c : Folds) (r r' : Role) (h : r' ≠ r) :
+    hidden (toggleFold c (roleKind r)) r' = hidden c r' := by
+  apply toggle_other
+  exact fun e => h (roleKind_injective e)
+
+/-- F3: and folding what one says hides exactly that, again and again. -/
+theorem fold_hides_its_role (c : Folds) (r : Role) (h : hidden c r = false) :
+    hidden (toggleFold c (roleKind r)) r = true := by
+  have := toggle_flips c (roleKind r)
+  simp only [hidden] at h ⊢
+  rw [this, h]; rfl
 
 end Tuned.LeanLens

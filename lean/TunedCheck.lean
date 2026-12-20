@@ -755,6 +755,15 @@ def renderDocMute (line : String) : String :=
     s!"{if show' then 1 else 0};{match kept with | some p => toString p | none => "-"}"
   | _ => "?"
 
+/-- `STYLE;GRAPHIC;POSFRAME`, each `1` or `0`; the style `1` is the popup. -/
+def renderDocDisplay (line : String) : String :=
+  match line.splitOn ";" with
+  | [style, graphic, posframe] =>
+    let bit (s : String) := s == "1"
+    let st : Tuned.LeanDocHover.Style := if bit style then .popup else .echo
+    if Tuned.LeanDocHover.usesPopup st (bit graphic) (bit posframe) then "1" else "0"
+  | _ => "?"
+
 /-- A line is `KNOWN<tab>TEXT`, `KNOWN` the known names, comma separated. -/
 def renderHighlight (line : String) : String :=
   match line.splitOn "\t" with
@@ -1719,6 +1728,20 @@ def renderLensSection (line : String) : String :=
     | none => "?"
   | _ => "?"
 
+/-- `NAME;HYPS;HYPS`, a hypothesis `a,b:type`, joined by `|`. -/
+def renderLensLocal (line : String) : String :=
+  match line.splitOn ";" with
+  | [name, goals, statement] =>
+    let hyps (s : String) : List Tuned.LeanLens.Hyp :=
+      (s.splitOn "|").filterMap fun h =>
+        match h.splitOn ":" with
+        | [names, ty] => some ((names.splitOn ",").filter (· ≠ ""), ty)
+        | _ => none
+    match Tuned.LeanLens.localType name (hyps goals) (hyps statement) with
+    | some t => t
+    | none => "-"
+  | _ => "?"
+
 def renderLensMix (line : String) : String :=
   match lensNums line with
   | [bg, tint, p] => toString (Tuned.LeanLens.mix bg tint p)
@@ -1839,6 +1862,8 @@ def main (args : List String) : IO Unit := do
   | "leandocweb" => runLines text fun line => IO.println (renderDocWeb line)
   | "leandocsummary" => runLines text fun line => IO.println (renderDocSummary line)
   | "leandochover" => runLines text fun line => IO.println (renderDocHover line)
+  | "leandocdisplay" =>
+      runLines text fun line => IO.println (renderDocDisplay line)
   | "leandocmute" => runLines text fun line => IO.println (renderDocMute line)
   | "elispkind" => runLines text fun line => IO.println (renderElispKind line)
   | "elispcut" => runLines text fun line => IO.println (renderElispCut line)
@@ -1868,6 +1893,7 @@ def main (args : List String) : IO Unit := do
   | "lensfold" => runLines text fun line => IO.println (renderLensFold line)
   | "lenssection" =>
       runLines text fun line => IO.println (renderLensSection line)
+  | "lenslocal" => runLines text fun line => IO.println (renderLensLocal line)
   | "lensmix" => runLines text fun line => IO.println (renderLensMix line)
   | "lensfresh" => runLines text fun line => IO.println (renderLensFresh line)
   | "lensstep" => runLines text fun line => IO.println (renderLensStep line)

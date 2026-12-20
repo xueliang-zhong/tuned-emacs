@@ -626,6 +626,17 @@ theorem lean_doc_hover_mute_shows_only_a_word {α : Type} [DecidableEq α]
   Tuned.LeanDocHover.mute_shows_only_a_word m word h
 
 open Tuned.LeanDocHover in
+theorem lean_doc_hover_echo_never_a_popup (graphic posframe : Bool) :
+    usesPopup .echo graphic posframe = false :=
+  Tuned.LeanDocHover.echo_never_a_popup graphic posframe
+
+open Tuned.LeanDocHover in
+theorem lean_doc_hover_popup_needs_all (style : Style) (graphic posframe : Bool)
+    (h : usesPopup style graphic posframe = true) :
+    style = .popup ∧ graphic = true ∧ posframe = true :=
+  Tuned.LeanDocHover.popup_needs_all style graphic posframe h
+
+open Tuned.LeanDocHover in
 theorem lean_doc_hover_check_coherent {α : Type} [DecidableEq α]
     (s : State α) (now : Option α) (a : α)
     (h : (step s (.check now)).shown = some a) : now = some a :=
@@ -2160,6 +2171,48 @@ open Tuned.LeanLens in
 theorem lens_section_at_none (ss : List Sec) (p : Nat)
     (h : ∀ s ∈ ss, ¬(s.start ≤ p ∧ p < s.stop)) : sectionAt ss p = none :=
   Tuned.LeanLens.sectionAt_none ss p h
+
+open Tuned.LeanLens in
+theorem lens_hyp_for_sound (name : String) (hs : List Hyp) (t : String)
+    (h : hypFor name hs = some t) : ∃ e ∈ hs, name ∈ e.1 ∧ e.2 = t :=
+  Tuned.LeanLens.hypFor_sound name hs t h
+
+open Tuned.LeanLens in
+theorem lens_hyp_for_none (name : String) (hs : List Hyp)
+    (h : ∀ e ∈ hs, name ∉ e.1) : hypFor name hs = none :=
+  Tuned.LeanLens.hypFor_none name hs h
+
+open Tuned.LeanLens in
+theorem lens_goals_hide_the_statement (name : String) (goals statement : List Hyp)
+    (t : String) (h : hypFor name goals = some t) :
+    localType name goals statement = some t :=
+  Tuned.LeanLens.goals_hide_the_statement name goals statement t h
+
+open Tuned.LeanLens in
+theorem lens_statement_when_goals_lack (name : String) (goals statement : List Hyp)
+    (h : hypFor name goals = none) :
+    localType name goals statement = hypFor name statement :=
+  Tuned.LeanLens.statement_when_goals_lack name goals statement h
+
+open Tuned.LeanLens in
+theorem lens_role_kind_injective : Function.Injective roleKind :=
+  Tuned.LeanLens.roleKind_injective
+
+open Tuned.LeanLens in
+theorem lens_hidden_by_kind (c : Folds) (r : Role) :
+    hidden c r = folded c (roleKind r) :=
+  Tuned.LeanLens.hidden_by_kind c r
+
+open Tuned.LeanLens in
+theorem lens_fold_isolated (c : Folds) (r r' : Role) (h : r' ≠ r) :
+    hidden (toggleFold c (roleKind r)) r' = hidden c r' :=
+  Tuned.LeanLens.fold_isolated c r r' h
+
+open Tuned.LeanLens in
+theorem lens_fold_hides_its_role (c : Folds) (r : Role)
+    (h : hidden c r = false) :
+    hidden (toggleFold c (roleKind r)) r = true :=
+  Tuned.LeanLens.fold_hides_its_role c r h
 
 open Tuned.LeanLens in
 theorem lens_pick_current (c : Cursor) (dirty : Option Pos) (ts : List Span)

@@ -14,6 +14,7 @@
 (require 'tuned-lean)
 (require 'tuned-lean-lens)
 (require 'tuned-spinner)
+(require 'tuned-lean-doc)
 
 (defconst tuned-lean-lens-tests--table
   (concat
@@ -301,6 +302,65 @@ stays so as the window is drawn again; S-TAB folds and opens all."
       (goto-char (point-min))
       (should-error (tuned-lean-lens-toggle) :type 'user-error))))
 
+(ert-deftest tuned-lean-lens-folds-stay-by-what-a-section-says ()
+  "A fold outlives the drawing again, and hides only what it was made for: the
+goals after a tactic, not the goals to go on from above a blank line."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"t\",\"T.intro\",3,2,3,9,\"⊢ A\",\"h : A\\n⊢ B\"]\n"
+             "[\"t\",\"T.exact\",4,2,4,7,\"h : A\\n⊢ B\",\"no goals\"]\n"
+             "[\"end\"]\n"))
+    (let ((kinds (lambda ()
+                   (with-current-buffer tuned-lean-lens--buffer
+                     (mapcar (lambda (s) (nth 2 s)) (tuned-lean-lens--sections)))))
+          (hidden (lambda () (tuned-lean-lens-tests--hidden-text))))
+      ;; On the tactic of line 3: the goals before and after.
+      (tuned-lean-lens-tests--at 3 4)
+      (should (equal (funcall kinds) '(before after)))
+      ;; Fold the goals after.
+      (with-current-buffer tuned-lean-lens--buffer
+        (goto-char (point-min))
+        (search-forward "Goals after")
+        (tuned-lean-lens-toggle))
+      (should (string-match-p "h : A" (funcall hidden)))
+      ;; The next tactic is drawn: the goals after are still folded.
+      (tuned-lean-lens-tests--at 4 4)
+      (should (equal (funcall kinds) '(before after)))
+      (should (string-match-p "no goals" (funcall hidden)))
+      (should-not (string-match-p "⊢ B" (funcall hidden)))
+      ;; Above a blank line, where to go on is of its own kind, and is not
+      ;; hidden by it.
+      (goto-char (point-max))
+      (insert "\n  ")
+      (tuned-lean-lens--follow)
+      (should (memq 'next (funcall kinds)))
+      (should-not (memq 'after (funcall kinds)))
+      (should-not (string-match-p "no goals" (funcall hidden)))
+      ;; No kind is spelled but as a role.
+      (should-error (tuned-lean-lens--kind 'afterr "x")))))
+
+(ert-deftest tuned-lean-lens-statement-and-by-are-one-kind ()
+  "The statement and the `by' of its proof say the same and fold together."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"t\",\"Lean.Parser.Term.byTactic\",2,14,4,7,\"n : Nat\\n⊢ P\",\"no goals\"]\n"
+             "[\"t\",\"T.exact\",4,2,4,7,\"n : Nat\\n⊢ P\",\"no goals\"]\n"
+             "[\"d\",\"A.p\",1,1,0,4,9,[],\"n : Nat\\n⊢ P\"]\n"
+             "[\"end\"]\n"))
+    (let ((kinds (lambda ()
+                   (with-current-buffer tuned-lean-lens--buffer
+                     (mapcar (lambda (s) (nth 2 s)) (tuned-lean-lens--sections))))))
+      ;; On the `by': what is to be proved.
+      (tuned-lean-lens-tests--at 2 14)
+      (should (equal (funcall kinds) '(prove)))
+      ;; On the statement.
+      (tuned-lean-lens-tests--at 2 3)
+      (should (equal (funcall kinds) '(prove))))))
+
 (ert-deftest tuned-lean-lens-section-at-point-is-brighter ()
   "The whole section the cursor is in is drawn in its brighter face."
   (tuned-lean-lens-tests--with runs
@@ -335,6 +395,59 @@ stays so as the window is drawn again; S-TAB folds and opens all."
         (search-forward "h : A")
         (tuned-lean-lens--highlight)
         (should (memq 'tuned-lean-lens-new-current (funcall faces "h : A")))))))
+
+(ert-deftest tuned-lean-lens-reads-the-hypotheses-of-goals ()
+  (should (equal (tuned-lean-lens--hypotheses
+                  "case h_1\nw w' : Win\nh : some {a := 1,\n    b := 2} = x\n⊢ w = w'")
+                 '((("w" "w'") . "Win") (("h") . "some {a := 1, b := 2} = x"))))
+  (should-not (tuned-lean-lens--hypotheses "⊢ a : b"))
+  (should-not (tuned-lean-lens--hypotheses "")))
+
+(ert-deftest tuned-lean-lens-says-what-a-hypothesis-is ()
+  "A name that is no definition: its type from the goals, else the statement."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"t\",\"T.intro\",3,2,3,9,\"⊢ P\",\"h : A\\n⊢ P\"]\n"
+             "[\"t\",\"T.exact\",4,2,4,7,\"h : A\\n⊢ P\",\"no goals\"]\n"
+             "[\"d\",\"A.p\",1,1,0,4,9,[],\"h : Stmt\\n⊢ P\"]\n"
+             "[\"end\"]\n"))
+    (let ((local (lambda (line column)
+                   (goto-char (point-min))
+                   (forward-line (1- line))
+                   (move-to-column column)
+                   (let ((found (tuned-lean-lens-local-at-point)))
+                     (and found (plist-get (nth 2 found) :signature))))))
+      ;; `exact h': the goals before the tactic have it.
+      (should (equal (funcall local 4 8) "h : A"))
+      ;; `intro h': its goals have no hypothesis, the statement has.
+      (should (equal (funcall local 3 8) "h : Stmt"))
+      ;; A name nobody knows says nothing, and a keyword is no name here.
+      (should-not (funcall local 2 12))
+      ;; A change inside the declaration takes the statement back.
+      (goto-char (point-min))
+      (insert "x")
+      (should-not (funcall local 3 9)))))
+
+(ert-deftest tuned-lean-lens-k-looks-up-lean-documentation ()
+  "K in the window asks for the documentation, in the directory of the file
+the window speaks of."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish (car runs))
+    (tuned-lean-lens-tests--at 3 4)
+    (let ((source-directory default-directory)
+          asked)
+      (with-current-buffer tuned-lean-lens--buffer
+        (should (eq (keymap-lookup tuned-lean-lens-mode-map "K")
+                    #'tuned-lean-lens-lookup))
+        (should (eq evil-lookup-func #'tuned-lean-lens-lookup))
+        (setq default-directory "/")
+        (cl-letf (((symbol-function 'tuned-lean-doc)
+                   (lambda () (setq asked default-directory))))
+          (tuned-lean-lens-lookup)))
+      (should (equal asked source-directory)))))
 
 (ert-deftest tuned-lean-lens-colors-as-the-source ()
   "Goals are colored as Lean, a new line marked beneath the colors, and long

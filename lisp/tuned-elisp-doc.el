@@ -8,14 +8,15 @@
 ;;; Commentary:
 
 ;; What Lean buffers have, for Emacs Lisp.  When the cursor rests on a
-;; symbol, a small popup says what it is, shows the arguments of a function
+;; symbol, a small note says what it is, shows the arguments of a function
 ;; and the first line of its documentation, and says that `K' shows the
 ;; rest.  `K' opens `describe-symbol' on that symbol.
 ;;
 ;; The documentation, the argument list and the help page are Emacs's own.
-;; The popup is the one of Lean files (`tuned-lean-doc-hover-mode'), so the
-;; two look and behave alike.  ElDoc goes on showing the arguments of the
-;; enclosing call in the echo area; in a terminal that is all there is.
+;; The note is the one of Lean files (`tuned-lean-doc-hover-mode'), so the
+;; two look and behave alike: one line in the echo area.  ElDoc shows the
+;; arguments of the enclosing call there too, and the note, which comes
+;; after a rest, replaces them.
 ;;
 ;; lean/Tuned/ElispDoc.lean models which documentation a symbol's place
 ;; allows and how the line is cut; lean/Tuned/LeanDocHover.lean models when
@@ -174,10 +175,10 @@ ARGUMENTS nil for what is not a function."
   (if tuned-elisp-doc-hover-mode
       (progn
         (require 'tuned-lean-doc)
+        ;; The note shows where it does in Lean files, in the echo area; see
+        ;; `tuned-lean-doc-hover-display'.
         (setq-local tuned-lean-doc-hover-at-function #'tuned-elisp-doc--at
-                    tuned-lean-doc-hover-body-function #'tuned-elisp-doc--body
-                    ;; ElDoc has the echo area here.
-                    tuned-lean-doc-hover-echo nil)
+                    tuned-lean-doc-hover-body-function #'tuned-elisp-doc--body)
         (tuned-lean-doc-hover-mode 1))
     (when (fboundp 'tuned-lean-doc-hover-mode)
       (tuned-lean-doc-hover-mode -1))

@@ -460,6 +460,45 @@ notes put up and taken away, `rest' fires the newest timer."
     (should (= hidden 1))
     (should-not (memq #'tuned-lean-doc--hover-check pre-redisplay-functions))))
 
+(ert-deftest tuned-lean-doc-note-shows-in-the-echo-area-in-one-line ()
+  "By default the note is one line in the echo area, never a popup; asked
+for, and where it can be drawn, a popup."
+  (let (messages popups)
+    (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
+              ((symbol-function 'message)
+               (lambda (format &rest args)
+                 (let ((text (apply #'format format args)))
+                   (push text messages)
+                   text)))
+              ((symbol-function 'posframe-show)
+               (lambda (&rest args) (push args popups)))
+              ((symbol-function 'require)
+               (let ((real (symbol-function 'require)))
+                 (lambda (feature &rest more)
+                   (if (eq feature 'posframe) t (apply real feature more))))))
+      (with-temp-buffer
+        (let ((tuned-lean-doc-hover-body-function
+               (lambda (_token _text) "cases  Splits.\n\nMore here.\nK: docs")))
+          ;; The default: the echo area, in one line, and no frame.
+          (should (eq tuned-lean-doc-hover-display 'echo))
+          (tuned-lean-doc--hover-show "cases" "Splits.")
+          (should-not popups)
+          (should (equal messages '("cases Splits. More here. K: docs")))
+          ;; A note wider than the echo area is cut with an ellipsis.
+          (setq messages nil)
+          (let ((tuned-lean-doc-hover-body-function
+                 (lambda (_token _text) (make-string 500 ?x))))
+            (tuned-lean-doc--hover-show "x" "x")
+            (should (string-suffix-p "…" (car messages)))
+            (should (< (string-width (car messages))
+                       (window-width (minibuffer-window)))))
+          ;; Asked for, a popup where it can be drawn.
+          (setq messages nil)
+          (let ((tuned-lean-doc-hover-display 'popup))
+            (tuned-lean-doc--hover-show "cases" "Splits.")
+            (should popups)
+            (should-not messages)))))))
+
 (ert-deftest tuned-lean-doc-escape-puts-the-note-away ()
   "ESC takes the note away and it stays away on that word, not on another."
   (tuned-lean-doc-tests--with-note
