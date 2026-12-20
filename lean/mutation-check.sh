@@ -477,6 +477,18 @@ open(path, "w", encoding="utf-8").write(text.replace(old, '''(list 0
 PY
 expect_caught "the tagbar keeps the text of old tag names" tuned-pure-model-tests.el \
     tuned-pure-model-tagbar-refresh-agrees
+
+# A saved buffer must be read again, however large.
+python3 - "$tmp/lisp/tuned-tagbar.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "(not (buffer-modified-p))"
+assert old in text, "a saved large buffer keeps its old tags: text not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "nil", 1))
+PY
+expect_caught "a saved large buffer keeps its old tags" tuned-pure-model-tests.el \
+    tuned-pure-model-tagbar-index-agrees
 reset_lisp
 
 # A commit's details reach its other lines.

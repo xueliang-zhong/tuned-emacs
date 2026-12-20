@@ -30,7 +30,7 @@ synchronous push, `f` finish, `c` clear, `k` polite clear, `s` the stopped
 process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
-`workerrow`, `helpprintable`, `helpitems`, `tagbarrefresh`, `blamecomplete` or
+`workerrow`, `helpprintable`, `helpitems`, `tagbarindex`, `tagbarrefresh`, `blamecomplete` or
 `statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `mathgroup`, `mathunder`, `matharrow`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `elispkind`, `elispcut`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
@@ -63,6 +63,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean--search-known` (keywords and tactics of Lean files) | `Tuned.LeanHighlight.colored` | `colored_whole` | diff |
 | `tuned-lean-doc--file` | `Tuned.LeanDocPrefetch.name` | `changes_keep_the_name` | spec |
 | `tuned-panel-toggle-tool` (F5 – F8 of both configurations) | `Tuned.FunctionKeys.press` | `press_toggles` | diff |
+| `tuned-tagbar--imenu-items` (when the source is read again) | `Tuned.TagbarRefresh.read` | `read_current` | diff |
 | `tuned-jobs--truncate` | `Tuned.TextWidth.truncate` | `truncate_width_le` | diff |
 | `tuned-completion--pad-right` | `Tuned.TextWidth.padRight` | `padRight_at_least_target` | diff |
 | `tuned-dired-preview--binary-text-p` | `Tuned.DiredBinary.binaryText` | `binary_text_iff` | diff |
@@ -185,7 +186,7 @@ confirms that every Lean constant and theorem named by the manifest exists.
 `verify-axioms.sh` runs `#print axioms` on the spec theorems and accepts only
 `propext`, `Classical.choice` and `Quot.sound`; `sorryAx` fails.
 
-`mutation-check.sh` breaks a source-only copy of `lisp/` in forty-three places (the
+`mutation-check.sh` breaks a source-only copy of `lisp/` in forty-four places (the
 truncate zero guard, the binary NUL clause, the dead-file filter of the home
 screen, the polite-stop guard, the unsaved-edits guard of the tmux file
 check, the save before leaving for a tmux pane, the loader slot of the
@@ -194,7 +195,7 @@ guard, the Org tail newline, the worker's absolute path, the help printable
 range, padding by characters, overwriting a cached doc, listing a key
 twice, a hidden loader's clock, the buffer name's cut, a newer run leaving the
 older one, an exited task taken for finished, a busy queue's label left
-behind, a visited file dropped with a filled frame, a sign past the last line, the file diff at the staged changes, a change skipped after a deletion, an old run writing into a new log, a half line lost, a log beside the quickfix list, a wait opened twice, a slow buffer looked at early, a sibling taken for an enclosing block, a header outliving an edit it read, a covered line losing its column, a tab counted from the wrong column) and fails
+behind, a visited file dropped with a filled frame, a sign past the last line, the file diff at the staged changes, a change skipped after a deletion, an old run writing into a new log, a half line lost, a log beside the quickfix list, a wait opened twice, a slow buffer looked at early, a sibling taken for an enclosing block, a header outliving an edit it read, a covered line losing its column, a tab counted from the wrong column, a saved large buffer left with its old tags) and fails
 unless the
 one test written for that place fails.  The differential tests require Lean in
 CI (`TUNED_REQUIRE_LEAN=1`) and refuse to run from `.elc`.  The truncate test

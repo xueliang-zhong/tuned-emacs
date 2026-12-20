@@ -1002,6 +1002,24 @@ def renderTagbarRefresh (line : String) : String :=
         (Tuned.TagbarRefresh.start, ([] : List String))
       ";".intercalate out
 
+/-- Refreshes separated by `;`, each `text,large,modified,asked`; after each,
+the text the kept index was read from. -/
+def renderTagbarIndex (line : String) : String :=
+  let source (text : String) : Option Tuned.TagbarRefresh.Source :=
+    match text.splitOn "," with
+    | [n, large, modified, asked] =>
+        n.toNat?.map fun n => ⟨n, large == "1", modified == "1", asked == "1"⟩
+    | _ => none
+  match (line.splitOn ";").mapM source with
+  | none => "?"
+  | some sources =>
+      let (_, out) := sources.foldl
+        (fun (cache, out) s =>
+          let next := Tuned.TagbarRefresh.read cache s
+          (next, out ++ [match next with | some t => toString t | none => "-"]))
+        ((none : Tuned.TagbarRefresh.Cache), ([] : List String))
+      ";".intercalate out
+
 /-- Records `line,hash,author,time` separated by `;`, `-` for no time. -/
 def renderBlameComplete (line : String) : String :=
   let record (text : String) : Option Tuned.Gblame.Record :=
@@ -1559,6 +1577,8 @@ def main (args : List String) : IO Unit := do
   | "statuslazy" =>
       runLines text fun line => IO.println (renderStatusLazy line)
   | "loadpath" => runLines text fun line => IO.println (renderLoadPath line)
+  | "tagbarindex" =>
+      runLines text fun line => IO.println (renderTagbarIndex line)
   | "tagbarrefresh" =>
       runLines text fun line => IO.println (renderTagbarRefresh line)
   | "blamecomplete" =>

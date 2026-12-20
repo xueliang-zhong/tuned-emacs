@@ -1169,6 +1169,23 @@ theorem tagbar_redraws_iff_changed (s : Tuned.TagbarRefresh.State)
     (Tuned.TagbarRefresh.step s i).2 = true ↔ s.drawn ≠ some i.key :=
   Tuned.TagbarRefresh.redraws_iff_changed s i
 
+theorem tagbar_index_current (c : Tuned.TagbarRefresh.Cache)
+    (s : Tuned.TagbarRefresh.Source)
+    (h : s.large = false ∨ s.modified = false) :
+    Tuned.TagbarRefresh.read c s = some s.text :=
+  Tuned.TagbarRefresh.read_current c s h
+
+theorem tagbar_index_asked (c : Tuned.TagbarRefresh.Cache)
+    (s : Tuned.TagbarRefresh.Source) (h : s.asked = true) :
+    Tuned.TagbarRefresh.read c s = some s.text :=
+  Tuned.TagbarRefresh.read_asked c s h
+
+theorem tagbar_large_edit_not_scanned (old : Nat)
+    (s : Tuned.TagbarRefresh.Source) (hl : s.large = true)
+    (hm : s.modified = true) (ha : s.asked = false) :
+    Tuned.TagbarRefresh.read (some old) s = some old :=
+  Tuned.TagbarRefresh.large_edit_not_scanned old s hl hm ha
+
 theorem blame_complete_porcelain (commit : List Char → Tuned.Gblame.Commit)
     (groups : List Tuned.Gblame.Group)
     (shape : ∀ g ∈ groups, g.Porcelain commit)

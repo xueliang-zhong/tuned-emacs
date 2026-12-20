@@ -183,8 +183,10 @@ another tab; it stays alive and follows its source again when shown.")
 (defvar-local tuned-tagbar--items nil
   "The tags of the last draw, in the order the index gave them.")
 
-(defvar-local tuned-tagbar--own-markers nil
-  "Non-nil when the markers of `tuned-tagbar--items' were made by the tagbar.")
+(defvar-local tuned-tagbar--index nil
+  "In a source buffer, (TICK . TAGS) of the last read of its imenu index.
+TICK is nil when a new read is asked for.  The positions of TAGS are
+markers, so they follow edits until the next read.")
 
 (defvar org-complex-heading-regexp)
 (defvar org-comment-string)
@@ -478,14 +480,18 @@ no title, so they are shown under \"Tags\"."
             (push (cons name (cdr entry)) items)))))
     (nreverse items)))
 
-(defun tuned-tagbar--imenu-items ()
-  "Return the tags of the current buffer from its imenu index.
+(defun tuned-tagbar--read-imenu ()
+  "Read the tags of the current buffer from a new imenu index.
 A buffer with no usable imenu backend returns nil without asking imenu, so
 an unsupported mode does not produce a message on every refresh."
   (when (tuned-tagbar--imenu-available-p)
     (let ((items (tuned-tagbar--flatten-imenu
-                  ;; imenu's own menu entry to rescan is not a tag.
-                  (remove imenu--rescan-item (imenu--make-index-alist t)))))
+                  ;; imenu keeps the first index it made, so hide that one.
+                  (let ((imenu--index-alist nil)
+                        (imenu-use-markers nil))
+                    ;; imenu's own menu entry to rescan is not a tag.
+                    (remove imenu--rescan-item
+                            (imenu--make-index-alist t))))))
       ;; In code, what imenu leaves outside any section are the functions.
       (when (derived-mode-p 'prog-mode)
         (dolist (item items)
@@ -493,6 +499,40 @@ an unsupported mode does not produce a message on every refresh."
             (put-text-property 0 (length (car item))
                                'tagbar-section "Functions" (car item)))))
       items)))
+
+(defun tuned-tagbar--index-due-p ()
+  "Non-nil when the current buffer's imenu index must be read again.
+A buffer over `imenu-auto-rescan-maxout' characters takes long to read, so
+while it has unsaved changes it is read only on request."
+  (let ((tick (car tuned-tagbar--index)))
+    (or (null tick)
+        (and (/= tick (buffer-chars-modified-tick))
+             (or (<= (buffer-size) imenu-auto-rescan-maxout)
+                 (not (buffer-modified-p)))))))
+
+(defun tuned-tagbar--index-stale-p ()
+  "Non-nil when the current buffer changed since its index was read."
+  (let ((tick (car tuned-tagbar--index)))
+    (and tick (/= tick (buffer-chars-modified-tick)))))
+
+(defun tuned-tagbar--imenu-items ()
+  "Return the tags of the current buffer from its imenu index.
+The index is read again only when `tuned-tagbar--index-due-p' says so.
+The items are new conses with the positions the tags have now."
+  (when (tuned-tagbar--index-due-p)
+    (let ((items (tuned-tagbar--read-imenu)))
+      (tuned-tagbar--release (cdr tuned-tagbar--index))
+      (dolist (item items)
+        (when (integer-or-marker-p (cdr item))
+          ;; What is typed where a tag starts goes above the tag.
+          (setcdr item (copy-marker (cdr item) t))))
+      (setq tuned-tagbar--index (cons (buffer-chars-modified-tick) items))))
+  (mapcar (lambda (item)
+            (cons (car item)
+                  (if (markerp (cdr item))
+                      (marker-position (cdr item))
+                    (cdr item))))
+          (cdr tuned-tagbar--index)))
 
 (defun tuned-tagbar--items ()
   "Return the tags of the current buffer, by the cheapest route.
@@ -504,11 +544,14 @@ modes use their imenu index."
 
 (defun tuned-tagbar-refresh (&optional redraw)
   "Bring the tagbar up to date with its source buffer.
-With REDRAW, as from the `g' key, draw it again even when no tag changed,
-so that changed icon settings show."
+With REDRAW, as from the `g' key, read the source again and draw it even
+when no tag changed, so that changed icon settings show."
   (interactive (list t))
   (when (tuned-tagbar--live-p)
     (when redraw
+      (with-current-buffer (window-buffer tuned-tagbar--source-window)
+        (when tuned-tagbar--index
+          (setcar tuned-tagbar--index nil)))
       (with-current-buffer (window-buffer tuned-tagbar--window)
         (setq tuned-tagbar--signature nil)))
     (tuned-tagbar--render)))
@@ -528,15 +571,14 @@ same text."
                 items)))
 
 (defun tuned-tagbar--release (items)
-  "Detach the markers of ITEMS, when the tagbar made them.
+  "Detach the markers of ITEMS, which the tagbar made.
 A dead marker still slows every edit of its buffer until the next garbage
 collection.  Emacs finds the marker to detach by walking the buffer's list,
 newest first, so the items are taken last one first: the other order is
 quadratic."
-  (when tuned-tagbar--own-markers
-    (dolist (item (reverse items))
-      (when (markerp (cdr item))
-        (set-marker (cdr item) nil)))))
+  (dolist (item (reverse items))
+    (when (markerp (cdr item))
+      (set-marker (cdr item) nil))))
 
 (defun tuned-tagbar--release-all ()
   "Detach every marker of the drawn tags, and forget the draw."
@@ -551,9 +593,7 @@ The buffer text, its buttons and the folds stay as they are."
            for fresh in new
            do (if (markerp (cdr item))
                   ;; Moving a marker is cheap; making and dropping one is not.
-                  (if (markerp (cdr fresh))
-                      (setcdr item (cdr fresh))
-                    (set-marker (cdr item) (cdr fresh)))
+                  (set-marker (cdr item) (cdr fresh))
                 (setcdr item (cdr fresh)))))
 
 (defun tuned-tagbar--render ()
@@ -562,7 +602,7 @@ Most edits change no tag, only where the tags are; then nothing is redrawn."
   (let* ((source (window-buffer tuned-tagbar--source-window))
          (tagbar (window-buffer tuned-tagbar--window))
          (items (with-current-buffer source (tuned-tagbar--items)))
-         (own (with-current-buffer source (derived-mode-p 'org-mode))))
+         (stale (with-current-buffer source (tuned-tagbar--index-stale-p))))
     (with-current-buffer tagbar
       (let* ((nerd (tuned-tagbar--nerd-icons-p))
              (signature (tuned-tagbar--signature-of source items nerd)))
@@ -570,24 +610,28 @@ Most edits change no tag, only where the tags are; then nothing is redrawn."
                  (> (buffer-size) 0))
             (tuned-tagbar--move-items items)
           (tuned-tagbar--release tuned-tagbar--items)
-          (when own
-            (dolist (item items)
+          (dolist (item items)
+            (when (integer-or-marker-p (cdr item))
               (setcdr item (set-marker (make-marker) (cdr item) source))))
           (tuned-tagbar--draw source items nerd)
           (setq tuned-tagbar--items items
-                tuned-tagbar--own-markers own
                 tuned-tagbar--signature signature))
+        (setq header-line-format
+              (tuned-tagbar--header source (length items) nerd stale))
         (setq tuned-tagbar--rendered-tick (buffer-chars-modified-tick source)
               tuned-tagbar--last-point nil)
         (when tuned-tagbar-follow-point
           (tuned-tagbar--update-current))))))
 
-(defun tuned-tagbar--header (source count nerd)
-  "Return the header line for SOURCE with COUNT tags, with NERD icons or not."
+(defun tuned-tagbar--header (source count nerd &optional stale)
+  "Return the header line for SOURCE with COUNT tags, with NERD icons or not.
+STALE says the tags are older than the text, and how to read them again."
   (let ((icon (tuned-tagbar--icon 'file nerd))
         ;; A % in a header line is a format directive.
         (name (string-replace "%" "%%" (buffer-name source))))
     (concat " "
+            ;; First, where a narrow window does not cut it off.
+            (if stale (propertize "old: save or g  " 'face 'warning) "")
             (if (string-empty-p icon)
                 ""
               (concat (propertize icon 'face (tuned-tagbar--icon-face 'file nerd))

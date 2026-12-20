@@ -114,4 +114,50 @@ theorem redraws_iff_changed (s : State) (i : Input) :
   unfold step
   split <;> simp_all
 
+/-!
+## `tuned-tagbar--indexed-items`: when the source is read again
+
+imenu keeps the first index it made (unless `imenu-auto-rescan` is set), so the
+tagbar keeps its own: it reads the source again when asked to (`g`), or when
+the text changed and the buffer is small or saved.
+-/
+
+/-- The source as one refresh finds it; `text` stands for the tick. -/
+structure Source where
+  text : Nat
+  large : Bool
+  modified : Bool
+  asked : Bool
+deriving DecidableEq, Repr
+
+/-- The text the kept index was read from, if there is one. -/
+abbrev Cache := Option Nat
+
+def due (c : Cache) (s : Source) : Bool :=
+  s.asked || c.isNone || (c != some s.text && (!s.large || !s.modified))
+
+def read (c : Cache) (s : Source) : Cache :=
+  if due c s then some s.text else c
+
+/-- **A small or saved buffer is never shown an old index.** -/
+theorem read_current (c : Cache) (s : Source)
+    (h : s.large = false ∨ s.modified = false) : read c s = some s.text := by
+  unfold read
+  split
+  · rfl
+  · rename_i kept
+    unfold due at kept
+    rcases h with h | h <;> cases c <;> simp_all
+
+/-- **`g` reads the source again, whatever its size.** -/
+theorem read_asked (c : Cache) (s : Source) (h : s.asked = true) :
+    read c s = some s.text := by
+  simp [read, due, h]
+
+/-- **A large buffer being edited is not scanned.** -/
+theorem large_edit_not_scanned (old : Nat) (s : Source) (hl : s.large = true)
+    (hm : s.modified = true) (ha : s.asked = false) :
+    read (some old) s = some old := by
+  simp [read, due, hl, hm, ha]
+
 end Tuned.TagbarRefresh

@@ -515,6 +515,50 @@ and reads the same as one drawn from nothing."
     (tuned-pure-model--compare "tagbarrefresh"
                                (nreverse cases) (nreverse expected))))
 
+(ert-deftest tuned-pure-model-tagbar-index-agrees ()
+  "The index is read again after the refreshes the model says."
+  (tuned-pure-model--assert-source 'tuned-tagbar)
+  (let ((state tuned-pure-model--seed)
+        (cases nil)
+        (expected nil))
+    (dotimes (_ 60)
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (let ((imenu-auto-rescan-maxout 20)
+              (inputs nil)
+              (seen nil)
+              (texts nil))
+          (dotimes (_ 10)
+            (setq state (tuned-pure-model--next state))
+            (let* ((draw (/ (car state) 65536))
+                   (asked (= 0 (mod (/ draw 7) 5))))
+              (setq state (cdr state))
+              (pcase (mod draw 4)
+                (0 (goto-char (point-max))
+                   (insert (format "(defun f%d () 1)\n" (mod draw 1000))))
+                (1 (erase-buffer))
+                (2 (set-buffer-modified-p nil)))
+              (when (and asked tuned-tagbar--index)
+                (setcar tuned-tagbar--index nil))
+              ;; The model knows a text by the order it was first seen in.
+              (let ((tick (buffer-chars-modified-tick)))
+                (unless (assq tick texts)
+                  (push (cons tick (length texts)) texts))
+                (push (format "%d,%d,%d,%d" (cdr (assq tick texts))
+                              (if (> (buffer-size) imenu-auto-rescan-maxout)
+                                  1 0)
+                              (if (buffer-modified-p) 1 0)
+                              (if asked 1 0))
+                      inputs))
+              (tuned-tagbar--imenu-items)
+              (push (number-to-string
+                     (cdr (assq (car tuned-tagbar--index) texts)))
+                    seen)))
+          (push (mapconcat #'identity (nreverse inputs) ";") cases)
+          (push (mapconcat #'identity (nreverse seen) ";") expected))))
+    (tuned-pure-model--compare "tagbarindex"
+                               (nreverse cases) (nreverse expected))))
+
 (ert-deftest tuned-pure-model-gblame-complete-agrees ()
   "Missing authors and times are filled as the model fills them."
   (tuned-pure-model--assert-source 'tuned-git-commands)

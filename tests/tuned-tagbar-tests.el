@@ -258,6 +258,72 @@
       (should (get-text-property (match-beginning 0) 'face))
       (should-not (eq 'button (get-text-property (match-beginning 0) 'face))))))
 
+(defmacro tuned-tagbar-tests--with-elisp (&rest body)
+  "Run BODY with the Emacs Lisp `source' shown beside its drawn `tagbar'."
+  (declare (indent 0) (debug t))
+  `(let ((source (generate-new-buffer "tuned-tagbar-test-index.el"))
+         (tagbar (get-buffer-create tuned-tagbar--buffer-name))
+         (imenu-auto-rescan nil))
+     (unwind-protect
+         (save-window-excursion
+           (delete-other-windows)
+           (with-current-buffer source
+             (insert "(defun tuned-tagbar-test-one () 1)\n")
+             (emacs-lisp-mode))
+           (set-window-buffer (selected-window) source)
+           (let ((side (split-window (selected-window) nil 'right)))
+             (set-window-buffer side tagbar)
+             (with-current-buffer tagbar (tuned-tagbar-mode))
+             (let ((tuned-tagbar--source-window (selected-window))
+                   (tuned-tagbar--window side))
+               (tuned-tagbar--render)
+               ,@body)))
+       (kill-buffer tagbar)
+       (kill-buffer source))))
+
+(defun tuned-tagbar-tests--add (source name)
+  "Add a function NAME at the end of SOURCE."
+  (with-current-buffer source
+    (goto-char (point-max))
+    (insert (format "(defun %s () 2)\n" name))))
+
+(defun tuned-tagbar-tests--shows (tagbar name)
+  "Non-nil when TAGBAR lists NAME."
+  (with-current-buffer tagbar
+    (string-match-p (regexp-quote name) (buffer-string))))
+
+(ert-deftest tuned-tagbar-new-definitions-show-without-imenu-auto-rescan ()
+  "imenu keeps its first index by default; the tagbar reads a new one."
+  (tuned-tagbar-tests--with-elisp
+    ;; An index imenu made for itself must not be taken either.
+    (with-current-buffer source (imenu--make-index-alist t))
+    (tuned-tagbar-tests--add source "tuned-tagbar-test-two")
+    (tuned-tagbar--render)
+    (should (tuned-tagbar-tests--shows tagbar "tuned-tagbar-test-two"))))
+
+(ert-deftest tuned-tagbar-large-buffer-is-read-again-on-save-or-g ()
+  "Over the limit, edits move the tags and only a save or `g' reads again."
+  (let ((imenu-auto-rescan-maxout 10))
+    (tuned-tagbar-tests--with-elisp
+      (with-current-buffer source
+        (goto-char (point-min))
+        (insert ";; above\n"))
+      (tuned-tagbar-tests--add source "tuned-tagbar-test-two")
+      (tuned-tagbar--render)
+      (should-not (tuned-tagbar-tests--shows tagbar "tuned-tagbar-test-two"))
+      (with-current-buffer tagbar
+        (should (string-match-p "old: save or g" header-line-format))
+        (should (= 10 (tuned-tagbar--item-position
+                       (car tuned-tagbar--items)))))
+      (tuned-tagbar-refresh t)
+      (should (tuned-tagbar-tests--shows tagbar "tuned-tagbar-test-two"))
+      (tuned-tagbar-tests--add source "tuned-tagbar-test-three")
+      (with-current-buffer source (set-buffer-modified-p nil))
+      (tuned-tagbar--render)
+      (should (tuned-tagbar-tests--shows tagbar "tuned-tagbar-test-three"))
+      (with-current-buffer tagbar
+        (should-not (string-match-p "old:" header-line-format))))))
+
 (ert-deftest tuned-tagbar-imenu-rescan-entry-is-not-a-tag ()
   (with-temp-buffer
     (emacs-lisp-mode)
