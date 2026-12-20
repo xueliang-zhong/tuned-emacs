@@ -491,6 +491,25 @@
 	("tuned-tagbar--imenu-items" "tuned-tagbar--index-due-p")
 	:fingerprint
 	"37c41a85dc30bb617647f1acf2003bb243d119b2d3901845fcb95f4e45c460fd")
+ (:lisp "tuned-gblame--leader" :lean "Tuned.Gblame.leader" :theorem
+	"Tuned.Gblame.leader_settles" :spec
+	("Tuned.Spec.blame_leader_settles"
+	 "Tuned.Spec.blame_leader_blame_moved"
+	 "Tuned.Spec.blame_leader_source_moved"
+	 "Tuned.Spec.blame_leader_new_window")
+	:level "diff" :deps ("tuned-gblame--leader") :fingerprint
+	"724f3ea04d401a17336df701bd18577c26f0d18b8ab38f8de0d3fcb17bf4150f")
+ (:lisp "tuned-gblame--header-p" :lean "Tuned.Gblame.hasHeader"
+	:theorem "Tuned.Gblame.header_level" :spec
+	("Tuned.Spec.blame_header_level") :level "diff" :deps
+	("tuned-gblame--header-p") :fingerprint
+	"d28f77348b4de313a72a9924c32fd572c9263ad9df121b8c4a31baa6595a7871")
+ (:lisp "tuned-gblame--level-rows" :lean "Tuned.Gblame.blameRow"
+	:theorem "Tuned.Gblame.rows_level" :spec
+	("Tuned.Spec.blame_rows_level") :level "spec" :deps
+	("tuned-gblame--level-rows" "tuned-gblame--heights")
+	:fingerprint
+	"462655df46ed378c19ca0730001d837ab49f6dc2d1c37944ee8efe530695e44e")
  (:lisp "tuned-gblame--complete" :lean "Tuned.Gblame.complete"
 	:theorem "Tuned.Gblame.complete_porcelain" :spec
 	("Tuned.Spec.blame_complete_porcelain") :level "diff" :deps
@@ -500,7 +519,7 @@
 	"Tuned.Gblame.cachedMap_eq" :spec
 	("Tuned.Spec.blame_cache_changes_nothing") :level "spec" :deps
 	("tuned-gblame--insert" "tuned-gblame--format") :fingerprint
-	"217aadcd099f505ee91ca6f39b4c6f04339eeb17f2f0c64dfcb0f8a410c8803c")
+	"e99e08447ed1965e0d0403afeb33cc8fed75ff2c28186f75d2c0e792372a4821")
  (:lisp "tuned-git-status--load-diff" :lean "Tuned.GitStatusLazy.step"
 	:theorem "Tuned.GitStatusLazy.shows_as_eager" :spec
 	("Tuned.Spec.git_status_lazy_shows_as_eager") :level "diff"

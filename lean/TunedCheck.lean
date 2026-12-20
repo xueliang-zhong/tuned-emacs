@@ -1020,6 +1020,37 @@ def renderTagbarIndex (line : String) : String :=
         ((none : Tuned.TagbarRefresh.Cache), ([] : List String))
       ";".intercalate out
 
+/-- `seen source|seen blame|source|blame|selected`, a view being
+`window,top,line` and the seen ones `-` when there are none. -/
+def renderBlameLeader (line : String) : String :=
+  let view (text : String) : Option Tuned.Gblame.View :=
+    match (text.splitOn ",").mapM String.toNat? with
+    | some [w, t, l] => some ⟨w, t, l⟩
+    | _ => none
+  match line.splitOn "|" with
+  | [s, b, source, blame, selected] =>
+      match view source, view blame with
+      | some source, some blame =>
+          let seen := match view s, view b with
+            | some s, some b => some (s, b)
+            | _, _ => none
+          match Tuned.Gblame.leader seen source blame
+              (if selected == "blame" then .blame else .source) with
+          | some .source => "source"
+          | some .blame => "blame"
+          | none => "-"
+      | _, _ => "?"
+  | _ => "?"
+
+/-- `parameter own`: `unset`, `hidden` or `given`, then `0` or `1`. -/
+def renderBlameHeader (line : String) : String :=
+  match line.splitOn " " with
+  | [p, own] =>
+      let p : Tuned.Gblame.Parameter :=
+        if p == "hidden" then .hidden else if p == "given" then .given else .unset
+      if Tuned.Gblame.hasHeader p (own == "1") then "1" else "0"
+  | _ => "?"
+
 /-- Records `line,hash,author,time` separated by `;`, `-` for no time. -/
 def renderBlameComplete (line : String) : String :=
   let record (text : String) : Option Tuned.Gblame.Record :=
@@ -1581,6 +1612,10 @@ def main (args : List String) : IO Unit := do
       runLines text fun line => IO.println (renderTagbarIndex line)
   | "tagbarrefresh" =>
       runLines text fun line => IO.println (renderTagbarRefresh line)
+  | "blameleader" =>
+      runLines text fun line => IO.println (renderBlameLeader line)
+  | "blameheader" =>
+      runLines text fun line => IO.println (renderBlameHeader line)
   | "blamecomplete" =>
       runLines text fun line => IO.println (renderBlameComplete line)
   | "tagbar" => runLines text fun line => IO.println (renderTagbar line)

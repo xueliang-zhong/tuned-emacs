@@ -489,6 +489,18 @@ open(path, "w", encoding="utf-8").write(text.replace(old, "nil", 1))
 PY
 expect_caught "a saved large buffer keeps its old tags" tuned-pure-model-tests.el \
     tuned-pure-model-tagbar-index-agrees
+
+# Moving in the GBlame window must lead.
+python3 - "$tmp/lisp/tuned-git-commands.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "(blame-moved 'blame)"
+assert old in text, "the source ignores its blame window: text not found"
+open(path, "w", encoding="utf-8").write(text.replace(old, "(blame-moved nil)", 1))
+PY
+expect_caught "the source ignores its blame window" tuned-pure-model-tests.el \
+    tuned-pure-model-gblame-leader-agrees
 reset_lisp
 
 # A commit's details reach its other lines.

@@ -324,6 +324,120 @@ like a status line.  Proved in lean/Tuned/GitPorcelain.lean."
                              (untimed (records "--line-porcelain")))))))
       (delete-directory repo t))))
 
+(ert-deftest tuned-gblame-windows-follow-each-other ()
+  "Moving in the file or in its GBlame window brings the other along."
+  (let ((source (generate-new-buffer "tuned-gblame-test-source"))
+        (blame (generate-new-buffer "tuned-gblame-test-blame")))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (dolist (buffer (list source blame))
+            (with-current-buffer buffer
+              (dotimes (i 300)
+                (insert (format "line %d\n" (1+ i))))
+              (goto-char (point-min))))
+          (with-current-buffer source
+            (setq tuned-gblame--buffer blame))
+          (with-current-buffer blame
+            (setq tuned-gblame--source source))
+          (set-window-buffer (selected-window) source)
+          (let ((left (split-window (selected-window) nil 'left))
+                (right (selected-window)))
+            (set-window-buffer left blame)
+            (cl-flet ((show (window line)
+                        (let ((position
+                               (with-current-buffer (window-buffer window)
+                                 (save-excursion
+                                   (goto-char (point-min))
+                                   (forward-line (1- line))
+                                   (point)))))
+                          (set-window-start window position)
+                          (set-window-point window position)))
+                      (lines (window)
+                        (cdr (tuned-gblame--view window))))
+              (show right 200)
+              (tuned-gblame--sync right)
+              (should (equal '(200 200) (lines left)))
+              ;; The GBlame window moves: the file follows, and stays put
+              ;; when asked again.
+              (select-window left)
+              (show left 40)
+              (tuned-gblame--sync)
+              (should (equal '(40 40) (lines right)))
+              (tuned-gblame--sync right)
+              (should (equal '(40 40) (lines left)))
+              ;; Scrolled while the file is selected, as by the wheel.
+              (select-window right)
+              (show left 90)
+              (tuned-gblame--sync left)
+              (should (equal '(90 90) (lines right))))))
+      (kill-buffer source)
+      (kill-buffer blame))))
+
+(ert-deftest tuned-gblame-header-line-matches-the-file ()
+  "The GBlame window gets a header line when the file's window has one."
+  (let ((source (generate-new-buffer "tuned-gblame-test-source"))
+        (blame (generate-new-buffer "tuned-gblame-test-blame")))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (with-current-buffer source
+            (setq tuned-gblame--buffer blame))
+          (with-current-buffer blame
+            (setq tuned-gblame--source source))
+          (set-window-buffer (selected-window) source)
+          (let ((left (split-window (selected-window) nil 'left))
+                (right (selected-window)))
+            (set-window-buffer left blame)
+            (tuned-gblame--sync right)
+            (should-not (tuned-gblame--header-p left))
+            (with-current-buffer source
+              (setq header-line-format "context"))
+            (tuned-gblame--sync right)
+            (should (tuned-gblame--header-p left))
+            (set-window-parameter right 'header-line-format 'none)
+            (tuned-gblame--sync right)
+            (should-not (tuned-gblame--header-p left))))
+      (kill-buffer source)
+      (kill-buffer blame))))
+
+(ert-deftest tuned-gblame-hidden-lines-hide-their-blame ()
+  "A fold in the file hides the same lines of the blame."
+  (let ((source (generate-new-buffer "tuned-gblame-test-source"))
+        (blame (generate-new-buffer "tuned-gblame-test-blame")))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (dolist (buffer (list source blame))
+            (with-current-buffer buffer
+              (dotimes (i 10) (insert (format "line %d\n" (1+ i))))
+              (goto-char (point-min))))
+          (set-window-buffer (selected-window) source)
+          (let ((left (split-window (selected-window) nil 'left))
+                (right (selected-window)))
+            (set-window-buffer left blame)
+            (with-current-buffer source
+              (goto-char (point-min))
+              (forward-line 2)
+              (let ((fold (make-overlay (1- (point))
+                                        (1- (line-beginning-position 4)))))
+                (overlay-put fold 'invisible t))
+              (goto-char (point-min)))
+            (tuned-gblame--level-rows right left)
+            (with-current-buffer blame
+              (dolist (line '(1 2 6 7))
+                (goto-char (point-min))
+                (forward-line (1- line))
+                (should (equal (cons line nil)
+                               (cons line (invisible-p (point))))))
+              (dolist (line '(3 4 5))
+                (goto-char (point-min))
+                (forward-line (1- line))
+                (should (equal (cons line t)
+                               (cons line (and (invisible-p (point)) t))))))))
+      (kill-buffer source)
+      (kill-buffer blame))))
+
 (ert-deftest tuned-gblame-insert-repeats-a-commit-line-for-each-of-its-lines ()
   "A line formatted once reads the same, hash property included, each time."
   (with-temp-buffer

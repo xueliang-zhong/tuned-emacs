@@ -1201,6 +1201,38 @@ theorem blame_cache_changes_nothing (format : Tuned.Gblame.Record → String)
     Tuned.Gblame.cachedMap format [] records = records.map format :=
   Tuned.Gblame.cachedMap_eq format records [] same (by simp)
 
+theorem blame_leader_settles (source blame : Tuned.Gblame.View)
+    (selected : Tuned.Gblame.Side) :
+    Tuned.Gblame.leader (some (source, blame)) source blame selected = none :=
+  Tuned.Gblame.leader_settles source blame selected
+
+theorem blame_leader_blame_moved (s b blame : Tuned.Gblame.View)
+    (selected : Tuned.Gblame.Side) (same : b.window = blame.window)
+    (moved : b ≠ blame) :
+    Tuned.Gblame.leader (some (s, b)) s blame selected = some .blame :=
+  Tuned.Gblame.leader_blame_moved s b blame selected same moved
+
+theorem blame_leader_source_moved (s b source : Tuned.Gblame.View)
+    (selected : Tuned.Gblame.Side) (moved : s ≠ source) :
+    Tuned.Gblame.leader (some (s, b)) source b selected = some .source :=
+  Tuned.Gblame.leader_source_moved s b source selected moved
+
+theorem blame_leader_new_window (s b source blame : Tuned.Gblame.View)
+    (selected : Tuned.Gblame.Side) (new : b.window ≠ blame.window) :
+    Tuned.Gblame.leader (some (s, b)) source blame selected = some .source :=
+  Tuned.Gblame.leader_new_window s b source blame selected new
+
+theorem blame_header_level (p : Tuned.Gblame.Parameter) (own blameOwn : Bool) :
+    Tuned.Gblame.hasHeader (Tuned.Gblame.mirror (Tuned.Gblame.hasHeader p own))
+      blameOwn = Tuned.Gblame.hasHeader p own :=
+  Tuned.Gblame.header_level p own blameOwn
+
+theorem blame_rows_level (natural : Nat) (heights : List Nat)
+    (enough : ∀ h ∈ heights, h = 0 ∨ natural ≤ h) (n : Nat) :
+    Tuned.Gblame.offset (heights.map (Tuned.Gblame.blameRow natural)) n =
+      Tuned.Gblame.offset heights n :=
+  Tuned.Gblame.rows_level natural heights enough n
+
 theorem git_status_lazy_shows_as_eager (n : Nat)
     (events : List Tuned.GitStatusLazy.Event) (f : Tuned.GitStatusLazy.File)
     (hf : f ∈ events.foldl Tuned.GitStatusLazy.step (Tuned.GitStatusLazy.start n))

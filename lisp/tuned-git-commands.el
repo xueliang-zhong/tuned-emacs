@@ -57,6 +57,16 @@
 
 (defvar-local tuned-gblame--source nil
   "Source buffer of this GBlame buffer.")
+(defvar-local tuned-gblame--rows nil
+  "(TOP . RUNS) of the row heights this GBlame buffer last copied.")
+(defvar-local tuned-gblame--row-overlays nil
+  "The overlays that hide or raise the rows of this GBlame buffer.")
+(defvar-local tuned-gblame--timer nil
+  "The pending read of the blame after an edit of this source buffer.")
+(defvar-local tuned-gblame--temp nil
+  "The file that holds the text being blamed.")
+(defvar-local tuned-gblame--seen nil
+  "The (SOURCE . BLAME) views as this GBlame buffer last aligned them.")
 (defvar-local tuned-gblame--highlight nil
   "Overlay marking the source line in this GBlame buffer.")
 
@@ -118,7 +128,10 @@ blame is still loading.  A later render replaces them."
 Keep point on the same line, so a refresh does not jump."
   ;; The blame is in: the middle loader goes at once, even while the
   ;; mode line keeps its loader for its minimum time.
-  (setq tuned-gblame--blank nil)
+  (setq tuned-gblame--blank nil
+        ;; The new text has not been aligned: the source leads.
+        tuned-gblame--seen nil
+        tuned-gblame--rows nil)
   (tuned-gblame--draw-center nil)
   (let ((inhibit-read-only t)
         (line (line-number-at-pos)))
@@ -153,7 +166,9 @@ placeholders remain for alignment."
 (defun tuned-gblame--teardown ()
   "Stop the loader and the process of this GBlame buffer."
   (tuned-gblame--stop-spinner)
-  (tuned-async-cancel 'blame))
+  (tuned-async-cancel 'blame)
+  (when tuned-gblame--temp
+    (ignore-errors (delete-file tuned-gblame--temp))))
 
 (defun tuned-gblame--parse (output)
   "Return blame records (LINE HASH AUTHOR TIME) parsed from OUTPUT.
@@ -216,6 +231,8 @@ from the active theme; set this to nil to colour every hash with
   "Return the display line for one blame RECORD.
 Its hash is coloured with FACE."
   (pcase-let ((`(,_ ,hash ,author ,time) record))
+    (when (string-match-p "\\`0+\\'" hash)
+      (setq author "Not Committed Yet"))
     (let ((short (substring hash 0 (min 8 (length hash))))
           (author (truncate-string-to-width author 18 nil nil "…"))
           (date (if time (format-time-string "%Y-%m-%d" time) "")))
@@ -278,10 +295,19 @@ line per source line and a loader until the output arrives."
              (count-lines (point-min) (point-max)))
          0)))
     (tuned-gblame--start-spinner)
+    (when tuned-gblame--temp
+      (ignore-errors (delete-file tuned-gblame--temp)))
+    (setq tuned-gblame--temp (make-temp-file "tuned-gblame-"))
+    (let ((temp tuned-gblame--temp))
+      (with-current-buffer tuned-gblame--source
+        (let ((coding-system-for-write buffer-file-coding-system))
+          (save-restriction
+            (widen)
+            (write-region (point-min) (point-max) temp nil 'quiet)))))
     (tuned-async-run
      :name "tuned-gblame"
      :command (append (list (tuned-git-core-executable) "--no-pager" "-c" "core.quotepath=false"
-                        "blame" "--porcelain" "--")
+                        "blame" "--porcelain" "--contents" tuned-gblame--temp "--")
                       (list (file-relative-name file root)))
      :directory root
      :slot 'blame
@@ -294,43 +320,224 @@ line per source line and a loader until the output arrives."
                       (tuned-gblame--resync))
                   (tuned-gblame--fail output))))))
 
-(defun tuned-gblame--sync (&optional window _new-start)
-  "Align the GBlame window with WINDOW and follow its point.
-WINDOW defaults to the selected window; `window-scroll-functions' also
-passes the new window start."
-  (let* ((source-window (or window (selected-window)))
-         (source (window-buffer source-window))
-         (blame (buffer-local-value 'tuned-gblame--buffer source))
-         (blame-window (and (buffer-live-p blame)
-                            (get-buffer-window blame t))))
-    (when (and blame-window (window-live-p source-window)
-               (eq source (current-buffer)))
-      (let ((top (save-excursion
-                   (goto-char (window-start source-window))
-                   (line-number-at-pos)))
-            (line (save-excursion
-                    (goto-char (window-point source-window))
-                    (line-number-at-pos))))
+(defun tuned-gblame--view (window &optional start)
+  "Return (WINDOW TOP LINE): the first line WINDOW shows and that of its point.
+START, when given, is where WINDOW is about to start."
+  (with-current-buffer (window-buffer window)
+    (list window
+          (line-number-at-pos (or start (window-start window)))
+          (line-number-at-pos (window-point window)))))
+
+(defun tuned-gblame--leader (seen source blame selected)
+  "Return which window the other one follows: `source', `blame' or nil.
+SOURCE and BLAME are the two views now (see `tuned-gblame--view'), SEEN
+is (SOURCE . BLAME) as they were last aligned, or nil, and SELECTED is
+`blame' when the GBlame window is selected.  The window that moved leads,
+the selected one when both did.  A GBlame window not aligned yet follows
+the source."
+  (if (or (null seen) (not (eq (car (cdr seen)) (car blame))))
+      'source
+    (let ((source-moved (not (equal (car seen) source)))
+          (blame-moved (not (equal (cdr seen) blame))))
+      (cond ((and blame-moved (eq selected 'blame)) 'blame)
+            (source-moved 'source)
+            (blame-moved 'blame)))))
+
+(defun tuned-gblame--follow (window view)
+  "Make WINDOW show the lines of VIEW, keeping its point's column."
+  (pcase-let ((`(,_ ,top ,line) view))
+    (with-current-buffer (window-buffer window)
+      (let* ((height (max 1 (window-body-height window)))
+             ;; Keep point inside the visible lines: otherwise redisplay
+             ;; scrolls back and the window never appears to follow.
+             (target (if (and (>= line top)
+                              (< (save-excursion
+                                   (goto-char (point-min))
+                                   (forward-line (1- top))
+                                   (let ((from (point)))
+                                     (forward-line (- line top))
+                                     (count-screen-lines from (point) nil window)))
+                                 height))
+                         line
+                       top))
+             (column (save-excursion
+                       (goto-char (window-point window))
+                       (current-column))))
+        (set-window-start window
+                          (save-excursion
+                            (goto-char (point-min))
+                            (forward-line (1- top))
+                            (point))
+                          t)
+        (set-window-point window
+                          (save-excursion
+                            (goto-char (point-min))
+                            (forward-line (1- target))
+                            (move-to-column column)
+                            (point)))))))
+
+(defun tuned-gblame--header-p (window)
+  "Non-nil when WINDOW has a header line."
+  (let ((parameter (window-parameter window 'header-line-format)))
+    (and (not (eq parameter 'none))
+         (or parameter
+             (buffer-local-value 'header-line-format (window-buffer window)))
+         t)))
+
+(declare-function tuned-context--fit "tuned-context" (window &optional start))
+
+(defun tuned-gblame--level (source blame start)
+  "Give the BLAME window a header line when the SOURCE window has one.
+Without it the file's lines sit a row below their blame.  START is where
+SOURCE is about to start, or nil."
+  ;; The context bar comes and goes with the source's first line.
+  (when (fboundp 'tuned-context--fit)
+    (tuned-context--fit source start))
+  ;; The same faces, so that the header lines are as tall.
+  (let ((faces (buffer-local-value 'face-remapping-alist
+                                   (window-buffer source))))
+    (with-current-buffer (window-buffer blame)
+      (unless (equal faces face-remapping-alist)
+        (setq-local face-remapping-alist (copy-tree faces)))))
+  (let ((header (if (tuned-gblame--header-p source) " " 'none)))
+    (unless (equal header (window-parameter blame 'header-line-format))
+      (set-window-parameter blame 'header-line-format header)
+      (force-mode-line-update t))))
+
+(defun tuned-gblame--heights (window)
+  "Return (TOP . RUNS), the heights of the rows WINDOW shows.
+TOP is the line of its start.  Each run is (LINES . PIXELS): LINES lines
+that are PIXELS tall each, a wrapped line with all its rows and a hidden
+line not at all."
+  (with-current-buffer (window-buffer window)
+    (save-excursion
+      (goto-char (window-start window))
+      (let ((room (window-body-height window t))
+            (from (point))
+            runs top)
+        (forward-line 0)
+        (setq top (line-number-at-pos))
+        (while (and (> room 0) (not (eobp)))
+          (if (invisible-p (point))
+              ;; A fold goes in one step, however long it is.
+              (let ((start (point)))
+                (goto-char (next-single-char-property-change (point) 'invisible))
+                (unless (bolp) (forward-line 1))
+                (push (cons (count-lines start (point)) 0) runs))
+            (let ((height (cdr (window-text-pixel-size
+                                window (max from (point))
+                                (line-beginning-position 2)))))
+              (push (cons 1 height) runs)
+              (setq room (- room height))
+              (forward-line 1))))
+        (cons top (nreverse runs))))))
+
+(defun tuned-gblame--level-rows (source blame)
+  "Make each row of the BLAME window as tall as that of SOURCE beside it."
+  (let ((rows (tuned-gblame--heights source)))
+    (with-current-buffer (window-buffer blame)
+      (unless (equal rows tuned-gblame--rows)
+        (setq tuned-gblame--rows rows)
+        (mapc #'delete-overlay tuned-gblame--row-overlays)
+        (setq tuned-gblame--row-overlays nil)
+        (save-excursion
+          (goto-char (point-min))
+          (forward-line (1- (car rows)))
+          (pcase-dolist (`(,lines . ,height) (cdr rows))
+            (let ((start (point)))
+              (forward-line lines)
+              (let ((overlay (make-overlay start (point))))
+                (if (= height 0)
+                    (overlay-put overlay 'invisible t)
+                  ;; A blank as tall as the source's row.  At the start of
+                  ;; the line, where a truncated line still draws it: a
+                  ;; `line-height' on the newline is lost there.
+                  (overlay-put overlay 'before-string
+                               (propertize
+                                " " 'display
+                                `(space :width (1) :height (,height)))))
+                (push overlay tuned-gblame--row-overlays)))))))))
+
+(defun tuned-gblame--pre-redisplay (window)
+  "Level the GBlame window and its source before either is drawn.
+WINDOW is one of the two.  Whatever changed the rows, a fold, a face, an
+image or a timer, is drawn here.  Both buffers run this: redisplay may ask
+only about the selected window."
+  (let* ((buffer (window-buffer window))
+         (blame (or (buffer-local-value 'tuned-gblame--buffer buffer) buffer))
+         (source (and (buffer-live-p blame)
+                      (buffer-local-value 'tuned-gblame--source blame)))
+         (source-window (and (buffer-live-p source)
+                             (if (eq buffer source) window
+                               (get-buffer-window source t))))
+         (blame-window (and source-window
+                            (if (eq buffer blame) window
+                              (get-buffer-window blame t)))))
+    (when blame-window
+      (tuned-gblame--level source-window blame-window
+                           (window-start source-window))
+      (tuned-gblame--level-rows source-window blame-window))))
+
+(defun tuned-gblame--after-change (&rest _)
+  "Read the blame again soon: an edit moved the lines."
+  (when (timerp tuned-gblame--timer)
+    (cancel-timer tuned-gblame--timer))
+  (setq tuned-gblame--timer
+        (run-with-idle-timer 0.3 nil (lambda (buffer)
+                                       (when (buffer-live-p buffer)
+                                         (with-current-buffer buffer
+                                           (tuned-gblame--refresh))))
+                             (current-buffer))))
+
+(defun tuned-gblame--sync (&optional window new-start)
+  "Keep a file's window and its GBlame window on the same lines.
+WINDOW is either of the two and defaults to the selected one;
+`window-scroll-functions' also passes its NEW-START.  Whichever moved
+leads: see `tuned-gblame--leader'."
+  (let* ((window (or window (selected-window)))
+         (buffer (window-buffer window))
+         (blame (or (buffer-local-value 'tuned-gblame--buffer buffer) buffer))
+         (source (and (buffer-live-p blame)
+                      (buffer-local-value 'tuned-gblame--source blame)))
+         (find (lambda (wanted)
+                 (cond ((eq buffer wanted) window)
+                       ((eq (window-buffer (selected-window)) wanted)
+                        (selected-window))
+                       (t (get-buffer-window wanted t)))))
+         (source-window (and (buffer-live-p source) (funcall find source)))
+         (blame-window (and source-window (funcall find blame))))
+    (when blame-window
+      (tuned-gblame--level source-window blame-window
+                           (and (eq source-window window) new-start))
+      (let* ((view (lambda (w)
+                     (tuned-gblame--view w (and (eq w window) new-start))))
+             (source-view (funcall view source-window))
+             (blame-view (funcall view blame-window)))
         (with-current-buffer blame
-          (let* ((height (max 1 (window-body-height blame-window)))
-                 ;; Keep the blame window's point inside the visible lines:
-                 ;; otherwise redisplay scrolls back to point-min and the
-                 ;; window never appears to follow the source window.
-                 (target (if (and (>= line top) (< line (+ top height)))
-                             line
-                           top)))
-            (when tuned-gblame--highlight
-              (goto-char (point-min))
-              (forward-line (1- line))
-              (move-overlay tuned-gblame--highlight
-                            (line-beginning-position)
-                            (line-end-position)))
-            (goto-char (point-min))
-            (forward-line (1- top))
-            (set-window-start blame-window (point) t)
-            (goto-char (point-min))
-            (forward-line (1- target))
-            (set-window-point blame-window (point))))))))
+          (when-let* ((leader (tuned-gblame--leader
+                               tuned-gblame--seen source-view blame-view
+                               (if (eq (window-buffer (selected-window)) blame)
+                                   'blame
+                                 'source))))
+            (let ((leading (if (eq leader 'source) source-view blame-view)))
+              (tuned-gblame--follow
+               (if (eq leader 'source) blame-window source-window)
+               leading)
+              ;; The source has new lines at the top: level it again.
+              (when (eq leader 'blame)
+                (tuned-gblame--level source-window blame-window
+                                     (window-start source-window)))
+              (when tuned-gblame--highlight
+                (save-excursion
+                  (goto-char (point-min))
+                  (forward-line (1- (nth 2 leading)))
+                  (move-overlay tuned-gblame--highlight
+                                (line-beginning-position)
+                                (line-end-position)))))
+            (setq tuned-gblame--seen
+                  (cons (funcall view source-window)
+                        (funcall view blame-window))))
+          (tuned-gblame--level-rows source-window blame-window))))))
 
 (defun tuned-gblame--refresh ()
   "Redraw this source buffer's GBlame window, if it is open."
@@ -347,9 +554,15 @@ passes the new window start."
   (when (buffer-live-p tuned-gblame--source)
     (with-current-buffer tuned-gblame--source
       (setq tuned-gblame--buffer nil)
+      (when (timerp tuned-gblame--timer)
+        (cancel-timer tuned-gblame--timer)
+        (setq tuned-gblame--timer nil))
       (remove-hook 'post-command-hook #'tuned-gblame--sync t)
       (remove-hook 'window-scroll-functions #'tuned-gblame--sync t)
       (remove-hook 'after-save-hook #'tuned-gblame--refresh t)
+      (remove-hook 'after-revert-hook #'tuned-gblame--refresh t)
+      (remove-hook 'after-change-functions #'tuned-gblame--after-change t)
+      (remove-hook 'pre-redisplay-functions #'tuned-gblame--pre-redisplay t)
       (remove-hook 'kill-buffer-hook #'tuned-gblame--close t))))
 
 (defun tuned-gblame--close ()
@@ -399,7 +612,7 @@ Return non-nil when a GBlame buffer was open."
 (defun tuned-gblame ()
   "Toggle a git blame window on the left of the current file.
 Each line shows the abbreviated commit, author and date, aligned with
-the file; the window follows the file's scrolling and point.  It is an
+the file; scrolling or moving in either window moves the other.  It is an
 ordinary split, so `C-w C-w' focuses it and `:only'/`C-w c' close it.
 `git blame' runs in the background: the window opens at once with a
 loader at the left of its mode line, and saving refreshes it without
@@ -429,6 +642,9 @@ blocking.
           (setq tuned-gblame--source source
                 tuned-gblame--root root
                 tuned-gblame--file file)
+          (add-hook 'post-command-hook #'tuned-gblame--sync nil t)
+          (add-hook 'window-scroll-functions #'tuned-gblame--sync nil t)
+          (add-hook 'pre-redisplay-functions #'tuned-gblame--pre-redisplay nil t)
           (add-hook 'kill-buffer-hook #'tuned-gblame--cleanup nil t)
           (add-hook 'kill-buffer-hook #'tuned-gblame--teardown nil t))
         (tuned-gblame--fill blame root file)
@@ -439,6 +655,9 @@ blocking.
           (add-hook 'post-command-hook #'tuned-gblame--sync nil t)
           (add-hook 'window-scroll-functions #'tuned-gblame--sync nil t)
           (add-hook 'after-save-hook #'tuned-gblame--refresh nil t)
+          (add-hook 'after-revert-hook #'tuned-gblame--refresh nil t)
+          (add-hook 'after-change-functions #'tuned-gblame--after-change nil t)
+          (add-hook 'pre-redisplay-functions #'tuned-gblame--pre-redisplay nil t)
           (add-hook 'kill-buffer-hook #'tuned-gblame--close nil t))
         (display-buffer blame
                         '((display-buffer-in-direction)
@@ -458,6 +677,8 @@ blocking.
 (define-derived-mode tuned-gblame-mode special-mode "GBlame"
   "Major mode for `tuned-gblame' buffers."
   (setq-local truncate-lines t)
+  ;; The row heights copied from the source already hold its spacing.
+  (setq-local line-spacing 0)
   ;; The blame window is narrow: keep the loader at the left edge of the
   ;; mode line, where it is not truncated.
   (tuned-spinner-mode-line-install))

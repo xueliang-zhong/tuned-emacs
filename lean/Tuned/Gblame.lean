@@ -660,4 +660,114 @@ theorem cachedMap_eq (format : Record → String) (records : List Record)
             exact same x (by simp [hx]) r (by simp) (by rw [hxh, eq'])
           · exact sound h line hl x (by simp [hx]) hxh
 
+/-!
+## `tuned-gblame--leader`: which window follows which
+
+A view is the window, its first line and the line of its point.  `seen` holds
+both views as they were last aligned.
+-/
+
+structure View where
+  window : Nat
+  top : Nat
+  line : Nat
+deriving DecidableEq, Repr
+
+inductive Side where
+  | source
+  | blame
+deriving DecidableEq, Repr
+
+def leader (seen : Option (View × View)) (source blame : View)
+    (selected : Side) : Option Side :=
+  match seen with
+  | none => some .source
+  | some (s, b) =>
+      if b.window ≠ blame.window then some .source
+      else if b ≠ blame ∧ selected = .blame then some .blame
+      else if s ≠ source then some .source
+      else if b ≠ blame then some .blame
+      else none
+
+/-- **Aligned windows stay as they are**, so following cannot feed itself. -/
+theorem leader_settles (source blame : View) (selected : Side) :
+    leader (some (source, blame)) source blame selected = none := by
+  simp [leader]
+
+/-- **Moving in the GBlame window moves the source**, selected or not. -/
+theorem leader_blame_moved (s b blame : View) (selected : Side)
+    (same : b.window = blame.window) (moved : b ≠ blame) :
+    leader (some (s, b)) s blame selected = some .blame := by
+  cases selected <;> simp [leader, same, moved]
+
+/-- **Moving in the source moves the GBlame window.** -/
+theorem leader_source_moved (s b source : View) (selected : Side)
+    (moved : s ≠ source) :
+    leader (some (s, b)) source b selected = some .source := by
+  simp [leader, moved]
+
+/-- A GBlame window not aligned yet never moves the source. -/
+theorem leader_new_window (s b source blame : View) (selected : Side)
+    (new : b.window ≠ blame.window) :
+    leader (some (s, b)) source blame selected = some .source := by
+  simp [leader, new]
+
+/-!
+## `tuned-gblame--header-p`: the two windows have as many header rows
+-/
+
+/-- A window's `header-line-format` parameter. -/
+inductive Parameter where
+  | unset
+  | hidden
+  | given
+deriving DecidableEq, Repr
+
+/-- `own` says the buffer has a header line of its own. -/
+def hasHeader (p : Parameter) (own : Bool) : Bool :=
+  match p with
+  | .hidden => false
+  | .given => true
+  | .unset => own
+
+/-- The parameter `tuned-gblame--level` gives the GBlame window. -/
+def mirror (shown : Bool) : Parameter := if shown then .given else .hidden
+
+/-- **The GBlame window has a header line exactly when the source has one.** -/
+theorem header_level (p : Parameter) (own blameOwn : Bool) :
+    hasHeader (mirror (hasHeader p own)) blameOwn = hasHeader p own := by
+  cases p <;> cases own <;> simp [hasHeader, mirror]
+
+/-!
+## `tuned-gblame--level-rows`: line by line, both windows are as far down
+
+`heights` are the pixel heights of the source's lines, 0 for a hidden one.
+The GBlame window hides the hidden ones and starts each of the others with a
+blank of that height, which raises a row but cannot make it lower than the
+`natural` height of the blame's text.
+-/
+
+def blameRow (natural height : Nat) : Nat :=
+  if height = 0 then 0 else max height natural
+
+/-- Where line `n` starts below the top of the window. -/
+def offset (heights : List Nat) (n : Nat) : Nat := (heights.take n).sum
+
+/-- **Every line starts as far down in both windows**, folded, wrapped or
+tall, provided no shown line is lower than the blame's own text. -/
+theorem rows_level (natural : Nat) (heights : List Nat)
+    (enough : ∀ h ∈ heights, h = 0 ∨ natural ≤ h) (n : Nat) :
+    offset (heights.map (blameRow natural)) n = offset heights n := by
+  have same : heights.map (blameRow natural) = heights := by
+    induction heights with
+    | nil => rfl
+    | cons h rest ih =>
+        have here : blameRow natural h = h := by
+          unfold blameRow
+          rcases enough h (by simp) with z | le
+          · simp [z]
+          · split <;> omega
+        simp [here, ih (fun x hx => enough x (by simp [hx]))]
+  rw [same]
+
 end Tuned.Gblame
