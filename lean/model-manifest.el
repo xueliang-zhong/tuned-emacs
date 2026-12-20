@@ -1161,7 +1161,7 @@
 	 "tuned-lean-lens--past" "tuned-lean-lens--meets"
 	 "tuned-lean-lens--tactic-text" "tuned-lean-lens--text")
 	:fingerprint
-	"14642023e9ad7a53a9b17ce179a55e29e2a01cfc145e29a378923dd648bb62aa")
+	"46a24fc35996a270e53028ff90074ae549732510ac6c57019646c7cf9e6ac8ea")
  (:lisp "tuned-lean-lens--step" :lean "Tuned.LeanLens.step" :theorem
 	"Tuned.LeanLens.table_agrees" :spec
 	("Tuned.Spec.lens_table_agrees") :level "diff" :deps
@@ -1205,7 +1205,7 @@
 	("tuned-lean-lens--result" "tuned-lean-lens--block-p"
 	 "tuned-lean-lens--tactic-text")
 	:fingerprint
-	"ba7dfbc6b942999d03ca357acb583fe1b53edf416577f99adb703ed891ee8f26")
+	"dac3dff2a0ad4f71cad23f2aaa6c295572c23de04bc9524379a23f792e91ab31")
  (:lisp "tuned-lean-lens--mix" :lean "Tuned.LeanLens.mix" :theorem
 	"Tuned.LeanLens.mix_between" :spec
 	("Tuned.Spec.lens_mix_between") :level "diff" :deps
@@ -1306,7 +1306,7 @@
 	("tuned-lean-lens--statement-shown"
 	 "tuned-lean-lens--statement-text")
 	:fingerprint
-	"de403e9bb43d6720a2c12d42c4a470b065245beada0ee6369a6805ec5ffa7eab")
+	"7e561a35bb5927936d07e981ad58628754d04517238bc950a358033ab0522c78")
  (:lisp "tuned-lean-lens--suggestion" :lean
 	"Tuned.LeanLens.suggestionFor" :theorem
 	"Tuned.LeanLens.suggestion_at_start" :spec
@@ -1316,4 +1316,31 @@
 	("tuned-lean-lens--suggestion"
 	 "tuned-lean-lens--suggestion-text")
 	:fingerprint
-	"7ef3c1b1c0c8f61fec2b71f961729e3efa2c137d630f32f60e11ef9a1fcad271"))
+	"165e70debf90fc4bb3362f05b4052a92c222502c9e316bfb1396258795f7facc")
+ (:lisp "tuned-lean-lens--toggle-fold" :lean
+	"Tuned.LeanLens.toggleFold" :theorem
+	"Tuned.LeanLens.toggle_flips" :spec
+	("Tuned.Spec.lens_toggle_flips" "Tuned.Spec.lens_toggle_other"
+	 "Tuned.Spec.lens_toggle_twice")
+	:level "diff" :deps
+	("tuned-lean-lens--toggle-fold" "tuned-lean-lens-toggle")
+	:fingerprint
+	"bbcfccb71711a6110fe145df7775b1572c715cffaec99aa70d48fa829c3c0e9f")
+ (:lisp "tuned-lean-lens--toggle-all-folds" :lean
+	"Tuned.LeanLens.toggleAllFolds" :theorem
+	"Tuned.LeanLens.all_open" :spec
+	("Tuned.Spec.lens_all_open" "Tuned.Spec.lens_all_shut"
+	 "Tuned.Spec.lens_all_other")
+	:level "diff" :deps
+	("tuned-lean-lens--toggle-all-folds"
+	 "tuned-lean-lens-toggle-all")
+	:fingerprint
+	"3d51392602bb409d5f02d9c16d1700e3b2105259da789a072b592787763357c9")
+ (:lisp "tuned-lean-lens--section-at" :lean "Tuned.LeanLens.sectionAt"
+	:theorem "Tuned.LeanLens.sectionAt_contains" :spec
+	("Tuned.Spec.lens_section_at_contains"
+	 "Tuned.Spec.lens_section_at_none")
+	:level "diff" :deps
+	("tuned-lean-lens--section-at" "tuned-lean-lens--highlight")
+	:fingerprint
+	"0624f64119deda787fa4b42cbacb48c29d36f11a0fa021ce7ad8f7371e8e39c8"))

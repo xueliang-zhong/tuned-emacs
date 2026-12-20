@@ -248,6 +248,94 @@
       (should (string-match-p "Suggestion\n  exact bar" text))
       (should-not (string-match-p "simp only" text)))))
 
+(defun tuned-lean-lens-tests--hidden-text ()
+  "Return the text of the window's buffer that is hidden."
+  (with-current-buffer tuned-lean-lens--buffer
+    (let ((position (point-min)) hidden)
+      (while (< position (point-max))
+        (let ((next (next-single-char-property-change position 'invisible)))
+          (when (invisible-p position)
+            (push (buffer-substring-no-properties position next) hidden))
+          (setq position next)))
+      (apply #'concat (nreverse hidden)))))
+
+(ert-deftest tuned-lean-lens-tab-folds-a-section ()
+  "TAB hides the content of the section at point and keeps its heading; it
+stays so as the window is drawn again; S-TAB folds and opens all."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish (car runs))
+    (tuned-lean-lens-tests--at 3 4)
+    (with-current-buffer tuned-lean-lens--buffer
+      ;; On the heading of the goals before.
+      (goto-char (point-min))
+      (search-forward "Goals before")
+      (tuned-lean-lens-toggle)
+      (should (equal tuned-lean-lens--folds '(before)))
+      (should (string-match-p "⊢ P" (tuned-lean-lens-tests--hidden-text)))
+      (should-not (string-match-p "Goals before"
+                                  (tuned-lean-lens-tests--hidden-text)))
+      ;; Point is on the heading, and TAB again opens it.
+      (should (looking-at-p "Goals before"))
+      (tuned-lean-lens-toggle)
+      (should-not tuned-lean-lens--folds)
+      (should (equal (tuned-lean-lens-tests--hidden-text) ""))
+      (tuned-lean-lens-toggle)
+      (should (equal tuned-lean-lens--folds '(before))))
+    ;; Another tactic is drawn: the fold is still there.
+    (tuned-lean-lens-tests--at 4 4)
+    (with-current-buffer tuned-lean-lens--buffer
+      (should (equal tuned-lean-lens--folds '(before)))
+      ;; What is hidden now is the goals before the tactic of line 4.
+      (should (string-match-p "h : A\n  ⊢ P" (tuned-lean-lens-tests--hidden-text)))
+      ;; One is folded: S-TAB opens all; again, it folds all.
+      (tuned-lean-lens-toggle-all)
+      (should-not tuned-lean-lens--folds)
+      (should (equal (tuned-lean-lens-tests--hidden-text) ""))
+      (tuned-lean-lens-toggle-all)
+      (should (equal (sort (copy-sequence tuned-lean-lens--folds) #'string<)
+                     '(after before)))
+      (tuned-lean-lens-toggle-all)
+      (should-not tuned-lean-lens--folds)
+      ;; The words on top are no section.
+      (goto-char (point-min))
+      (should-error (tuned-lean-lens-toggle) :type 'user-error))))
+
+(ert-deftest tuned-lean-lens-section-at-point-is-brighter ()
+  "The whole section the cursor is in is drawn in its brighter face."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish (car runs))
+    (tuned-lean-lens-tests--at 3 4)
+    (with-current-buffer tuned-lean-lens--buffer
+      (let ((faces (lambda (text)
+                     (goto-char (point-min))
+                     (search-forward text)
+                     (let (found)
+                       (dolist (overlay (overlays-at (1- (point))))
+                         (when (overlay-get overlay 'face)
+                           (push (overlay-get overlay 'face) found)))
+                       found))))
+        ;; Nothing yet: point is on the line at the top, no section.
+        (goto-char (point-min))
+        (tuned-lean-lens--highlight)
+        (should-not (funcall faces "Goals before"))
+        ;; In the goals before, they and their heading are brighter.
+        (goto-char (point-min))
+        (search-forward "⊢ P")
+        (tuned-lean-lens--highlight)
+        (should (memq 'tuned-lean-lens-before-current
+                      (funcall faces "Goals before")))
+        (should (memq 'tuned-lean-lens-before-current (funcall faces "⊢ P")))
+        ;; Not the goals after.
+        (should-not (memq 'tuned-lean-lens-before-current
+                          (funcall faces "Goals after")))
+        ;; A new line in the section after has its own brighter face.
+        (goto-char (point-min))
+        (search-forward "h : A")
+        (tuned-lean-lens--highlight)
+        (should (memq 'tuned-lean-lens-new-current (funcall faces "h : A")))))))
+
 (ert-deftest tuned-lean-lens-colors-as-the-source ()
   "Goals are colored as Lean, a new line marked beneath the colors, and long
 lines wrap."

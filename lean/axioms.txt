@@ -362,3 +362,11 @@ Tuned.Spec.lens_statement_only_when_nothing_else
 Tuned.Spec.lens_statement_when_nothing_else
 Tuned.Spec.lens_suggestion_at_start
 Tuned.Spec.lens_no_suggestion_elsewhere
+Tuned.Spec.lens_toggle_flips
+Tuned.Spec.lens_toggle_other
+Tuned.Spec.lens_toggle_twice
+Tuned.Spec.lens_all_open
+Tuned.Spec.lens_all_shut
+Tuned.Spec.lens_all_other
+Tuned.Spec.lens_section_at_contains
+Tuned.Spec.lens_section_at_none

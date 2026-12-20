@@ -53,6 +53,12 @@ choice of what to show, and when the table still speaks about the text.
   from text Lean has read.
 * S3 A suggestion of Lean, `simp only [...]` and its like, goes with the
   tactic it begins at and with no other.
+* F1 TAB on a section folds it or unfolds it, and no other section changes;
+  pressed twice it changes nothing.
+* F2 S-TAB unfolds all if any is folded, else folds all; sections it does not
+  list are left as they are.
+* C2 The section drawn brighter is the one the cursor is in, and there is none
+  where the cursor is in no section.
 * G1 A goal line is marked new exactly when the goals before lack it.
 -/
 
@@ -929,6 +935,87 @@ theorem suggestion_at_start (t : Span) (ss : List (Pos × List Char))
 theorem no_suggestion_elsewhere (t : Span) (ss : List (Pos × List Char))
     (h : ∀ s ∈ ss, s.1 ≠ t.start) : suggestionFor t ss = none := by
   simp only [suggestionFor, Option.map_eq_none_iff]
+  apply List.find?_eq_none.mpr
+  intro s hs
+  simpa using h s hs
+
+/-! ## Folding the sections
+
+The window is drawn again at every move of the cursor, so what is folded is
+kept apart from the text, by the kind of the section, and put on again. -/
+
+abbrev Kind := Nat
+
+/-- The kinds folded. -/
+abbrev Folds := List Kind
+
+def folded (c : Folds) (k : Kind) : Bool := c.contains k
+
+def toggleFold (c : Folds) (k : Kind) : Folds :=
+  if c.contains k then c.filter (· != k) else k :: c
+
+/-- F1. -/
+theorem toggle_flips (c : Folds) (k : Kind) :
+    folded (toggleFold c k) k = !folded c k := by
+  by_cases h : k ∈ c <;> simp [folded, toggleFold, h]
+
+/-- F1. -/
+theorem toggle_other (c : Folds) (k j : Kind) (h : j ≠ k) :
+    folded (toggleFold c k) j = folded c j := by
+  by_cases hc : k ∈ c <;> simp [folded, toggleFold, hc, h]
+
+/-- F1. -/
+theorem toggle_twice (c : Folds) (k j : Kind) :
+    folded (toggleFold (toggleFold c k) k) j = folded c j := by
+  by_cases h : j = k
+  · subst h; simp [toggle_flips]
+  · rw [toggle_other _ _ _ h, toggle_other _ _ _ h]
+
+/-- Any of the `present` kinds is folded: unfold them all, else fold them all. -/
+def toggleAllFolds (c : Folds) (present : List Kind) : Folds :=
+  if present.any c.contains then c.filter (fun k => !present.contains k)
+  else present ++ c
+
+/-- F2: with one folded, all come open. -/
+theorem all_open (c : Folds) (present : List Kind) (h : present.any c.contains = true)
+    (k : Kind) (hk : k ∈ present) : folded (toggleAllFolds c present) k = false := by
+  simp [toggleAllFolds, h, folded, hk]
+
+/-- F2: with none folded, all fold. -/
+theorem all_shut (c : Folds) (present : List Kind) (h : present.any c.contains = false)
+    (k : Kind) (hk : k ∈ present) : folded (toggleAllFolds c present) k = true := by
+  simp [toggleAllFolds, h, folded, hk]
+
+/-- F2: the sections it does not list stay as they are. -/
+theorem all_other (c : Folds) (present : List Kind) (k : Kind) (hk : k ∉ present) :
+    folded (toggleAllFolds c present) k = folded c k := by
+  by_cases h : present.any c.contains = true <;> simp [toggleAllFolds, h, folded, hk]
+
+/-! ## The section at the cursor
+
+Sections are the runs of the window's text that belong to one kind, each from
+`start` up to `stop`, as the folding finds them. -/
+
+structure Sec where
+  start : Nat
+  stop : Nat
+  kind : Kind
+
+def sectionAt (ss : List Sec) (p : Nat) : Option Sec :=
+  ss.find? (fun s => decide (s.start ≤ p ∧ p < s.stop))
+
+/-- C2. -/
+theorem sectionAt_contains (ss : List Sec) (p : Nat) (s : Sec)
+    (h : sectionAt ss p = some s) : s ∈ ss ∧ s.start ≤ p ∧ p < s.stop := by
+  have := List.find?_some h
+  have hm := List.mem_of_find?_eq_some h
+  simp only [decide_eq_true_eq] at this
+  exact ⟨hm, this.1, this.2⟩
+
+/-- C2: and none where the cursor is in no section. -/
+theorem sectionAt_none (ss : List Sec) (p : Nat)
+    (h : ∀ s ∈ ss, ¬(s.start ≤ p ∧ p < s.stop)) : sectionAt ss p = none := by
+  unfold sectionAt
   apply List.find?_eq_none.mpr
   intro s hs
   simpa using h s hs

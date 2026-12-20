@@ -1687,6 +1687,38 @@ def renderLensSuggest (line : String) : String :=
     | none => "-"
   | _ => "?"
 
+/-- Ops `t<kind>` and `a<kind,kind,...>`; after each, which of the kinds 1 to
+4 are folded. -/
+def renderLensFold (line : String) : String :=
+  let ops := (line.splitOn " ").filterMap fun w =>
+    if w.startsWith "t" then (w.drop 1).toString.toNat?.map (Sum.inl ·)
+    else if w.startsWith "a" then
+      some (Sum.inr (((w.drop 1).toString.splitOn ",").filterMap (·.toNat?)))
+    else none
+  let step (acc : Tuned.LeanLens.Folds × List String) op :=
+    let c := match op with
+      | Sum.inl k => Tuned.LeanLens.toggleFold acc.1 k
+      | Sum.inr present => Tuned.LeanLens.toggleAllFolds acc.1 present
+    (c, "".intercalate ([1, 2, 3, 4].map fun k =>
+      if Tuned.LeanLens.folded c k then "1" else "0") :: acc.2)
+  "=" ++ "/".intercalate (ops.foldl step ([], [])).2.reverse
+
+/-- `POSITION;START STOP KIND;...` -/
+def renderLensSection (line : String) : String :=
+  match line.splitOn ";" with
+  | p :: rest =>
+    let ss : List Tuned.LeanLens.Sec := rest.filterMap fun r =>
+      match lensNums r with
+      | [a, b, k] => some ⟨a, b, k⟩
+      | _ => none
+    match p.toNat? with
+    | some p =>
+      match Tuned.LeanLens.sectionAt ss p with
+      | some s => s!"{s.start} {s.stop} {s.kind}"
+      | none => "-"
+    | none => "?"
+  | _ => "?"
+
 def renderLensMix (line : String) : String :=
   match lensNums line with
   | [bg, tint, p] => toString (Tuned.LeanLens.mix bg tint p)
@@ -1833,6 +1865,9 @@ def main (args : List String) : IO Unit := do
   | "lensstatement" =>
       runLines text fun line => IO.println (renderLensStatement line)
   | "lenssuggest" => runLines text fun line => IO.println (renderLensSuggest line)
+  | "lensfold" => runLines text fun line => IO.println (renderLensFold line)
+  | "lenssection" =>
+      runLines text fun line => IO.println (renderLensSection line)
   | "lensmix" => runLines text fun line => IO.println (renderLensMix line)
   | "lensfresh" => runLines text fun line => IO.println (renderLensFresh line)
   | "lensstep" => runLines text fun line => IO.println (renderLensStep line)

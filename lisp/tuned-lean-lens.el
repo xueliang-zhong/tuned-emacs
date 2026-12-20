@@ -52,6 +52,22 @@ Its background follows the theme, see `tuned-lean-lens-tints'."
 Its background follows the theme, see `tuned-lean-lens-tints'."
   :group 'tuned-lean)
 
+(defface tuned-lean-lens-current '((t :extend t))
+  "The section the cursor is in, where it has no color of its own."
+  :group 'tuned-lean)
+
+(defface tuned-lean-lens-before-current '((t :extend t))
+  "The section of the goals before, drawn brighter while the cursor is in it."
+  :group 'tuned-lean)
+
+(defface tuned-lean-lens-after-current '((t :extend t))
+  "The section of the goals after, drawn brighter while the cursor is in it."
+  :group 'tuned-lean)
+
+(defface tuned-lean-lens-new-current '((t :extend t))
+  "A new goal line, drawn brighter while the cursor is in its section."
+  :group 'tuned-lean)
+
 (defface tuned-lean-lens-line '((t :extend t))
   "The source line the window speaks about, on top of it.
 Its background follows the theme, see `tuned-lean-lens-tints'."
@@ -71,6 +87,10 @@ Its background follows the theme, see `tuned-lean-lens-tints'."
   '((tuned-lean-lens-before "#9d7cd8" 9)
     (tuned-lean-lens-after "#2ac3a0" 8)
     (tuned-lean-lens-new "#73d060" 17)
+    (tuned-lean-lens-current "#a9b1d6" 10)
+    (tuned-lean-lens-before-current "#9d7cd8" 17)
+    (tuned-lean-lens-after-current "#2ac3a0" 16)
+    (tuned-lean-lens-new-current "#73d060" 32)
     (tuned-lean-lens-line "#2ac3a0" 8)
     (tuned-lean-lens-tactic "#2ac3a0" 26))
   "For each face of the window: its hue and how much of it, in percent.
@@ -535,10 +555,19 @@ of its span."
                  text))
              lines ""))
 
-(defun tuned-lean-lens--section (face text)
-  "Return TEXT on the background of FACE, to the edge of the window."
+(defun tuned-lean-lens--kind (kind text)
+  "Return TEXT as a section of KIND, which TAB folds."
+  (let ((text (copy-sequence text)))
+    (put-text-property 0 (length text) 'tuned-lean-lens-section kind text)
+    text))
+
+(defun tuned-lean-lens--section (face text &optional kind)
+  "Return TEXT on the background of FACE, to the edge of the window.
+With KIND, the text is a section of that kind, which TAB folds."
   (let ((text (copy-sequence text))
         (at 0))
+    (when kind
+      (put-text-property 0 (length text) 'tuned-lean-lens-section kind text))
     ;; Under the faces already there.
     (add-face-text-property 0 (length text) face t text)
     ;; A wrapped line keeps the background in its indentation too.
@@ -639,7 +668,8 @@ its signature."
        (concat (tuned-lean-lens--title
                 (format "%s (line %d)" (if (nth 5 decl) "To prove" "Signature")
                         line))
-               (tuned-lean-lens--block (tuned-lean-lens--colored lines)))))))
+               (tuned-lean-lens--block (tuned-lean-lens--colored lines)))
+       'statement))))
 
 (defun tuned-lean-lens--suggestion-text (tactic suggestions)
   "Return the section of what Lean suggests for TACTIC, nil for nothing."
@@ -653,7 +683,8 @@ its signature."
                    "Simp used"
                  "Suggestion"))
               (tuned-lean-lens--block
-               (tuned-lean-lens--colored (split-string text "\n" t))))))))
+               (tuned-lean-lens--colored (split-string text "\n" t))))
+      'suggestion))))
 
 (defun tuned-lean-lens--errors-text (errors)
   "Return the section of ERRORS."
@@ -671,7 +702,9 @@ its signature."
   (if (not macro)
       ""
     (let ((steps (nthcdr 5 macro)))
-      (concat
+      (tuned-lean-lens--kind
+       'expansion
+       (concat
        (tuned-lean-lens--title "Expansion")
        (tuned-lean-lens--block
         (tuned-lean-lens--colored (split-string (nth 4 macro) "\n" t)))
@@ -681,7 +714,7 @@ its signature."
                       (concat "→ " (car lines) "\n"
                               (tuned-lean-lens--block (cdr lines)))))
                   steps "")
-       "\n"))))
+       "\n")))))
 
 (defun tuned-lean-lens--tactic-text (picked dirty errors tactics)
   "Return the section of the tactic PICKED of TACTICS, given DIRTY and ERRORS."
@@ -707,7 +740,8 @@ its signature."
         (tuned-lean-lens--section
          'tuned-lean-lens-after
          (concat (tuned-lean-lens--title (concat "Goals " label))
-                 (tuned-lean-lens--block (tuned-lean-lens--colored new)))))
+                 (tuned-lean-lens--block (tuned-lean-lens--colored new)))
+         'after))
        (t
         (concat
          (tuned-lean-lens--section
@@ -718,7 +752,8 @@ its signature."
                         "To prove"
                       "Goals before")
                     (and label (format " (%s)" label))))
-           (tuned-lean-lens--block (tuned-lean-lens--colored old))))
+           (tuned-lean-lens--block (tuned-lean-lens--colored old)))
+          'before)
          (if (and (eq state 'goals) (eq result 'hidden)) "" "\n")
          (pcase state
            ('stale (tuned-lean-lens--note
@@ -732,7 +767,8 @@ its signature."
                     (concat (tuned-lean-lens--title "Goals after")
                             (tuned-lean-lens--block
                              (tuned-lean-lens--colored new)
-                             (tuned-lean-lens--fresh old new))))))))))))))
+                             (tuned-lean-lens--fresh old new)))
+                    'after)))))))))))
 
 (defun tuned-lean-lens--text (table dirty place blank floor &optional source)
   "Return what the window says of TABLE at PLACE.
@@ -829,22 +865,45 @@ See `tuned-lean-lens--step'.")
   :doc "Keys of the window."
   "q" #'tuned-lean-lens-close
   "<escape>" #'tuned-lean-lens-close
-  "<f8>" #'tuned-lean-lens-close)
+  "<f8>" #'tuned-lean-lens-close
+  "TAB" #'tuned-lean-lens-toggle
+  "<tab>" #'tuned-lean-lens-toggle
+  "<backtab>" #'tuned-lean-lens-toggle-all)
+
+(defvar-local tuned-lean-lens--folds nil
+  "The kinds of section that are folded, in the window's buffer.
+They are kept apart from the text, which is drawn again at every move of the
+cursor in the source.")
+
+(defvar-local tuned-lean-lens--fold-overlays nil
+  "The overlays that hide the folded sections and mark their headings.")
+
+(defvar-local tuned-lean-lens--highlights nil
+  "The overlays that draw the section of the cursor brighter.")
+
+(defvar-local tuned-lean-lens--highlighted nil
+  "What `tuned-lean-lens--highlights' cover: (START STOP TICK), or nil.")
 
 (define-derived-mode tuned-lean-lens-mode special-mode "Lean-Lens"
-  "Mode of the window that shows what Lean sees."
+  "Mode of the window that shows what Lean sees.
+TAB folds or unfolds the section at point, S-TAB every section."
   :group 'tuned-lean
   (setq-local truncate-lines nil
               truncate-partial-width-windows nil
-              word-wrap t))
+              word-wrap t)
+  (add-hook 'post-command-hook #'tuned-lean-lens--highlight nil t))
 
 (tuned-help-bind tuned-lean-lens-mode-map)
 
 (with-eval-after-load 'evil
   (evil-set-initial-state 'tuned-lean-lens-mode 'motion)
+  ;; Evil's motion state would otherwise take TAB first.
   (evil-define-key* 'motion tuned-lean-lens-mode-map
     "q" #'tuned-lean-lens-close
-    (kbd "<escape>") #'tuned-lean-lens-close))
+    (kbd "<escape>") #'tuned-lean-lens-close
+    (kbd "TAB") #'tuned-lean-lens-toggle
+    (kbd "<tab>") #'tuned-lean-lens-toggle
+    (kbd "<backtab>") #'tuned-lean-lens-toggle-all))
 
 (defun tuned-lean-lens--window ()
   "Return the window that is open, or nil."
@@ -938,6 +997,9 @@ first change being at the place DIRTY."
         (erase-buffer)
         (insert text))
       (goto-char (point-min))
+      (tuned-lean-lens--apply-folds)
+      (setq tuned-lean-lens--highlighted nil)
+      (tuned-lean-lens--highlight)
       (dolist (window (get-buffer-window-list nil nil t))
         (set-window-start window (point-min))
         (set-window-point window (point-min))))))
@@ -985,6 +1047,130 @@ first change being at the place DIRTY."
   (when tuned-lean-lens--state
     (tuned-lean-lens--dispatch
      (list 'edit (1- (save-restriction (widen) beg))))))
+
+;; ============================================================
+;; Folding and the section at point
+;; ============================================================
+
+;; Like the Git status, TAB folds the section at point and S-TAB all of them,
+;; and the section the cursor is in is drawn brighter.  A section is a run of
+;; text with the property `tuned-lean-lens-section', its kind.  What is
+;; folded is kept by kind, and so stays folded as the window is drawn again.
+;; lean/Tuned/LeanLens.lean models the folds and the section at a place.
+
+(defun tuned-lean-lens--toggle-fold (folds kind)
+  "Return FOLDS with KIND folded if it was open, open if it was folded.
+Modelled by `Tuned.LeanLens.toggleFold'."
+  (if (memq kind folds) (remq kind folds) (cons kind folds)))
+
+(defun tuned-lean-lens--toggle-all-folds (folds present)
+  "Return FOLDS with every kind of PRESENT open if any is folded, else folded.
+Modelled by `Tuned.LeanLens.toggleAllFolds'."
+  (if (seq-some (lambda (kind) (memq kind folds)) present)
+      (seq-remove (lambda (kind) (memq kind present)) folds)
+    (append present folds)))
+
+(defun tuned-lean-lens--section-at (sections position)
+  "Return the first of SECTIONS, (START STOP KIND), that holds POSITION.
+Modelled by `Tuned.LeanLens.sectionAt'."
+  (seq-find (lambda (section)
+              (and (<= (nth 0 section) position) (< position (nth 1 section))))
+            sections))
+
+(defun tuned-lean-lens--sections ()
+  "Return the sections of this buffer, each (START STOP KIND), in order."
+  (let ((position (point-min))
+        sections)
+    (while (< position (point-max))
+      (let ((next (next-single-property-change
+                   position 'tuned-lean-lens-section nil (point-max)))
+            (kind (get-text-property position 'tuned-lean-lens-section)))
+        (when kind (push (list position next kind) sections))
+        (setq position next)))
+    (nreverse sections)))
+
+(defun tuned-lean-lens--apply-folds ()
+  "Hide the content of the sections that are folded; mark their headings."
+  (mapc #'delete-overlay tuned-lean-lens--fold-overlays)
+  (setq tuned-lean-lens--fold-overlays nil)
+  (dolist (section (tuned-lean-lens--sections))
+    (when (memq (nth 2 section) tuned-lean-lens--folds)
+      (save-excursion
+        (goto-char (nth 0 section))
+        (let ((heading-end (line-end-position)))
+          (when (< (1+ heading-end) (nth 1 section))
+            (let ((hidden (make-overlay (1+ heading-end) (nth 1 section)))
+                  (mark (make-overlay heading-end heading-end)))
+              (overlay-put hidden 'invisible t)
+              (overlay-put mark 'after-string
+                           (propertize " ..." 'face 'shadow))
+              (push hidden tuned-lean-lens--fold-overlays)
+              (push mark tuned-lean-lens--fold-overlays))))))))
+
+(defun tuned-lean-lens-toggle ()
+  "Fold or unfold the section at point."
+  (interactive)
+  (let ((section (tuned-lean-lens--section-at (tuned-lean-lens--sections)
+                                              (point))))
+    (unless section
+      (user-error "Nothing to fold here"))
+    (setq tuned-lean-lens--folds
+          (tuned-lean-lens--toggle-fold tuned-lean-lens--folds (nth 2 section)))
+    (tuned-lean-lens--apply-folds)
+    (setq tuned-lean-lens--highlighted nil)
+    ;; A folded section leaves point on its heading.
+    (when (memq (nth 2 section) tuned-lean-lens--folds)
+      (goto-char (nth 0 section)))
+    (tuned-lean-lens--highlight)))
+
+(defun tuned-lean-lens-toggle-all ()
+  "Fold every section, or unfold them all when any is folded."
+  (interactive)
+  (let ((kinds (delete-dups (mapcar (lambda (section) (nth 2 section))
+                                    (tuned-lean-lens--sections)))))
+    (unless kinds
+      (user-error "Nothing to fold here"))
+    (setq tuned-lean-lens--folds
+          (tuned-lean-lens--toggle-all-folds tuned-lean-lens--folds kinds))
+    (tuned-lean-lens--apply-folds)
+    (setq tuned-lean-lens--highlighted nil)
+    (when (invisible-p (point))
+      (goto-char (point-min)))
+    (tuned-lean-lens--highlight)))
+
+(defun tuned-lean-lens--highlight-face (kind face)
+  "Return the brighter face for text of FACE in a section of KIND."
+  (let ((faces (ensure-list face)))
+    (cond ((memq 'tuned-lean-lens-new faces) 'tuned-lean-lens-new-current)
+          ((memq kind '(before statement)) 'tuned-lean-lens-before-current)
+          ((memq kind '(after suggestion)) 'tuned-lean-lens-after-current)
+          (t 'tuned-lean-lens-current))))
+
+(defun tuned-lean-lens--highlight ()
+  "Draw the section at point brighter, if it is not so already."
+  (let* ((section (tuned-lean-lens--section-at (tuned-lean-lens--sections)
+                                               (point)))
+         (state (and section (list (nth 0 section) (nth 1 section)
+                                   (buffer-chars-modified-tick)))))
+    (unless (equal state tuned-lean-lens--highlighted)
+      (mapc #'delete-overlay tuned-lean-lens--highlights)
+      (setq tuned-lean-lens--highlights nil
+            tuned-lean-lens--highlighted state)
+      (when section
+        (let ((position (nth 0 section)))
+          (while (< position (nth 1 section))
+            (let* ((next (min (nth 1 section)
+                              (next-single-property-change
+                               position 'face nil (nth 1 section))))
+                   (overlay (make-overlay position next)))
+              (overlay-put overlay 'face
+                           (tuned-lean-lens--highlight-face
+                            (nth 2 section)
+                            (get-text-property position 'face)))
+              ;; Under the region and isearch, as in the Git status.
+              (overlay-put overlay 'priority -50)
+              (push overlay tuned-lean-lens--highlights)
+              (setq position next))))))))
 
 ;; ============================================================
 ;; The Lean run
