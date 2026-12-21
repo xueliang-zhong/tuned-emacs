@@ -958,28 +958,32 @@ back to `git push', whose error message carries git's own hint."
                          (format "Pushing to %s" tuned-git-status--head-upstream)
                        "Pushing")))))
 
+(defun tuned-git-status--read-remote (prompt)
+  "Read the name of one of this repository's remotes with PROMPT."
+  (completing-read prompt
+                   (or (tuned-git-status--remotes)
+                       (user-error "No Git remotes"))
+                   nil t))
+
 (defun tuned-git-status-push-elsewhere ()
   "Push the current branch to a remote and branch chosen now.
 This is `e' in the push menu, Magit's plain `Push elsewhere'."
   (interactive)
   (let* ((branch (tuned-git-status--push-branch))
-         (remotes (tuned-git-status--remotes)))
-    (unless remotes
-      (user-error "No Git remotes"))
-    (let* ((remote (completing-read (format "Push %s to remote: " branch)
-                                    remotes nil t))
-           (target (read-string (format "Remote branch (default %s): " branch)
-                                nil nil branch)))
-      (when (string-empty-p target)
-        (user-error "No remote branch to push to"))
-      (tuned-git-status--enqueue
-       (list :root default-directory
-             :attempts (list
-                        (list "push" remote
-                              (format "refs/heads/%s:refs/heads/%s"
-                                      branch target)))
-             :action (format "Pushed %s to %s/%s" branch remote target)
-             :progress (format "Pushing to %s/%s" remote target))))))
+         (remote (tuned-git-status--read-remote
+                  (format "Push %s to remote: " branch)))
+         (target (read-string (format "Remote branch (default %s): " branch)
+                              nil nil branch)))
+    (when (string-empty-p target)
+      (user-error "No remote branch to push to"))
+    (tuned-git-status--enqueue
+     (list :root default-directory
+           :attempts (list
+                      (list "push" remote
+                            (format "refs/heads/%s:refs/heads/%s"
+                                    branch target)))
+           :action (format "Pushed %s to %s/%s" branch remote target)
+           :progress (format "Pushing to %s/%s" remote target)))))
 
 (defun tuned-git-status-fetch ()
   "Fetch from the upstream's remote, or from the default remote.
@@ -1048,17 +1052,14 @@ This is `u' in the pull menu."
 This is `e' in the pull menu."
   (interactive)
   (let* ((branch (tuned-git-status--push-branch))
-         (remotes (tuned-git-status--remotes)))
-    (unless remotes
-      (user-error "No Git remotes"))
-    (let* ((remote (completing-read (format "Pull into %s from remote: " branch)
-                                    remotes nil t))
-           (source (completing-read
-                    (format "Branch of %s: " remote)
-                    (tuned-git-status--remote-branches remote))))
-      (when (string-empty-p source)
-        (user-error "No remote branch to pull from"))
-      (tuned-git-status--pull remote source))))
+         (remote (tuned-git-status--read-remote
+                  (format "Pull into %s from remote: " branch)))
+         (source (completing-read
+                  (format "Branch of %s: " remote)
+                  (tuned-git-status--remote-branches remote))))
+    (when (string-empty-p source)
+      (user-error "No remote branch to pull from"))
+    (tuned-git-status--pull remote source)))
 
 ;;;###autoload
 (defun tuned-git-status-cancel (&optional all)
