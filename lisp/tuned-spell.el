@@ -52,9 +52,6 @@ The variable `ispell-program-name' is tried first when it is set."
   :type '(repeat string)
   :group 'tuned-spell)
 
-(defvar tuned-spell--history nil
-  "Input history for `tuned-spell' commands.")
-
 ;;; Program
 
 (defun tuned-spell--program ()

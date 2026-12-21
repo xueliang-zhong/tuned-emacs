@@ -239,11 +239,6 @@ See `tuned-spinner-style'."
 Dots when the font draws them, `..', `*.', `.*' otherwise.  Every frame
 is exactly two cells wide, so text beside it never moves.")
 
-(defvar tuned-spinner-two-dot-interval 0.15
-  "Seconds per frame of a two-dot loader.
-Three frames of two dots need a longer frame than the four-frame dot wave
-of `tuned-spinner-interval' to read as steady motion.")
-
 (defvar tuned-spinner-one-dot-frames
   (if (seq-every-p #'tuned-spinner--glyph-safe-p "·•●")
       '("·" "•" "●" "•")
