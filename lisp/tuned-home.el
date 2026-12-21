@@ -533,37 +533,26 @@ link and \\[revert-buffer] redraws."
 (tuned-home--define-open-recent 8)
 (tuned-home--define-open-recent 9)
 
-(defun tuned-home--bind-actions ()
-  "Bind the action keys, in Emacs and in Evil's normal and motion states."
-  (dolist (action (tuned-home--quick-actions))
-    (let ((key (kbd (nth 0 action)))
-          (command (nth 2 action)))
-      (local-set-key key command)
-      (when (fboundp 'evil-local-set-key)
-        (dolist (state '(normal motion))
-          (evil-local-set-key state key command))))))
+(defun tuned-home--bind-key (key command)
+  "Bind KEY to COMMAND in this buffer, in Emacs and in Evil.
+Evil's normal and motion states would otherwise take the key first."
+  (let ((key (kbd key)))
+    (local-set-key key command)
+    (when (fboundp 'evil-local-set-key)
+      (dolist (state '(normal motion))
+        (evil-local-set-key state key command)))))
 
-(defun tuned-home--bind-start-actions ()
-  "Bind the keys of the \"To start\" links, in Emacs and in Evil.
-They are bound in Evil's normal and motion states too.  The side-panel keys
-are text only, not bound here."
-  (dolist (action tuned-home--start-actions)
-    (let ((key (kbd (nth 0 action)))
-          (command (nth 2 action)))
-      (local-set-key key command)
-      (when (fboundp 'evil-local-set-key)
-        (dolist (state '(normal motion))
-          (evil-local-set-key state key command))))))
+(defun tuned-home--bind-actions (actions)
+  "Bind the keys of ACTIONS, whose elements are (KEY LABEL COMMAND ...)."
+  (dolist (action actions)
+    (tuned-home--bind-key (nth 0 action) (nth 2 action))))
 
 (defun tuned-home--bind-digits ()
-  "Bind 1 to 9 in this buffer, in Emacs and in Evil's normal and motion states."
+  "Bind 1 to 9 in this buffer to the recent files, and TAB to the links."
   (dotimes (n 9)
-    (let ((key (number-to-string (1+ n)))
-          (command (intern (format "tuned-home-open-recent-%d" (1+ n)))))
-      (local-set-key (kbd key) command)
-      (when (fboundp 'evil-local-set-key)
-        (dolist (state '(normal motion))
-          (evil-local-set-key state (kbd key) command)))))
+    (tuned-home--bind-key (number-to-string (1+ n))
+                          (intern (format "tuned-home-open-recent-%d" (1+ n)))))
+  ;; Emacs's own map has these two already.
   (when (fboundp 'evil-local-set-key)
     (dolist (state '(normal motion))
       (evil-local-set-key state (kbd "TAB") #'forward-button)
@@ -594,8 +583,8 @@ are text only, not bound here."
       (switch-to-buffer buffer)
       (tuned-home--draw)
       (tuned-home--bind-digits)
-      (tuned-home--bind-start-actions)
-      (tuned-home--bind-actions))
+      (tuned-home--bind-actions tuned-home--start-actions)
+      (tuned-home--bind-actions (tuned-home--quick-actions)))
     buffer))
 
 ;; The home screen lists recent files, so recentf must be on before it draws.
