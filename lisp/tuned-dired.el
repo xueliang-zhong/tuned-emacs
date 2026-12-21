@@ -688,21 +688,12 @@ respected windows are never used."
        buffer (if allow-preview '(source preview) '(source)))
       (tuned-dired--new-window)))
 
-(defun tuned-dired--display-in (window buffer)
-  "Show BUFFER in WINDOW and remember what the window showed before.
-No other window is touched, and focus stays where it is."
-  (unless (eq (window-buffer window) buffer)
-    (display-buffer-record-window
-     (if (window-parameter window 'tuned-dired--created) 'window 'reuse)
-     window buffer)
-    (set-window-buffer window buffer))
-  window)
-
 (defun tuned-dired--open-other-window (file)
   "Visit FILE in a source window, select it and return the window."
   (let* ((buffer (find-file-noselect file))
-         (window (tuned-dired--display-in
-                  (tuned-dired--target-window buffer t) buffer)))
+         (window (tuned-windows-show
+                  (tuned-dired--target-window buffer t) buffer
+                  'tuned-dired--created)))
     (select-window window)
     window))
 
@@ -939,7 +930,8 @@ Return the window used.  Focus stays where it is, no window is deleted,
 and a preview already on screen stays in its window.  The buffer a
 borrowed window showed before is remembered, so
 `tuned-dired-preview-quit' puts it back."
-  (tuned-dired--display-in (tuned-dired--target-window buffer) buffer))
+  (tuned-windows-show (tuned-dired--target-window buffer) buffer
+                      'tuned-dired--created))
 
 (defun tuned-dired-preview--prepare (entry)
   "Show the preview buffer for ENTRY and start its loader.

@@ -378,11 +378,16 @@ goes to the panel window, which may be created with BUFFER in it."
        (cdr (assq (tuned-windows-buffer-role buffer)
                   tuned-windows-directions)))))
 
-(defun tuned-windows--show (window buffer)
-  "Show BUFFER in WINDOW, remembering what the window showed before."
+(defun tuned-windows-show (window buffer &optional created)
+  "Show BUFFER in WINDOW, remembering what the window showed before.
+CREATED is the window parameter that marks a window made for this buffer,
+`tuned-windows--created' by default.  Focus stays where it is.  Return
+WINDOW."
   (unless (eq (window-buffer window) buffer)
     (display-buffer-record-window
-     (if (window-parameter window 'tuned-windows--created) 'window 'reuse)
+     (if (window-parameter window (or created 'tuned-windows--created))
+         'window
+       'reuse)
      window buffer)
     (set-window-buffer window buffer))
   window)
@@ -395,7 +400,7 @@ ROLES is reused.  With SELECT, select the window; otherwise focus stays
 where it is."
   (let* ((buffer (get-buffer buffer))
          (window (tuned-windows-target-window buffer roles)))
-    (tuned-windows--show window buffer)
+    (tuned-windows-show window buffer)
     (when select
       (select-window window))
     window))
@@ -537,7 +542,7 @@ because that would put it in another buffer's window."
                        (tuned-windows-new-window
                         (or (cdr (assq 'direction alist))
                             (cdr (assq role tuned-windows-directions))))))))
-    (tuned-windows--show window buffer)))
+    (tuned-windows-show window buffer)))
 
 ;;;###autoload
 (define-minor-mode tuned-windows-mode
