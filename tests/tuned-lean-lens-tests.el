@@ -76,6 +76,14 @@
   (should (eq (keymap-lookup tuned-lean-lens-mode-map "<f8>")
               #'tuned-lean-lens-close)))
 
+(ert-deftest tuned-lean-lens-escape-does-not-close-the-window ()
+  "Only q and F8 close the window; ESC is too easy to press by accident."
+  (should (eq (keymap-lookup tuned-lean-lens-mode-map "q")
+              #'tuned-lean-lens-close))
+  (should (eq (keymap-lookup tuned-lean-lens-mode-map "<f8>")
+              #'tuned-lean-lens-close))
+  (should-not (keymap-lookup tuned-lean-lens-mode-map "<escape>")))
+
 (ert-deftest tuned-lean-lens-incomplete-table-is-refused ()
   (should-not (tuned-lean-lens--parse
                (string-remove-suffix "[\"end\"]\n"

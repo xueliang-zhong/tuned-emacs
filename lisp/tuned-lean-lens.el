@@ -997,7 +997,6 @@ See `tuned-lean-lens--step'.")
 (defvar-keymap tuned-lean-lens-mode-map
   :doc "Keys of the window."
   "q" #'tuned-lean-lens-close
-  "<escape>" #'tuned-lean-lens-close
   "<f8>" #'tuned-lean-lens-close
   "TAB" #'tuned-lean-lens-toggle
   "<tab>" #'tuned-lean-lens-toggle
@@ -1036,7 +1035,6 @@ shows the Lean documentation of the word at point."
   ;; Evil's motion state would otherwise take TAB first.
   (evil-define-key* 'motion tuned-lean-lens-mode-map
     "q" #'tuned-lean-lens-close
-    (kbd "<escape>") #'tuned-lean-lens-close
     (kbd "TAB") #'tuned-lean-lens-toggle
     (kbd "<tab>") #'tuned-lean-lens-toggle
     (kbd "<backtab>") #'tuned-lean-lens-toggle-all
