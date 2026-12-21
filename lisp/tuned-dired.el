@@ -301,12 +301,7 @@ whether the text came from a process or from Emacs itself."
 
 (defun tuned-dired--fail (output)
   "Report a failed `ls' in this Dired buffer, showing OUTPUT."
-  (let* ((text (string-trim output))
-         (reason (if (string-empty-p text)
-                     "unknown error"
-                   (car (split-string text "\n")))))
-    (tuned-spinner-mode-line-stop
-     (propertize (format "dired failed: %s" reason) 'face 'error))))
+  (tuned-spinner-mode-line-fail "dired" output))
 
 (defun tuned-dired--ls-command ()
   "Return the asynchronous `ls' command for this buffer."

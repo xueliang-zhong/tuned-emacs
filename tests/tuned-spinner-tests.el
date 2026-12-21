@@ -397,3 +397,12 @@ LIVE is a list of the fake processes that still run; others have exited."
         (should (= (line-number-at-pos (overlay-start overlay))
                    (1+ (/ (window-body-height) 2))))))))
 
+(ert-deftest tuned-spinner-mode-line-fail-shows-the-first-line ()
+  "A failure shows the first line of the output, or says it is unknown."
+  (with-temp-buffer
+    (tuned-spinner-mode-line-fail "git blame" "\nfatal: no such path\nmore\n")
+    (should (string-match-p "git blame failed: fatal: no such path "
+                            tuned-spinner-mode-line))
+    (tuned-spinner-mode-line-fail "dired" " \n")
+    (should (string-match-p "dired failed: unknown error"
+                            tuned-spinner-mode-line))))

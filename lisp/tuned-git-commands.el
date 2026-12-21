@@ -143,12 +143,7 @@ Keep point on the same line, so a refresh does not jump."
   "Report a failed `git blame' in this GBlame buffer, showing OUTPUT.
 The mode line keeps the error, so the message stays visible while the
 placeholders remain for alignment."
-  (let* ((text (string-trim output))
-         (reason (if (string-empty-p text)
-                     "unknown error"
-                   (car (split-string text "\n")))))
-    (tuned-spinner-mode-line-stop
-     (propertize (format "git blame failed: %s" reason) 'face 'error))))
+  (tuned-spinner-mode-line-fail "git blame" output))
 
 (defun tuned-gblame--teardown ()
   "Stop the loader and the process of this GBlame buffer."

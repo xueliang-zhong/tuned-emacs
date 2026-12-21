@@ -42,6 +42,7 @@
 ;;; Code:
 
 (require 'seq)
+(require 'subr-x)
 (require 'color)      ; color-name-to-rgb, color-rgb-to-hex (loader tinting)
 (require 'face-remap) ; face-remap-add-relative, face-remap-remove-relative
 
@@ -601,6 +602,15 @@ error, the slot shows TEXT at once instead, until the next start."
                 (plist-put tuned-spinner--slot :hide-timer
                            (run-with-timer left nil #'tuned-spinner--slot-hide
                                            buffer)))))))))
+
+(defun tuned-spinner-mode-line-fail (what output)
+  "End this buffer's mode-line loader, saying that WHAT failed.
+The reason is the first line of OUTPUT, the text of the failed command."
+  (let ((reason (car (split-string (string-trim output) "\n"))))
+    (tuned-spinner-mode-line-stop
+     (propertize (format "%s failed: %s" what
+                         (if (string-empty-p reason) "unknown error" reason))
+                 'face 'error))))
 
 (defun tuned-spinner-mode-line-busy-p (&optional buffer)
   "Return non-nil while BUFFER's mode-line loader waits, runs or lingers."
