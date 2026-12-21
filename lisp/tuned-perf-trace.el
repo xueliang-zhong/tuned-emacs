@@ -2085,7 +2085,8 @@ The tid given to each process event only selects its pid, see
            tuned-perf--tracks)))
 
 (defun tuned-perf--reset-state ()
-  "Forget a finished or failed recording, keeping the user settings."
+  "Clear what a recording keeps, before one starts and after it ended.
+The user settings stay."
   (setq tuned-perf--ring nil
         tuned-perf--capacity 0
         tuned-perf--write-index 0
@@ -2153,43 +2154,14 @@ Any failure rolls back the instrumentation already installed and then
 signals the error."
   (let ((size (max 1 (or tuned-perf-trace-ring-size 100000)))
         (seconds (or max-seconds tuned-perf-trace-max-seconds)))
+    (tuned-perf--reset-state)
     (setq tuned-perf--ring (make-vector size nil)
           tuned-perf--capacity size
-          tuned-perf--write-index 0
-          tuned-perf--count 0
           tuned-perf--t0 (tuned-perf--now)
           tuned-perf--started (format-time-string "%Y-%m-%dT%H:%M:%S")
           tuned-perf--installed nil
-          tuned-perf--inside nil
           tuned-perf--wrapped-processes nil
           tuned-perf--async-open nil
-          tuned-perf--command-start nil
-          tuned-perf--frame nil
-          tuned-perf--frame-timer nil
-          tuned-perf--last-frame-start nil
-          tuned-perf--last-key-time nil
-          tuned-perf--last-command-start nil
-          tuned-perf--last-command-end nil
-          tuned-perf--redisplay-phase nil
-          tuned-perf--frame-count 0
-          tuned-perf--jank-count 0
-          tuned-perf--frame-max 0
-          tuned-perf--last-recorded-frame-start nil
-          tuned-perf--recorded-frame-count 0
-          tuned-perf--coalesced-pending 0
-          tuned-perf--coalesced-count 0
-          tuned-perf--main-active nil
-          tuned-perf--main-spine nil
-          tuned-perf--main-commands nil
-          tuned-perf--main-recent nil
-          tuned-perf--main-empty-at nil
-          tuned-perf--main-busy 0
-          tuned-perf--main-idle 0
-          tuned-perf--main-blocks 0
-          tuned-perf--main-longest 0
-          tuned-perf--main-longest-name nil
-          tuned-perf--frame-echo nil
-          tuned-perf--echo-count 0
           tuned-perf--meta-events (tuned-perf--meta-events)
           tuned-perf--recording t)
     (condition-case error
