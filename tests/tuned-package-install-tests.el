@@ -54,11 +54,11 @@
           (with-current-buffer buffer
             (insert "one")
             (goto-char (point-max))
-            (tuned-package-install--append buffer "two")
+            (tuned-async-append buffer "two")
             (should (equal (buffer-string) "onetwo"))
             (should (= (point) (point-max)))
             (goto-char (point-min))
-            (tuned-package-install--append buffer "three")
+            (tuned-async-append buffer "three")
             (should (equal (buffer-string) "onetwothree"))
             (should (= (point) (point-min)))))
       (kill-buffer buffer))))

@@ -117,6 +117,18 @@ hiding the others.")
         (if buffer (with-current-buffer buffer (buffer-string)) ""))
     (or (and (processp proc) (process-get proc 'tuned-async-output)) "")))
 
+(defun tuned-async-append (buffer text)
+  "Append TEXT to BUFFER, a log of output, if it is alive.
+Point follows the end only when it was there already."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (let ((inhibit-read-only t)
+            (at-end (= (point) (point-max))))
+        (save-excursion
+          (goto-char (point-max))
+          (insert text))
+        (when at-end (goto-char (point-max)))))))
+
 (defun tuned-async-exit-code (proc)
   "Return PROC's exit code, 124 after a timeout, or nil while running."
   (pcase (tuned-async-status proc)

@@ -56,17 +56,6 @@ and installs whatever is left, as the blocking path would."
      :init-directory user-emacs-directory
      :form (format "%S" form))))
 
-(defun tuned-package-install--append (buffer text)
-  "Append TEXT to BUFFER, keeping the end of the buffer in view."
-  (when (buffer-live-p buffer)
-    (with-current-buffer buffer
-      (let ((inhibit-read-only t)
-            (at-end (= (point) (point-max))))
-        (save-excursion
-          (goto-char (point-max))
-          (insert text))
-        (when at-end (goto-char (point-max)))))))
-
 (defun tuned-package-install--finish (buffer name process)
   "Stop the spinner in BUFFER and report how the child of NAME ended."
   (let ((code (tuned-async-exit-code process)))
@@ -119,7 +108,7 @@ Vertico and Consult apply."
         (tuned-async-own buffer)
         (tuned-async-on-output
          (lambda (_process chunk)
-           (tuned-package-install--append buffer chunk)))
+           (tuned-async-append buffer chunk)))
         (tuned-async-on-exit
          (lambda (proc)
            (tuned-package-install--finish buffer name proc))))

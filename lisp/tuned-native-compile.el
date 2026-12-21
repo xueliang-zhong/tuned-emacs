@@ -94,15 +94,8 @@ closed stays closed until the next batch."
 (defun tuned-native-compile--append (buffer text)
   "Append the child's output TEXT to BUFFER.
 The lines the child uses for its result protocol are not shown."
-  (when (buffer-live-p buffer)
-    (let ((shown (replace-regexp-in-string "^TUNED-ASYNC-RESULT[^\n]*\n?" "" text)))
-      (with-current-buffer buffer
-        (let ((inhibit-read-only t)
-              (at-end (= (point) (point-max))))
-          (save-excursion
-            (goto-char (point-max))
-            (insert shown))
-          (when at-end (goto-char (point-max))))))))
+  (tuned-async-append
+   buffer (replace-regexp-in-string "^TUNED-ASYNC-RESULT[^\n]*\n?" "" text)))
 
 (defun tuned-native-compile--child-tail (log)
   "The last few non-empty lines of LOG, the child's output, or nil.
