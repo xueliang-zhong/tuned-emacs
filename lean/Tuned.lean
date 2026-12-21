@@ -52,6 +52,7 @@ import Tuned.TmuxSync
 import Tuned.Modeline
 import Tuned.Parity
 import Tuned.OpenWindow
+import Tuned.WindowRole
 import Tuned.PanelAdopt
 import Tuned.Quickfix
 import Tuned.Gblame

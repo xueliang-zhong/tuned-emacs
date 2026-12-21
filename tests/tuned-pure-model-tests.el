@@ -2690,6 +2690,41 @@ or a kill, which supersede the task that exited."
                 expected))))
     (tuned-pure-model--compare "term" (nreverse cases) (nreverse expected))))
 
+(ert-deftest tuned-pure-model-window-role-agrees ()
+  "Every mode with every name has the role the model gives it."
+  (tuned-pure-model--assert-source 'tuned-windows)
+  (let ((modes `(,@(mapcan (lambda (tool) (copy-sequence (nth 1 tool)))
+                           tuned-windows--tools)
+                 special-mode emacs-lisp-mode lisp-interaction-mode text-mode
+                 conf-mode fundamental-mode))
+        (names '("*Tagbar*" "*Tagbar*<2>" "*git-status: /r*" "*git-show"
+                 "*git-show: a*" "*tuned-dired-preview*" "*tuned-dired: /t*"
+                 "*eshell*<2>" "*lookup: git*" "*lookup:git*" "*Help*"
+                 "*Help*<2>" "*help*" "*Messages*" "x*Messages*"
+                 "*Tuned Jobs*" "*Tuned Jobs" "*tuned-jobs: p*"
+                 " *tuned-jobs: p*" "  *tuned-jobs: p*"
+                 "*tuned-async-compile*" "*tuned-async-compile"
+                 "*tuned-package-install*" "*quickfix \"a\"*" "quickfix"
+                 "*Tuned Emacs*" "*tuned emacs*" "a.el"))
+        cases expected)
+    (dolist (mode modes)
+      (dolist (name names)
+        (dolist (file '(nil t))
+          (with-temp-buffer
+            ;; Only the mode's name and parents matter, not its set-up.
+            (setq major-mode mode
+                  buffer-file-name (and file "/nowhere/a"))
+            (push (format "%s\t%s\t%s"
+                          (mapconcat #'symbol-name
+                                     (derived-mode-all-parents mode) ",")
+                          (if file 1 0) name)
+                  cases)
+            (cl-letf (((symbol-function 'buffer-name) (lambda (&rest _) name)))
+              (push (symbol-name (tuned-windows-buffer-role)) expected))
+            (set-buffer-modified-p nil)
+            (setq buffer-file-name nil)))))
+    (tuned-pure-model--compare "role" (nreverse cases) (nreverse expected))))
+
 (ert-deftest tuned-pure-model-tmux-move-agrees ()
   "The window keys do what the model does, in the same order."
   (tuned-pure-model--assert-source 'tuned-tmux-terminal)

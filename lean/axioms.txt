@@ -419,3 +419,6 @@ Tuned.Spec.lens_layout_nodup
 Tuned.Spec.lens_layout_suggestion_needs_goals
 Tuned.Spec.lens_layout_after_needs_change
 Tuned.Spec.lens_layout_unread_stale_failed
+Tuned.Spec.window_role_of_first
+Tuned.Spec.window_tool_mode_not_source
+Tuned.Spec.window_source_is_source

@@ -335,6 +335,11 @@ MUTATIONS = [
              "(_ (append stp sug '(after)))",
              "(_ (append sug stp '(after)))",
              "tuned-pure-model-lean-lens-layout-all"),
+    Mutation("a name in another case is taken for a tool",
+             "tuned-windows.el",
+             "(case-fold-search nil)",
+             "(case-fold-search t)",
+             "tuned-pure-model-window-role-agrees"),
 ]
 
 

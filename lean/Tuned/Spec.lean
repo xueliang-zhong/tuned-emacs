@@ -28,6 +28,7 @@ import Tuned.TmuxSync
 import Tuned.Modeline
 import Tuned.Parity
 import Tuned.OpenWindow
+import Tuned.WindowRole
 import Tuned.PanelAdopt
 import Tuned.Quickfix
 import Tuned.Gblame
@@ -2496,5 +2497,24 @@ theorem lens_layout_unread_stale_failed (above : Bool) (res : Result) (steps sai
     layout above .stale res steps said = [.before, .note] ∧
     layout above .failed res steps said = [.before, .failed] :=
   Tuned.LeanLensOmega.layout_unread_stale_failed above res steps said
+
+/-! ## The role of a buffer -/
+
+theorem window_role_of_first (b : Tuned.WindowRole.Buffer)
+    (before after : List Tuned.WindowRole.Tool) (t : Tuned.WindowRole.Tool)
+    (hb : ∀ s ∈ before, s.owns b = false) (ht : t.owns b = true) :
+    Tuned.WindowRole.role (before ++ t :: after) b = t.role :=
+  Tuned.WindowRole.role_of_first b before after t hb ht
+
+theorem window_tool_mode_not_source (ts : List Tuned.WindowRole.Tool)
+    (b : Tuned.WindowRole.Buffer) (t : Tuned.WindowRole.Tool) (ht : t ∈ ts)
+    (h : t.hasMode b = true) : Tuned.WindowRole.isSource ts b = false :=
+  Tuned.WindowRole.tool_mode_not_source ts b t ht h
+
+theorem window_source_is_source (b : Tuned.WindowRole.Buffer)
+    (hm : b.modes.head? ≠ some "source")
+    (h : Tuned.WindowRole.role Tuned.WindowRole.tools b = "source") :
+    Tuned.WindowRole.isSource Tuned.WindowRole.tools b = true :=
+  Tuned.WindowRole.source_is_source b hm h
 
 end Tuned.Spec

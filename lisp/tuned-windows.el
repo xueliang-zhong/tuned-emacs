@@ -150,79 +150,54 @@ default."
 ;;; Roles
 ;;; ============================================================
 
+(defconst tuned-windows--tools
+  '((tagbar     (tuned-tagbar-mode)                   "\\`\\*Tagbar\\*\\'")
+    (git-status (tuned-git-status-mode)               "\\`\\*git-status:")
+    (git-show   (tuned-git-show-mode)                 "\\`\\*git-show")
+    (preview    (tuned-dired-preview-mode)            "\\`\\*tuned-dired-preview")
+    (dired      (tuned-dired-mode dired-mode)         "\\`\\*tuned-dired:")
+    (eshell     (eshell-mode)                         "\\`\\*eshell")
+    (lookup     (tuned-lookup-mode)                   "\\`\\*lookup: ")
+    (help       (help-mode)                           "\\`\\*Help\\*\\'")
+    (messages   (messages-buffer-mode)                "\\`\\*Messages\\*\\'")
+    ;; Logs are hidden, so their names start with a space.
+    (jobs       (tuned-jobs-mode tuned-jobs-log-mode)
+                "\\`\\(?:\\*Tuned Jobs\\*\\| ?\\*tuned-jobs:\\)")
+    (monitor    (tuned-native-compile-mode tuned-package-install-mode)
+                "\\`\\*\\(?:tuned-async-compile\\|tuned-package-install\\)\\*")
+    (quickfix   ()                                    "\\`\\*quickfix")
+    (home       (tuned-home-mode)                     "\\`\\*Tuned Emacs\\*\\'"))
+  "The tool buffers, as (ROLE MODES NAME-REGEXP), in the order they are tried.
+A buffer has ROLE when it derives from one of MODES or its name matches.")
+
 (defun tuned-windows-source-buffer-p (&optional buffer)
   "Return non-nil when BUFFER, or the current buffer, is an editing buffer.
 A buffer is a source buffer when it visits a file, is an Emacs Lisp
 interaction buffer such as *scratch*, or derives from `prog-mode',
-`text-mode' or `conf-mode'.  Dired, Git status, the tagbar, eshell,
-the Dired preview, lookup, help, `*Messages*`, the task list and the
-monitors are not source buffers."
+`text-mode' or `conf-mode'.  A buffer in the mode of one of
+`tuned-windows--tools', or in another special mode, is not."
   (with-current-buffer (or buffer (current-buffer))
-    (and (not (derived-mode-p 'tuned-dired-mode 'dired-mode
-                              'tuned-git-status-mode 'tuned-git-show-mode
-                              'tuned-tagbar-mode 'tuned-dired-preview-mode
-                              'tuned-lookup-mode 'help-mode
-                              'messages-buffer-mode 'tuned-jobs-mode
-                              'tuned-jobs-log-mode
-                              'tuned-native-compile-mode
-                              'tuned-package-install-mode 'eshell-mode))
-         (not (derived-mode-p 'special-mode))
+    (and (not (derived-mode-p 'special-mode))
+         (not (seq-some (lambda (tool) (derived-mode-p (nth 1 tool)))
+                        tuned-windows--tools))
          (or buffer-file-name
              (eq major-mode 'lisp-interaction-mode)
              (derived-mode-p 'prog-mode 'text-mode 'conf-mode)))))
 
 (defun tuned-windows-buffer-role (&optional buffer)
   "Return the window role of BUFFER, or of the current buffer.
-The named roles are `source', `git-status', `git-show', `dired',
-`preview', `tagbar', `eshell', `lookup', `help', `messages', `jobs',
-`monitor', `quickfix' and `home'.  Any other special buffer gets
-`special'; other buffers are named by their major mode."
+A tool has its role in `tuned-windows--tools', and an editing buffer is
+`source'.  Any other special buffer gets `special'; other buffers are named
+by their major mode."
   (with-current-buffer (or buffer (current-buffer))
-    (let ((name (buffer-name)))
+    (let* ((name (buffer-name))
+           (case-fold-search nil)
+           (tool (seq-find (lambda (tool)
+                             (or (derived-mode-p (nth 1 tool))
+                                 (string-match-p (nth 2 tool) name)))
+                           tuned-windows--tools)))
       (cond
-       ((or (derived-mode-p 'tuned-tagbar-mode)
-            (string= name "*Tagbar*"))
-        'tagbar)
-       ((or (derived-mode-p 'tuned-git-status-mode)
-            (string-prefix-p "*git-status:" name))
-        'git-status)
-       ((or (derived-mode-p 'tuned-git-show-mode)
-            (string-prefix-p "*git-show" name))
-        'git-show)
-       ((or (derived-mode-p 'tuned-dired-preview-mode)
-            (string-prefix-p "*tuned-dired-preview" name))
-        'preview)
-       ((or (derived-mode-p 'tuned-dired-mode 'dired-mode)
-            (string-prefix-p "*tuned-dired:" name))
-        'dired)
-       ((or (derived-mode-p 'eshell-mode)
-            (string-prefix-p "*eshell" name))
-        'eshell)
-       ((or (derived-mode-p 'tuned-lookup-mode)
-            (string-prefix-p "*lookup: " name))
-        'lookup)
-       ((or (derived-mode-p 'help-mode)
-            (string= name "*Help*"))
-        'help)
-       ((or (derived-mode-p 'messages-buffer-mode)
-            (string= name "*Messages*"))
-        'messages)
-       ((or (derived-mode-p 'tuned-jobs-mode 'tuned-jobs-log-mode)
-            (string-prefix-p "*Tuned Jobs*" name)
-            ;; Logs are hidden, so their names start with a space.
-            (string-prefix-p "*tuned-jobs:" name)
-            (string-prefix-p " *tuned-jobs:" name))
-        'jobs)
-       ((or (derived-mode-p 'tuned-native-compile-mode
-                            'tuned-package-install-mode)
-            (string-prefix-p "*tuned-async-compile*" name)
-            (string-prefix-p "*tuned-package-install*" name))
-        'monitor)
-       ((string-prefix-p "*quickfix" name)
-        'quickfix)
-       ((or (derived-mode-p 'tuned-home-mode)
-            (string= name "*Tuned Emacs*"))
-        'home)
+       (tool (car tool))
        ((tuned-windows-source-buffer-p) 'source)
        ((derived-mode-p 'special-mode) 'special)
        (t major-mode)))))

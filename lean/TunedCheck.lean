@@ -307,6 +307,14 @@ def renderOpen (line : String) : String :=
       | .besideRoot => "root"
   | _ => "?"
 
+/-- `<modes, the major mode first>\t<file 0/1>\t<name>` → the role. -/
+def renderRole (line : String) : String :=
+  match splitTabs line with
+  | [modes, file, name] =>
+      Tuned.WindowRole.role Tuned.WindowRole.tools
+        ⟨modes.splitOn ",", name, file == "1"⟩
+  | _ => "?"
+
 /-- `LISTED;FOUND;CENTER`, each `0` or `1`; where reveal puts point. -/
 def renderReveal (line : String) : String :=
   match line.splitOn ";" with
@@ -1956,6 +1964,7 @@ def commands : List (String × (String → String)) := [
   ("gitlabel", renderGitLabel),
   ("panelfill", renderPanelFill),
   ("open", renderOpen),
+  ("role", renderRole),
   ("reveal", renderReveal),
   ("adopt", renderAdopt),
   ("left", renderLeft),

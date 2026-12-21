@@ -1504,4 +1504,14 @@
 	 "tuned-lean-lens--steps-text"
 	 "tuned-lean-lens--suggestion-text")
 	:fingerprint
-	"44b6d68756afe6e51382a9407b9cb02a9860328ab7ea68db7dc4d824f47618cb"))
+	"44b6d68756afe6e51382a9407b9cb02a9860328ab7ea68db7dc4d824f47618cb")
+ (:lisp "tuned-windows-buffer-role" :lean "Tuned.WindowRole.role"
+	:theorem "Tuned.WindowRole.role_of_first" :spec
+	("Tuned.Spec.window_role_of_first"
+	 "Tuned.Spec.window_tool_mode_not_source"
+	 "Tuned.Spec.window_source_is_source")
+	:level "diff" :deps
+	("tuned-windows-buffer-role" "tuned-windows-source-buffer-p"
+	 "tuned-windows--tools")
+	:fingerprint
+	"fad88e2390ec9f3fd3319f8ae89de612bd0aab77de9890200364531dd0e274cb"))
