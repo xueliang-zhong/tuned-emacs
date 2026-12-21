@@ -376,3 +376,24 @@ LIVE is a list of the fake processes that still run; others have exited."
             (should-not tuned-spinner-mode-line))
         (tuned-spinner-stop)))))
 
+(ert-deftest tuned-spinner-draw-center-keeps-the-text ()
+  "The centred loader adds no text, moves with the window and goes away."
+  (save-window-excursion
+    (with-temp-buffer
+      (set-window-buffer (selected-window) (current-buffer))
+      (let ((overlay (tuned-spinner-draw-center nil "load")))
+        (should (string-match-p "\\`\n+ +load\\'"
+                                (overlay-get overlay 'before-string)))
+        (should (equal (buffer-string) ""))
+        (should (eq overlay (tuned-spinner-draw-center overlay "again")))
+        (should-not (tuned-spinner-draw-center overlay nil))
+        (should-not (overlay-buffer overlay)))
+      ;; On placeholder lines it takes the middle one and adds none.
+      (insert (make-string 200 ?\n))
+      (set-window-start (selected-window) (point-min))
+      (let ((overlay (tuned-spinner-draw-center nil "load" 'in-place)))
+        (should (string-match-p "\\` +load\\'"
+                                (overlay-get overlay 'before-string)))
+        (should (= (line-number-at-pos (overlay-start overlay))
+                   (1+ (/ (window-body-height) 2))))))))
+

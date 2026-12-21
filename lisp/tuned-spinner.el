@@ -609,5 +609,41 @@ error, the slot shows TEXT at once instead, until the next start."
          (buffer-local-value 'tuned-spinner--slot buffer)
          t)))
 
+;; ============================================================
+;; The middle of a blank window
+;; ============================================================
+
+(defun tuned-spinner-draw-center (overlay text &optional in-place)
+  "Draw TEXT in the middle of this buffer's window and return its overlay.
+OVERLAY is what the last call returned, or nil; a nil TEXT deletes it and
+returns nil.  TEXT is a `before-string', so the buffer's text and its line
+count do not change.  The buffer is taken to be empty, and newlines bring
+TEXT down to the middle row.  With IN-PLACE the buffer already has lines
+there, such as placeholders, and TEXT goes on the middle one.
+
+A buffer that loads calls this from the `:also' function of
+`tuned-spinner-mode-line-start'."
+  (if (null text)
+      (when (overlayp overlay)
+        (delete-overlay overlay)
+        nil)
+    (when-let* ((window (get-buffer-window (current-buffer) t)))
+      (let ((pad (max 0 (/ (- (window-body-width window) (string-width text)) 2)))
+            (rows (/ (window-body-height window) 2))
+            (position (point-min)))
+        (when in-place
+          (save-excursion
+            (goto-char (window-start window))
+            (forward-line rows)
+            (setq position (line-beginning-position))))
+        (if (overlayp overlay)
+            (move-overlay overlay position position)
+          (setq overlay (make-overlay position position)))
+        (overlay-put overlay 'before-string
+                     (concat (unless in-place (make-string rows ?\n))
+                             (make-string pad ?\s)
+                             text))))
+    overlay))
+
 (provide 'tuned-spinner)
 ;;; tuned-spinner.el ends here

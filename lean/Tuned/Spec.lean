@@ -29,6 +29,7 @@ import Tuned.Modeline
 import Tuned.Parity
 import Tuned.OpenWindow
 import Tuned.WindowRole
+import Tuned.CenterLoader
 import Tuned.PanelAdopt
 import Tuned.Quickfix
 import Tuned.Gblame
@@ -2516,5 +2517,25 @@ theorem window_source_is_source (b : Tuned.WindowRole.Buffer)
     (h : Tuned.WindowRole.role Tuned.WindowRole.tools b = "source") :
     Tuned.WindowRole.isSource Tuned.WindowRole.tools b = true :=
   Tuned.WindowRole.source_is_source b hm h
+
+/-! ## The loader of a blank window -/
+
+theorem center_loader_fits (width text : Nat) (h : text ≤ width) :
+    Tuned.CenterLoader.pad width text + text ≤ width :=
+  Tuned.CenterLoader.fits width text h
+
+theorem center_loader_centred (width text : Nat) (h : text ≤ width) :
+    let right := width - text - Tuned.CenterLoader.pad width text
+    Tuned.CenterLoader.pad width text ≤ right ∧
+      right ≤ Tuned.CenterLoader.pad width text + 1 :=
+  Tuned.CenterLoader.centred width text h
+
+theorem center_loader_wide_starts_at_edge (width text : Nat) (h : width ≤ text) :
+    Tuned.CenterLoader.pad width text = 0 :=
+  Tuned.CenterLoader.wide_starts_at_edge width text h
+
+theorem center_loader_row_on_screen (height : Nat) (h : 0 < height) :
+    Tuned.CenterLoader.row height < height :=
+  Tuned.CenterLoader.row_on_screen height h
 
 end Tuned.Spec

@@ -179,23 +179,11 @@ It is the folder just left, after going up.")
 
 (defun tuned-dired--draw-center (frame)
   "Draw FRAME in the middle of this Dired window while it is blank.
-nil, or a buffer that already has a listing, removes it.  The loader is
-a `before-string' on an overlay at `point-min', with newlines that bring
-it down to the middle row; it adds no text to the listing."
-  (if (not (and frame tuned-dired--blank))
-      (when (overlayp tuned-dired--center)
-        (delete-overlay tuned-dired--center)
-        (setq tuned-dired--center nil))
-    (when-let* ((window (get-buffer-window (current-buffer) t)))
-      (let* ((text (concat frame "  loading directory…"))
-             (pad (max 0 (/ (- (window-body-width window) (string-width text)) 2)))
-             (rows (max 0 (/ (window-body-height window) 2))))
-        (unless (overlayp tuned-dired--center)
-          (setq tuned-dired--center (make-overlay (point-min) (point-min))))
-        (overlay-put tuned-dired--center 'before-string
-                     (concat (make-string rows ?\n)
-                             (make-string pad ?\s)
-                             text))))))
+nil, or a buffer that already has a listing, removes it."
+  (setq tuned-dired--center
+        (tuned-spinner-draw-center
+         tuned-dired--center
+         (and frame tuned-dired--blank (concat frame "  loading directory…")))))
 
 (defun tuned-dired--start-spinner ()
   "Show this Dired buffer's loader until its listing arrives.
@@ -768,20 +756,10 @@ A file goes to a source window.  A directory is `cd' in this window."
 
 (defun tuned-dired-preview--draw-center (frame)
   "Draw FRAME in the middle of this blank preview window; nil clears it."
-  (if (not (and frame tuned-dired-preview--blank))
-      (when (overlayp tuned-dired-preview--center)
-        (delete-overlay tuned-dired-preview--center)
-        (setq tuned-dired-preview--center nil))
-    (when-let* ((window (get-buffer-window (current-buffer) t)))
-      (let* ((text (concat frame "  loading preview…"))
-             (pad (max 0 (/ (- (window-body-width window) (string-width text)) 2)))
-             (rows (max 0 (/ (window-body-height window) 2))))
-        (unless (overlayp tuned-dired-preview--center)
-          (setq tuned-dired-preview--center (make-overlay (point-min) (point-min))))
-        (overlay-put tuned-dired-preview--center 'before-string
-                     (concat (make-string rows ?\n)
-                             (make-string pad ?\s)
-                             text))))))
+  (setq tuned-dired-preview--center
+        (tuned-spinner-draw-center
+         tuned-dired-preview--center
+         (and frame tuned-dired-preview--blank (concat frame "  loading preview…")))))
 
 (defun tuned-dired-preview--start-spinner (entry)
   "Show this preview buffer's loader, labelled with ENTRY."

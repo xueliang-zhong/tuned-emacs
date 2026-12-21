@@ -422,3 +422,7 @@ Tuned.Spec.lens_layout_unread_stale_failed
 Tuned.Spec.window_role_of_first
 Tuned.Spec.window_tool_mode_not_source
 Tuned.Spec.window_source_is_source
+Tuned.Spec.center_loader_fits
+Tuned.Spec.center_loader_centred
+Tuned.Spec.center_loader_wide_starts_at_edge
+Tuned.Spec.center_loader_row_on_screen

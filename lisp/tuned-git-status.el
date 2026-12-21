@@ -134,21 +134,11 @@ its read runs again.  See lean/Tuned/GitStatusExtras.lean.")
 
 (defun tuned-git-status--draw-center (frame)
   "Draw FRAME in the middle of this status window while it is empty.
-nil, or a buffer that has rendered, removes it.  The buffer has no text
-yet, so the loader is the `before-string' of an overlay at its start,
-with newlines that bring it down to the middle row."
-  (if (not (and frame tuned-git-status--blank))
-      (when (overlayp tuned-git-status--center)
-        (delete-overlay tuned-git-status--center)
-        (setq tuned-git-status--center nil))
-    (when-let* ((window (get-buffer-window (current-buffer) t)))
-      (let* ((text (concat frame "  git status…"))
-             (pad (max 0 (/ (- (window-body-width window) (string-width text)) 2)))
-             (rows (max 0 (/ (window-body-height window) 2))))
-        (unless (overlayp tuned-git-status--center)
-          (setq tuned-git-status--center (make-overlay (point-min) (point-min))))
-        (overlay-put tuned-git-status--center 'before-string
-                     (concat (make-string rows ?\n) (make-string pad ?\s) text))))))
+nil, or a buffer that has rendered, removes it."
+  (setq tuned-git-status--center
+        (tuned-spinner-draw-center
+         tuned-git-status--center
+         (and frame tuned-git-status--blank (concat frame "  git status…")))))
 
 (defun tuned-git-status--stop-spinner ()
   "Remove this status buffer's loaders once a render is on screen.

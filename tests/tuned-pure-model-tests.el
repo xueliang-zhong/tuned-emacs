@@ -2725,6 +2725,30 @@ or a kill, which supersede the task that exited."
             (setq buffer-file-name nil)))))
     (tuned-pure-model--compare "role" (nreverse cases) (nreverse expected))))
 
+(ert-deftest tuned-pure-model-center-loader-agrees ()
+  "The loader of a blank window is where the model puts it."
+  (tuned-pure-model--assert-source 'tuned-spinner)
+  (random "center-loader")
+  (let (cases expected)
+    (dotimes (_ 300)
+      (let* ((width (1+ (random 60)))
+             (height (1+ (random 40)))
+             (text (make-string (random 70) ?x)))
+        (push (format "%d\t%d\t%d" width (length text) height) cases)
+        (with-temp-buffer
+          (cl-letf (((symbol-function 'get-buffer-window) (lambda (&rest _) t))
+                    ((symbol-function 'window-body-width) (lambda (&rest _) width))
+                    ((symbol-function 'window-body-height)
+                     (lambda (&rest _) height)))
+            (let ((drawn (overlay-get (tuned-spinner-draw-center nil text)
+                                      'before-string)))
+              (should (string-match "\\`\\(\n*\\)\\( *\\)x*\\'" drawn))
+              (push (format "%d\t%d"
+                            (length (match-string 2 drawn))
+                            (length (match-string 1 drawn)))
+                    expected))))))
+    (tuned-pure-model--compare "center" (nreverse cases) (nreverse expected))))
+
 (ert-deftest tuned-pure-model-tmux-move-agrees ()
   "The window keys do what the model does, in the same order."
   (tuned-pure-model--assert-source 'tuned-tmux-terminal)

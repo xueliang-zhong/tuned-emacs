@@ -315,6 +315,13 @@ def renderRole (line : String) : String :=
         ⟨modes.splitOn ",", name, file == "1"⟩
   | _ => "?"
 
+/-- `<window width>\t<text width>\t<window height>` → `<blanks>\t<rows>`. -/
+def renderCenter (line : String) : String :=
+  match (splitTabs line).mapM parseNat with
+  | some [width, text, height] =>
+      s!"{Tuned.CenterLoader.pad width text}\t{Tuned.CenterLoader.row height}"
+  | _ => "?"
+
 /-- `LISTED;FOUND;CENTER`, each `0` or `1`; where reveal puts point. -/
 def renderReveal (line : String) : String :=
   match line.splitOn ";" with
@@ -1965,6 +1972,7 @@ def commands : List (String × (String → String)) := [
   ("panelfill", renderPanelFill),
   ("open", renderOpen),
   ("role", renderRole),
+  ("center", renderCenter),
   ("reveal", renderReveal),
   ("adopt", renderAdopt),
   ("left", renderLeft),

@@ -97,6 +97,7 @@ equivalent -- the differential tests are for that.
 | `tuned-parity-check` | `Tuned.Parity.unexplained` | `unexplained_nil_iff` | diff |
 | `tuned-term-session-p` | `Tuned.TermSession.terminal` | `terminal_iff` | diff |
 | `tuned-windows-buffer-role` | `Tuned.WindowRole.role` | `role_of_first` | diff |
+| `tuned-spinner-draw-center` | `Tuned.CenterLoader.pad` | `centred` | diff |
 | `tuned-tmux--move` | `Tuned.TmuxNav.move` | `saved_before_leaving` | diff |
 | `tuned-tmux--foreign-text` | `Tuned.TmuxSync.foreign` | `foreign_iff` | diff |
 | `tuned-tmux--stale-p` | `Tuned.TmuxSync.stale` | `edits_are_kept` | diff |
@@ -292,6 +293,7 @@ mutation check.
 | `Tuned.Parity` | `tuned-parity-check` | An empty result means every place, listed or not, agrees or is an allowed difference; with nothing allowed it is exactly equality of the two tables; no stale entry means every allowed difference really occurs. |
 | `Tuned.TermSession` | `tuned-term-session-p` | The terminal editor is chosen exactly for an interactive text terminal of the author's profile with `TUNED_TERM` not `0`. |
 | `Tuned.WindowRole` | `tuned-windows-buffer-role`, `tuned-windows-source-buffer-p` | The first tool of the table that owns a buffer gives its role, a buffer in a tool's mode is never a source buffer, and only a source buffer has the role `source`. |
+| `Tuned.CenterLoader` | `tuned-spinner-draw-center` | The loader of a blank window is centred to within a column, fits when it can, and is on screen. |
 | `Tuned.TmuxNav` | `tuned-tmux--move`, `tuned-tmux-next` | An Emacs window always comes first; tmux is asked only inside tmux and only at the edge; with saving on, the save always precedes the pane change. |
 | `Tuned.TmuxSync` | `tuned-tmux--foreign-text`, `tuned-tmux--stale-p` | A paste is never empty, our own copy or a failed command's output, and is unaltered; a buffer with unsaved edits is never read again from disk. |
 | `Tuned.Gblame` | `tuned-gblame--pad`, `tuned-gblame--parse` | For every character width table, padding gives exactly the wider of the text and the requested columns, by adding spaces only.  Any porcelain output of any number of records, whatever the lines of the file say, reads back to exactly those records, newest first. |

@@ -1514,4 +1514,12 @@
 	("tuned-windows-buffer-role" "tuned-windows-source-buffer-p"
 	 "tuned-windows--tools")
 	:fingerprint
-	"fad88e2390ec9f3fd3319f8ae89de612bd0aab77de9890200364531dd0e274cb"))
+	"fad88e2390ec9f3fd3319f8ae89de612bd0aab77de9890200364531dd0e274cb")
+ (:lisp "tuned-spinner-draw-center" :lean "Tuned.CenterLoader.pad"
+	:theorem "Tuned.CenterLoader.centred" :spec
+	("Tuned.Spec.center_loader_fits"
+	 "Tuned.Spec.center_loader_centred"
+	 "Tuned.Spec.center_loader_wide_starts_at_edge"
+	 "Tuned.Spec.center_loader_row_on_screen")
+	:level "diff" :deps ("tuned-spinner-draw-center") :fingerprint
+	"b386d7f5870a15c0db69ed7bd72f030d5d3c43a105a5e5ab9fde0e5af8970f3d"))

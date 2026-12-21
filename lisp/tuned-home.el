@@ -392,24 +392,11 @@ message the child prints around it is ignored."
 
 (defun tuned-home--draw-scan-center (frame)
   "Draw FRAME in the middle of the selection window while the scan runs.
-As the GBlame loader does: an empty body keeps the lines still, and the
-loader is a `before-string' on the middle line.  nil removes it."
-  (if (not (and frame tuned-home--scanning))
-      (when (overlayp tuned-home--scan-center)
-        (delete-overlay tuned-home--scan-center)
-        (setq tuned-home--scan-center nil))
-    (when-let* ((window (get-buffer-window (current-buffer) t)))
-      (let* ((text (concat frame "  scanning packages…"))
-             (pad (max 0 (/ (- (window-body-width window) (string-width text)) 2)))
-             (pos (save-excursion
-                    (goto-char (window-start window))
-                    (forward-line (/ (window-body-height window) 2))
-                    (line-beginning-position))))
-        (unless (overlayp tuned-home--scan-center)
-          (setq tuned-home--scan-center (make-overlay pos pos)))
-        (move-overlay tuned-home--scan-center pos pos)
-        (overlay-put tuned-home--scan-center 'before-string
-                     (concat (make-string pad ?\s) text))))))
+nil removes it."
+  (setq tuned-home--scan-center
+        (tuned-spinner-draw-center
+         tuned-home--scan-center
+         (and frame tuned-home--scanning (concat frame "  scanning packages…")) 'in-place)))
 
 (defun tuned-home--fill-selection (buffer output code)
   "Put the scanned selection text from OUTPUT (exit CODE) into BUFFER.

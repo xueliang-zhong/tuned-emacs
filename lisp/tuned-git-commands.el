@@ -78,25 +78,12 @@
 
 (defun tuned-gblame--draw-center (frame)
   "Draw FRAME in the middle of this GBlame window while it is blank.
-nil, or a buffer that already shows blame, removes it.  The loader is a
-`before-string' on an empty placeholder line, so no line is added and
-the window stays aligned with the source file."
-  (if (not (and frame tuned-gblame--blank))
-      (when (overlayp tuned-gblame--center)
-        (delete-overlay tuned-gblame--center)
-        (setq tuned-gblame--center nil))
-    (when-let* ((window (get-buffer-window (current-buffer) t)))
-      (let* ((text (concat frame "  git blame…"))
-             (pad (max 0 (/ (- (window-body-width window) (string-width text)) 2)))
-             (pos (save-excursion
-                    (goto-char (window-start window))
-                    (forward-line (/ (window-body-height window) 2))
-                    (line-beginning-position))))
-        (unless (overlayp tuned-gblame--center)
-          (setq tuned-gblame--center (make-overlay pos pos)))
-        (move-overlay tuned-gblame--center pos pos)
-        (overlay-put tuned-gblame--center 'before-string
-                     (concat (make-string pad ?\s) text))))))
+nil, or a buffer that already shows blame, removes it.  It is drawn on an
+empty placeholder line, so the window stays aligned with the source file."
+  (setq tuned-gblame--center
+        (tuned-spinner-draw-center
+         tuned-gblame--center
+         (and frame tuned-gblame--blank (concat frame "  git blame…")) 'in-place)))
 
 (defun tuned-gblame--start-spinner ()
   "Show the loader in this GBlame buffer's mode-line slot.

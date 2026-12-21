@@ -340,6 +340,11 @@ MUTATIONS = [
              "(case-fold-search nil)",
              "(case-fold-search t)",
              "tuned-pure-model-window-role-agrees"),
+    Mutation("the loader of a blank window is off its middle row",
+             "tuned-spinner.el",
+             "(rows (/ (window-body-height window) 2))",
+             "(rows (/ (window-body-height window) 3))",
+             "tuned-pure-model-center-loader-agrees"),
 ]
 
 
