@@ -393,6 +393,17 @@ SUGGESTIONS are (LINE COLUMN TEXT).  Modelled by
                           (= (nth 1 s) (nth 1 tactic))))
                    suggestions)))
 
+(defun tuned-lean-lens--steps (tactic steps)
+  "Return the rewrite steps of STEPS that lie inside TACTIC, in order.
+STEPS are (L1 C1 L2 C2 RULE GOALS), as `tuned-lean-lens--parse' keeps
+them.  Modelled by `Tuned.LeanLens.stepsFor'."
+  (seq-filter (lambda (step)
+                (and (tuned-lean-lens--le (tuned-lean-lens--span-start tactic)
+                                         (tuned-lean-lens--span-start step))
+                     (tuned-lean-lens--le (tuned-lean-lens--span-stop step)
+                                          (tuned-lean-lens--span-stop tactic))))
+              steps))
+
 (defun tuned-lean-lens--hyp-for (name hypotheses)
   "Return the type of the first of HYPOTHESES that has NAME, or nil.
 Each is (NAMES . TYPE).  Modelled by `Tuned.LeanLens.hypFor'."
@@ -505,12 +516,13 @@ what they have."
 
 (defun tuned-lean-lens--parse (text)
   "Return the table TEXT holds, or nil when it is not complete.
-The plist: :suggestions, each (L1 C1 TEXT); :decls, each
+The plist: :suggestions, each (L1 C1 TEXT); :steps, each
+\(L1 C1 L2 C2 RULE GOALS); :decls, each
 \(L1 C1 L2 C2 NAME THEOREM AXIOMS STATEMENT); :tactics, each
 \(L1 C1 L2 C2 BEFORE AFTER); :macros, each
 \(L1 C1 L2 C2 SOURCE STEPS...) with the texts to show; :errors, each
 \(L1 C1 L2 C2 MESSAGE)."
-  (let (tactics macros errors decls suggestions complete)
+  (let (tactics macros errors decls suggestions steps complete)
     (dolist (line (split-string text "\n" t))
       (pcase (ignore-errors
                (json-parse-string line :array-type 'list))
@@ -527,13 +539,16 @@ The plist: :suggestions, each (L1 C1 TEXT); :decls, each
                decls))
         (`("s" ,l1 ,c1 ,_ ,_ ,text)
          (push (list l1 c1 text) suggestions))
+        (`("r" ,l1 ,c1 ,l2 ,c2 ,rule ,goals)
+         (push (list l1 c1 l2 c2 rule goals) steps))
         (`("end") (setq complete t))))
     (when complete
       (list :tactics (nreverse tactics)
             :macros (tuned-lean-lens--chains (nreverse macros))
             :errors (nreverse errors)
             :decls (nreverse decls)
-            :suggestions (nreverse suggestions)))))
+            :suggestions (nreverse suggestions)
+            :steps (nreverse steps)))))
 
 (defun tuned-lean-lens--chains (rows)
   "Return (L1 C1 L2 C2 SOURCE STEPS...) for the expansions of ROWS.
@@ -587,10 +602,11 @@ of its span."
              lines ""))
 
 (defconst tuned-lean-lens--roles
-  '(prove before after next suggestion expansion)
+  '(prove before after next suggestion rewrite expansion)
   "What a section of the window says; each is its own kind, folded alone.
 `prove' is what is to be proved, from the statement or from the `by'.
 `next' is where to go on, the goals after the tactic above a blank line.
+`rewrite' is what each rule of a `rw' did, with the goals after it.
 Modelled by `Tuned.LeanLens.Role'.")
 
 (defun tuned-lean-lens--role-kind (role)
@@ -733,6 +749,67 @@ its signature."
                (tuned-lean-lens--colored (split-string text "\n" t))))
       'suggestion))))
 
+(defun tuned-lean-lens--entries (lines)
+  "Return LINES grouped, each line with the indented lines that go on from it."
+  (let (groups)
+    (dolist (line lines)
+      (if (and groups (string-match-p "\\`[ \t]" line))
+          (setcar groups (append (car groups) (list line)))
+        (push (list line) groups)))
+    (nreverse groups)))
+
+(defun tuned-lean-lens--differing (previous lines)
+  "Return the entries of LINES that PREVIOUS lacks, as lines, whole.
+All of LINES when PREVIOUS lacks none of them."
+  (let* ((old (mapcar #'identity (tuned-lean-lens--entries previous)))
+         (groups (tuned-lean-lens--entries lines))
+         (new (seq-remove (lambda (group) (member group old)) groups)))
+    (apply #'append (or new groups))))
+
+(defconst tuned-lean-lens--digits "❶❷❸❹❺❻❼❽❾"
+  "The characters that stand for the numbers 1 to 9, as in the mode line.")
+
+(defun tuned-lean-lens--number (n)
+  "Return N as a step number: ❶ when the display has it, else (N)."
+  (let ((digit (and (< 0 n (1+ (length tuned-lean-lens--digits)))
+                    (aref tuned-lean-lens--digits (1- n)))))
+    (if (and digit (char-displayable-p digit))
+        (string digit)
+      (format "(%d)" n))))
+
+(defun tuned-lean-lens--steps-text (tactic steps)
+  "Return the section of the rewrite STEPS of TACTIC, nil for none.
+Each step is numbered, shows its rule and what it changed in the goals, so a
+hypothesis that did not change is not said again, nor is a goal broken
+over several lines said by its first line only.  A blank line follows."
+  (when-let* ((found (tuned-lean-lens--steps tactic steps)))
+    (let ((previous (tuned-lean-lens--goal-lines (nth 4 tactic)))
+          (number 0))
+      (concat
+       (tuned-lean-lens--section
+        'tuned-lean-lens-after
+        (concat
+         (tuned-lean-lens--title "Rewrite steps")
+         (mapconcat
+          (lambda (step)
+            (let* ((goals (tuned-lean-lens--goal-lines (nth 5 step)))
+                   (shown (tuned-lean-lens--differing previous goals)))
+              (prog1
+                  (concat
+                   (propertize (format "  rewrite %s %s\n"
+                                       (tuned-lean-lens--number
+                                        (cl-incf number))
+                                       (nth 4 step))
+                               'face 'bold 'wrap-prefix "      ")
+                   (tuned-lean-lens--block
+                    (tuned-lean-lens--colored shown)
+                    (mapcar (lambda (_) t) shown)))
+                (setq previous goals))))
+          ;; A blank line between the steps, none after the last.
+          found "\n"))
+        'rewrite)
+       "\n"))))
+
 (defun tuned-lean-lens--errors-text (errors)
   "Return the section of ERRORS."
   (if (not errors)
@@ -763,8 +840,9 @@ its signature."
                   steps "")
        "\n")))))
 
-(defun tuned-lean-lens--tactic-text (picked dirty errors tactics)
-  "Return the section of the tactic PICKED of TACTICS, given DIRTY and ERRORS."
+(defun tuned-lean-lens--tactic-text (picked dirty errors tactics &optional steps)
+  "Return the section of the tactic PICKED of TACTICS, given DIRTY and ERRORS.
+STEPS are the rewrite steps of the table, to show what a `rw' did."
   (if (not picked)
       ""
     (pcase-let* ((`(,where . ,tactic) picked)
@@ -809,15 +887,20 @@ its signature."
                     "The tactic has changed; save to see what it does."))
            ('failed (propertize "The tactic failed.\n" 'face 'error))
            (_ (pcase result
-                ('hidden "")
+                ('hidden
+                 (if-let* ((text (tuned-lean-lens--steps-text tactic steps)))
+                     (concat "\n" (string-trim-right text "\n"))
+                   ""))
                 ('same (tuned-lean-lens--note "The goals are unchanged."))
-                (_ (tuned-lean-lens--section
-                    'tuned-lean-lens-after
-                    (concat (tuned-lean-lens--title "Goals after")
-                            (tuned-lean-lens--block
-                             (tuned-lean-lens--colored new)
-                             (tuned-lean-lens--fresh old new)))
-                    'after)))))))))))
+                (_ (concat
+                    (tuned-lean-lens--steps-text tactic steps)
+                    (tuned-lean-lens--section
+                     'tuned-lean-lens-after
+                     (concat (tuned-lean-lens--title "Goals after")
+                             (tuned-lean-lens--block
+                              (tuned-lean-lens--colored new)
+                              (tuned-lean-lens--fresh old new)))
+                     'after))))))))))))
 
 (defun tuned-lean-lens--text (table dirty place blank floor &optional source)
   "Return what the window says of TABLE at PLACE.
@@ -853,7 +936,8 @@ gives the text of that line, to show the one spoken about."
          (body (concat (tuned-lean-lens--errors-text here)
                        (tuned-lean-lens--macro-text macro)
                        (tuned-lean-lens--tactic-text
-                        picked dirty errors (plist-get table :tactics))
+                        picked dirty errors (plist-get table :tactics)
+                        (plist-get table :steps))
                        (or (and picked
                                 (eq (tuned-lean-lens--after
                                      dirty errors (cdr picked))

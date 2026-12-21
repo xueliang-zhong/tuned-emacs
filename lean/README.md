@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarindex`, `tagbarrefresh`, `blameleader`, `blameheader`, `panelsettle`, `blamecomplete` or
-`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `mathgroup`, `mathunder`, `matharrow`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `leandocmute`, `leandocdisplay`, `reveal`, `elispkind`, `elispcut`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `leanmeaning`, `lenspick`, `lensafter`, `lenschain`, `lensfresh`, `lensresult`, `lensmix`, `lenslocal`, `lensfold`, `lenssection`, `lenssuggest`, `lensstatement`, `leanspin`, `lensauto`, `lensmark`, `lensverdict`, `lenscloses`, `lensstep`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `mathgroup`, `mathunder`, `matharrow`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `leandocmute`, `leandocdisplay`, `reveal`, `elispkind`, `elispcut`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `leanmeaning`, `lenspick`, `lensafter`, `lenschain`, `lensfresh`, `lensresult`, `lensmix`, `lenslocal`, `lensfold`, `lenssection`, `lenssuggest`, `lensstatement`, `leanspin`, `lensauto`, `lensmark`, `lenssteps`, `lensverdict`, `lenscloses`, `lensstep`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -175,6 +175,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--reading-p` (the loader in the window runs while Lean reads) | `Tuned.LeanLens.reading` | `start_reads` | spec |
 | `tuned-lean-lens--statement-shown` (what a declaration says, where nothing else is) | `Tuned.LeanLens.statementShown` | `statement_only_when_nothing_else` | diff |
 | `tuned-lean-lens--suggestion` (the lemmas a `simp` used) | `Tuned.LeanLens.suggestionFor` | `suggestion_at_start` | diff |
+| `tuned-lean-lens--steps` (what each rule of a `rw` did) | `Tuned.LeanLens.stepsFor` | `steps_for_sound` | diff |
 | `tuned-lean-lens--toggle-fold` (TAB on a section of the window) | `Tuned.LeanLens.toggleFold` | `toggle_flips` | diff |
 | `tuned-lean-lens--toggle-all-folds` (S-TAB) | `Tuned.LeanLens.toggleAllFolds` | `all_open` | diff |
 | `tuned-lean-lens--section-at` (the section drawn brighter) | `Tuned.LeanLens.sectionAt` | `sectionAt_contains` | diff |
@@ -305,7 +306,9 @@ mutation check.
 `Tuned/LeanLens.lean` is the window `F8` opens in Lean files: which tactic
 and which expansion the cursor gets, what of a table may still be shown after
 edits without a save, and how an expansion chain is cut.  Lean's own answers,
-written by `../scripts/tuned-lean-lens-export.lean`, are trusted.
+written by `../scripts/tuned-lean-lens-export.lean`, are trusted.  The
+steps of a `rw` come from the one Lean records for every rule of the rewrite
+sequence, with the goals after that rule.
 
 ## Modeling notes
 

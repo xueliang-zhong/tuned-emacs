@@ -249,6 +249,53 @@
       (should (string-match-p "Suggestion\n  exact bar" text))
       (should-not (string-match-p "simp only" text)))))
 
+(ert-deftest tuned-lean-lens-shows-what-rw-did ()
+  "A rewrite shows each rule and the goals after it, inside the tactic."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"t\",\"T.rw\",3,2,3,20,\"⊢ A\",\"⊢ C\"]\n"
+             "[\"r\",3,6,3,7,\"h1\",\"⊢ B\"]\n"
+             "[\"r\",3,10,3,18,\"h2\",\"no goals\"]\n"
+             "[\"r\",4,2,4,4,\"elsewhere\",\"⊢ Z\"]\n"
+             "[\"end\"]\n"))
+    (let ((text (tuned-lean-lens-tests--at 3 4)))
+      (should (string-match-p
+               "Rewrite steps\n  rewrite \\(?:❶\\|(1)\\) h1\n  ⊢ B\n\n  rewrite \\(?:❷\\|(2)\\) h2\n  no goals"
+               text))
+      (should-not (string-match-p "elsewhere" text)))
+    ;; A tactic that holds no step of the table shows none.
+    (should-not (string-match-p "Rewrite steps"
+                                (tuned-lean-lens-tests--at 4 4)))))
+
+(ert-deftest tuned-lean-lens-rw-steps-skip-unchanged-lines ()
+  "A rewrite step shows only the lines the step before lacks."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"t\",\"T.rw\",3,2,3,20,\"n : Nat\\nh : n = 1\\n⊢ n = 2\",\"no goals\"]\n"
+             "[\"r\",3,6,3,7,\"h\",\"n : Nat\\nh : n = 1\\n⊢ 1 = 2\"]\n"
+             "[\"end\"]\n"))
+    (let ((text (tuned-lean-lens-tests--at 3 4)))
+      (should (string-match-p "Rewrite steps\n  rewrite \\(?:❶\\|(1)\\) h\n  ⊢ 1 = 2\n" text))
+      (should-not (string-match-p "Rewrite steps\n  rewrite \\(?:❶\\|(1)\\) h\n  n : Nat" text)))))
+
+(ert-deftest tuned-lean-lens-rw-steps-keep-whole-goal-and-blank-line ()
+  "A goal over several lines is shown whole, and a blank line ends the steps."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"t\",\"T.rw\",3,2,3,20,\"n : Nat\\n⊢ f n =\\n      g n\",\"⊢ B\"]\n"
+             "[\"r\",3,6,3,7,\"h\",\"n : Nat\\n⊢ f (n + 1) =\\n      g n\"]\n"
+             "[\"end\"]\n"))
+    (let ((text (tuned-lean-lens-tests--at 3 4)))
+      (should (string-match-p
+               "Rewrite steps\n  rewrite \\(?:❶\\|(1)\\) h\n  ⊢ f (n \\+ 1) =\n        g n\n\nGoals after"
+               text)))))
+
 (defun tuned-lean-lens-tests--hidden-text ()
   "Return the text of the window's buffer that is hidden."
   (with-current-buffer tuned-lean-lens--buffer
@@ -665,7 +712,9 @@ its end, a failed one included; a job of another kind keeps it going."
                                 "theorem uses (n : Nat) (h : helper n = 0) : n = 0 := h\n"
                                 "end Ns\n"
                                 "theorem sm (a : Nat) : a + 0 = a := by\n"
-                                "  simp\n")
+                                "  simp\n"
+                                "theorem rwsteps (a b : Nat) (h : a = b) : a = b := by\n"
+                                "  rw [h]\n")
                         nil input nil 'silent)
           (should (eql 0 (call-process
                           (tuned-lean-lens--program "lean") nil nil nil
@@ -690,6 +739,10 @@ its end, a failed one included; a job of another kind keeps it going."
             ;; What the `simp' used, from Lean.
             (should (string-match-p "Simp used\n  simp only \\[[^]]*Nat.add_zero"
                                     (funcall at 14 3)))
+            ;; What the `rw' did, from Lean's information tree.
+            (should (string-match-p
+                     "Rewrite steps\n  rewrite \\(?:❶\\|(1)\\) h\n  ⊢ b = b\n\nGoals after\n  no goals"
+                     (funcall at 16 3)))
             ;; A hole in a lemma it uses counts.
             (should (string-match-p "leans is not proved" (funcall at 8 0)))))
       (delete-file input)

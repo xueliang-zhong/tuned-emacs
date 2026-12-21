@@ -424,6 +424,31 @@ The caller must delete the file."
               expected)))
     (tuned-pure-model--compare "lenssuggest" cases expected)))
 
+(ert-deftest tuned-pure-model-lean-lens-steps ()
+  "The rewrite steps shown are the model's."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-steps")
+  (let (cases expected)
+    (dotimes (_ 500)
+      (let* ((tactic (tuned-pure-model--lens-span))
+             (steps (cl-loop repeat (random 6)
+                             collect (append (tuned-pure-model--lens-span)
+                                             (list (format "r%d" (random 9))))))
+             (step-str (lambda (s)
+                         (format "%d %d %d %d %s"
+                                 (nth 0 s) (nth 1 s) (nth 2 s) (nth 3 s)
+                                 (nth 4 s)))))
+        (push (string-join
+               (cons (tuned-pure-model--lens-words tactic)
+                     (mapcar step-str steps))
+               ";")
+              cases)
+        (push (if-let* ((found (tuned-lean-lens--steps tactic steps)))
+                  (mapconcat (lambda (s) (nth 4 s)) found ",")
+                "-")
+              expected)))
+    (tuned-pure-model--compare "lenssteps" cases expected)))
+
 (ert-deftest tuned-pure-model-lean-lens-fold ()
   "TAB and S-TAB fold what the model folds, at every step."
   (tuned-pure-model--assert-source 'tuned-lean-lens)

@@ -1710,6 +1710,25 @@ def renderLensSuggest (line : String) : String :=
     | none => "-"
   | _ => "?"
 
+/-- `TACTIC;L C L C RULE;...`: the rules of the rewrite steps inside the
+tactic, in order, or `-`. -/
+def renderLensSteps (line : String) : String :=
+  match line.splitOn ";" with
+  | tactic :: rest =>
+      let step (r : String) : Option (Tuned.LeanLens.Span × List Char) :=
+        match r.splitOn " " with
+        | [l1, c1, l2, c2, rule] =>
+            match l1.toNat?, c1.toNat?, l2.toNat?, c2.toNat? with
+            | some a, some b, some c, some d =>
+                some (⟨⟨a, b⟩, ⟨c, d⟩⟩, rule.toList)
+            | _, _, _, _ => none
+        | _ => none
+      let found := Tuned.LeanLens.stepsFor (lensSpan tactic)
+        (rest.filterMap step)
+      if found.isEmpty then "-"
+      else ",".intercalate (found.map fun s => String.ofList s.2)
+  | _ => "?"
+
 /-- Ops `t<kind>` and `a<kind,kind,...>`; after each, which of the kinds 1 to
 4 are folded. -/
 def renderLensFold (line : String) : String :=
@@ -1904,6 +1923,7 @@ def main (args : List String) : IO Unit := do
   | "lensstatement" =>
       runLines text fun line => IO.println (renderLensStatement line)
   | "lenssuggest" => runLines text fun line => IO.println (renderLensSuggest line)
+  | "lenssteps" => runLines text fun line => IO.println (renderLensSteps line)
   | "lensfold" => runLines text fun line => IO.println (renderLensFold line)
   | "lenssection" =>
       runLines text fun line => IO.println (renderLensSection line)

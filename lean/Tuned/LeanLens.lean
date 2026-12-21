@@ -3,8 +3,9 @@
 
 The Lisp is `tuned-lean-lens--pick`, `tuned-lean-lens--after`,
 `tuned-lean-lens--chain`, `tuned-lean-lens--shown`,
-`tuned-lean-lens--pick-macro`, `tuned-lean-lens--fresh` and
-`tuned-lean-lens--step` in `../../lisp/tuned-lean-lens.el`, behind `F8`.
+`tuned-lean-lens--pick-macro`, `tuned-lean-lens--fresh`,
+`tuned-lean-lens--steps` and `tuned-lean-lens--step` in
+`../../lisp/tuned-lean-lens.el`, behind `F8`.
 
 Lean reads a snapshot of the buffer and writes a table: the goals before
 and after every tactic, and every macro expansion.  The window looks the
@@ -53,6 +54,8 @@ choice of what to show, and when the table still speaks about the text.
   from text Lean has read.
 * S3 A suggestion of Lean, `simp only [...]` and its like, goes with the
   tactic it begins at and with no other.
+* S4 The rewrite steps shown are exactly the rules of the table that lie
+  inside the tactic, in their order.
 * F1 TAB on a section folds it or unfolds it, and no other section changes;
   pressed twice it changes nothing.
 * F2 S-TAB unfolds all if any is folded, else folds all; sections it does not
@@ -946,6 +949,44 @@ theorem no_suggestion_elsewhere (t : Span) (ss : List (Pos × List Char))
   intro s hs
   simpa using h s hs
 
+/-! ## What a rewrite did
+
+Lean's information tree has one step for every rule of a `rw` or `rewrite`,
+with the goals after that rule.  The window shows those steps that lie
+inside the tactic picked. -/
+
+/-- The steps of `ss` that lie inside `t`, in their order. -/
+def stepsFor (t : Span) (ss : List (Span × List Char)) : List (Span × List Char) :=
+  ss.filter (fun s => t.start.le s.1.start && s.1.stop.le t.stop)
+
+/-- S4: every step shown lies inside the tactic and is one of the table's. -/
+theorem steps_for_sound (t : Span) (ss : List (Span × List Char))
+    (s : Span × List Char) (h : s ∈ stepsFor t ss) :
+    s ∈ ss ∧ t.start.le s.1.start = true ∧ s.1.stop.le t.stop = true := by
+  simp only [stepsFor, List.mem_filter] at h
+  have hc : (t.start.le s.1.start && s.1.stop.le t.stop) = true := by
+    simpa using h.2
+  have hb := Bool.and_eq_true_iff.mp hc
+  exact ⟨h.1, hb.1, hb.2⟩
+
+/-- S4: every step that lies inside the tactic is shown. -/
+theorem steps_for_complete (t : Span) (ss : List (Span × List Char))
+    (s : Span × List Char) (hmem : s ∈ ss)
+    (hstart : t.start.le s.1.start = true) (hstop : s.1.stop.le t.stop = true) :
+    s ∈ stepsFor t ss := by
+  simp only [stepsFor, List.mem_filter]
+  exact ⟨hmem, by simp [hstart, hstop]⟩
+
+/-- S4: a tactic that contains no rewrite step shows none. -/
+theorem steps_for_none (t : Span) (ss : List (Span × List Char))
+    (h : ∀ s ∈ ss, t.start.le s.1.start = false ∨ s.1.stop.le t.stop = false) :
+    stepsFor t ss = [] := by
+  simp only [stepsFor, List.filter_eq_nil_iff]
+  intro s hs
+  cases h s hs with
+  | inl h => simp [h]
+  | inr h => simp [h]
+
 /-! ## Folding the sections
 
 The window is drawn again at every move of the cursor, so what is folded is
@@ -1088,6 +1129,8 @@ inductive Role
   | next
   /-- What `simp` used, or Lean suggests. -/
   | suggestion
+  /-- What each rule of a `rw` did, and the goals after it. -/
+  | rewrite
   /-- How a macro expands. -/
   | expansion
   deriving DecidableEq, Repr
@@ -1098,7 +1141,8 @@ def roleKind : Role → Kind
   | .after => 2
   | .next => 3
   | .suggestion => 4
-  | .expansion => 5
+  | .rewrite => 5
+  | .expansion => 6
 
 /-- F4. -/
 theorem roleKind_injective : Function.Injective roleKind := by

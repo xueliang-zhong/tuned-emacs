@@ -386,3 +386,6 @@ Tuned.Spec.reveal_listed_missing_leaves_point
 Tuned.Spec.reveal_plan_sound
 Tuned.Spec.reveal_missing_never_acts
 Tuned.Spec.reveal_center_only_with_an_action
+Tuned.Spec.lens_steps_sound
+Tuned.Spec.lens_steps_complete
+Tuned.Spec.lens_steps_none

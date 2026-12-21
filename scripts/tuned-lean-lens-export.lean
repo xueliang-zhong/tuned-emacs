@@ -3,6 +3,8 @@
 -- One JSON array a line, in the order Lean met them.  Places are lines from
 -- 1 and columns in characters from 0.
 --   ["t", KIND, L1, C1, L2, C2, BEFORE, AFTER]  a tactic written in the file
+--   ["r", L1, C1, L2, C2, RULE, AFTER]          one rewrite of a `rw`; AFTER
+--                        is the goals after that rule and RULE its text
 --   ["m", WRITTEN, L1, C1, L2, C2, FROM, TO]    a macro expansion step;
 --                        WRITTEN is 1 when FROM is the text of the file
 --   ["e", L1, C1, L2, C2, TEXT]                 an error
@@ -59,11 +61,13 @@ def internalHead (stx : Syntax) : Bool :=
     | _ => false
   | _ => false
 
-partial def walk (map : FileMap) (rows : Rows) (ctx? : Option ContextInfo) :
-    InfoTree → IO Unit
-  | .context c t => walk map rows (c.mergeIntoOuter? ctx?) t
+partial def walk (map : FileMap) (rows : Rows) (ctx? : Option ContextInfo)
+    (inRewrite : Bool) : InfoTree → IO Unit
+  | .context c t => walk map rows (c.mergeIntoOuter? ctx?) inRewrite t
   | .hole _ => pure ()
   | .node info children => do
+    let rewriteChildren :=
+      info.stx.getKind == `Lean.Parser.Tactic.rewriteSeq
     if let some ctx := ctx? then
       let stx := info.stx
       if let some start := stx.getPos? then
@@ -87,9 +91,19 @@ partial def walk (map : FileMap) (rows : Rows) (ctx? : Option ContextInfo) :
             let after ← { ctx with mctx := t.mctxAfter }.ppGoals t.goalsAfter
             push rows ([("t" : Json), (stx.getKind.toString : Json)] ++ at' ++
               [(before.pretty : Json), (after.pretty : Json)])
+          else if inRewrite && stx.getKind.toString == "null" then
+            let before ← { ctx with mctx := t.mctxBefore }.ppGoals t.goalsBefore
+            let after ← { ctx with mctx := t.mctxAfter }.ppGoals t.goalsAfter
+            -- The first node is only the bracket before the first rule.
+            if before.pretty != after.pretty then
+              let raw := (String.Pos.Raw.extract map.source start
+                (stx.getTailPos?.getD start)).trimAscii.toString
+              let rule := (raw.toSlice.dropSuffix ",").trimAscii.toString
+              push rows ([("r" : Json)] ++ at' ++
+                [(rule : Json), (after.pretty : Json)])
         | _ => pure ()
     for child in children do
-      walk map rows (info.updateContext? ctx?) child
+      walk map rows (info.updateContext? ctx?) rewriteChildren child
 
 unsafe def main (args : List String) : IO Unit := do
   let [input, output] := args | throw (IO.userError "usage: INPUT OUTPUT")
@@ -106,7 +120,7 @@ unsafe def main (args : List String) : IO Unit := do
   let state ← IO.processCommands context parser
     { start with infoState := { enabled := true } }
   for tree in state.commandState.infoState.trees do
-    walk map rows none tree
+    walk map rows none false tree
   for message in state.commandState.messages.toList do
     if message.severity matches .information then
       let text ← message.data.toString

@@ -1161,7 +1161,7 @@
 	 "tuned-lean-lens--past" "tuned-lean-lens--meets"
 	 "tuned-lean-lens--tactic-text" "tuned-lean-lens--text")
 	:fingerprint
-	"8f7cbbcf493de365e261a948706ada87541184323c7e9a7282e38c07d7b5e088")
+	"5942d553330c91c4fd6f1c6612e65146a32bccb37c8703f155164a077268b8ef")
  (:lisp "tuned-lean-lens--step" :lean "Tuned.LeanLens.step" :theorem
 	"Tuned.LeanLens.table_agrees" :spec
 	("Tuned.Spec.lens_table_agrees") :level "diff" :deps
@@ -1205,7 +1205,7 @@
 	("tuned-lean-lens--result" "tuned-lean-lens--block-p"
 	 "tuned-lean-lens--tactic-text")
 	:fingerprint
-	"dab06c88c0e63cc51b09047ccd189eedd1880ea8a66259e58b28df20523e56af")
+	"261e6aba07270a367cc69333345c1cc591e4ad6c493093d3c5032c41f2a85ed6")
  (:lisp "tuned-lean-lens--mix" :lean "Tuned.LeanLens.mix" :theorem
 	"Tuned.LeanLens.mix_between" :spec
 	("Tuned.Spec.lens_mix_between") :level "diff" :deps
@@ -1379,7 +1379,7 @@
 	:level "spec" :deps
 	("tuned-lean-lens--roles" "tuned-lean-lens--role-kind")
 	:fingerprint
-	"cc9e91e0e48a35e06bb25c6b456f04fee698e2450e560d98cf25d34c8271e885")
+	"d1a65f6813f30fa73ca601b6dd6c842b0ca803a8ea4cf5419c7c6c82461266c2")
  (:lisp "tuned-dired--reveal-plan" :lean "Tuned.DiredReveal.plan"
 	:theorem "Tuned.DiredReveal.unlisted_focuses" :spec
 	("Tuned.Spec.reveal_unlisted_focuses"
@@ -1389,4 +1389,12 @@
 	 "Tuned.Spec.reveal_missing_never_acts"
 	 "Tuned.Spec.reveal_center_only_with_an_action")
 	:level "diff" :deps ("tuned-dired--reveal-plan") :fingerprint
-	"aa15777a81e873b16181a4903a6ba97f6c5d15ea268724db662b35b402206b3a"))
+	"aa15777a81e873b16181a4903a6ba97f6c5d15ea268724db662b35b402206b3a")
+ (:lisp "tuned-lean-lens--steps" :lean "Tuned.LeanLens.stepsFor"
+	:theorem "Tuned.LeanLens.steps_for_sound" :spec
+	("Tuned.Spec.lens_steps_sound"
+	 "Tuned.Spec.lens_steps_complete" "Tuned.Spec.lens_steps_none")
+	:level "diff" :deps
+	("tuned-lean-lens--steps" "tuned-lean-lens--steps-text")
+	:fingerprint
+	"5295a6b032e05021e937e656a17544e51ae07d21703d29bbecb40a716819140c"))
