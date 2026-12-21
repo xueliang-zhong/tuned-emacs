@@ -471,7 +471,7 @@
 	 "tuned-panel--source-buffer" "tuned-panel-maximize"
 	 "tuned-panel-toggle" "tuned-panel--restore")
 	:fingerprint
-	"261c9e996bf22dc7212c030677694b2b2bb6770bd7a8bd798c6653802a1c87b1")
+	"babc4b952368c414137a91e641c8fca11661a5f5f9ac129db0516e42d92d8d58")
  (:lisp "tuned-tagbar--render" :lean "Tuned.TagbarRefresh.step"
 	:theorem "Tuned.TagbarRefresh.step_is_fresh" :spec
 	("Tuned.Spec.tagbar_refresh_is_fresh"

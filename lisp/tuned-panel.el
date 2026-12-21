@@ -1237,6 +1237,16 @@ back."
               tuned-panel--maximized-side side)
         (select-window source)))))
 
+(defun tuned-panel--leave-maximized (&optional sides)
+  "Forget the filled frame; its other panels, and SIDES, are to be reopened."
+  (setq tuned-panel--reopen (append tuned-panel--maximized-others
+                                    sides
+                                    tuned-panel--reopen)
+        tuned-panel--maximized nil
+        tuned-panel--maximized-previous nil
+        tuned-panel--maximized-others nil
+        tuned-panel--maximized-side nil))
+
 (defun tuned-panel--unmaximize ()
   "Give the frame back to the source window, and return the panel's tab.
 The window goes back to the source buffer it showed before the panel filled
@@ -1247,12 +1257,7 @@ due to be shown again, by
          (side (tuned-panel--window-side window))
          (buffer (window-buffer window))
          (previous tuned-panel--maximized-previous))
-    (setq tuned-panel--reopen (append tuned-panel--maximized-others
-                                      tuned-panel--reopen)
-          tuned-panel--maximized nil
-          tuned-panel--maximized-previous nil
-          tuned-panel--maximized-others nil
-          tuned-panel--maximized-side nil)
+    (tuned-panel--leave-maximized)
     (set-window-parameter window 'tuned-panel nil)
     (set-window-buffer window
                        (cond ((not (tuned-panel--tab-p buffer)) buffer)
@@ -1276,13 +1281,7 @@ was such a frame to leave."
   (when (and tuned-panel--maximized
              (not (window-live-p tuned-panel--maximized)))
     (let ((previous tuned-panel--maximized-previous))
-      (setq tuned-panel--reopen (append tuned-panel--maximized-others
-                                        (list tuned-panel--maximized-side)
-                                        tuned-panel--reopen)
-            tuned-panel--maximized nil
-            tuned-panel--maximized-previous nil
-            tuned-panel--maximized-others nil
-            tuned-panel--maximized-side nil)
+      (tuned-panel--leave-maximized (list tuned-panel--maximized-side))
       (dolist (window (window-list nil 'nomini))
         (when (and (not (window-parameter window 'window-side))
                    (tuned-panel--tab-p (window-buffer window)))
