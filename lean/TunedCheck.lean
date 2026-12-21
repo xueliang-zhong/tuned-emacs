@@ -1,57 +1,4 @@
-import Tuned.OpenWindow
-import Tuned.PanelAdopt
-import Tuned.Quickfix
-import Tuned.Parity
-import Tuned.TextWidth
-import Tuned.WrapIndex
-import Tuned.CompletionWindow
-import Tuned.OverlayMenu
-import Tuned.DiredBinary
-import Tuned.DiredReveal
-import Tuned.StartupRecent
-import Tuned.TermSession
-import Tuned.TmuxNav
-import Tuned.TmuxSync
-import Tuned.Modeline
-import Tuned.ModelineBusy
-import Tuned.Gblame
-import Tuned.TagbarRefresh
-import Tuned.PanelSettle
-import Tuned.LoadPathFilter
-import Tuned.GitStatusLazy
-import Tuned.OrgBabelOutput
-import Tuned.WorkerSeed
-import Tuned.HelpEntries
-import Tuned.JobsAge
-import Tuned.GitDiffPath
-import Tuned.LookupClean
-import Tuned.TagbarFlatten
-import Tuned.DiredPreview
-import Tuned.GitPorcelain
-import Tuned.GitShow
-import Tuned.GitGutter
-import Tuned.GitLanding
-import Tuned.GitLog
-import Tuned.Context
-import Tuned.SpellLocate
-import Tuned.Composition
-import Tuned.GitStatusFlow
-import Tuned.PanelFill
-import Tuned.FunctionKeys
-import Tuned.LeanDoc
-import Tuned.LeanDocNav
-import Tuned.LeanDocFill
-import Tuned.LeanDocPrefetch
-import Tuned.LeanDocWeb
-import Tuned.LeanDocHover
-import Tuned.ElispDoc
-import Tuned.LeanHighlight
-import Tuned.MarkdownMath
-import Tuned.LeanJump
-import Tuned.LeanLens
-import Tuned.LeanLensOmega
-import Tuned.LeanSpin
-import Tuned.InputMethod
+import Tuned
 
 /-!
 # Executable checks for the pure models
@@ -101,38 +48,53 @@ def parseNat (s : String) : Option Nat := s.toNat?
 
 def parseInt (s : String) : Option Int := s.toInt?
 
-def parseTruncate (line : String) : Option (Nat × String) :=
+def renderBit (b : Bool) : String := if b then "1" else "0"
+
+/-- `-` stands for nothing. -/
+def renderOption {α : Type} [ToString α] (value : Option α) : String :=
+  value.elim "-" toString
+
+/-- What `show'` says of the state after each event, in order. -/
+def traceBy {σ ε : Type} (step : σ → ε → σ) (show' : σ → String) :
+    σ → List ε → List String
+  | _, [] => []
+  | state, event :: rest =>
+      let next := step state event
+      show' next :: traceBy step show' next rest
+
+/-- Read comma-separated events and show the state after each, joined by `;`;
+`?` when an event cannot be read. -/
+def renderTrace {σ ε : Type} (parse : String → Option ε) (step : σ → ε → σ)
+    (show' : σ → String) (start : σ) (line : String) : String :=
+  match (line.splitOn ",").mapM parse with
+  | some events => ";".intercalate (traceBy step show' start events)
+  | none => "?"
+
+def renderTruncate (line : String) : String :=
   match splitTabs line with
-  | [width, text] => (parseNat width).map fun n => (n, text)
-  | _ => none
+  | [width, text] =>
+      match parseNat width with
+      | some width =>
+          let out := Tuned.TextWidth.truncate text.toList width
+          s!"{String.ofList out}\t{Tuned.TextWidth.textWidth out}"
+      | none => "?"
+  | _ => "?"
 
-def renderTruncate (width : Nat) (text : String) : String :=
-  let out := Tuned.TextWidth.truncate text.toList width
-  s!"{String.ofList out}\t{Tuned.TextWidth.textWidth out}"
-
-def parseWrap (line : String) : Option (Int × Int × Nat) :=
+def renderWrap (line : String) : String :=
   match splitTabs line with
   | [index, delta, count] =>
       match parseInt index, parseInt delta, parseNat count with
-      | some i, some d, some n => some (i, d, n)
-      | _, _, _ => none
-  | _ => none
+      | some i, some d, some n => toString (Tuned.WrapIndex.move i d n)
+      | _, _, _ => "?"
+  | _ => "?"
 
-def renderWrap (index delta : Int) (count : Nat) : String :=
-  toString (Tuned.WrapIndex.move index delta count)
-
-def parseWindow (line : String) : Option (Int × Int × Int) :=
-  match splitTabs line with
-  | [index, height, count] =>
-      match parseInt index, parseInt height, parseInt count with
-      | some i, some h, some n => some (i, h, n)
-      | _, _, _ => none
-  | _ => none
-
-def renderWindow (index height count : Int) : String :=
-  let rows := Tuned.CompletionWindow.menuRows height count
-  let first := Tuned.CompletionWindow.firstRow index rows count
-  s!"{first}\t{rows}"
+def renderWindow (line : String) : String :=
+  match (splitTabs line).mapM parseInt with
+  | some [index, height, count] =>
+      let rows := Tuned.CompletionWindow.menuRows height count
+      let first := Tuned.CompletionWindow.firstRow index rows count
+      s!"{first}\t{rows}"
+  | _ => "?"
 
 def renderCompose (line : String) : String :=
   match splitTabs line with
@@ -149,7 +111,7 @@ def renderSide (line : String) : String :=
       match parseInt wanted, parseInt row, parseInt below with
       | some w, some r, some b =>
           let (above, rows) := Tuned.OverlayMenu.side w r b
-          s!"{if above then 1 else 0}\t{rows}"
+          s!"{renderBit above}\t{rows}"
       | _, _, _ => "?"
   | _ => "?"
 
@@ -176,31 +138,26 @@ def renderCover (line : String) : String :=
       | none => "?"
   | _ => "?"
 
-def parseBinary (line : String) : Option (Bool × Nat × Nat) :=
+def renderBinary (line : String) : String :=
   match splitTabs line with
   | [nul, total, found] =>
       match parseNat total, parseNat found with
-      | some t, some f => some (nul == "1", t, f)
-      | _, _ => none
-  | _ => none
+      | some t, some f => renderBit (Tuned.DiredBinary.binaryText (nul == "1") t f)
+      | _, _ => "?"
+  | _ => "?"
 
-def renderBinary (nul : Bool) (total found : Nat) : String :=
-  if Tuned.DiredBinary.binaryText nul total found then "1" else "0"
-
-def parseRecent (line : String) : Option (Nat × List Bool) :=
+def renderRecent (line : String) : String :=
   match splitTabs line with
   | [count, flags] =>
-      (parseNat count).map fun n => (n, flags.toList.map (· == '1'))
-  | _ => none
-
-def renderRecent (count : Nat) (flags : List Bool) : String :=
-  let entries := flags.zipIdx
-  let chosen := Tuned.StartupRecent.recent (·.1) count entries
-  ",".intercalate (chosen.map fun e => toString e.2)
+      match parseNat count with
+      | some n =>
+          let entries := (flags.toList.map (· == '1')).zipIdx
+          let chosen := Tuned.StartupRecent.recent (·.1) n entries
+          ",".intercalate (chosen.map fun e => toString e.2)
+      | none => "?"
+  | _ => "?"
 
 def bits (line : String) : List Bool := (splitTabs line).map (· == "1")
-
-def renderBit (b : Bool) : String := if b then "1" else "0"
 
 def renderTerm (line : String) : String :=
   match bits line with
@@ -298,12 +255,8 @@ def renderLine (l : Tuned.Modeline.Line) : String :=
 
 def renderSlot (line : String) : String :=
   let ops := (line.splitOn ",").filterMap parseOp
-  let trace := ops.foldl
-    (fun (acc : Tuned.Modeline.Line × List String) op =>
-      let next := Tuned.Modeline.step op acc.1
-      (next, renderLine next :: acc.2))
-    (⟨false, none, false⟩, [])
-  " ".intercalate trace.2.reverse
+  " ".intercalate (traceBy (fun l op => Tuned.Modeline.step op l) renderLine
+    ⟨false, none, false⟩ ops)
 
 /-- Lines `A/B\tcontext\tkey\tvalue` and `X\tfirst\tsecond`. -/
 def parityReport (text : String) : List String :=
@@ -485,17 +438,9 @@ def renderLoader (line : String) : String :=
       | .waiting => "waiting"
       | .shown => "shown"
       | .lingering => "lingering"
-    let bit (b : Bool) := if b then "1" else "0"
-    s!"{slot},{bit s.ticking},{bit s.drawn},{bit s.other}"
-  match (line.splitOn ",").mapM parse with
-  | none => "?"
-  | some events =>
-      let (_, out) := events.foldl
-        (fun (state, out) event =>
-          let next := Tuned.Composition.Loader.step state event
-          (next, out ++ [render next]))
-        (Tuned.Composition.Loader.start, ([] : List String))
-      ";".intercalate out
+    s!"{slot},{renderBit s.ticking},{renderBit s.drawn},{renderBit s.other}"
+  renderTrace parse Tuned.Composition.Loader.step render
+    Tuned.Composition.Loader.start line
 
 /-- `width, block, branch, name, mark, loader, busy, narrow, icon` → the end
 of the loader and the marks. -/
@@ -515,16 +460,10 @@ def renderBusy (line : String) : String :=
     | "finish" => some (.slice true)
     | "major" => some .major
     | _ => none
-  let bit (b : Bool) := if b then "1" else "0"
-  match (line.splitOn ",").mapM parse with
-  | none => "?"
-  | some events =>
-      let (_, out) := events.foldl
-        (fun (b, out) event =>
-          let next := Tuned.ModelineBusy.fixed event b
-          (next, out ++ [s!"{bit next.mode},{bit next.listed},{bit next.spinning}"]))
-        (Tuned.ModelineBusy.start, ([] : List String))
-      ";".intercalate out
+  let render (b : Tuned.ModelineBusy.Buffer) : String :=
+    s!"{renderBit b.mode},{renderBit b.listed},{renderBit b.spinning}"
+  renderTrace parse (fun b event => Tuned.ModelineBusy.fixed event b) render
+    Tuned.ModelineBusy.start line
 
 /-! Fields are separated by tabs, list items by U+001F, and a newline or a
 tab inside a field is written `\n` or `\t`. -/
@@ -752,11 +691,8 @@ def renderDocHover (line : String) : String :=
   let step (acc : Tuned.LeanDocHover.State Nat × List String)
       (e : Tuned.LeanDocHover.Event Nat) :=
     let s := Tuned.LeanDocHover.step acc.1 e
-    let bit (b : Bool) := if b then "1" else "0"
-    let shown := match s.shown with
-      | some p => toString p
-      | none => "-"
-    (s, s!"{s.gen};{shown};{bit s.pending};{bit s.spent}" :: acc.2)
+    let shown := renderOption s.shown
+    (s, s!"{s.gen};{shown};{renderBit s.pending};{renderBit s.spent}" :: acc.2)
   "=" ++ String.intercalate "/"
     (events.foldl step (Tuned.LeanDocHover.init, [])).2.reverse
 
@@ -767,7 +703,7 @@ def renderDocMute (line : String) : String :=
   | [muted, word] =>
     let read (s : String) : Option Nat := s.toNat?
     let (show', kept) := Tuned.LeanDocHover.mute (read muted) (read word)
-    s!"{if show' then 1 else 0};{match kept with | some p => toString p | none => "-"}"
+    s!"{renderBit show'};{renderOption kept}"
   | _ => "?"
 
 /-- `STYLE;GRAPHIC;POSFRAME`, each `1` or `0`; the style `1` is the popup. -/
@@ -776,7 +712,7 @@ def renderDocDisplay (line : String) : String :=
   | [style, graphic, posframe] =>
     let bit (s : String) := s == "1"
     let st : Tuned.LeanDocHover.Style := if bit style then .popup else .echo
-    if Tuned.LeanDocHover.usesPopup st (bit graphic) (bit posframe) then "1" else "0"
+    renderBit (Tuned.LeanDocHover.usesPopup st (bit graphic) (bit posframe))
   | _ => "?"
 
 /-- A line is `KNOWN<tab>TEXT`, `KNOWN` the known names, comma separated. -/
@@ -940,20 +876,11 @@ def renderResults (line : String) : String :=
     | "cancel" => some .cancel
     | "kill" => some .killBuffer
     | n => n.toNat?.map .finish
-  match (line.splitOn ",").mapM parse with
-  | none => "?"
-  | some events =>
-      let render (s : Tuned.Composition.Results.State) : String :=
-        let current := match s.current with
-          | some n => toString n
-          | none => "-"
-        current ++ "/" ++ ".".intercalate (s.delivered.map toString)
-      let (_, out) := events.foldl
-        (fun (state, out) event =>
-          let next := Tuned.Composition.Results.step state event
-          (next, out ++ [render next]))
-        (Tuned.Composition.Results.start, ([] : List String))
-      ";".intercalate out
+  let render (s : Tuned.Composition.Results.State) : String :=
+    let current := renderOption s.current
+    current ++ "/" ++ ".".intercalate (s.delivered.map toString)
+  renderTrace parse Tuned.Composition.Results.step render
+    Tuned.Composition.Results.start line
 
 /-- Events `write`, `done`, `refresh` and `render`; after each,
 `<writes>,<label>`. -/
@@ -964,21 +891,14 @@ def renderGitLabel (line : String) : String :=
     | "refresh" => some .refresh
     | "render" => some .render
     | _ => none
-  match (line.splitOn ",").mapM parse with
-  | none => "?"
-  | some events =>
-      let render (s : Tuned.GitStatusFlow.Label.State) : String :=
-        let label := match s.label with
-          | .off => "off"
-          | .queue => "queue"
-          | .refreshing => "refreshing"
-        s!"{s.writes},{label}"
-      let (_, out) := events.foldl
-        (fun (state, out) event =>
-          let next := Tuned.GitStatusFlow.Label.step true state event
-          (next, out ++ [render next]))
-        (Tuned.GitStatusFlow.Label.start, ([] : List String))
-      ";".intercalate out
+  let render (s : Tuned.GitStatusFlow.Label.State) : String :=
+    let label := match s.label with
+      | .off => "off"
+      | .queue => "queue"
+      | .refreshing => "refreshing"
+    s!"{s.writes},{label}"
+  renderTrace parse (Tuned.GitStatusFlow.Label.step true) render
+    Tuned.GitStatusFlow.Label.start line
 
 /-- Events `maximize`, `close`, `toggle` and a file number to visit; after
 each, `<mode>,<file in the editing window, or tool>`. -/
@@ -988,33 +908,27 @@ def renderPanelFill (line : String) : String :=
     | "close" => some .closeFull
     | "toggle" => some .toggle
     | n => n.toNat?.map .visit
-  match (line.splitOn ",").mapM parse with
-  | none => "?"
-  | some events =>
-      let render (s : Tuned.PanelFill.State) : String :=
-        let inside (sh : Option Nat) := match sh with
-          | some n => toString n
-          | none => "tool"
-        match s.mode with
-        | .open' => s!"open,{s.file}"
-        | .hidden => s!"hidden,{s.file}"
-        | .filled sh _ => s!"filled,{inside sh}"
-        | .lost sh _ => s!"lost,{inside sh}"
-      let (_, out) := events.foldl
-        (fun (state, out) event =>
-          let next := Tuned.PanelFill.step true state event
-          (next, out ++ [render next]))
-        (Tuned.PanelFill.start, ([] : List String))
-      ";".intercalate out
+  let render (s : Tuned.PanelFill.State) : String :=
+    let inside (sh : Option Nat) := match sh with
+      | some n => toString n
+      | none => "tool"
+    match s.mode with
+    | .open' => s!"open,{s.file}"
+    | .hidden => s!"hidden,{s.file}"
+    | .filled sh _ => s!"filled,{inside sh}"
+    | .lost sh _ => s!"lost,{inside sh}"
+  renderTrace parse (Tuned.PanelFill.step true) render
+    Tuned.PanelFill.start line
 
-def parsePad (line : String) : Option (Nat × String) :=
+def renderPad (line : String) : String :=
   match splitTabs line with
-  | [width, text] => (parseNat width).map fun n => (n, text)
-  | _ => none
-
-def renderPad (width : Nat) (text : String) : String :=
-  let out := Tuned.Gblame.pad Tuned.TextWidth.charWidth text.toList width
-  s!"{String.ofList out}\t{Tuned.Gblame.width Tuned.TextWidth.charWidth out}"
+  | [width, text] =>
+      match parseNat width with
+      | some width =>
+          let out := Tuned.Gblame.pad Tuned.TextWidth.charWidth text.toList width
+          s!"{String.ofList out}\t{Tuned.Gblame.width Tuned.TextWidth.charWidth out}"
+      | none => "?"
+  | _ => "?"
 
 /-- U+001F separates the porcelain lines of one case. -/
 def renderBlame (text : String) : String :=
@@ -1023,9 +937,7 @@ def renderBlame (text : String) : String :=
   else
     ";".intercalate (records.map fun record =>
       let author := record.author.getD "?"
-      let time := match record.time with
-        | some t => toString t
-        | none => "-"
+      let time := renderOption record.time
       s!"{record.line},{record.hash},{author},{time}")
 
 /-- Refreshes separated by `;`, each `label:pos,…` or `-` for no tags; after
@@ -1045,7 +957,7 @@ def renderTagbarRefresh (line : String) : String :=
         (fun (state, out) i =>
           let (next, drawn) := Tuned.TagbarRefresh.step state i
           let positions := ",".intercalate (next.positions.map toString)
-          (next, out ++ [s!"{if drawn then 1 else 0}|{positions}"]))
+          (next, out ++ [s!"{renderBit drawn}|{positions}"]))
         (Tuned.TagbarRefresh.start, ([] : List String))
       ";".intercalate out
 
@@ -1060,12 +972,8 @@ def renderTagbarIndex (line : String) : String :=
   match (line.splitOn ";").mapM source with
   | none => "?"
   | some sources =>
-      let (_, out) := sources.foldl
-        (fun (cache, out) s =>
-          let next := Tuned.TagbarRefresh.read cache s
-          (next, out ++ [match next with | some t => toString t | none => "-"]))
-        ((none : Tuned.TagbarRefresh.Cache), ([] : List String))
-      ";".intercalate out
+      ";".intercalate
+        (traceBy Tuned.TagbarRefresh.read renderOption none sources)
 
 /-- `seen source|seen blame|source|blame|selected`, a view being
 `window,top,line` and the seen ones `-` when there are none. -/
@@ -1095,7 +1003,7 @@ def renderBlameHeader (line : String) : String :=
   | [p, own] =>
       let p : Tuned.Gblame.Parameter :=
         if p == "hidden" then .hidden else if p == "given" then .given else .unset
-      if Tuned.Gblame.hasHeader p (own == "1") then "1" else "0"
+      renderBit (Tuned.Gblame.hasHeader p (own == "1"))
   | _ => "?"
 
 /-- `pick|windows`: a window is `marked filled tool back` as four digits, and
@@ -1110,9 +1018,8 @@ def renderPanelSettle (line : String) : String :=
           | [m, f, t, b] =>
               ⟨false, m == '1', f == '1', if t == '1' then .tool else .other, b == '1'⟩
           | _ => ⟨false, false, false, .other, false⟩
-      let digit := fun b : Bool => if b then "1" else "0"
       " ".intercalate ((Tuned.PanelSettle.settle (fun _ => pick) frame).map fun w =>
-        digit w.marked ++ digit w.filled ++ digit (w.buf == .tool))
+        renderBit w.marked ++ renderBit w.filled ++ renderBit (w.buf == .tool))
   | _ => "?"
 
 /-- Records `line,hash,author,time` separated by `;`, `-` for no time. -/
@@ -1126,9 +1033,7 @@ def renderBlameComplete (line : String) : String :=
   | none => "?"
   | some records =>
       ";".intercalate ((Tuned.Gblame.complete records).map fun r =>
-        let time := match r.time with
-          | some t => toString t
-          | none => "-"
+        let time := renderOption r.time
         s!"{r.line},{r.hash},{r.author.getD "?"},{time}")
 
 /-- `<files>|<event>;…` with events `tN`, `a` and `rN.N…`; after each event one
@@ -1147,14 +1052,10 @@ def renderStatusLazy (line : String) : String :=
   | [count, events] =>
       match count.toNat?, (events.splitOn ";").mapM event with
       | some n, some events =>
-          let bit (b : Bool) := if b then "1" else "0"
-          let (_, out) := events.foldl
-            (fun (state, out) e =>
-              let next := Tuned.GitStatusLazy.step state e
-              let row := ",".intercalate (next.map fun f => bit f.expanded ++ bit f.loaded)
-              (next, out ++ [row]))
-            (Tuned.GitStatusLazy.start n, ([] : List String))
-          ";".intercalate out
+          let row (files : List Tuned.GitStatusLazy.File) := ",".intercalate
+            (files.map fun f => renderBit f.expanded ++ renderBit f.loaded)
+          ";".intercalate (traceBy Tuned.GitStatusLazy.step row
+            (Tuned.GitStatusLazy.start n) events)
       | _, _ => "?"
   | _ => "?"
 
@@ -1204,7 +1105,7 @@ def renderWorkerRow (line : String) : String :=
       | some n =>
           let texts := if n = 0 then [] else fields.take n
           match texts.mapM parseWorkerValue with
-          | some row => if Tuned.WorkerSeed.validRow row then "1" else "0"
+          | some row => renderBit (Tuned.WorkerSeed.validRow row)
           | none => "?"
       | none => "?"
 
@@ -1393,7 +1294,6 @@ def parseInputOp : String → Option Tuned.InputMethod.Op
 /-- A new buffer in the first state, then the ops; after each, three bits:
 pyim on, pyim reads a pinyin letter, F2's message says Chinese. -/
 def renderInput (line : String) : String :=
-  let bit := fun (b : Bool) => if b then "1" else "0"
   match line.splitOn " " with
   | first :: ops =>
     match parseInputOp first with
@@ -1402,17 +1302,12 @@ def renderInput (line : String) : String :=
         match parseInputOp w with
         | some o =>
           let b := Tuned.InputMethod.step o acc.1
-          (b, acc.2 ++ [bit b.cur ++ bit (Tuned.InputMethod.pops b) ++
-                        bit (Tuned.InputMethod.report b)])
+          (b, acc.2 ++ [renderBit b.cur ++ renderBit (Tuned.InputMethod.pops b) ++
+                        renderBit (Tuned.InputMethod.report b)])
         | none => (acc.1, acc.2 ++ ["?"])
       " ".intercalate (ops.foldl step (Tuned.InputMethod.fresh s, [])).2
     | _ => "?"
   | [] => "?"
-
-def runLines (text : String) (f : String → IO Unit) : IO Unit := do
-  for line in text.splitOn "\n" do
-    if !line.isEmpty then
-      f line
 
 /-- A newline is written `~` in a case line. -/
 def mathText (line : String) : List Char :=
@@ -1423,7 +1318,7 @@ def renderMathSpans (line : String) : String :=
     let next := acc.1 + p.chars.length
     match p with
     | .text _ => (next, acc.2)
-    | .math o b c =>
+    | .math o b _ =>
       (next, s!"{acc.1},{acc.1 + o.length},{acc.1 + o.length + b.length},{next}" :: acc.2)
   ";".intercalate ((Tuned.MarkdownMath.scan (mathText line)).foldl step (0, [])).2.reverse
 
@@ -1438,7 +1333,7 @@ def renderMathCells (line : String) : String :=
 
 def renderMathRoot (line : String) : String :=
   match Tuned.MarkdownMath.radicand (mathText line) with
-  | some b => "+" ++ String.mk (b.map fun c => if c == '\n' then '~' else c)
+  | some b => "+" ++ String.ofList (b.map fun c => if c == '\n' then '~' else c)
   | none => "-"
 
 /-- `body|from|to|depth|start.stop.shown.depth,...`; shown `_` is empty and
@@ -1455,7 +1350,7 @@ def renderMathColumn (line : String) : String :=
       | _ => { start := 0, stop := 0, shown := none, depth := 0 }
     match Tuned.MarkdownMath.column body.toList fr.toNat! to.toNat! d.toNat!
         (((eds.splitOn ",").filter (!·.isEmpty)).map ed) with
-    | some r => "+" ++ String.mk r
+    | some r => "+" ++ String.ofList r
     | none => "-"
   | _ => "?"
 
@@ -1480,9 +1375,8 @@ def renderOrgKind (line : String) : String :=
 /-- Lines separated by `|`: the marks, and whether a block is open after them. -/
 def renderOrgMarks (line : String) : String :=
   let ls := (line.splitOn "|").map String.toList
-  let bit (b : Bool) := if b then "1" else "0"
-  String.join ((Tuned.MarkdownMath.marks false ls).map bit) ++ ";" ++
-    bit (ls.foldl Tuned.MarkdownMath.step false)
+  String.join ((Tuned.MarkdownMath.marks false ls).map renderBit) ++ ";" ++
+    renderBit (ls.foldl Tuned.MarkdownMath.step false)
 
 /-- Rows of widths, `;` between rows and `,` between cells: the starts, the
 column widths, and each cell's start, row by row. -/
@@ -1544,7 +1438,7 @@ def fkeyShow (w : Win) : String :=
   let d := match w.side with
     | some .left => "l" | some .bottom => "b" | some .right => "r"
     | none => "-"
-  s!"{t}{d}{if w.panel then 1 else 0}{if w.max then 1 else 0}"
+  s!"{t}{d}{renderBit w.panel}{renderBit w.max}"
 
 /-- `home` is the author's layout, which `config.el` shares. -/
 def fkeyRun (line : String) : String :=
@@ -1671,7 +1565,7 @@ def renderLensAuto (line : String) : String :=
   match line.splitOn ";" with
   | [auto, window, state] =>
     let bit (s : String) := s == "1"
-    s!"{if Tuned.LeanLens.startsOnVisit (bit auto) (bit state) then 1 else 0};{if Tuned.LeanLens.rerunsOnSave (bit auto) (bit window) (bit state) then 1 else 0}"
+    s!"{renderBit (Tuned.LeanLens.startsOnVisit (bit auto) (bit state))};{renderBit (Tuned.LeanLens.rerunsOnSave (bit auto) (bit window) (bit state))}"
   | _ => "?"
 
 /-- Events `b<buffer>:<kind>` and `f<buffer>:<kind>`; after each, which of
@@ -1684,7 +1578,7 @@ def renderLeanSpin (line : String) : String :=
   let step (acc : List (Nat × Nat) × List String) (e : Bool × (Nat × Nat)) :=
     let jobs := if e.1 then Tuned.LeanSpin.begin acc.1 e.2
       else Tuned.LeanSpin.finish acc.1 e.2
-    let on := [1, 2, 3].map fun b => if Tuned.LeanSpin.spinning jobs b then "1" else "0"
+    let on := [1, 2, 3].map fun b => renderBit (Tuned.LeanSpin.spinning jobs b)
     (jobs, "".intercalate on :: acc.2)
   "=" ++ "/".intercalate (events.foldl step ([], [])).2.reverse
 
@@ -1847,7 +1741,7 @@ def renderLensFold (line : String) : String :=
       | Sum.inl k => Tuned.LeanLens.toggleFold acc.1 k
       | Sum.inr present => Tuned.LeanLens.toggleAllFolds acc.1 present
     (c, "".intercalate ([1, 2, 3, 4].map fun k =>
-      if Tuned.LeanLens.folded c k then "1" else "0") :: acc.2)
+      renderBit (Tuned.LeanLens.folded c k)) :: acc.2)
   "=" ++ "/".intercalate (ops.foldl step ([], [])).2.reverse
 
 /-- `POSITION;START STOP KIND;...` -/
@@ -1917,200 +1811,173 @@ def renderLensStep (line : String) : String :=
     | none => "none"
   s!"{table} {run} {s.next}"
 
-def main (args : List String) : IO Unit := do
-  let (command, rest) := match args with
-    | c :: r => (c, r)
-    | [] => ("", [])
-  let text ← readInput rest
-  match command with
-  | "fkeys" =>
-      runLines text fun line => IO.println (fkeyRun line)
-  | "truncate" =>
-      runLines text fun line =>
-        match parseTruncate line with
-        | some (width, input) => IO.println (renderTruncate width input)
-        | none => IO.println "?"
-  | "wrap" =>
-      runLines text fun line =>
-        match parseWrap line with
-        | some (index, delta, count) => IO.println (renderWrap index delta count)
-        | none => IO.println "?"
-  | "window" =>
-      runLines text fun line =>
-        match parseWindow line with
-        | some (index, height, count) => IO.println (renderWindow index height count)
-        | none => IO.println "?"
-  | "compose" => runLines text fun line => IO.println (renderCompose line)
-  | "side" => runLines text fun line => IO.println (renderSide line)
-  | "expand" => runLines text fun line => IO.println (renderExpand line)
-  | "cover" => runLines text fun line => IO.println (renderCover line)
-  | "binary" =>
-      runLines text fun line =>
-        match parseBinary line with
-        | some (nul, total, found) => IO.println (renderBinary nul total found)
-        | none => IO.println "?"
-  | "recent" =>
-      runLines text fun line =>
-        match parseRecent line with
-        | some (count, flags) => IO.println (renderRecent count flags)
-        | none => IO.println "?"
-  | "term" => runLines text fun line => IO.println (renderTerm line)
-  | "move" => runLines text fun line => IO.println (renderMove line)
-  | "paste" => runLines text fun line => IO.println (renderPaste line)
-  | "stale" => runLines text fun line => IO.println (renderStale line)
-  | "head" => runLines text fun line => IO.println (renderHead line)
-  | "escape" =>
-      runLines text fun line =>
-        IO.println (String.ofList (Tuned.Modeline.escape line.toList))
-  | "typename" =>
-      runLines text fun line =>
-        IO.println (String.ofList (Tuned.Modeline.typeName line.toList))
-  | "fit" => runLines text fun line => IO.println (renderFit line)
-  | "state" => runLines text fun line => IO.println (renderState line)
-  | "slot" => runLines text fun line => IO.println (renderSlot line)
-  | "parity" =>
-      for block in text.splitOn "===\n" do
-        for line in parityReport block do
-          IO.println line
-        IO.println "end"
-  | "workerseed" => runLines text fun line => IO.println (renderWorkerSeed line)
-  | "helpcollect" => runLines text fun line => IO.println (renderCollect line)
-  | "loader" => runLines text fun line => IO.println (renderLoader line)
-  | "columns" => runLines text fun line => IO.println (renderColumns line)
-  | "busy" => runLines text fun line => IO.println (renderBusy line)
-  | "age" => runLines text fun line => IO.println (renderAge line)
-  | "land" => runLines text fun line => IO.println (renderLand line)
-  | "nexthunk" => runLines text fun line => IO.println (renderNextHunk line)
-  | "place" => runLines text fun line => IO.println (renderPlace line)
-  | "kept" => runLines text fun line => IO.println (renderKept line)
-  | "input" => runLines text fun line => IO.println (renderInput line)
-  | "context" => runLines text fun line => IO.println (renderContext line)
-  | "timer" => runLines text fun line => IO.println (renderTimer line)
-  | "waits" => runLines text fun line => IO.println (renderWaits line)
-  | "gitlog" => runLines text fun line => IO.println (renderGitLog line)
-  | "gutter" => runLines text fun line => IO.println (renderGutter line)
-  | "diffpath" => runLines text fun line => IO.println (renderDiffPath line)
-  | "leandoctoken" => runLines text fun line => IO.println (renderDocToken line)
-  | "leandocentries" => runLines text fun line => IO.println (renderDocEntries line)
-  | "leandocrun" => runLines text fun line => IO.println (renderDocRun line)
-  | "leandocnav" => runLines text fun line => IO.println (renderDocNav line)
-  | "leandocfill" => runLines text fun line => IO.println (renderDocFill line)
-  | "leandocprefetch" =>
-      runLines text fun line => IO.println (renderDocPrefetch line)
-  | "leandocweb" => runLines text fun line => IO.println (renderDocWeb line)
-  | "leandocsummary" => runLines text fun line => IO.println (renderDocSummary line)
-  | "leandochover" => runLines text fun line => IO.println (renderDocHover line)
-  | "leandocdisplay" =>
-      runLines text fun line => IO.println (renderDocDisplay line)
-  | "leandocmute" => runLines text fun line => IO.println (renderDocMute line)
-  | "elispkind" => runLines text fun line => IO.println (renderElispKind line)
-  | "elispcut" => runLines text fun line => IO.println (renderElispCut line)
-  | "leanhighlight" => runLines text fun line => IO.println (renderHighlight line)
-  | "leanvisible" =>
-      runLines text fun line => IO.println (renderLeanVisible line)
-  | "leanmeaning" =>
-      runLines text fun line => IO.println (renderLeanMeaning line)
-  | "leansig" =>
-      runLines text fun line => IO.println (renderLeanSig line)
-  | "leanstring" =>
-      runLines text fun line => IO.println (renderLeanString line)
-  | "leanparts" => runLines text fun line => IO.println (renderLeanParts line)
-  | "lenspick" => runLines text fun line => IO.println (renderLensPick line)
-  | "lensafter" => runLines text fun line => IO.println (renderLensAfter line)
-  | "lenschain" => runLines text fun line => IO.println (renderLensChain line)
-  | "lensresult" => runLines text fun line => IO.println (renderLensResult line)
-  | "lensverdict" =>
-      runLines text fun line => IO.println (renderLensVerdict line)
-  | "lenscloses" => runLines text fun line => IO.println (renderLensCloses line)
-  | "lensmark" => runLines text fun line => IO.println (renderLensMark line)
-  | "lensauto" => runLines text fun line => IO.println (renderLensAuto line)
-  | "leanspin" => runLines text fun line => IO.println (renderLeanSpin line)
-  | "lensstatement" =>
-      runLines text fun line => IO.println (renderLensStatement line)
-  | "lenssuggest" => runLines text fun line => IO.println (renderLensSuggest line)
-  | "lenssteps" => runLines text fun line => IO.println (renderLensSteps line)
-  | "lensfold" => runLines text fun line => IO.println (renderLensFold line)
-  | "lenssection" =>
-      runLines text fun line => IO.println (renderLensSection line)
-  | "lenslocal" => runLines text fun line => IO.println (renderLensLocal line)
-  | "lensmix" => runLines text fun line => IO.println (renderLensMix line)
-  | "lensfresh" => runLines text fun line => IO.println (renderLensFresh line)
-  | "lensstep" => runLines text fun line => IO.println (renderLensStep line)
-  | "lenslayout" => runLines text fun line => IO.println (renderLensLayout line)
-  | "lensgroups" => runLines text fun line => IO.println (renderLensGroups line)
-  | "lensdiffer" => runLines text fun line => IO.println (renderLensDiffer line)
-  | "lensnumber" => runLines text fun line => IO.println (renderLensNumber line)
-  | "lenssplit" => runLines text fun line => IO.println (renderLensSplit line)
-  | "lenslinear" => runLines text fun line => IO.println (renderLensLinear line)
-  | "lensconstraint" =>
-      runLines text fun line => IO.println (renderLensConstraint line)
-  | "lensvectors" => runLines text fun line => IO.println (renderLensVectors line)
-  | "lensfacts" => runLines text fun line => IO.println (renderLensFacts line)
-  | "lensomega" => runLines text fun line => IO.println (renderLensOmega line)
-  | "leanjump" => runLines text fun line => IO.println (renderLeanJump line)
-  | "mathspans" => runLines text fun line => IO.println ("=" ++ renderMathSpans line)
-  | "mathcolumn" => runLines text fun line => IO.println ("=" ++ renderMathColumn line)
-  | "mathwidth" => runLines text fun line => IO.println ("=" ++ renderMathWidth line)
-  | "mathvector" => runLines text fun line => IO.println ("=" ++ renderMathVector line)
-  | "mathaligned" => runLines text fun line => IO.println ("=" ++ renderMathAligned line)
-  | "matharrow" => runLines text fun line => IO.println ("=" ++ renderMathArrow line)
-  | "mathgroup" => runLines text fun line => IO.println ("=" ++ renderMathGroup line)
-  | "mathunder" => runLines text fun line => IO.println ("=" ++ renderMathUnder line)
-  | "orgkind" => runLines text fun line => IO.println ("=" ++ renderOrgKind line)
-  | "orgmarks" => runLines text fun line => IO.println ("=" ++ renderOrgMarks line)
-  | "mathroot" => runLines text fun line => IO.println ("=" ++ renderMathRoot line)
-  | "mathcells" => runLines text fun line => IO.println ("=" ++ renderMathCells line)
-  | "mathtokens" => runLines text fun line => IO.println ("=" ++ renderMathTokens line)
-  | "trimtail" => runLines text fun line => IO.println (renderTrim line)
-  | "statuslazy" =>
-      runLines text fun line => IO.println (renderStatusLazy line)
-  | "loadpath" => runLines text fun line => IO.println (renderLoadPath line)
-  | "tagbarindex" =>
-      runLines text fun line => IO.println (renderTagbarIndex line)
-  | "tagbarrefresh" =>
-      runLines text fun line => IO.println (renderTagbarRefresh line)
-  | "blameleader" =>
-      runLines text fun line => IO.println (renderBlameLeader line)
-  | "blameheader" =>
-      runLines text fun line => IO.println (renderBlameHeader line)
-  | "panelsettle" =>
-      runLines text fun line => IO.println (renderPanelSettle line)
-  | "blamecomplete" =>
-      runLines text fun line => IO.println (renderBlameComplete line)
-  | "tagbar" => runLines text fun line => IO.println (renderTagbar line)
-  | "clip" => runLines text fun line => IO.println (renderClip line)
-  | "label" => runLines text fun line => IO.println (renderLabel line)
-  | "status" => runLines text fun line => IO.println (renderStatus line)
-  | "subject" => runLines text fun line => IO.println (renderSubject line)
-  | "splitdiff" => runLines text fun line => IO.println (renderSplit line)
-  | "spell" => runLines text fun line => IO.println (renderSpell line)
-  | "results" => runLines text fun line => IO.println (renderResults line)
-  | "gitlabel" => runLines text fun line => IO.println (renderGitLabel line)
-  | "panelfill" => runLines text fun line => IO.println (renderPanelFill line)
-  | "open" => runLines text fun line => IO.println (renderOpen line)
-  | "reveal" => runLines text fun line => IO.println (renderReveal line)
-  | "adopt" => runLines text fun line => IO.println (renderAdopt line)
-  | "left" => runLines text fun line => IO.println (renderLeft line)
-  | "qf" => runLines text fun line => IO.println (renderQf line)
-  | "pad" =>
-      runLines text fun line =>
-        match parsePad line with
-        | some (width, input) => IO.println (renderPad width input)
-        | none => IO.println "?"
-  | "blame" => runLines text fun line => IO.println (renderBlame line)
-  | "orgtail" => runLines text fun line => IO.println (renderOrgTail line)
-  | "orgformat" => runLines text fun line => IO.println (renderOrgFormat line)
-  | "workerrow" => runLines text fun line => IO.println (renderWorkerRow line)
-  | "helpprintable" =>
-      runLines text fun line =>
-        match line.toInt? with
-        | some event => IO.println (if Tuned.HelpEntries.printable event then "1" else "0")
-        | none => IO.println "?"
-  | "helpitems" => runLines text fun line => IO.println (renderHelpItems line)
-  | "qfname" =>
-      -- A name per line, its newlines written as a backslash and an n.
-      runLines text fun line =>
-        match Tuned.Quickfix.readBack (line.replace "\\n" "\n").toList with
-        | some search => IO.println ("some:" ++ String.ofList search)
-        | none => IO.println "none"
-  | _ => IO.println "unknown command"
+def renderEscape (line : String) : String :=
+  String.ofList (Tuned.Modeline.escape line.toList)
+
+def renderTypeName (line : String) : String :=
+  String.ofList (Tuned.Modeline.typeName line.toList)
+
+def renderHelpPrintable (line : String) : String :=
+  match parseInt line with
+  | some event => renderBit (Tuned.HelpEntries.printable event)
+  | none => "?"
+
+/-- A name per line, its newlines written as a backslash and an n. -/
+def renderQfName (line : String) : String :=
+  match Tuned.Quickfix.readBack (line.replace "\\n" "\n").toList with
+  | some search => "some:" ++ String.ofList search
+  | none => "none"
+
+/-- Apply `render` to each line that is not empty. -/
+def perLine (render : String → String) (text : String) : List String :=
+  ((text.splitOn "\n").filter (!·.isEmpty)).map render
+
+/-- Cases are blocks of lines here, split by `===`. -/
+def renderParity (text : String) : List String :=
+  (text.splitOn "===\n").flatMap fun block => parityReport block ++ ["end"]
+
+/-- The commands that read one case per line and print one line for each. -/
+def commands : List (String × (String → String)) := [
+  ("fkeys", fkeyRun),
+  ("truncate", renderTruncate),
+  ("wrap", renderWrap),
+  ("window", renderWindow),
+  ("compose", renderCompose),
+  ("side", renderSide),
+  ("expand", renderExpand),
+  ("cover", renderCover),
+  ("binary", renderBinary),
+  ("recent", renderRecent),
+  ("term", renderTerm),
+  ("move", renderMove),
+  ("paste", renderPaste),
+  ("stale", renderStale),
+  ("head", renderHead),
+  ("escape", renderEscape),
+  ("typename", renderTypeName),
+  ("fit", renderFit),
+  ("state", renderState),
+  ("slot", renderSlot),
+  ("workerseed", renderWorkerSeed),
+  ("helpcollect", renderCollect),
+  ("loader", renderLoader),
+  ("columns", renderColumns),
+  ("busy", renderBusy),
+  ("age", renderAge),
+  ("land", renderLand),
+  ("nexthunk", renderNextHunk),
+  ("place", renderPlace),
+  ("kept", renderKept),
+  ("input", renderInput),
+  ("context", renderContext),
+  ("timer", renderTimer),
+  ("waits", renderWaits),
+  ("gitlog", renderGitLog),
+  ("gutter", renderGutter),
+  ("diffpath", renderDiffPath),
+  ("leandoctoken", renderDocToken),
+  ("leandocentries", renderDocEntries),
+  ("leandocrun", renderDocRun),
+  ("leandocnav", renderDocNav),
+  ("leandocfill", renderDocFill),
+  ("leandocprefetch", renderDocPrefetch),
+  ("leandocweb", renderDocWeb),
+  ("leandocsummary", renderDocSummary),
+  ("leandochover", renderDocHover),
+  ("leandocdisplay", renderDocDisplay),
+  ("leandocmute", renderDocMute),
+  ("elispkind", renderElispKind),
+  ("elispcut", renderElispCut),
+  ("leanhighlight", renderHighlight),
+  ("leanvisible", renderLeanVisible),
+  ("leanmeaning", renderLeanMeaning),
+  ("leansig", renderLeanSig),
+  ("leanstring", renderLeanString),
+  ("leanparts", renderLeanParts),
+  ("lenspick", renderLensPick),
+  ("lensafter", renderLensAfter),
+  ("lenschain", renderLensChain),
+  ("lensresult", renderLensResult),
+  ("lensverdict", renderLensVerdict),
+  ("lenscloses", renderLensCloses),
+  ("lensmark", renderLensMark),
+  ("lensauto", renderLensAuto),
+  ("leanspin", renderLeanSpin),
+  ("lensstatement", renderLensStatement),
+  ("lenssuggest", renderLensSuggest),
+  ("lenssteps", renderLensSteps),
+  ("lensfold", renderLensFold),
+  ("lenssection", renderLensSection),
+  ("lenslocal", renderLensLocal),
+  ("lensmix", renderLensMix),
+  ("lensfresh", renderLensFresh),
+  ("lensstep", renderLensStep),
+  ("lenslayout", renderLensLayout),
+  ("lensgroups", renderLensGroups),
+  ("lensdiffer", renderLensDiffer),
+  ("lensnumber", renderLensNumber),
+  ("lenssplit", renderLensSplit),
+  ("lenslinear", renderLensLinear),
+  ("lensconstraint", renderLensConstraint),
+  ("lensvectors", renderLensVectors),
+  ("lensfacts", renderLensFacts),
+  ("lensomega", renderLensOmega),
+  ("leanjump", renderLeanJump),
+  ("mathspans", ("=" ++ renderMathSpans ·)),
+  ("mathcolumn", ("=" ++ renderMathColumn ·)),
+  ("mathwidth", ("=" ++ renderMathWidth ·)),
+  ("mathvector", ("=" ++ renderMathVector ·)),
+  ("mathaligned", ("=" ++ renderMathAligned ·)),
+  ("matharrow", ("=" ++ renderMathArrow ·)),
+  ("mathgroup", ("=" ++ renderMathGroup ·)),
+  ("mathunder", ("=" ++ renderMathUnder ·)),
+  ("orgkind", ("=" ++ renderOrgKind ·)),
+  ("orgmarks", ("=" ++ renderOrgMarks ·)),
+  ("mathroot", ("=" ++ renderMathRoot ·)),
+  ("mathcells", ("=" ++ renderMathCells ·)),
+  ("mathtokens", ("=" ++ renderMathTokens ·)),
+  ("trimtail", renderTrim),
+  ("statuslazy", renderStatusLazy),
+  ("loadpath", renderLoadPath),
+  ("tagbarindex", renderTagbarIndex),
+  ("tagbarrefresh", renderTagbarRefresh),
+  ("blameleader", renderBlameLeader),
+  ("blameheader", renderBlameHeader),
+  ("panelsettle", renderPanelSettle),
+  ("blamecomplete", renderBlameComplete),
+  ("tagbar", renderTagbar),
+  ("clip", renderClip),
+  ("label", renderLabel),
+  ("status", renderStatus),
+  ("subject", renderSubject),
+  ("splitdiff", renderSplit),
+  ("spell", renderSpell),
+  ("results", renderResults),
+  ("gitlabel", renderGitLabel),
+  ("panelfill", renderPanelFill),
+  ("open", renderOpen),
+  ("reveal", renderReveal),
+  ("adopt", renderAdopt),
+  ("left", renderLeft),
+  ("qf", renderQf),
+  ("pad", renderPad),
+  ("blame", renderBlame),
+  ("orgtail", renderOrgTail),
+  ("orgformat", renderOrgFormat),
+  ("workerrow", renderWorkerRow),
+  ("helpprintable", renderHelpPrintable),
+  ("helpitems", renderHelpItems),
+  ("qfname", renderQfName)]
+
+def main (args : List String) : IO UInt32 := do
+  let command := args.headD ""
+  let render? := if command == "parity" then some renderParity
+    else (commands.lookup command).map perLine
+  match render? with
+  | some render =>
+      (render (← readInput (args.drop 1))).forM IO.println
+      return 0
+  | none =>
+      IO.eprintln s!"unknown command: {command}"
+      IO.eprintln ("commands: " ++ " ".intercalate ("parity" :: commands.map (·.1)))
+      return 1

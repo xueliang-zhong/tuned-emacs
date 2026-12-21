@@ -28,10 +28,9 @@ lake exe tuned-check truncate cases.txt
 Each line of `traces.txt` is one queue operation trace (`pN` push, `qN` a
 synchronous push, `f` finish, `c` clear, `k` polite clear, `s` the stopped
 process has gone); `async-queue-check` prints the observed queue state for
-each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
-`typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
-`workerrow`, `helpprintable`, `helpitems`, `tagbarindex`, `tagbarrefresh`, `blameleader`, `blameheader`, `panelsettle`, `blamecomplete` or
-`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `mathgroup`, `mathunder`, `matharrow`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `leandocmute`, `leandocdisplay`, `reveal`, `elispkind`, `elispcut`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `leanmeaning`, `lenspick`, `lensafter`, `lenschain`, `lensfresh`, `lensresult`, `lensmix`, `lenslocal`, `lensfold`, `lenssection`, `lenssuggest`, `lensstatement`, `leanspin`, `lensauto`, `lensmark`, `lenslayout`, `lensgroups`, `lensdiffer`, `lensnumber`, `lenssplit`, `lenslinear`, `lensconstraint`, `lensvectors`, `lensfacts`, `lensomega`, `lenssteps`, `lensverdict`, `lenscloses`, `lensstep`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
+each line.  `tuned-check` takes a command and a file with one case per line;
+the table `commands` in `TunedCheck.lean` lists them, and so does
+`lake exe tuned-check` on its own.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
