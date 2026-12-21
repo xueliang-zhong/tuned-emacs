@@ -734,17 +734,165 @@ its signature."
                (tuned-lean-lens--block (tuned-lean-lens--colored lines)))
        'prove))))
 
+(defun tuned-lean-lens--split-top (text)
+  "Return TEXT split at the commas that are not inside brackets."
+  (let ((depth 0) (start 0) parts)
+    (dotimes (i (length text))
+      (pcase (aref text i)
+        ((or ?\( ?\[ ?\{) (cl-incf depth))
+        ((or ?\) ?\] ?\}) (cl-decf depth))
+        (?, (when (zerop depth)
+              (push (string-trim (substring text start i)) parts)
+              (setq start (1+ i))))))
+    (nreverse (cons (string-trim (substring text start)) parts))))
+
+(defun tuned-lean-lens--linear (coefficients atoms &optional constant)
+  "Return the sum of COEFFICIENTS times ATOMS, and CONSTANT, as text."
+  (let (terms)
+    (cl-mapc (lambda (c atom)
+               (unless (zerop c)
+                 (push (cond ((= c 1) atom)
+                             ((= c -1) (concat "-" atom))
+                             (t (format "%d·%s" c atom)))
+                       terms)))
+             coefficients atoms)
+    (when (and constant (not (zerop constant)))
+      (push (number-to-string constant) terms))
+    (replace-regexp-in-string
+     " \\+ -" " - " (mapconcat #'identity (nreverse terms) " + "))))
+
+(defun tuned-lean-lens--omega-constraint (text atoms)
+  "Return the constraint TEXT, as Lean writes it over x1, x2, ..., over ATOMS.
+TEXT is like `5 + -1 * x1 + 1 * x2 ≥ 0'."
+  (when (string-match "\\`\\(.*\\) \\([≥=]\\) 0\\'" text)
+    (let* ((relation (match-string 2 text))
+           (terms (split-string (match-string 1 text) " \\+ "))
+          (coefficients (make-list (length atoms) 0))
+          (constant 0))
+      (dolist (term terms)
+        (if (string-match "\\`\\(-?[0-9]+\\) \\* x\\([0-9]+\\)\\'" term)
+            (let ((at (1- (string-to-number (match-string 2 term)))))
+              (when (< -1 at (length atoms))
+                (setf (nth at coefficients)
+                      (string-to-number (match-string 1 term)))))
+          (setq constant (string-to-number term))))
+      (format "%s %s 0" (tuned-lean-lens--linear coefficients atoms constant)
+              relation))))
+
+(defun tuned-lean-lens--omega-vectors (line atoms)
+  "Return LINE with each vector like [1, -1] written over ATOMS."
+  (let ((start 0) (out ""))
+    (while (string-match "\\[\\([-0-9, ]+\\)\\] ∈" line start)
+      (let* ((before (substring line start (match-beginning 0)))
+             (vector (match-string 1 line))
+             (numbers (progn (setq start (match-end 0))
+                             (mapcar #'string-to-number
+                                     (split-string vector ", ")))))
+        (setq out (concat out before
+                          (tuned-lean-lens--linear numbers atoms) " ∈"))))
+    (concat out (substring line start))))
+
+(defun tuned-lean-lens--omega-facts (line)
+  "Return LINE with each `assumption N' as `fact ❹', and the numbers it names."
+  (let ((start 0) (out "") used)
+    (while (string-match "assumption \\([0-9]+\\)" line start)
+      (let ((n (string-to-number (match-string 1 line)))
+            (before (substring line start (match-beginning 0))))
+        (setq start (match-end 0))
+        (push n used)
+        (setq out (concat out before "fact "
+                          (tuned-lean-lens--number (1+ n))))))
+    (cons (concat out (substring line start)) used)))
+
+(defun tuned-lean-lens--omega-text-of (trace)
+  "Return the lines that say what `omega' did, from its TRACE, or nil.
+Lean's trace lists the facts it added, the atoms, and the combination of
+the facts that is impossible, for each goal and each case it split.  The
+facts are numbered as the rewrite steps are, and each combination is
+written over the atoms, with the facts it used above it."
+  (let ((lines (split-string trace "\n"))
+        facts atoms stack (indent 0) out)
+    (while lines
+      (let* ((raw (pop lines))
+             (text (string-trim raw))
+             (column (- (length raw) (length (string-trim-left raw)))))
+        (when (string-prefix-p "[omega]" text)
+          ;; A deeper line is a case; leaving it forgets its facts.
+          (cond ((> column indent) (push (cons indent (length facts)) stack))
+                ((< column indent)
+                 (while (and stack (< column (car (car stack))))
+                   (pop stack))
+                 (when stack
+                   (setq facts (seq-take facts (cdr (pop stack)))))))
+          (setq indent column))
+        (cond
+         ((string-match "\\`\\[omega\\] analyzing " text)
+          (setq facts nil atoms nil stack nil indent 0)
+          (when out (push "" out)))
+         ((string-match "\\`\\[omega\\] Adding proof of \\(.*\\)\\'" text)
+          (setq facts (append facts (list (match-string 1 text)))))
+         ((string-match "\\`Atoms: \\[\\(.*\\)\\]\\'" text)
+          (setq atoms (tuned-lean-lens--split-top (match-string 1 text))))
+         ((string-match "\\`\\[omega\\] Case splitting on \\(.*\\)\\'" text)
+          (push (concat (make-string column ?\s) "split on "
+                        (match-string 1 text))
+                out))
+         ((string-match "\\`\\[omega\\] .*Assuming fact:" text)
+          (push (concat (make-string column ?\s) "case "
+                        (string-trim (or (pop lines) "")))
+                out))
+         ((string-match "\\`\\[omega\\] Justification:" text)
+          (let (body)
+            (while (and lines
+                        (not (string-prefix-p "[omega]"
+                                              (string-trim (car lines)))))
+              (push (pop lines) body))
+            (setq body (nreverse body))
+            (let* ((margin (apply #'min 99
+                                  (mapcar (lambda (line)
+                                            (- (length line)
+                                               (length (string-trim-left line))))
+                                          body)))
+                   (rows (mapcar
+                          (lambda (line)
+                            (tuned-lean-lens--omega-facts
+                             (tuned-lean-lens--omega-vectors
+                              (concat "  " (string-trim-right
+                                            (substring line margin)))
+                              atoms)))
+                          body))
+                   (used (sort (delete-dups
+                                (apply #'append (mapcar #'cdr rows)))
+                               #'<))
+                   (pad (make-string column ?\s)))
+              (push (concat pad "Atoms  " (string-join atoms ", ")) out)
+              (dolist (n used)
+                (push (format "%s%s %s" pad (tuned-lean-lens--number (1+ n))
+                              (or (and (< n (length facts))
+                                       (tuned-lean-lens--omega-constraint
+                                        (nth n facts) atoms))
+                                  "?"))
+                      out))
+              (push (concat pad "Impossible:") out)
+              (dolist (row rows)
+                (push (concat pad (car row)) out))))))))
+    (and out (concat (string-join (nreverse out) "\n") "\n"))))
+
 (defun tuned-lean-lens--suggestion-text (tactic suggestions)
   "Return the section of what Lean suggests for TACTIC, nil for nothing."
-  (when-let* ((text (tuned-lean-lens--suggestion tactic suggestions)))
+  (when-let* ((text (tuned-lean-lens--suggestion tactic suggestions))
+              (text (if (string-prefix-p "[omega]" text)
+                        (tuned-lean-lens--omega-text-of text)
+                      text)))
     (concat
      "\n"
      (tuned-lean-lens--section
       'tuned-lean-lens-after
       (concat (tuned-lean-lens--title
-               (if (string-match-p "\\`\\(?:simp\\|dsimp\\|simpa\\)" text)
-                   "Simp used"
-                 "Suggestion"))
+               (cond ((string-prefix-p "Atoms" text) "Omega")
+                     ((string-match-p "\\`\\(?:simp\\|dsimp\\|simpa\\)" text)
+                      "Simp used")
+                     (t "Suggestion")))
               (tuned-lean-lens--block
                (tuned-lean-lens--colored (split-string text "\n" t))))
       'suggestion))))

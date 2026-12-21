@@ -10,6 +10,7 @@
 (setq load-prefer-newer t)
 
 (require 'ert)
+(require 'json)
 (require 'cl-lib)
 (require 'tuned-lean)
 (require 'tuned-lean-lens)
@@ -269,6 +270,36 @@
     (should (string-match-p
              "Goals before[^z-a]*\n\nSimp used\n  simp only \\[foo\\]\n\nGoals after\n  ⊢ B"
              (tuned-lean-lens-tests--at 3 4)))))
+
+(ert-deftest tuned-lean-lens-shows-what-omega-did ()
+  "An omega shows its atoms, the facts it used and the impossible sum."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"t\",\"T.omega\",3,2,3,7,\"⊢ A\",\"no goals\"]\n"
+             (json-encode
+              (list "s" 3 2 3 7
+                      (concat
+                       "[omega] analyzing 3 hypotheses:\n    [Nat, n + 2 ≤ 5, ¬n < 4]\n"
+                       "[omega] Adding proof of 3 + -1 * x1 ≥ 0\n"
+                       "[omega] Adding proof of -3 + 1 * x1 ≥ 0\n"
+                       "[omega] Extracted linear arithmetic problem:\n"
+                       "    Atoms: [↑n]\n    impossible\n"
+                       "[omega] Justification:\n"
+                       "    [1] ∈ ∅: combination of:\n"
+                       "    • [1] ∈ (-∞, 3]: assumption 0\n"
+                       "    • [1] ∈ [3, ∞): assumption 1\n"
+                       "[omega] omega found a contradiction, proving False")))
+             "\n[\"end\"]\n"))
+    (let ((text (tuned-lean-lens-tests--at 3 4)))
+      (should (string-match-p
+               (concat "Omega\n  Atoms  ↑n\n"
+                       "  \\(?:❶\\|(1)\\) -↑n \\+ 3 ≥ 0\n"
+                       "  \\(?:❷\\|(2)\\) ↑n - 3 ≥ 0\n"
+                       "  Impossible:\n    ↑n ∈ ∅: combination of:\n")
+               text))
+      (should (string-match-p "↑n ∈ \\[3, ∞): fact \\(?:❷\\|(2)\\)" text)))))
 
 (ert-deftest tuned-lean-lens-shows-what-rw-did ()
   "A rewrite shows each rule and the goals after it, inside the tactic."
@@ -735,7 +766,9 @@ its end, a failed one included; a job of another kind keeps it going."
                                 "theorem sm (a : Nat) : a + 0 = a := by\n"
                                 "  simp\n"
                                 "theorem rwsteps (a b : Nat) (h : a = b) : a = b := by\n"
-                                "  rw [h]\n")
+                                "  rw [h]\n"
+                                "theorem om (n : Nat) (h : n + 2 ≤ 5) : n < 4 := by\n"
+                                "  omega\n")
                         nil input nil 'silent)
           (should (eql 0 (call-process
                           (tuned-lean-lens--program "lean") nil nil nil
@@ -764,6 +797,8 @@ its end, a failed one included; a job of another kind keeps it going."
             (should (string-match-p
                      "Rewrite steps\n  rewrite \\(?:❶\\|(1)\\) h\n  ⊢ b = b\n\nGoals after\n  no goals"
                      (funcall at 16 3)))
+            ;; What the `omega' did, from Lean's trace.
+            (should (string-match-p "Omega\n  Atoms  ↑n\n" (funcall at 18 3)))
             ;; A hole in a lemma it uses counts.
             (should (string-match-p "leans is not proved" (funcall at 8 0)))))
       (delete-file input)

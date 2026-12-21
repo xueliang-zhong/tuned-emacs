@@ -15,7 +15,8 @@
 --                        conclusion, as the goal of a proof of it
 --   ["s", L1, C1, L2, C2, TEXT]                 what Lean suggests for the tactic
 --                        at that place: the lemmas a `simp' used, as
---                        `simp only [...]', and what `exact?' found
+--                        `simp only [...]', what `exact?' found, and the
+--                        trace of an `omega' (text from "[omega]")
 --   ["end"]                                     the table is complete
 import Lean
 open Lean Elab
@@ -113,8 +114,10 @@ unsafe def main (args : List String) : IO Unit := do
   let context := Parser.mkInputContext (← IO.FS.readFile input) input
   let map := context.fileMap
   let (header, parser, messages) ← Parser.parseHeader context
-  -- Every `simp' says which lemmas it used, as `simp?' does.
-  let opts := (Elab.async.set {} false).setBool `tactic.simp.trace true
+  -- Every `simp' says which lemmas it used, as `simp?' does, and every
+  -- `omega' how it reached its contradiction.
+  let opts := ((Elab.async.set {} false).setBool `tactic.simp.trace true).setBool
+    `trace.omega true
   let (env, messages) ← processHeader header opts messages context
   let start := Command.mkState env messages opts
   let state ← IO.processCommands context parser
@@ -129,6 +132,11 @@ unsafe def main (args : List String) : IO Unit := do
         let b := message.endPos.getD a
         push rows ["s", a.line, a.column, b.line, b.column,
           (text.drop 10).toString]
+      else if text.startsWith "[omega]" then
+        -- What `omega' did goes with the tactic as a suggestion does.
+        let a := message.pos
+        let b := message.endPos.getD a
+        push rows ["s", a.line, a.column, b.line, b.column, text]
     if message.severity matches .error then
       let a := message.pos
       let b := message.endPos.getD a
