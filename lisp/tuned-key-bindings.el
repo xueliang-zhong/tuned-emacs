@@ -463,6 +463,19 @@ command that is redefined gets a new function, and its line is read again.")
             (puthash command (cons function line) tuned-leader--doc-cache)
             line))))))
 
+(defun tuned-key-bindings--read (prompt alist)
+  "Read one of the names in ALIST with PROMPT, keeping them in order.
+Without the metadata, Vertico would sort them by its own history."
+  (completing-read
+   prompt
+   (lambda (string predicate action)
+     (if (eq action 'metadata)
+         '(metadata (category . tuned-leader-binding)
+                    (display-sort-function . identity)
+                    (cycle-sort-function . identity))
+       (complete-with-action action (mapcar #'car alist) string predicate)))
+   nil t))
+
 (defun tuned-leader-describe-bindings ()
   "Find a key under SPC by typing part of its key, label, command or what it does.
 The candidates are listed in the minibuffer, and words match in any order.
@@ -479,17 +492,7 @@ Choosing one runs its command."
                                     (nth 0 row) (nth 1 row) name doc)
                             command)))
                   rows))
-         (choice (completing-read
-                  "SPC key: "
-                  (lambda (string predicate action)
-                    (if (eq action 'metadata)
-                        '(metadata (category . tuned-leader-binding)
-                                   ;; Keep the keys in order, not Vertico's history order.
-                                   (display-sort-function . identity)
-                                   (cycle-sort-function . identity))
-                      (complete-with-action action (mapcar #'car alist)
-                                            string predicate)))
-                  nil t)))
+         (choice (tuned-key-bindings--read "SPC key: " alist)))
     (let ((command (cdr (assoc choice alist))))
       (when (symbolp command)
         (call-interactively command)))))
@@ -624,16 +627,7 @@ listed in the minibuffer.  Choosing one runs its command.  SPC ? opens it
 outside tuned-emacs buffers, and so does ? on the Home screen."
   (interactive)
   (let* ((alist (tuned-key-bindings--candidate-alist))
-         (choice (completing-read
-                  "Key: "
-                  (lambda (string predicate action)
-                    (if (eq action 'metadata)
-                        '(metadata (category . tuned-leader-binding)
-                                   (display-sort-function . identity)
-                                   (cycle-sort-function . identity))
-                      (complete-with-action action (mapcar #'car alist)
-                                            string predicate)))
-                  nil t)))
+         (choice (tuned-key-bindings--read "Key: " alist)))
     (let ((command (cdr (assoc choice alist))))
       (when command
         (call-interactively command)))))
