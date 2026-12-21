@@ -301,6 +301,31 @@
                text))
       (should (string-match-p "↑n ∈ \\[3, ∞): fact \\(?:❷\\|(2)\\)" text)))))
 
+(ert-deftest tuned-lean-lens-omega-reads-lines-lean-broke ()
+  "Long atoms and long cases that Lean breaks over lines are read whole."
+  (let ((text (tuned-lean-lens--omega-text-of
+               (string-join
+                '("[omega] analyzing 1 hypotheses:"
+                  "[omega] Adding proof of -1 + 1 * x1 + -1 * x2 ≥ 0"
+                  "[omega] Case splitting on p ∧"
+                  "      q ∨ r"
+                  "[omega] ✅️ Assuming fact:"
+                  "      p ∧"
+                  "        q"
+                  "  [omega] Extracted linear arithmetic problem:"
+                  "      Atoms: [↑b.capacity,"
+                  "        if ↑b.total ≤ ↑b.capacity then ↑b.total else ↑b.capacity]"
+                  "      impossible"
+                  "  [omega] Justification:"
+                  "      [1, -1] ∈ ∅: assumption 0")
+                "\n"))))
+    ;; Each case says what it assumes, whole.
+    (should (string-match-p "^case p ∧ q\n" text))
+    ;; Atoms too long for every line stand for x1, x2.
+    (should (string-match-p "x1 = ↑b.capacity\n *x2 = if " text))
+    (should (string-match-p "\\(?:❶\\|(1)\\) x1 - x2 - 1 ≥ 0" text))
+    (should (string-match-p "x1 - x2 ∈ ∅" text))))
+
 (ert-deftest tuned-lean-lens-shows-what-rw-did ()
   "A rewrite shows each rule and the goals after it, inside the tactic."
   (tuned-lean-lens-tests--with runs

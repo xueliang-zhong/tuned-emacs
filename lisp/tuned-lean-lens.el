@@ -734,41 +734,78 @@ its signature."
                (tuned-lean-lens--block (tuned-lean-lens--colored lines)))
        'prove))))
 
-(defun tuned-lean-lens--split-top (text)
-  "Return TEXT split at the commas that are not inside brackets."
-  (let ((depth 0) (start 0) parts)
-    (dotimes (i (length text))
-      (pcase (aref text i)
-        ((or ?\( ?\[ ?\{) (cl-incf depth))
-        ((or ?\) ?\] ?\}) (cl-decf depth))
-        (?, (when (zerop depth)
-              (push (string-trim (substring text start i)) parts)
-              (setq start (1+ i))))))
-    (nreverse (cons (string-trim (substring text start)) parts))))
+;; The pieces below are modelled by `Tuned.LeanLensOmega' in lean/Tuned/LeanLensOmega.lean;
+;; each says which function it is, and `tuned-check' runs the model against it.
 
-(defun tuned-lean-lens--linear (coefficients atoms &optional constant)
-  "Return the sum of COEFFICIENTS times ATOMS, and CONSTANT, as text."
+(defun tuned-lean-lens--groups (cont lines)
+  "Return LINES grouped, each with the lines after it that CONT says go on.
+CONT is called with a line; the first line starts a group whatever it is.
+Modelled by `Tuned.LeanLensOmega.groups'."
+  (let (groups)
+    (dolist (line lines)
+      (if (and groups (funcall cont line))
+          (setcar groups (append (car groups) (list line)))
+        (push (list line) groups)))
+    (nreverse groups)))
+
+(defun tuned-lean-lens--split-top (text)
+  "Return TEXT split at the commas that are not inside brackets, trimmed.
+Nothing for a text that is blank.  Modelled by `Tuned.LeanLensOmega.splitTop'."
+  (unless (string-empty-p (string-trim text))
+    (let ((depth 0) (start 0) parts)
+      (dotimes (i (length text))
+        (pcase (aref text i)
+          ((or ?\( ?\[ ?\{) (cl-incf depth))
+          ((or ?\) ?\] ?\}) (cl-decf depth))
+          (?, (when (zerop depth)
+                (push (string-trim (substring text start i)) parts)
+                (setq start (1+ i))))))
+      (nreverse (cons (string-trim (substring text start)) parts)))))
+
+(defun tuned-lean-lens--terms (coefficients atoms constant)
+  "Return the terms of COEFFICIENTS times ATOMS and CONSTANT, as (COEF . ATOM).
+The atoms with a coefficient that is not zero, then the constant when it is
+not zero, whose atom is nil.  Modelled by `Tuned.LeanLensOmega.terms'."
   (let (terms)
     (cl-mapc (lambda (c atom)
-               (unless (zerop c)
-                 (push (cond ((= c 1) atom)
-                             ((= c -1) (concat "-" atom))
-                             (t (format "%d·%s" c atom)))
-                       terms)))
+               (unless (zerop c) (push (cons c atom) terms)))
              coefficients atoms)
     (when (and constant (not (zerop constant)))
-      (push (number-to-string constant) terms))
-    (replace-regexp-in-string
-     " \\+ -" " - " (mapconcat #'identity (nreverse terms) " + "))))
+      (push (cons constant nil) terms))
+    (nreverse terms)))
+
+(defun tuned-lean-lens--render (terms)
+  "Return TERMS as text: the first sign before it, the others between.
+Modelled by `Tuned.LeanLensOmega.render'."
+  (if (null terms)
+      "0"
+    (let ((size (lambda (term)
+                  (let ((magnitude (abs (car term))))
+                    (cond ((null (cdr term)) (number-to-string magnitude))
+                          ((= magnitude 1) (cdr term))
+                          (t (format "%d·%s" magnitude (cdr term))))))))
+      (concat (if (< (car (car terms)) 0) "-" "")
+              (funcall size (car terms))
+              (mapconcat (lambda (term)
+                           (concat (if (< (car term) 0) " - " " + ")
+                                   (funcall size term)))
+                         (cdr terms) "")))))
+
+(defun tuned-lean-lens--linear (coefficients atoms &optional constant)
+  "Return the form COEFFICIENTS times ATOMS, and CONSTANT, as text.
+Modelled by `Tuned.LeanLensOmega.linear'."
+  (tuned-lean-lens--render
+   (tuned-lean-lens--terms coefficients atoms constant)))
 
 (defun tuned-lean-lens--omega-constraint (text atoms)
   "Return the constraint TEXT, as Lean writes it over x1, x2, ..., over ATOMS.
-TEXT is like `5 + -1 * x1 + 1 * x2 ≥ 0'."
+TEXT is like `5 + -1 * x1 + 1 * x2 ≥ 0'; nil for what is not one.
+Modelled by `Tuned.LeanLensOmega.constraint'."
   (when (string-match "\\`\\(.*\\) \\([≥=]\\) 0\\'" text)
     (let* ((relation (match-string 2 text))
            (terms (split-string (match-string 1 text) " \\+ "))
-          (coefficients (make-list (length atoms) 0))
-          (constant 0))
+           (coefficients (make-list (length atoms) 0))
+           (constant 0))
       (dolist (term terms)
         (if (string-match "\\`\\(-?[0-9]+\\) \\* x\\([0-9]+\\)\\'" term)
             (let ((at (1- (string-to-number (match-string 2 term)))))
@@ -780,7 +817,8 @@ TEXT is like `5 + -1 * x1 + 1 * x2 ≥ 0'."
               relation))))
 
 (defun tuned-lean-lens--omega-vectors (line atoms)
-  "Return LINE with each vector like [1, -1] written over ATOMS."
+  "Return LINE with each vector like [1, -1] written over ATOMS.
+Modelled by `Tuned.LeanLensOmega.vectors'."
   (let ((start 0) (out ""))
     (while (string-match "\\[\\([-0-9, ]+\\)\\] ∈" line start)
       (let* ((before (substring line start (match-beginning 0)))
@@ -793,7 +831,8 @@ TEXT is like `5 + -1 * x1 + 1 * x2 ≥ 0'."
     (concat out (substring line start))))
 
 (defun tuned-lean-lens--omega-facts (line)
-  "Return LINE with each `assumption N' as `fact ❹', and the numbers it names."
+  "Return LINE with each `assumption N' as `fact ❹', and the numbers it names.
+Modelled by `Tuned.LeanLensOmega.factsOf'."
   (let ((start 0) (out "") used)
     (while (string-match "assumption \\([0-9]+\\)" line start)
       (let ((n (string-to-number (match-string 1 line)))
@@ -802,109 +841,160 @@ TEXT is like `5 + -1 * x1 + 1 * x2 ≥ 0'."
         (push n used)
         (setq out (concat out before "fact "
                           (tuned-lean-lens--number (1+ n))))))
-    (cons (concat out (substring line start)) used)))
+    (cons (concat out (substring line start)) (nreverse used))))
+
+(defun tuned-lean-lens--omega-gather (more)
+  "Return the lines MORE that go on from a line, as one text after a space.
+Modelled by `Tuned.LeanLensOmega.gather'."
+  (let ((joined (string-join (mapcar #'string-trim more) " ")))
+    (if (string-empty-p joined) "" (concat " " joined))))
+
+(defun tuned-lean-lens--omega-atoms (more)
+  "Return (ATOMS) for the first of the lines MORE that has them, or nil.
+A list Lean broke over lines is read whole.  Modelled by
+`Tuned.LeanLensOmega.atomsOf'."
+  (let (found)
+    (while (and more (not found))
+      (let ((text (string-trim (pop more))))
+        (when (string-prefix-p "Atoms: [" text)
+          (while (and more (not (string-suffix-p "]" text)))
+            (setq text (concat text " " (string-trim (pop more)))))
+          (setq found
+                (if (string-suffix-p "]" text)
+                    (list (tuned-lean-lens--split-top
+                           (substring text 8 (1- (length text)))))
+                  'none)))))
+    (and (consp found) found)))
+
+(defun tuned-lean-lens--omega-plain-p (atoms)
+  "Non-nil when ATOMS are short enough to write in every line.
+Modelled by `Tuned.LeanLensOmega.plainAtoms'."
+  (seq-every-p (lambda (atom)
+                 (and (<= (length atom) 12) (not (string-match-p " " atom))))
+               atoms))
+
+(defun tuned-lean-lens--enter (column stack facts)
+  "Return (STACK . FACTS) after a line at COLUMN.
+STACK has the levels of the trace, the deepest first, each (COLUMN . LENGTH)
+with the number of facts there were when it began.  The levels deeper than
+COLUMN are left, forgetting the facts they added; a line deeper than the
+level it is in begins a new one.  Modelled by `Tuned.LeanLensOmega.enter'."
+  (while (and stack (< column (car (car stack))))
+    (setq facts (seq-take facts (cdr (car stack)))
+          stack (cdr stack)))
+  (if (or (null stack) (< (car (car stack)) column))
+      (cons (cons (cons column (length facts)) stack) facts)
+    (cons stack facts)))
 
 (defun tuned-lean-lens--omega-text-of (trace)
   "Return the lines that say what `omega' did, from its TRACE, or nil.
 Lean's trace lists the facts it added, the atoms, and the combination of
 the facts that is impossible, for each goal and each case it split.  The
 facts are numbered as the rewrite steps are, and each combination is
-written over the atoms, with the facts it used above it."
-  (let ((lines (split-string trace "\n"))
-        facts atoms stack (indent 0) out)
-    (while lines
-      (let* ((raw (pop lines))
+written over the atoms, with the facts it used above it.  Modelled by
+`Tuned.LeanLensOmega.omegaText'."
+  (let (facts atoms shown stack out)
+    (dolist (record
+             (tuned-lean-lens--groups
+              (lambda (line)
+                (not (string-prefix-p "[omega]" (string-trim line))))
+              (split-string trace "\n")))
+      (let* ((raw (car record))
+             (more (cdr record))
              (text (string-trim raw))
              (column (- (length raw) (length (string-trim-left raw)))))
         (when (string-prefix-p "[omega]" text)
-          ;; A deeper line is a case; leaving it forgets its facts.
-          (cond ((> column indent) (push (cons indent (length facts)) stack))
-                ((< column indent)
-                 (while (and stack (< column (car (car stack))))
-                   (pop stack))
-                 (when stack
-                   (setq facts (seq-take facts (cdr (pop stack)))))))
-          (setq indent column))
+          (let ((entered (tuned-lean-lens--enter column stack facts)))
+            (setq stack (car entered) facts (cdr entered))))
         (cond
-         ((string-match "\\`\\[omega\\] analyzing " text)
-          (setq facts nil atoms nil stack nil indent 0)
-          (when out (push "" out)))
-         ((string-match "\\`\\[omega\\] Adding proof of \\(.*\\)\\'" text)
-          (setq facts (append facts (list (match-string 1 text)))))
-         ((string-match "\\`Atoms: \\[\\(.*\\)\\]\\'" text)
-          (setq atoms (tuned-lean-lens--split-top (match-string 1 text))))
-         ((string-match "\\`\\[omega\\] Case splitting on \\(.*\\)\\'" text)
-          (push (concat (make-string column ?\s) "split on "
-                        (match-string 1 text))
-                out))
-         ((string-match "\\`\\[omega\\] .*Assuming fact:" text)
-          (push (concat (make-string column ?\s) "case "
-                        (string-trim (or (pop lines) "")))
-                out))
-         ((string-match "\\`\\[omega\\] Justification:" text)
-          (let (body)
-            (while (and lines
-                        (not (string-prefix-p "[omega]"
-                                              (string-trim (car lines)))))
-              (push (pop lines) body))
-            (setq body (nreverse body))
-            (let* ((margin (apply #'min 99
-                                  (mapcar (lambda (line)
-                                            (- (length line)
-                                               (length (string-trim-left line))))
-                                          body)))
-                   (rows (mapcar
-                          (lambda (line)
-                            (tuned-lean-lens--omega-facts
-                             (tuned-lean-lens--omega-vectors
-                              (concat "  " (string-trim-right
-                                            (substring line margin)))
-                              atoms)))
-                          body))
-                   (used (sort (delete-dups
-                                (apply #'append (mapcar #'cdr rows)))
-                               #'<))
-                   (pad (make-string column ?\s)))
-              (push (concat pad "Atoms  " (string-join atoms ", ")) out)
-              (dolist (n used)
-                (push (format "%s%s %s" pad (tuned-lean-lens--number (1+ n))
-                              (or (and (< n (length facts))
-                                       (tuned-lean-lens--omega-constraint
-                                        (nth n facts) atoms))
-                                  "?"))
-                      out))
-              (push (concat pad "Impossible:") out)
-              (dolist (row rows)
-                (push (concat pad (car row)) out))))))))
-    (and out (concat (string-join (nreverse out) "\n") "\n"))))
+         ((string-prefix-p "[omega] analyzing " text)
+          (setq facts nil atoms nil shown nil
+                stack (list (cons column 0)))
+          (when out (setq out (append out (list "")))))
+         ((string-prefix-p "[omega] Adding proof of " text)
+          (setq facts (append facts (list (substring text 24)))))
+         ((string-prefix-p "[omega] Case splitting on " text)
+          nil)
+         ((and (string-prefix-p "[omega] " text)
+               (string-match-p "Assuming fact:" (substring text 8)))
+          (setq out (append out (list (concat (make-string column ?\s) "case"
+                                              (tuned-lean-lens--omega-gather
+                                               more))))))
+         ((string-prefix-p "[omega] Justification:" text)
+          (let* ((plain (tuned-lean-lens--omega-plain-p atoms))
+                 (names (if plain atoms
+                          (let ((n 0))
+                            (mapcar (lambda (_) (format "x%d" (cl-incf n)))
+                                    atoms))))
+                 (margin (apply #'min 99
+                                (mapcar (lambda (line)
+                                          (- (length line)
+                                             (length (string-trim-left line))))
+                                        more)))
+                 (rows (mapcar
+                        (lambda (line)
+                          (tuned-lean-lens--omega-facts
+                           (tuned-lean-lens--omega-vectors
+                            (concat "  " (string-trim-right
+                                          (substring line margin)))
+                            names)))
+                        more))
+                 (used (sort (delete-dups (apply #'append (mapcar #'cdr rows)))
+                             #'<))
+                 (pad (make-string column ?\s)))
+            (cond
+             ((equal atoms shown) nil)
+             (plain
+              (setq out (append out (list (concat pad "Atoms  "
+                                                  (string-join atoms ", "))))))
+             (t
+              ;; Names too long to write in every line stand for x1, x2, ...
+              (setq out (append out (list (concat pad "Atoms"))))
+              (cl-mapc (lambda (name atom)
+                         (setq out (append out (list (format "%s  %s = %s"
+                                                             pad name atom)))))
+                       names atoms)))
+            (setq shown atoms)
+            (dolist (n used)
+              (setq out
+                    (append out
+                            (list (format "%s%s %s" pad
+                                          (tuned-lean-lens--number (1+ n))
+                                          (or (and (< n (length facts))
+                                                   (tuned-lean-lens--omega-constraint
+                                                    (nth n facts) names))
+                                              "?"))))))
+            (setq out (append out (list (concat pad "Impossible:"))))
+            (dolist (row rows)
+              (setq out (append out (list (concat pad (car row)))))))))
+        (let ((found (tuned-lean-lens--omega-atoms more)))
+          (when found (setq atoms (car found))))))
+    (and out (concat (string-join out "\n") "\n"))))
 
 (defun tuned-lean-lens--suggestion-text (tactic suggestions)
   "Return the section of what Lean suggests for TACTIC, nil for nothing."
-  (when-let* ((text (tuned-lean-lens--suggestion tactic suggestions))
-              (text (if (string-prefix-p "[omega]" text)
-                        (tuned-lean-lens--omega-text-of text)
-                      text)))
-    (concat
-     "\n"
-     (tuned-lean-lens--section
-      'tuned-lean-lens-after
-      (concat (tuned-lean-lens--title
-               (cond ((string-prefix-p "Atoms" text) "Omega")
-                     ((string-match-p "\\`\\(?:simp\\|dsimp\\|simpa\\)" text)
-                      "Simp used")
-                     (t "Suggestion")))
-              (tuned-lean-lens--block
-               (tuned-lean-lens--colored (split-string text "\n" t))))
-      'suggestion))))
+  (when-let* ((raw (tuned-lean-lens--suggestion tactic suggestions)))
+    (let* ((omega (string-prefix-p "[omega]" raw))
+           (text (if omega (tuned-lean-lens--omega-text-of raw) raw)))
+      (when text
+        (concat
+         "\n"
+         (tuned-lean-lens--section
+          'tuned-lean-lens-after
+          (concat (tuned-lean-lens--title
+                   (cond (omega "Omega")
+                         ((string-match-p "\\`\\(?:simp\\|dsimp\\|simpa\\)" text)
+                          "Simp used")
+                         (t "Suggestion")))
+                  (tuned-lean-lens--block
+                   (tuned-lean-lens--colored (split-string text "\n" t))))
+          'suggestion))))))
 
 (defun tuned-lean-lens--entries (lines)
-  "Return LINES grouped, each line with the indented lines that go on from it."
-  (let (groups)
-    (dolist (line lines)
-      (if (and groups (string-match-p "\\`[ \t]" line))
-          (setcar groups (append (car groups) (list line)))
-        (push (list line) groups)))
-    (nreverse groups)))
+  "Return LINES grouped, each line with the indented lines that go on from it.
+Modelled by `Tuned.LeanLensOmega.groups'."
+  (tuned-lean-lens--groups (lambda (line) (string-match-p "\\`[ \t]" line))
+                           lines))
 
 (defun tuned-lean-lens--differing (previous lines)
   "Return the entries of LINES that PREVIOUS lacks, as lines, whole.
@@ -988,12 +1078,36 @@ over several lines said by its first line only.  A blank line follows."
                   steps "")
        "\n")))))
 
+(defun tuned-lean-lens--layout (above state result steps said)
+  "Return the parts of the text of a tactic, in order.
+ABOVE is non-nil for a tactic above the cursor, STATE what of it may be shown
+\(`tuned-lean-lens--after'), RESULT what it says of the goals
+\(`tuned-lean-lens--result'), STEPS and SAID whether there are steps of a `rw'
+and words of Lean for it.  The parts are `prove', `before', `steps',
+`suggestion', `after', `next', `note' and `failed'.  Modelled by
+`Tuned.LeanLensOmega.layout'."
+  (cond
+   ((eq state 'unread) '(note))
+   ((and above (eq state 'goals)) (cons 'next (and said '(suggestion))))
+   (t
+    (cons (if (and (eq state 'goals) (eq result 'hidden)) 'prove 'before)
+          (pcase state
+            ('stale '(note))
+            ('failed '(failed))
+            (_ (let ((sug (and said '(suggestion)))
+                     (stp (and steps '(steps))))
+                 (pcase result
+                   ('hidden (append stp sug))
+                   ('same (cons 'note sug))
+                   (_ (append stp sug '(after)))))))))))
+
 (defun tuned-lean-lens--tactic-text (picked dirty errors tactics
                                      &optional steps suggestions)
   "Return the section of the tactic PICKED of TACTICS, given DIRTY and ERRORS.
 STEPS are the rewrite steps of the table, to show what a `rw' did, and
 SUGGESTIONS those of Lean, such as what `simp' used.  Both come between
-the goals before and the goals after, when the goals are known."
+the goals before and the goals after, when the goals are known; which
+parts there are, and in what order, is `tuned-lean-lens--layout'."
   (if (not picked)
       ""
     (pcase-let* ((`(,where . ,tactic) picked)
@@ -1006,63 +1120,65 @@ the goals before and the goals after, when the goals are known."
                  (label (pcase where
                           ('here (format "line %d" line))
                           ('above (format "after line %d" (nth 2 tactic)))
-                          (_ (format "inside the tactic of line %d" line)))))
-      (cond
-       ((eq state 'unread)
-        (tuned-lean-lens--note
-         "Changed since Lean read the file; save to see its goals."))
-       ;; Over a blank line the next tactic starts from the goals after.
-       ((and (eq where 'above) (eq state 'goals))
-        (concat
-         (tuned-lean-lens--section
-          'tuned-lean-lens-after
-          (concat (tuned-lean-lens--title (concat "Goals " label))
-                  (tuned-lean-lens--block (tuned-lean-lens--colored new)))
-          'next)
-         (or (tuned-lean-lens--suggestion-text tactic suggestions) "")))
-       (t
-        (concat
-         (tuned-lean-lens--section
-          'tuned-lean-lens-before
-          (concat
-           (tuned-lean-lens--title
-            (concat (if (and (eq state 'goals) (eq result 'hidden))
-                        "To prove"
-                      "Goals before")
-                    (and label (format " (%s)" label))))
-           (tuned-lean-lens--block (tuned-lean-lens--colored old)))
-          ;; What is to be proved is one thing, from the statement or from
-          ;; the `by'; the goals before a step are another.
-          (if (and (eq state 'goals) (eq result 'hidden)) 'prove 'before))
-         (if (and (eq state 'goals) (eq result 'hidden)) "" "\n")
-         (pcase state
-           ('stale (tuned-lean-lens--note
-                    "The tactic has changed; save to see what it does."))
+                          (_ (format "inside the tactic of line %d" line))))
+                 (steps-text (and (eq state 'goals)
+                                  (tuned-lean-lens--steps-text tactic steps)))
+                 (said (and (eq state 'goals)
+                            (tuned-lean-lens--suggestion-text
+                             tactic suggestions))))
+      (mapconcat
+       (lambda (part)
+         (pcase part
+           ('note
+            (tuned-lean-lens--note
+             (cond ((eq state 'unread)
+                    "Changed since Lean read the file; save to see its goals.")
+                   ((eq state 'stale)
+                    "The tactic has changed; save to see what it does.")
+                   (t "The goals are unchanged."))))
            ('failed (propertize "The tactic failed.\n" 'face 'error))
-           (_ (let ((said (tuned-lean-lens--suggestion-text
-                           tactic suggestions)))
-                (pcase result
-                  ('hidden
-                   (concat
-                    (if-let* ((text (tuned-lean-lens--steps-text tactic steps)))
-                        (concat "\n" (string-trim-right text "\n"))
-                      "")
-                    (or said "")))
-                  ('same (concat (tuned-lean-lens--note
-                                  "The goals are unchanged.")
-                                 (or said "")))
-                  (_ (concat
-                      (tuned-lean-lens--steps-text tactic steps)
-                      ;; Lean's words come before the goals they led to, as
-                      ;; the steps do; a blank line ends them.
-                      (and said (concat (string-trim-left said "\n") "\n"))
-                      (tuned-lean-lens--section
-                       'tuned-lean-lens-after
-                       (concat (tuned-lean-lens--title "Goals after")
-                               (tuned-lean-lens--block
-                                (tuned-lean-lens--colored new)
-                                (tuned-lean-lens--fresh old new)))
-                       'after)))))))))))))
+           ;; Over a blank line the next tactic starts from the goals after.
+           ('next
+            (tuned-lean-lens--section
+             'tuned-lean-lens-after
+             (concat (tuned-lean-lens--title (concat "Goals " label))
+                     (tuned-lean-lens--block (tuned-lean-lens--colored new)))
+             'next))
+           ((or 'prove 'before)
+            (concat
+             (tuned-lean-lens--section
+              'tuned-lean-lens-before
+              (concat
+               (tuned-lean-lens--title
+                (concat (if (eq part 'prove) "To prove" "Goals before")
+                        (and label (format " (%s)" label))))
+               (tuned-lean-lens--block (tuned-lean-lens--colored old)))
+              ;; What is to be proved is one thing, from the statement or
+              ;; from the `by'; the goals before a step are another.
+              part)
+             (if (eq part 'prove) "" "\n")))
+           ('steps
+            ;; After what is to be proved there is no blank line yet.
+            (if (eq result 'hidden)
+                (concat "\n" (string-trim-right steps-text "\n"))
+              steps-text))
+           ('suggestion
+            ;; Lean's words come before the goals they led to, as the steps
+            ;; do; a blank line ends them.
+            (if (eq result 'changed)
+                (concat (string-trim-left said "\n") "\n")
+              said))
+           ('after
+            (tuned-lean-lens--section
+             'tuned-lean-lens-after
+             (concat (tuned-lean-lens--title "Goals after")
+                     (tuned-lean-lens--block
+                      (tuned-lean-lens--colored new)
+                      (tuned-lean-lens--fresh old new)))
+             'after))))
+       (tuned-lean-lens--layout (eq where 'above) state result
+                                (and steps-text t) (and said t))
+       ""))))
 
 (defun tuned-lean-lens--text (table dirty place blank floor &optional source)
   "Return what the window says of TABLE at PLACE.

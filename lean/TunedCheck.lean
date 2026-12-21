@@ -49,6 +49,7 @@ import Tuned.LeanHighlight
 import Tuned.MarkdownMath
 import Tuned.LeanJump
 import Tuned.LeanLens
+import Tuned.LeanLensOmega
 import Tuned.LeanSpin
 import Tuned.InputMethod
 
@@ -1729,6 +1730,110 @@ def renderLensSteps (line : String) : String :=
       else ",".intercalate (found.map fun s => String.ofList s.2)
   | _ => "?"
 
+/-! ### What the window says of a `rw`, a `simp` and an `omega` -/
+
+/-- A text of lines for one line of cases: `|` between lines. -/
+def lensLines (s : String) : List String :=
+  if s.isEmpty then [] else s.splitOn "|"
+
+/-- `LINES`: the groups of the lines, groups by `/`, lines by `|`. -/
+def renderLensGroups (line : String) : String :=
+  "/".intercalate
+    ((Tuned.LeanLensOmega.groups Tuned.LeanLensOmega.contSpace (lensLines line)).map
+      fun g => "|".intercalate g)
+
+/-- `PREVIOUS;LINES`: the lines of the goals that the step changed. -/
+def renderLensDiffer (line : String) : String :=
+  match line.splitOn ";" with
+  | [previous, lines] =>
+    "=" ++ "|".intercalate
+      (Tuned.LeanLensOmega.differing Tuned.LeanLensOmega.contSpace
+        (lensLines previous) (lensLines lines))
+  | _ => "?"
+
+/-- `OK N`: the number of a step. -/
+def renderLensNumber (line : String) : String :=
+  match line.splitOn " " with
+  | [ok, n] =>
+    match n.toNat? with
+    | some n => Tuned.LeanLensOmega.number (fun _ => ok == "1") n
+    | none => "?"
+  | _ => "?"
+
+/-- `TEXT`: the parts of a list cut at its top-level commas. -/
+def renderLensSplit (line : String) : String :=
+  "|".intercalate
+    ((Tuned.LeanLensOmega.splitTop line.toList).map String.ofList) ++ "#"
+
+def lensInts (s : String) : List Int :=
+  if s.isEmpty then [] else (s.splitOn ",").map fun w => Tuned.LeanLensOmega.s2n w.toList
+
+/-- `COEFFICIENTS;ATOMS;CONSTANT`: a linear form. -/
+def renderLensLinear (line : String) : String :=
+  match line.splitOn ";" with
+  | [cs, atoms, c] =>
+    "=" ++ Tuned.LeanLensOmega.linear (lensInts cs)
+      (if atoms.isEmpty then [] else atoms.splitOn ",")
+      (Tuned.LeanLensOmega.s2n c.toList)
+  | _ => "?"
+
+/-- `TEXT;NAMES`: a constraint of Lean over the names. -/
+def renderLensConstraint (line : String) : String :=
+  match line.splitOn ";" with
+  | [text, names] =>
+    match Tuned.LeanLensOmega.constraint text
+        (if names.isEmpty then [] else names.splitOn ",") with
+    | some t => "=" ++ t
+    | none => "-"
+  | _ => "?"
+
+/-- `NAMES;LINE`: a line with its vectors written over the names. -/
+def renderLensVectors (line : String) : String :=
+  match line.splitOn ";" with
+  | [names, text] =>
+    "=" ++ Tuned.LeanLensOmega.vectors
+      (if names.isEmpty then [] else names.splitOn ",") text
+  | _ => "?"
+
+/-- `OK;LINE`: a line with its assumptions written as facts, and their numbers. -/
+def renderLensFacts (line : String) : String :=
+  match line.splitOn ";" with
+  | [ok, text] =>
+    let r := Tuned.LeanLensOmega.factsOf (fun _ => ok == "1") text
+    "=" ++ r.1 ++ "#" ++ ",".intercalate (r.2.map toString)
+  | _ => "?"
+
+/-- `OK;TRACE`, the lines of the trace joined by `~`: what the window says. -/
+def renderLensOmega (line : String) : String :=
+  match line.splitOn ";" with
+  | [ok, trace] =>
+    match Tuned.LeanLensOmega.omegaText (fun _ => ok == "1") (trace.replace "~" "\n") with
+    | some t => "=" ++ t.replace "\n" "~"
+    | none => "-"
+  | _ => "?"
+
+def lensPartName : Tuned.LeanLensOmega.Part → String
+  | .prove => "prove" | .before => "before" | .steps => "steps"
+  | .suggestion => "suggestion" | .after => "after" | .next => "next"
+  | .note => "note" | .failed => "failed"
+
+/-- `ABOVE STATE RESULT STEPS SAID`: the parts of a tactic, in order. -/
+def renderLensLayout (line : String) : String :=
+  match line.splitOn " " with
+  | [above, state, result, steps, said] =>
+    let st : Option Tuned.LeanLens.After := match state with
+      | "goals" => some .goals | "stale" => some .stale
+      | "failed" => some .failed | "unread" => some .unread | _ => none
+    let res : Option Tuned.LeanLens.Result := match result with
+      | "hidden" => some .hidden | "same" => some .same
+      | "changed" => some .changed | _ => none
+    match st, res with
+    | some st, some res =>
+      ",".intercalate ((Tuned.LeanLensOmega.layout (above == "1") st res
+        (steps == "1") (said == "1")).map lensPartName)
+    | _, _ => "?"
+  | _ => "?"
+
 /-- Ops `t<kind>` and `a<kind,kind,...>`; after each, which of the kinds 1 to
 4 are folded. -/
 def renderLensFold (line : String) : String :=
@@ -1931,6 +2036,17 @@ def main (args : List String) : IO Unit := do
   | "lensmix" => runLines text fun line => IO.println (renderLensMix line)
   | "lensfresh" => runLines text fun line => IO.println (renderLensFresh line)
   | "lensstep" => runLines text fun line => IO.println (renderLensStep line)
+  | "lenslayout" => runLines text fun line => IO.println (renderLensLayout line)
+  | "lensgroups" => runLines text fun line => IO.println (renderLensGroups line)
+  | "lensdiffer" => runLines text fun line => IO.println (renderLensDiffer line)
+  | "lensnumber" => runLines text fun line => IO.println (renderLensNumber line)
+  | "lenssplit" => runLines text fun line => IO.println (renderLensSplit line)
+  | "lenslinear" => runLines text fun line => IO.println (renderLensLinear line)
+  | "lensconstraint" =>
+      runLines text fun line => IO.println (renderLensConstraint line)
+  | "lensvectors" => runLines text fun line => IO.println (renderLensVectors line)
+  | "lensfacts" => runLines text fun line => IO.println (renderLensFacts line)
+  | "lensomega" => runLines text fun line => IO.println (renderLensOmega line)
   | "leanjump" => runLines text fun line => IO.println (renderLeanJump line)
   | "mathspans" => runLines text fun line => IO.println ("=" ++ renderMathSpans line)
   | "mathcolumn" => runLines text fun line => IO.println ("=" ++ renderMathColumn line)

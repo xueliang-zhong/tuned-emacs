@@ -449,6 +449,329 @@ The caller must delete the file."
               expected)))
     (tuned-pure-model--compare "lenssteps" cases expected)))
 
+;;; What the window says of a `rw', a `simp' and an `omega'
+
+(defun tuned-pure-model--pick-from (items)
+  "Return a random element of ITEMS."
+  (nth (random (length items)) items))
+
+(defun tuned-pure-model--lens-lines (&optional max)
+  "Return random goal lines, some indented, as lines of a goal."
+  (cl-loop repeat (random (or max 6))
+           collect (tuned-pure-model--pick-from
+                    '("a : Nat" "  : Nat" "h : x = y" "      y" "⊢ A"
+                      "⊢ B ∧" "      C" "case succ" "  a : Nat"))))
+
+(ert-deftest tuned-pure-model-lean-lens-groups ()
+  "Lines are grouped as the model groups them."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-groups")
+  (let (cases expected)
+    (dotimes (_ 500)
+      (let ((lines (or (tuned-pure-model--lens-lines 8) (list "x"))))
+        (push (string-join lines "|") cases)
+        (push (mapconcat (lambda (group) (string-join group "|"))
+                         (tuned-lean-lens--entries lines) "/")
+              expected)))
+    (tuned-pure-model--compare "lensgroups" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-differing ()
+  "The lines of a goal that a step changed are the model's."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-differing")
+  (let (cases expected)
+    (dotimes (_ 800)
+      (let ((previous (tuned-pure-model--lens-lines))
+            (lines (tuned-pure-model--lens-lines)))
+        (push (concat (string-join previous "|") ";" (string-join lines "|"))
+              cases)
+        (push (concat "=" (string-join
+                           (tuned-lean-lens--differing previous lines) "|"))
+              expected)))
+    (tuned-pure-model--compare "lensdiffer" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-number ()
+  "The number of a step is the model's, with and without the circled digits."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (let (cases expected)
+    (dolist (ok '(0 1))
+      (dotimes (n 16)
+        (push (format "%d %d" ok n) cases)
+        (push (cl-letf (((symbol-function 'char-displayable-p)
+                         (lambda (_) (= ok 1))))
+                (tuned-lean-lens--number n))
+              expected)))
+    (tuned-pure-model--compare "lensnumber" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-lean-lens-split ()
+  "A list is cut at its top-level commas as the model cuts it."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-split")
+  (let (cases expected)
+    (dotimes (_ 800)
+      (let ((text (apply #'concat
+                         (cl-loop repeat (1+ (random 6))
+                                  collect (tuned-pure-model--pick-from
+                                           '("a" "f(x, y)" "[1, 2]" "{p, q}"
+                                             "," ", " " " ")" "(" "if a then b"
+                                             "↑n" "]" "x"))))))
+        (push text cases)
+        (push (concat (string-join (tuned-lean-lens--split-top text) "|") "#")
+              expected)))
+    (tuned-pure-model--compare "lenssplit" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-linear ()
+  "A linear form is written as the model writes it."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-linear")
+  (let (cases expected)
+    (dotimes (_ 800)
+      (let ((coefficients (cl-loop repeat (random 5) collect (- (random 7) 3)))
+            (atoms (cl-loop repeat (random 5)
+                            collect (tuned-pure-model--pick-from
+                                     '("a" "↑b" "x y" "p + -q" "if c then d"))))
+            (constant (- (random 7) 3)))
+        (push (format "%s;%s;%d"
+                      (string-join (mapcar #'number-to-string coefficients) ",")
+                      (string-join atoms ",") constant)
+              cases)
+        (push (concat "=" (tuned-lean-lens--linear coefficients atoms constant))
+              expected)))
+    (tuned-pure-model--compare "lenslinear" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-constraint ()
+  "A constraint of Lean is read as the model reads it."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-constraint")
+  (let (cases expected)
+    (dotimes (_ 800)
+      (let* ((terms (cl-loop repeat (1+ (random 4))
+                             collect (pcase (random 4)
+                                       (0 (format "%d" (- (random 9) 4)))
+                                       (_ (format "%d * x%d" (- (random 7) 3)
+                                                  (random 5))))))
+             (text (concat (string-join terms " + ")
+                           (tuned-pure-model--pick-from
+                            '(" ≥ 0" " = 0" " ≥ 0" " > 0" "")))))
+        (let ((names (cl-loop repeat (random 5)
+                              collect (tuned-pure-model--pick-from
+                                       '("a" "↑b" "c" "x y")))))
+          (push (format "%s;%s" text (string-join names ",")) cases)
+          (push (if-let* ((c (tuned-lean-lens--omega-constraint text names)))
+                    (concat "=" c)
+                  "-")
+                expected))))
+    (tuned-pure-model--compare "lensconstraint" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-vectors ()
+  "The vectors of a line are written over the atoms as the model writes them."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-vectors")
+  (let (cases expected)
+    (dotimes (_ 800)
+      (let ((names (cl-loop repeat (random 4)
+                            collect (tuned-pure-model--pick-from
+                                     '("a" "↑b" "c" "x y"))))
+            (line (apply #'concat
+                         (cl-loop repeat (1+ (random 4))
+                                  collect (tuned-pure-model--pick-from
+                                           '("[1, -1] ∈ [0, ∞)" "[0, 2] ∈ ∅"
+                                             "• " "[1] ∈ {0}" "[ ] ∈ x" "[x] ∈ y"
+                                             "[1, -1]∈" "[-2, 0, 1] ∈ (-∞, 5]"
+                                             " : " "[" "] ∈" "[,] ∈"))))))
+        (push (format "%s;%s" (string-join names ",") line) cases)
+        (push (concat "=" (tuned-lean-lens--omega-vectors line names))
+              expected)))
+    (tuned-pure-model--compare "lensvectors" cases expected)))
+
+(ert-deftest tuned-pure-model-lean-lens-facts ()
+  "The assumptions of a line are written as facts as the model writes them."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-facts")
+  (let (cases expected)
+    (dolist (ok '(0 1))
+      (dotimes (_ 300)
+        (let ((line (apply #'concat
+                           (cl-loop repeat (1+ (random 4))
+                                    collect (tuned-pure-model--pick-from
+                                             '("assumption 0" "assumption 4"
+                                               "assumption 12" "assumption x"
+                                               "assumption" "assumption  3"
+                                               " : " "fact" "assumptions 5"))))))
+          (push (format "%d;%s" ok line) cases)
+          (push (cl-letf (((symbol-function 'char-displayable-p)
+                           (lambda (_) (= ok 1))))
+                  (let ((r (tuned-lean-lens--omega-facts line)))
+                    (concat "=" (car r) "#"
+                            (mapconcat #'number-to-string (cdr r) ","))))
+                expected))))
+    (tuned-pure-model--compare "lensfacts" (nreverse cases) (nreverse expected))))
+
+(defun tuned-pure-model--omega-constraint-line ()
+  "Return a random `Adding proof of' line of a trace, at a random depth."
+  (format "[omega] Adding proof of %s %s 0"
+          (string-join
+           (cl-loop repeat (1+ (random 4))
+                    collect (if (zerop (random 4))
+                                (format "%d" (- (random 9) 4))
+                              (format "%d * x%d" (- (random 7) 3)
+                                      (1+ (random 4)))))
+           " + ")
+          (tuned-pure-model--pick-from '("≥" "≥" "="))))
+
+(defun tuned-pure-model--omega-justification (pad)
+  "Return the lines of a random justification, PAD spaces in."
+  (cons (concat pad "[omega] Justification:")
+        (cl-loop repeat (1+ (random 5))
+                 collect (concat (make-string (+ (length pad) 4 (* 2 (random 3))) ?\s)
+                                 (format (tuned-pure-model--pick-from
+                                          '("[1, -1] ∈ ∅: combination of:"
+                                            "• [1, -1] ∈ [0, ∞): assumption %d"
+                                            "• [0, 1] ∈ {0}: assumption %d"
+                                            "[-1, 1, 0] ∈ (-∞, 5]: tidying up:"
+                                            "• [1] ∈ [3, ∞): assumption %d"
+                                            "• [2, 1, 1] ∈ [1, 5]: -1 * x + 1 * y combo of:"
+                                            "• [0] ∈ [0, ∞): assumption %d"))
+                                         (random 14)
+                                         (random 14)
+                                         (random 14)
+                                         (random 14))))))
+
+(defun tuned-pure-model--omega-atoms (pad)
+  "Return the lines of a random atoms list, PAD spaces in, maybe over lines."
+  (let* ((atoms (cl-loop repeat (random 4)
+                         collect (tuned-pure-model--pick-from
+                                  '("↑b" "↑a" "↑(b - a)" "x" "if p then q else r"
+                                    "↑a.long.name.here"))))
+         (text (format "Atoms: [%s]" (string-join atoms ", ")))
+         (at (and (> (length atoms) 1) (zerop (random 2))
+                  (string-search ", " text))))
+    (append (list (concat pad "[omega] Extracted linear arithmetic problem:"))
+            (if at
+                (list (concat pad "    " (substring text 0 (1+ at)))
+                      (concat pad "      " (string-trim (substring text (1+ at)))))
+              (list (concat pad "    " text)))
+            (list (concat pad "    impossible")))))
+
+(defun tuned-pure-model--omega-run (pad)
+  "Return the lines of a random run of an `omega', PAD spaces in."
+  (append (list (concat pad "[omega] adding fact: p"))
+          (cl-loop repeat (random 8)
+                   collect (concat pad (tuned-pure-model--omega-constraint-line)))
+          (tuned-pure-model--omega-atoms pad)
+          (when (> (random 4) 0)
+            (tuned-pure-model--omega-justification pad))))
+
+(defun tuned-pure-model--omega-trace ()
+  "Return a random trace of an `omega', as a list of lines."
+  (let (lines)
+    (dotimes (_ (1+ (random 3)))
+      (setq lines
+            (append lines
+                    (list "[omega] analyzing 3 hypotheses:" "    [Nat, a ≤ b]")
+                    (tuned-pure-model--omega-run "")
+                    (when (zerop (random 2))
+                      (append
+                       (list "[omega] Case splitting on a ∧" "      b ∨ c")
+                       (cl-loop repeat (1+ (random 3))
+                                append (append
+                                        (list "[omega] ✅️ Assuming fact:"
+                                              "      a ∧"
+                                              "        b")
+                                        (tuned-pure-model--omega-run "  "))))))))
+    (when (zerop (random 5))
+      (push "garbage before the trace" lines))
+    lines))
+
+(ert-deftest tuned-pure-model-lean-lens-omega ()
+  "What the window says of an omega's trace is the model's."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-omega")
+  (let (cases expected)
+    (dolist (ok '(0 1))
+      (dotimes (_ 300)
+        (let ((lines (tuned-pure-model--omega-trace)))
+          (push (format "%d;%s" ok (string-join lines "~")) cases)
+          (push (cl-letf (((symbol-function 'char-displayable-p)
+                           (lambda (_) (= ok 1))))
+                  (if-let* ((text (tuned-lean-lens--omega-text-of
+                                   (string-join lines "\n"))))
+                      (concat "=" (string-replace "\n" "~" text))
+                    "-"))
+                expected))))
+    (tuned-pure-model--compare "lensomega" (nreverse cases) (nreverse expected))))
+
+(defun tuned-pure-model--text-parts (text)
+  "Return the parts of TEXT, the text of a tactic, in the order they are drawn."
+  (let (found (pos 0))
+    (while (< pos (length text))
+      (let ((role (get-text-property pos 'tuned-lean-lens-section text))
+            (next (next-single-property-change pos 'tuned-lean-lens-section
+                                               text (length text))))
+        (when role
+          (push (cons pos (pcase role ('rewrite 'steps) (_ role))) found))
+        (setq pos next)))
+    (dolist (note '("The goals are unchanged." "The tactic has changed"
+                    "Changed since Lean read"))
+      (when-let* ((at (string-search note text)))
+        (push (cons at 'note) found)))
+    (when-let* ((at (string-search "The tactic failed." text)))
+      (push (cons at 'failed) found))
+    (mapcar #'cdr (sort found (lambda (a b) (< (car a) (car b)))))))
+
+(ert-deftest tuned-pure-model-lean-lens-layout ()
+  "The sections of a tactic come in the order the model gives."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (random "lean-lens-layout")
+  (let (cases expected)
+    (dotimes (_ 1200)
+      (let* ((after (tuned-pure-model--pick-from '("⊢ B" "no goals" "⊢ A")))
+             (tactic (list 3 2 3 9 "⊢ A" after))
+             (tactics (and (zerop (random 2))
+                           (list (list 3 4 3 6 "⊢ A" "⊢ C"))))
+             (where (tuned-pure-model--pick-from '(here above around)))
+             (dirty (tuned-pure-model--pick-from '(nil (3 . 5) (2 . 0) (9 . 0))))
+             (errors (tuned-pure-model--pick-from
+                      '(nil ((3 3 3 4 "boom")) ((8 0 8 1 "elsewhere")))))
+             (steps (tuned-pure-model--pick-from
+                     '(nil ((3 3 3 4 "h" "⊢ B")) ((8 0 8 1 "z" "⊢ Z")))))
+             (suggestions (tuned-pure-model--pick-from
+                           '(nil ((3 2 "simp only [foo]")) ((8 0 "exact x")))))
+             (state (tuned-lean-lens--after dirty errors tactic))
+             (result (tuned-lean-lens--result
+                      (tuned-lean-lens--block-p tactic tactics)
+                      (list "⊢ A") (list after)))
+             (text (tuned-lean-lens--tactic-text
+                    (cons where tactic) dirty errors tactics steps
+                    suggestions)))
+        (push (format "%d %s %s %d %d"
+                      (if (eq where 'above) 1 0) state result
+                      (if (tuned-lean-lens--steps tactic steps) 1 0)
+                      (if (tuned-lean-lens--suggestion tactic suggestions) 1 0))
+              cases)
+        (push (mapconcat #'symbol-name (tuned-pure-model--text-parts text) ",")
+              expected)))
+    (tuned-pure-model--compare "lenslayout" (nreverse cases) (nreverse expected))))
+
+(ert-deftest tuned-pure-model-lean-lens-layout-all ()
+  "The parts of a tactic are the model's for every state, result and flag."
+  (tuned-pure-model--assert-source 'tuned-lean-lens)
+  (let (cases expected)
+    (dolist (above '(0 1))
+      (dolist (state '(goals stale failed unread))
+        (dolist (result '(hidden same changed))
+          (dolist (steps '(0 1))
+            (dolist (said '(0 1))
+              (push (format "%d %s %s %d %d" above state result steps said)
+                    cases)
+              (push (mapconcat #'symbol-name
+                               (tuned-lean-lens--layout
+                                (= above 1) state result (= steps 1)
+                                (= said 1))
+                               ",")
+                    expected))))))
+    (tuned-pure-model--compare "lenslayout" (nreverse cases) (nreverse expected))))
+
 (ert-deftest tuned-pure-model-lean-lens-fold ()
   "TAB and S-TAB fold what the model folds, at every step."
   (tuned-pure-model--assert-source 'tuned-lean-lens)

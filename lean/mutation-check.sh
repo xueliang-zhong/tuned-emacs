@@ -19,6 +19,9 @@ reset_lisp() {
     cp "$repo"/lisp/*.el "$tmp/lisp/"
     # tuned-core, which tuned-home loads, reads the version beside lisp/.
     cp "$repo/VERSION" "$tmp/"
+    # The Lean programs that write the tables are found beside lisp/.
+    rm -rf "$tmp/scripts"
+    cp -R "$repo/scripts" "$tmp/scripts"
 }
 
 # run_test FILE [NAME]: all the tests of FILE, or only the test NAME.
@@ -681,5 +684,59 @@ open(path, "w", encoding="utf-8").write(text.replace(old, "((> beg 0)))", 1))
 PY
 expect_caught "a header outlives an edit it had read" tuned-pure-model-tests.el \
     tuned-pure-model-context-kept-agrees
+
+# What the window says of a `rw', a `simp' and an `omega'.
+python3 - "$tmp/lisp/tuned-lean-lens.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = '(concat (if (< (car term) 0) " - " " + ")'
+assert old in text, "sign of a term not found"
+open(path, "w", encoding="utf-8").write(
+    text.replace(old, '(concat (if (< (car term) 0) " + " " + ")', 1))
+PY
+expect_caught "a negative term is written as a positive one" \
+    tuned-pure-model-tests.el tuned-pure-model-lean-lens-linear
+reset_lisp
+
+python3 - "$tmp/lisp/tuned-lean-lens.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "(apply #'append (or new groups))))"
+assert old in text, "fallback of differing not found"
+open(path, "w", encoding="utf-8").write(
+    text.replace(old, "(apply #'append new)))", 1))
+PY
+expect_caught "a step that changed no line shows nothing" \
+    tuned-pure-model-tests.el tuned-pure-model-lean-lens-differing
+reset_lisp
+
+python3 - "$tmp/lisp/tuned-lean-lens.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = """(setq facts (seq-take facts (cdr (car stack)))
+          stack (cdr stack)))"""
+assert old in text, "forgetting the facts of a case not found"
+open(path, "w", encoding="utf-8").write(
+    text.replace(old, "(setq stack (cdr stack)))", 1))
+PY
+expect_caught "a case keeps the facts it added" \
+    tuned-pure-model-tests.el tuned-pure-model-lean-lens-omega
+reset_lisp
+
+python3 - "$tmp/lisp/tuned-lean-lens.el" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+old = "(_ (append stp sug '(after)))"
+assert old in text, "order of the parts not found"
+open(path, "w", encoding="utf-8").write(
+    text.replace(old, "(_ (append sug stp '(after)))", 1))
+PY
+expect_caught "the words of Lean come before the steps of a rw" \
+    tuned-pure-model-tests.el tuned-pure-model-lean-lens-layout-all
+reset_lisp
 
 echo "all mutations caught"

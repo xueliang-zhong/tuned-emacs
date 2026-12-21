@@ -56,6 +56,7 @@ import Tuned.LeanHighlight
 import Tuned.MarkdownMath
 import Tuned.LeanJump
 import Tuned.LeanLens
+import Tuned.LeanLensOmega
 import Tuned.LeanSpin
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
@@ -2338,5 +2339,162 @@ open Tuned.DiredReveal in
 theorem reveal_center_only_with_an_action (listed found : Bool) :
     plan listed found true = none ↔ plan listed found false = none :=
   Tuned.DiredReveal.center_only_with_an_action listed found
+
+/-! ### What the window says of a `rw`, a `simp` and an `omega` -/
+
+open Tuned.LeanLensOmega in
+theorem lens_groups_flatten (cont : String → Bool) (ls : List String) :
+    (groups cont ls).flatten = ls :=
+  Tuned.LeanLensOmega.groups_flatten cont ls
+
+open Tuned.LeanLensOmega in
+theorem lens_groups_nonempty (cont : String → Bool) (ls : List String) :
+    ∀ g ∈ groups cont ls, g ≠ [] :=
+  Tuned.LeanLensOmega.groups_nonempty cont ls
+
+open Tuned.LeanLensOmega in
+theorem lens_groups_tail_cont (cont : String → Bool) (ls : List String) :
+    ∀ g ∈ groups cont ls, ∀ x ∈ g.tail, cont x = true :=
+  Tuned.LeanLensOmega.groups_tail_cont cont ls
+
+open Tuned.LeanLensOmega in
+theorem lens_groups_head_free (cont : String → Bool) (ls : List String) :
+    ∀ gs, groups cont ls = gs →
+      ∀ g ∈ gs.tail, ∀ h ∈ g.head?, cont h = false :=
+  Tuned.LeanLensOmega.groups_head_free cont ls
+
+open Tuned.LeanLensOmega in
+theorem lens_differing_sub (cont : String → Bool) (previous lines : List String) :
+    ∀ x ∈ differing cont previous lines, x ∈ lines :=
+  Tuned.LeanLensOmega.differing_sub cont previous lines
+
+open Tuned.LeanLensOmega in
+theorem lens_differing_keeps_heads (cont : String → Bool) (previous lines : List String) :
+    ∀ g ∈ shownGroups cont previous lines, ∀ x ∈ g.tail, cont x = true :=
+  Tuned.LeanLensOmega.differing_keeps_heads cont previous lines
+
+open Tuned.LeanLensOmega in
+theorem lens_differing_nonempty (cont : String → Bool) (previous lines : List String)
+    (h : lines ≠ []) : differing cont previous lines ≠ [] :=
+  Tuned.LeanLensOmega.differing_nonempty cont previous lines h
+
+open Tuned.LeanLensOmega in
+theorem lens_shown_new (cont : String → Bool) (previous lines : List String)
+    (h : ∃ g ∈ groups cont lines, g ∉ groups cont previous) :
+    ∀ g ∈ shownGroups cont previous lines, g ∉ groups cont previous :=
+  Tuned.LeanLensOmega.shown_new cont previous lines h
+
+open Tuned.LeanLensOmega in
+theorem lens_shown_all (cont : String → Bool) (previous lines : List String)
+    (h : ∀ g ∈ groups cont lines, g ∈ groups cont previous) :
+    shownGroups cont previous lines = groups cont lines :=
+  Tuned.LeanLensOmega.shown_all cont previous lines h
+
+open Tuned.LeanLensOmega in
+theorem lens_number_paren (ok : Char → Bool) (n : Nat) (h : 9 < n) :
+    number ok n = s!"({n})" :=
+  Tuned.LeanLensOmega.number_paren ok n h
+
+open Tuned.LeanLensOmega in
+theorem lens_digits_nodup : digits.Nodup := Tuned.LeanLensOmega.digits_nodup
+
+open Tuned.LeanLensOmega in
+theorem lens_split_join (s : List Char) :
+    List.intercalate [','] (splitRaw 0 [] s) = s := by
+  simpa using Tuned.LeanLensOmega.splitRaw_join s 0 []
+
+open Tuned.LeanLensOmega in
+theorem lens_terms_value (v : String → Int) (cs : List Int) (atoms : List String)
+    (c : Int) : sumTerms v (terms cs atoms c) = dot v cs atoms + c :=
+  Tuned.LeanLensOmega.terms_value v cs atoms c
+
+open Tuned.LeanLensOmega in
+theorem lens_terms_nonzero (cs : List Int) (atoms : List String) (c : Int) :
+    ∀ t ∈ terms cs atoms c, t.1 ≠ 0 :=
+  Tuned.LeanLensOmega.terms_nonzero cs atoms c
+
+open Tuned.LeanLensOmega in
+theorem lens_piece_faithful (t : Term) :
+    (if (piece t).1 then -(((piece t).2.1 : Nat) : Int) else (((piece t).2.1 : Nat) : Int)) = t.1 :=
+  Tuned.LeanLensOmega.piece_faithful t
+
+open Tuned.LeanLensOmega in
+theorem lens_read_length (len : Nat) (items : List Item) :
+    (readItems len items).1.length = len :=
+  Tuned.LeanLensOmega.read_length len items
+
+open Tuned.LeanLensOmega in
+theorem lens_read_get (len : Nat) (items : List Item) (k : Nat) (hk : k < len) :
+    (readItems len items).1[k]? = some ((lastCoef (k + 1) items).getD 0) :=
+  Tuned.LeanLensOmega.read_get len items k hk
+
+open Tuned.LeanLensOmega in
+theorem lens_read_const (len : Nat) (items : List Item) :
+    (readItems len items).2 = (lastConst items).getD 0 :=
+  Tuned.LeanLensOmega.read_const len items
+
+open Tuned.LeanLensOmega in
+theorem lens_scan_raw {α : Type} (find : List Char → Option (Nat × α)) (f : Nat)
+    (l : List Char) : ((scan find f l).map Piece.raw).flatten = l :=
+  Tuned.LeanLensOmega.scan_raw find f l
+
+open Tuned.LeanLensOmega in
+theorem lens_isort_sorted (l : List Nat) : List.Pairwise (· < ·) (isort l) :=
+  Tuned.LeanLensOmega.isort_sorted l
+
+open Tuned.LeanLensOmega in
+theorem lens_mem_isort (l : List Nat) (x : Nat) : x ∈ isort l ↔ x ∈ l :=
+  Tuned.LeanLensOmega.mem_isort l x
+
+open Tuned.LeanLensOmega in
+theorem lens_settle_prefix (c : Nat) (st : List Lv) (f : List String) :
+    (settle c st f).2 <+: f :=
+  Tuned.LeanLensOmega.settle_prefix c st f
+
+open Tuned.LeanLensOmega in
+theorem lens_settle_sorted (c : Nat) (st : List Lv) (f : List String) (h : Sorted st) :
+    Sorted (settle c st f).1 :=
+  Tuned.LeanLensOmega.settle_sorted c st f h
+
+open Tuned.LeanLensOmega in
+theorem lens_case_forgotten (c1 c2 : Nat) (l : Lv) (ls : List Lv) (f g : List String)
+    (hl : l.col ≤ c1) (h12 : c1 < c2) :
+    let e := enter c2 (l :: ls) f
+    (enter c1 e.1 (e.2 ++ g)).2 = f :=
+  Tuned.LeanLensOmega.case_forgotten c1 c2 l ls f g hl h12
+
+open Tuned.LeanLensOmega in
+theorem lens_omega_step_keeps_out (ok : Char → Bool) (st : St) (g : List String) :
+    st.out <+: (step ok st g).out :=
+  Tuned.LeanLensOmega.step_out_prefix ok st g
+
+open Tuned.LeanLensOmega Tuned.LeanLens in
+theorem lens_layout_ordered (above : Bool) (st : After) (res : Result) (steps said : Bool) :
+    (layout above st res steps said).Pairwise (fun a b => rank a ≤ rank b) :=
+  Tuned.LeanLensOmega.layout_ordered above st res steps said
+
+open Tuned.LeanLensOmega Tuned.LeanLens in
+theorem lens_layout_nodup (above : Bool) (st : After) (res : Result) (steps said : Bool) :
+    (layout above st res steps said).Nodup :=
+  Tuned.LeanLensOmega.layout_nodup above st res steps said
+
+open Tuned.LeanLensOmega Tuned.LeanLens in
+theorem lens_layout_suggestion_needs_goals (above : Bool) (st : After) (res : Result)
+    (steps said : Bool) (h : Part.suggestion ∈ layout above st res steps said) :
+    st = .goals ∧ said = true :=
+  Tuned.LeanLensOmega.layout_suggestion_needs_goals above st res steps said h
+
+open Tuned.LeanLensOmega Tuned.LeanLens in
+theorem lens_layout_after_needs_change (above : Bool) (st : After) (res : Result)
+    (steps said : Bool) (h : Part.after ∈ layout above st res steps said) :
+    st = .goals ∧ res = .changed :=
+  Tuned.LeanLensOmega.layout_after_needs_change above st res steps said h
+
+open Tuned.LeanLensOmega Tuned.LeanLens in
+theorem lens_layout_unread_stale_failed (above : Bool) (res : Result) (steps said : Bool) :
+    layout above .unread res steps said = [.note] ∧
+    layout above .stale res steps said = [.before, .note] ∧
+    layout above .failed res steps said = [.before, .failed] :=
+  Tuned.LeanLensOmega.layout_unread_stale_failed above res steps said
 
 end Tuned.Spec

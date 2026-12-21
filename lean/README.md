@@ -31,7 +31,7 @@ process has gone); `async-queue-check` prints the observed queue state for
 each line.  `tuned-check` takes `truncate`, `wrap`, `window`, `binary`, `recent`, `term`, `move`, `paste`, `stale`, `head`, `escape`,
 `typename`, `fit`, `state`, `slot`, `pad`, `blame`, `orgtail`, `orgformat`,
 `workerrow`, `helpprintable`, `helpitems`, `tagbarindex`, `tagbarrefresh`, `blameleader`, `blameheader`, `panelsettle`, `blamecomplete` or
-`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `mathgroup`, `mathunder`, `matharrow`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `leandocmute`, `leandocdisplay`, `reveal`, `elispkind`, `elispcut`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `leanmeaning`, `lenspick`, `lensafter`, `lenschain`, `lensfresh`, `lensresult`, `lensmix`, `lenslocal`, `lensfold`, `lenssection`, `lenssuggest`, `lensstatement`, `leanspin`, `lensauto`, `lensmark`, `lenssteps`, `lensverdict`, `lenscloses`, `lensstep`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
+`statuslazy`, `mathspans`, `mathtokens`, `mathcells`, `mathroot`, `mathcolumn`, `mathwidth`, `mathvector`, `orgkind`, `orgmarks`, `mathaligned`, `mathgroup`, `mathunder`, `matharrow`, `loadpath`, `columns`, `busy`, `gutter`, `land`, `nexthunk`, `gitlog`, `place`, `waits`, `timer`, `context`, `kept`, `leandoctoken`, `leandocentries`, `leandocrun`, `leandocnav`, `leandocfill`, `leandocprefetch`, `leandocweb`, `leandocsummary`, `leandochover`, `leandocmute`, `leandocdisplay`, `reveal`, `elispkind`, `elispcut`, `leanhighlight`, `leanparts`, `leanjump`, `leanvisible`, `leansig`, `leanstring`, `leanmeaning`, `lenspick`, `lensafter`, `lenschain`, `lensfresh`, `lensresult`, `lensmix`, `lenslocal`, `lensfold`, `lenssection`, `lenssuggest`, `lensstatement`, `leanspin`, `lensauto`, `lensmark`, `lenslayout`, `lensgroups`, `lensdiffer`, `lensnumber`, `lenssplit`, `lenslinear`, `lensconstraint`, `lensvectors`, `lensfacts`, `lensomega`, `lenssteps`, `lensverdict`, `lenscloses`, `lensstep`, `input` and one case per line.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
 
 ## Keeping the models tied to the code
@@ -183,6 +183,17 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--hyp-for` | `Tuned.LeanLens.hypFor` | `hypFor_sound` | diff |
 | `tuned-lean-lens--roles` (a kind for each thing a section says, folded alone) | `Tuned.LeanLens.roleKind` | `roleKind_injective` | spec |
 | `tuned-lean-lens--fresh` (new goal lines) | `Tuned.LeanLens.fresh` | `fresh_iff` | diff |
+| `tuned-lean-lens--entries` (a goal's lines that go on from another, kept with it) | `Tuned.LeanLensOmega.groups` | `groups_flatten` | diff |
+| `tuned-lean-lens--differing` (the lines a step of a `rw` changed) | `Tuned.LeanLensOmega.differing` | `differing_sub` | diff |
+| `tuned-lean-lens--number` (❶❷ or (1)(2) for a step or a fact) | `Tuned.LeanLensOmega.number` | `number_paren` | diff |
+| `tuned-lean-lens--split-top` (the atoms of an `omega`) | `Tuned.LeanLensOmega.splitTop` | `splitRaw_join` | diff |
+| `tuned-lean-lens--linear` (a linear form as text) | `Tuned.LeanLensOmega.linear` | `terms_value` | diff |
+| `tuned-lean-lens--omega-constraint` (a constraint of Lean over the atoms) | `Tuned.LeanLensOmega.constraint` | `read_get` | diff |
+| `tuned-lean-lens--omega-vectors` (a vector of a justification over the atoms) | `Tuned.LeanLensOmega.vectors` | `scan_raw` | diff |
+| `tuned-lean-lens--omega-facts` (`assumption N` as the fact it names) | `Tuned.LeanLensOmega.factsOf` | `facts_named` | diff |
+| `tuned-lean-lens--enter` (what a case of an `omega` adds is forgotten when it ends) | `Tuned.LeanLensOmega.enter` | `case_forgotten` | diff |
+| `tuned-lean-lens--omega-text-of` (what an `omega` did, from Lean's trace) | `Tuned.LeanLensOmega.omegaText` | `step_out_prefix` | diff |
+| `tuned-lean-lens--layout` (the sections of a tactic, in order) | `Tuned.LeanLensOmega.layout` | `layout_ordered` | diff |
 | `tuned-context--walk` | `Tuned.Context.jumps` | `jumps_are_the_walk` | diff |
 | `tuned-context--fit` | `Tuned.Context.pass` | `three_passes_settle` | spec |
 | `tuned-context--after-change` | `Tuned.Context.Kept.step` | `a_look_is_current` | diff |
