@@ -840,9 +840,12 @@ over several lines said by its first line only.  A blank line follows."
                   steps "")
        "\n")))))
 
-(defun tuned-lean-lens--tactic-text (picked dirty errors tactics &optional steps)
+(defun tuned-lean-lens--tactic-text (picked dirty errors tactics
+                                     &optional steps suggestions)
   "Return the section of the tactic PICKED of TACTICS, given DIRTY and ERRORS.
-STEPS are the rewrite steps of the table, to show what a `rw' did."
+STEPS are the rewrite steps of the table, to show what a `rw' did, and
+SUGGESTIONS those of Lean, such as what `simp' used.  Both come between
+the goals before and the goals after, when the goals are known."
   (if (not picked)
       ""
     (pcase-let* ((`(,where . ,tactic) picked)
@@ -862,11 +865,13 @@ STEPS are the rewrite steps of the table, to show what a `rw' did."
          "Changed since Lean read the file; save to see its goals."))
        ;; Over a blank line the next tactic starts from the goals after.
        ((and (eq where 'above) (eq state 'goals))
-        (tuned-lean-lens--section
-         'tuned-lean-lens-after
-         (concat (tuned-lean-lens--title (concat "Goals " label))
-                 (tuned-lean-lens--block (tuned-lean-lens--colored new)))
-         'next))
+        (concat
+         (tuned-lean-lens--section
+          'tuned-lean-lens-after
+          (concat (tuned-lean-lens--title (concat "Goals " label))
+                  (tuned-lean-lens--block (tuned-lean-lens--colored new)))
+          'next)
+         (or (tuned-lean-lens--suggestion-text tactic suggestions) "")))
        (t
         (concat
          (tuned-lean-lens--section
@@ -886,21 +891,30 @@ STEPS are the rewrite steps of the table, to show what a `rw' did."
            ('stale (tuned-lean-lens--note
                     "The tactic has changed; save to see what it does."))
            ('failed (propertize "The tactic failed.\n" 'face 'error))
-           (_ (pcase result
-                ('hidden
-                 (if-let* ((text (tuned-lean-lens--steps-text tactic steps)))
-                     (concat "\n" (string-trim-right text "\n"))
-                   ""))
-                ('same (tuned-lean-lens--note "The goals are unchanged."))
-                (_ (concat
-                    (tuned-lean-lens--steps-text tactic steps)
-                    (tuned-lean-lens--section
-                     'tuned-lean-lens-after
-                     (concat (tuned-lean-lens--title "Goals after")
-                             (tuned-lean-lens--block
-                              (tuned-lean-lens--colored new)
-                              (tuned-lean-lens--fresh old new)))
-                     'after))))))))))))
+           (_ (let ((said (tuned-lean-lens--suggestion-text
+                           tactic suggestions)))
+                (pcase result
+                  ('hidden
+                   (concat
+                    (if-let* ((text (tuned-lean-lens--steps-text tactic steps)))
+                        (concat "\n" (string-trim-right text "\n"))
+                      "")
+                    (or said "")))
+                  ('same (concat (tuned-lean-lens--note
+                                  "The goals are unchanged.")
+                                 (or said "")))
+                  (_ (concat
+                      (tuned-lean-lens--steps-text tactic steps)
+                      ;; Lean's words come before the goals they led to, as
+                      ;; the steps do; a blank line ends them.
+                      (and said (concat (string-trim-left said "\n") "\n"))
+                      (tuned-lean-lens--section
+                       'tuned-lean-lens-after
+                       (concat (tuned-lean-lens--title "Goals after")
+                               (tuned-lean-lens--block
+                                (tuned-lean-lens--colored new)
+                                (tuned-lean-lens--fresh old new)))
+                       'after)))))))))))))
 
 (defun tuned-lean-lens--text (table dirty place blank floor &optional source)
   "Return what the window says of TABLE at PLACE.
@@ -937,15 +951,8 @@ gives the text of that line, to show the one spoken about."
                        (tuned-lean-lens--macro-text macro)
                        (tuned-lean-lens--tactic-text
                         picked dirty errors (plist-get table :tactics)
-                        (plist-get table :steps))
-                       (or (and picked
-                                (eq (tuned-lean-lens--after
-                                     dirty errors (cdr picked))
-                                    'goals)
-                                (tuned-lean-lens--suggestion-text
-                                 (cdr picked)
-                                 (plist-get table :suggestions)))
-                           "")
+                        (plist-get table :steps)
+                        (plist-get table :suggestions))
                        statement)))
     (concat
      ;; A tactic not yet read by Lean has no line to name.

@@ -257,6 +257,19 @@
       (should (string-match-p "Suggestion\n  exact bar" text))
       (should-not (string-match-p "simp only" text)))))
 
+(ert-deftest tuned-lean-lens-simp-used-comes-before-goals-after ()
+  "What simp used sits between the goals before and after, as rw's steps do."
+  (tuned-lean-lens-tests--with runs
+    (tuned-lean-lens)
+    (tuned-lean-lens-tests--finish
+     (car runs)
+     (concat "[\"t\",\"T.simp\",3,2,3,9,\"⊢ A\",\"⊢ B\"]\n"
+             "[\"s\",3,2,3,6,\"simp only [foo]\"]\n"
+             "[\"end\"]\n"))
+    (should (string-match-p
+             "Goals before[^z-a]*\n\nSimp used\n  simp only \\[foo\\]\n\nGoals after\n  ⊢ B"
+             (tuned-lean-lens-tests--at 3 4)))))
+
 (ert-deftest tuned-lean-lens-shows-what-rw-did ()
   "A rewrite shows each rule and the goals after it, inside the tactic."
   (tuned-lean-lens-tests--with runs

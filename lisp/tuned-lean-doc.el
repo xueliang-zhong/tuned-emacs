@@ -770,7 +770,9 @@ the manual, which \\`RET' or a click opens too."
                                  (list 'tuned-lean-doc-category category
                                        'tuned-lean-doc-kind kind))))
         (tuned-lean-doc--lower-subscripts)))
-    (pop-to-buffer buffer '(tuned-windows-display-buffer-action))
+    ;; Below the source, not beside it: the echo area already pops up there.
+    (pop-to-buffer buffer '(tuned-windows-display-buffer-action
+                            (direction . below)))
     ;; Again once it is shown: the default here truncates long lines.
     (with-current-buffer buffer
       (setq-local truncate-lines nil

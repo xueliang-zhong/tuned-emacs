@@ -595,5 +595,24 @@ for, and where it can be drawn, a popup."
     (should (equal (tuned-lean-doc--token-at tokens 10 "List.foo" 1) '(0 . 4)))
     (should-not (tuned-lean-doc--token-at tokens 10 "x.max" 3))))
 
+(ert-deftest tuned-lean-doc-page-opens-below-the-source ()
+  "The documentation page is split below the source window, not beside it."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((source (selected-window))
+          (buffer (generate-new-buffer "*lookup: lean test*")))
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer (tuned-lean-doc-mode))
+            (pop-to-buffer buffer '(tuned-windows-display-buffer-action
+                                    (direction . below)))
+            (let ((shown (get-buffer-window buffer)))
+              (should shown)
+              (should-not (eq shown source))
+              (should (= (window-left-column shown)
+                         (window-left-column source)))
+              (should (> (window-top-line shown) (window-top-line source)))))
+        (kill-buffer buffer)))))
+
 (provide 'tuned-lean-doc-tests)
 ;;; tuned-lean-doc-tests.el ends here
