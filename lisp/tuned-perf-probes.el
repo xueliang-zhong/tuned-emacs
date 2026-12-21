@@ -125,101 +125,79 @@ Records its status, exit code and output size."
           :candidates (and session
                            (length (plist-get session :candidates))))))
 
+(defmacro tuned-perf--completion-span (name args &rest body)
+  "Run BODY and, while recording, record it as the completion span NAME.
+ARGS is evaluated after BODY and gives the span's arguments.  Return BODY's
+value.  Only the completion track gets the span, not the main band."
+  (declare (indent 2) (debug (form form body)))
+  `(if (or (not tuned-perf--recording) tuned-perf--inside)
+       (progn ,@body)
+     (let ((start (tuned-perf--elapsed)))
+       (unwind-protect
+           (progn ,@body)
+         (tuned-perf--record "X" ,name "completion" start
+                             (- (tuned-perf--elapsed) start) 9
+                             ,args)))))
+
 (defun tuned-perf--completion-scan-around (original prefix limit window)
   "Record the bounded candidate scan in `tuned-completion--scan'."
-  (if (or (not tuned-perf--recording) tuned-perf--inside)
-      (funcall original prefix limit window)
-    (let ((start (tuned-perf--elapsed))
-          result)
-      (unwind-protect
-          (setq result (funcall original prefix limit window))
-        (tuned-perf--record
-         "X" "completion scan" "completion" start
-         (- (tuned-perf--elapsed) start) 9
-         (list :prefix-length (length prefix)
-               :limit limit
-               :window (if window window "whole")
-               :candidates (length result))))
-      result)))
+  (let (result)
+    (tuned-perf--completion-span "completion scan"
+        (list :prefix-length (length prefix)
+              :limit limit
+              :window (if window window "whole")
+              :candidates (length result))
+      (setq result (funcall original prefix limit window)))))
 
 (defun tuned-perf--completion-show-around (original)
   "Record the menu draw in `tuned-completion--show'."
-  (if (or (not tuned-perf--recording) tuned-perf--inside)
-      (funcall original)
-    (let ((start (tuned-perf--elapsed)))
-      (unwind-protect
-          (funcall original)
-        (tuned-perf--record
-         "X" "completion menu" "completion" start
-         (- (tuned-perf--elapsed) start) 9
-         (append (tuned-perf--completion-session-args)
-                 (list :renderer
-                       (cond
-                        ((not (fboundp 'tuned-completion--posframe-p))
-                         (if (boundp 'tuned-completion-renderer)
-                             (format "%s" tuned-completion-renderer)
-                           "unknown"))
-                        ((tuned-completion--posframe-p) "posframe")
-                        (t "overlay")))))))))
+  (tuned-perf--completion-span "completion menu"
+      (append (tuned-perf--completion-session-args)
+              (list :renderer
+                    (cond
+                     ((not (fboundp 'tuned-completion--posframe-p))
+                      (if (boundp 'tuned-completion-renderer)
+                          (format "%s" tuned-completion-renderer)
+                        "unknown"))
+                     ((tuned-completion--posframe-p) "posframe")
+                     (t "overlay"))))
+    (funcall original)))
 
 (defun tuned-perf--completion-input-around (original)
   "Record the per-keystroke `tuned-completion--post-self-insert' hook."
-  (if (or (not tuned-perf--recording) tuned-perf--inside)
-      (funcall original)
-    (let ((start (tuned-perf--elapsed)))
-      (unwind-protect
-          (funcall original)
-        (tuned-perf--record
-         "X" "completion input" "completion" start
-         (- (tuned-perf--elapsed) start) 9
-         (append (tuned-perf--completion-session-args)
-                 (list :timer (and (boundp 'tuned-completion--timer)
-                                   tuned-completion--timer
-                                   t))))))))
+  (tuned-perf--completion-span "completion input"
+      (append (tuned-perf--completion-session-args)
+              (list :timer (and (boundp 'tuned-completion--timer)
+                                tuned-completion--timer
+                                t)))
+    (funcall original)))
 
 (defun tuned-perf--completion-refilter-around (original)
   "Record the in-memory filtering in `tuned-completion--refilter'."
-  (if (or (not tuned-perf--recording) tuned-perf--inside)
-      (funcall original)
-    (let* ((session tuned-completion--session)
-           (before (and session (length (plist-get session :candidates))))
-           (start (tuned-perf--elapsed)))
-      (unwind-protect
-          (funcall original)
-        (tuned-perf--record
-         "X" "completion refilter" "completion" start
-         (- (tuned-perf--elapsed) start) 9
-         (append (tuned-perf--completion-session-args)
-                 (list :before before)))))))
+  (let ((before (and tuned-completion--session
+                     (length (plist-get tuned-completion--session
+                                        :candidates)))))
+    (tuned-perf--completion-span "completion refilter"
+        (append (tuned-perf--completion-session-args)
+                (list :before before))
+      (funcall original))))
 
 (defun tuned-perf--completion-insert-around (original)
   "Record candidate insertion in `tuned-completion--insert-current'."
-  (if (or (not tuned-perf--recording) tuned-perf--inside)
-      (funcall original)
-    (let* ((session tuned-completion--session)
-           (candidate (and session
-                           (nth (plist-get session :index)
-                                (plist-get session :candidates))))
-           (start (tuned-perf--elapsed)))
-      (unwind-protect
-          (funcall original)
-        (tuned-perf--record
-         "X" "completion insert" "completion" start
-         (- (tuned-perf--elapsed) start) 9
-         (append (tuned-perf--completion-session-args)
-                 (list :chars (and candidate (length candidate)))))))))
+  (let ((candidate (and tuned-completion--session
+                        (nth (plist-get tuned-completion--session :index)
+                             (plist-get tuned-completion--session
+                                        :candidates)))))
+    (tuned-perf--completion-span "completion insert"
+        (append (tuned-perf--completion-session-args)
+                (list :chars (and candidate (length candidate))))
+      (funcall original))))
 
 (defun tuned-perf--completion-auto-around (original)
   "Record the idle callback in `tuned-completion--auto-show'."
-  (if (or (not tuned-perf--recording) tuned-perf--inside)
-      (funcall original)
-    (let ((start (tuned-perf--elapsed)))
-      (unwind-protect
-          (funcall original)
-        (tuned-perf--record
-         "X" "completion auto" "completion" start
-         (- (tuned-perf--elapsed) start) 9
-         (tuned-perf--completion-session-args))))))
+  (tuned-perf--completion-span "completion auto"
+      (tuned-perf--completion-session-args)
+    (funcall original)))
 
 (defun tuned-perf--completion-install ()
   "Advise `tuned-completion' when it is loaded."
