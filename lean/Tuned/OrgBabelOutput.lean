@@ -268,7 +268,7 @@ theorem tail_printed (lines : List (List Char)) (count : Nat)
     rw [hp]; simp
   unfold tail
   rw [hempty, hp, trimNewline_append, hs]
-  simp only [Bool.false_eq_true, if_false]
+  simp only [Bool.false_eq_true, ite_false]
   congr 1
   omega
 
@@ -290,7 +290,7 @@ theorem tail_partial (lines : List (List Char)) (part : List Char) (count : Nat)
     | cons _ _ => simp
   unfold tail
   rw [hempty, htrim, splitLines_printed_append _ h, splitLines_single _ hpart]
-  simp only [Bool.false_eq_true, if_false]
+  simp only [Bool.false_eq_true, ite_false]
   congr 1
   omega
 

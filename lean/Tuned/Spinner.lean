@@ -156,7 +156,7 @@ theorem tick_isSome_iff (s : State) :
       | none => True
       | some limit => s.ticks + 1 ≤ limit := by
   unfold State.tick
-  cases hlim : s.limit <;> simp [hlim]
+  cases hlim : s.limit <;> simp
 
 /-! ## Many ticks -/
 
@@ -336,7 +336,7 @@ theorem run_none_isSome_aux (n : Nat) : ∀ (s : State), s.limit = none →
       | some t =>
           have htlim := run_limit hr
           have htlim' : t.limit = none := htlim.trans h
-          simp [hr, State.tick, htlim']
+          simp [State.tick, htlim']
 
 theorem run_none_isSome (s : State) (n : Nat) (h : s.limit = none) :
     (s.run n).isSome :=
@@ -359,7 +359,7 @@ theorem run_isSome_iff_limit_aux (n : Nat) :
           have hfalse : ¬ s.ticks + n ≤ limit := by
             have := ih s limit hlim hstart
             simpa [hr] using this
-          simp [hr]
+          simp
           omega
       | some t =>
           have htrue : s.ticks + n ≤ limit := by
@@ -371,19 +371,19 @@ theorem run_isSome_iff_limit_aux (n : Nat) :
           have htick : t.tick.isSome ↔ t.ticks + 1 ≤ limit := by
             rw [tick_isSome_iff, htlim]
           simp only [Option.isSome_bind]
-          simp [hr]
+          simp
           cases htt : t.tick with
           | none =>
               have : ¬ t.ticks + 1 ≤ limit := by
                 rw [← htick]
                 simp [htt]
-              simp [htt]
+              simp
               omega
           | some t' =>
               have : t.ticks + 1 ≤ limit := by
                 rw [← htick]
                 simp [htt]
-              simp [htt]
+              simp
               omega
 
 theorem run_isSome_iff_limit {s : State} {limit : Nat}
@@ -464,7 +464,7 @@ theorem draws_length_with_limit_aux (s : State) (limit n : Nat)
               simp [ht] at this
             · omega
           have hstop' : s.ticks = limit := by omega
-          simp only [ht]
+          simp only []
           simp [hstop']
       | some t =>
           have hrun : s.ticks + 1 ≤ limit := by
@@ -545,13 +545,12 @@ theorem no_limit_run_frame (s : State) (n : Nat) (h : s.limit = none)
   | none => simp [hr] at hsome
   | some t => exact ⟨t, rfl, run_frame hr hwf⟩
 
-/-- The no-limit animation is periodic with the frame count. -/
-theorem no_limit_frame_period (s : State) (n : Nat) (h : s.limit = none)
-    (hwf : s.WellFormed) :
+/-- The frame index is periodic with the frame count. -/
+theorem no_limit_frame_period (s : State) (n : Nat) :
     (s.frame + (n + s.frameCount)) % s.frameCount =
       (s.frame + n) % s.frameCount := by
   rw [Nat.add_mod, Nat.add_mod]
-  simp [Nat.mod_self]
+  simp
 
 /-! ## The frame-list guard
 

@@ -432,7 +432,7 @@ theorem step_author (p : Pending) (a : List Char) :
     simp [startsWith]
   unfold step
   rw [header_author]
-  simp only [h1, if_pos]
+  simp only [h1, ite_eq_left]
   simp [dropPrefix, show "author ".length = "author ".toList.length by decide]
 
 theorem step_time (p : Pending) (t : List Char) :

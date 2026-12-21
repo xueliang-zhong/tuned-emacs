@@ -1265,7 +1265,7 @@ theorem balanced_step (s : Waits) (e : Noted) (h : Balanced s) : Balanced (s.ste
         simp [hb] at hc
         simp [List.count_append, hc]
       · have e' : ¬ b = c := fun x => e x.symm
-        simp [List.count_append, List.count_cons, e, e', hc]
+        simp [List.count_append, e, e', hc]
   | settle b =>
     simp only [Waits.step]
     split
@@ -1275,7 +1275,7 @@ theorem balanced_step (s : Waits) (e : Noted) (h : Balanced s) : Balanced (s.ste
         simp [hb] at hc
         simp [List.count_append, hc]
       · have e' : ¬ b = c := fun x => e x.symm
-        simp [List.count_append, List.count_cons, e, e', hc]
+        simp [List.count_append, e, e', hc]
     · exact hc
 
 /-- **Every wait has one begin and one end**, or one begin while it is still

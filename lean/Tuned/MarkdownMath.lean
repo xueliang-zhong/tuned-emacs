@@ -511,7 +511,7 @@ theorem marks_plain (inside : Bool) (ls : List (List Char)) :
     obtain ⟨h1, h2⟩ := ih (step inside l)
     refine ⟨by simp [marks, h1], ?_⟩
     simp only [marks, List.zip_cons_cons, List.all_cons, h2, Bool.and_true]
-    cases h : kind l <;> simp [h]
+    cases h : kind l <;> simp
 
 /-- M12: after any lines, being inside depends on the last block line only. -/
 theorem run_last (inside : Bool) (ls : List (List Char)) :

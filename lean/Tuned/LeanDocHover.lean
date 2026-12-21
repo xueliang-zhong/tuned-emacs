@@ -64,13 +64,13 @@ theorem firstEnd_le (code : Bool) (cs : List Char) (n : Nat)
   | cons c rest ih =>
       rw [firstEnd_cons] at h
       by_cases h1 : c = '`'
-      · rw [if_pos h1] at h
+      · rw [ite_eq_left h1] at h
         obtain ⟨m, hm, rfl⟩ := Option.map_eq_some_iff.mp h
         have := ih _ m hm; simp; omega
-      · rw [if_neg h1] at h
+      · rw [ite_eq_right h1] at h
         by_cases h2 : (!code && c = '.' && rest.head? = some ' ') = true
-        · rw [if_pos h2] at h; cases h; simp
-        · rw [if_neg h2] at h
+        · rw [ite_eq_left h2] at h; cases h; simp
+        · rw [ite_eq_right h2] at h
           obtain ⟨m, hm, rfl⟩ := Option.map_eq_some_iff.mp h
           have := ih _ m hm; simp; omega
 
@@ -89,16 +89,16 @@ theorem firstEnd_dot (code : Bool) (cs : List Char) (n : Nat)
           ⟨m - 1, by have := (firstEnd_le _ _ _ hm).1; omega⟩
         rw [List.take_succ_cons, List.getLast?_cons, this]; rfl
       by_cases h1 : c = '`'
-      · rw [if_pos h1] at h
+      · rw [ite_eq_left h1] at h
         obtain ⟨m, hm, rfl⟩ := Option.map_eq_some_iff.mp h
         exact tail _ m hm
-      · rw [if_neg h1] at h
+      · rw [ite_eq_right h1] at h
         by_cases h2 : (!code && c = '.' && rest.head? = some ' ') = true
-        · rw [if_pos h2] at h; cases h
+        · rw [ite_eq_left h2] at h; cases h
           have hc : c = '.' := by
             simp only [Bool.and_eq_true, decide_eq_true_eq] at h2; exact h2.1.2
           simp [hc]
-        · rw [if_neg h2] at h
+        · rw [ite_eq_right h2] at h
           obtain ⟨m, hm, rfl⟩ := Option.map_eq_some_iff.mp h
           exact tail _ m hm
 
@@ -112,21 +112,21 @@ theorem firstEnd_ticks (code : Bool) (cs : List Char) (n : Nat)
   | cons c rest ih =>
       rw [firstEnd_cons] at h
       by_cases h1 : c = '`'
-      · rw [if_pos h1] at h
+      · rw [ite_eq_left h1] at h
         obtain ⟨m, hm, rfl⟩ := Option.map_eq_some_iff.mp h
         have := ih _ m hm
         subst h1
         simp only [ticks, List.take_succ_cons, List.count_cons] at this ⊢
         cases code <;> simp at this ⊢ <;> omega
-      · rw [if_neg h1] at h
+      · rw [ite_eq_right h1] at h
         by_cases h2 : (!code && c = '.' && rest.head? = some ' ') = true
-        · rw [if_pos h2] at h; cases h
+        · rw [ite_eq_left h2] at h; cases h
           simp only [Bool.and_eq_true, decide_eq_true_eq] at h2
           obtain ⟨⟨hcode, hc⟩, -⟩ := h2
           cases code
           · simp [ticks, hc]
           · simp at hcode
-        · rw [if_neg h2] at h
+        · rw [ite_eq_right h2] at h
           obtain ⟨m, hm, rfl⟩ := Option.map_eq_some_iff.mp h
           have := ih _ m hm
           simp only [ticks, List.take_succ_cons, List.count_cons] at this ⊢

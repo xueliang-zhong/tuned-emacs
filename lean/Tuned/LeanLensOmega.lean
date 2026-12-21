@@ -387,8 +387,8 @@ theorem terms_aux (v : String → Int) (l : List (Int × String)) :
   | cons p l ih =>
     simp only [List.map_map] at ih ⊢
     by_cases h : p.1 = 0
-    · simp [List.filter_cons, h, ih]
-    · simp [List.filter_cons, h, ih, Function.comp, value]
+    · simp [h, ih]
+    · simp [h, ih, Function.comp, value]
 
 /-- L5: the terms are the form: their value is its value. -/
 theorem terms_value (v : String → Int) (cs : List Int) (atoms : List String)
@@ -523,9 +523,9 @@ theorem fold_get (len : Nat) (items : List Item) :
           have hnl : n - 1 < cs.length := by omega
           by_cases hnk : n = k + 1
           · subst hnk
-            simp [List.getElem?_set, hk']
+            simp [hk']
           · have : n - 1 ≠ k := by omega
-            simp [List.getElem?_set, this, hnk]
+            simp [this, hnk]
         · simp only [hn, ite_false]
           have : ¬ n = k + 1 := by omega
           simp [this]

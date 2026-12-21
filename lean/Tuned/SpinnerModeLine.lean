@@ -158,7 +158,7 @@ theorem escapePercent_length (xs : List Char) :
         simp [escapePercent, countPercent, ih]
         omega
       · rw [show escapePercent (c :: rest) = c :: escapePercent rest by
-              simp [escapePercent, hc]]
+              simp [escapePercent]]
         simp [countPercent, hc, ih]
         omega
 
@@ -174,6 +174,6 @@ theorem escapePercent_eq_self_of_no_percent (xs : List Char)
         simp [countPercent] at h
       have hrest : countPercent rest = 0 := by
         simpa [countPercent, hc] using h
-      simp [escapePercent, hc, ih hrest]
+      simp [escapePercent, ih hrest]
 
 end Tuned.SpinnerModeLine

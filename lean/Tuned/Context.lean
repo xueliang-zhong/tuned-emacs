@@ -249,10 +249,10 @@ def pass (has : Nat → Bool) (height point : Nat) (s : Bar) : Bar :=
   let r := rows height (has s.start)
   ⟨if point < s.start + r then s.start else point + 1 - r, has s.start⟩
 
-/-- **It settles**: from any window with point at or below its top, the fourth
+/-- **It settles**: from any window, wherever point is, the fourth
 pass changes nothing.  Showing and hiding cannot chase each other. -/
 theorem three_passes_settle (has : Nat → Bool) (height point : Nat) (s : Bar)
-    (hh : 2 ≤ height) (hp : s.start ≤ point) :
+    (hh : 2 ≤ height) :
     pass has height point (pass has height point (pass has height point
         (pass has height point s))) =
       pass has height point (pass has height point (pass has height point s)) := by

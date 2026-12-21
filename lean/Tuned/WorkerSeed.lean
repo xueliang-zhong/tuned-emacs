@@ -235,7 +235,7 @@ theorem find_seedAux (known stampOk) (rows : List (List Value)) (added : Nat)
       | some r =>
           simp only [List.filterMap_cons, hrow]
           by_cases hadd : (accepted known stampOk r && !mem r.name cache) = true
-          · simp only [hadd, if_true, ih, find_insert]
+          · simp only [hadd, ite_true, ih, find_insert]
             have hacc : accepted known stampOk r = true := by
               simp only [Bool.and_eq_true] at hadd
               exact hadd.1
@@ -248,7 +248,7 @@ theorem find_seedAux (known stampOk) (rows : List (List Value)) (added : Nat)
                 simpa using hmem
               simp [hn, hnone, supplies, hacc]
             · simp [hn, supplies]
-          · simp only [hadd, Bool.false_eq_true, if_false, ih]
+          · simp only [hadd, Bool.false_eq_true, ite_false, ih]
             by_cases hs : supplies known stampOk name r = true
             · simp only [supplies, Bool.and_eq_true, beq_iff_eq] at hs
               have hmem : mem name cache = true := by
@@ -308,7 +308,7 @@ theorem seedAux_nothing_new (known stampOk) (rows : List (List Value))
             cases hacc : accepted known stampOk r with
             | false => rfl
             | true => simp [h r (by simp [hrow]) hacc]
-          simp only [hr, Bool.false_eq_true, if_false]
+          simp only [hr, Bool.false_eq_true, ite_false]
           apply ih
           intro x hx
           exact h x (by simp [hrow, hx])

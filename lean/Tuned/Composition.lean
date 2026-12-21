@@ -133,11 +133,11 @@ theorem other_loaders_do_not_matter (events : List Event) :
         intro s t h
         cases hd : direct e with
         | false =>
-            simp only [List.filter_cons, hd, Bool.not_false, if_true]
+            simp only [List.filter_cons, hd, Bool.not_false, ite_true]
             exact ih _ _ (step_view s t e h)
         | true =>
             simp only [List.filter_cons, hd, Bool.not_true,
-              Bool.false_eq_true, if_false]
+              Bool.false_eq_true, ite_false]
             refine ih _ t (Eq.trans ?_ h)
             cases e <;> simp [direct] at hd <;> rfl
   exact key events start start rfl
@@ -455,7 +455,7 @@ theorem loader_seen (l : Line) (width : Nat) (has : 0 < l.loader)
     loaderEnd l width ≤ width := by
   have hne : l.loader ≠ 0 := by omega
   unfold loaderEnd branchColumns nameColumns room
-  simp only [hne, false_or, if_false]
+  simp only [hne, false_or, ite_false]
   split <;> omega
 
 /-- And where the old line fitted, nothing changes. -/

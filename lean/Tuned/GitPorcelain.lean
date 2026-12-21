@@ -147,12 +147,12 @@ theorem unmerged_is_listed_twice :
 
 /-- An ignored file (`!!`) adds nothing. -/
 theorem ignored_adds_nothing : go ["!! f".toList] = ([], [], []) := by
-  simp [go, contribution, contribOf, afterRecord, skipsOld, label, blank, isRC]
+  simp [go, contribution, contribOf, afterRecord, skipsOld, blank, isRC]
 
 /-- An untracked file adds one untracked entry and nothing else. -/
 theorem untracked_only : go ["?? f".toList] =
     ([], [], [⟨"untracked".toList, "f".toList⟩]) := by
-  simp [go, contribution, contribOf, afterRecord, skipsOld, label, blank, isRC]
+  simp [go, contribution, contribOf, afterRecord, skipsOld, isRC]
 
 /-- A file staged and then changed again appears in both sections. -/
 theorem modified_twice : go ["MM f".toList] =
@@ -329,7 +329,7 @@ theorem takeWhile_then_stop (p : Char → Bool) (h : Str) (d : Char) (x : Str)
   | cons c rest ih =>
       have hc := hall c (by simp)
       have := ih (fun e he => hall e (by simp [he]))
-      simp [List.takeWhile_cons, hc, this.1, this.2]
+      simp [hc, this.1, this.2]
 
 /-- **The tab format reads back exactly what was written**: any hash of hex
 digits, any refs without a tab, any subject, `(WIP)` first or not. -/

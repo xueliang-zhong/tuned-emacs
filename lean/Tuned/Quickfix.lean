@@ -367,7 +367,7 @@ theorem search_round_trips (search suffix : List Char)
         exact noQuote (e ▸ h)
       · decide
   unfold readBack
-  rw [if_neg noNewline, front]
+  rw [ite_eq_right noNewline, front]
   simp only [List.drop_succ_cons, List.drop_zero]
   rw [back]
   simp

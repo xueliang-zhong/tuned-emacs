@@ -58,14 +58,14 @@ theorem step_good (s : State) (e : Event) (h : Good s) : Good (step s e) := by
         obtain ⟨rfl, hgot⟩ := hn
         have old := strict hgot
         by_cases hfull : s.got + 1 = 4
-        · simp only [hfull, if_true]
+        · simp only [hfull, ite_true]
           refine ⟨hlt, List.pairwise_cons.mpr ⟨old, sorted⟩, ?_,
             fun h => absurd h (by simp)⟩
           intro r hr
           rcases List.mem_cons.mp hr with rfl | hr
           · exact Nat.le_refl _
           · exact below r hr
-        · simp only [hfull, if_false]
+        · simp only [hfull, ite_false]
           exact ⟨hlt, sorted, below, fun _ => old⟩
       · exact ⟨hlt, sorted, below, strict⟩
 

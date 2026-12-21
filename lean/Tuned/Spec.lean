@@ -1618,11 +1618,11 @@ theorem context_top_alone_goes_stale :
   Tuned.Context.top_alone_goes_stale
 
 theorem context_three_passes_settle (has : Nat → Bool) (height point : Nat) (s : Bar)
-    (hh : 2 ≤ height) (hp : s.start ≤ point) :
+    (hh : 2 ≤ height) :
     pass has height point (pass has height point (pass has height point
         (pass has height point s))) =
       pass has height point (pass has height point (pass has height point s)) :=
-  Tuned.Context.three_passes_settle has height point s hh hp
+  Tuned.Context.three_passes_settle has height point s hh
 
 theorem context_settled_is_honest (has : Nat → Bool) (height point : Nat) (s : Bar)
     (h : pass has height point s = s) : s.shown = has s.start :=

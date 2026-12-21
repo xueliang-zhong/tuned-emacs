@@ -77,7 +77,7 @@ theorem groupsFuel_flatten (stop : List Char → Bool) :
       | cons line rest =>
           simp only [groupsFuel, List.flatten_cons]
           rw [ih (rest.dropWhile (fun next => !stop next))]
-          · simp [List.takeWhile_append_dropWhile, List.append_assoc]
+          · simp [List.takeWhile_append_dropWhile]
           · have := length_dropWhile_le (fun next => !stop next) rest
             simp only [List.length_cons] at hlen
             omega
@@ -96,7 +96,7 @@ theorem groupsFuel_nonempty (stop : List Char → Bool) :
       intro lines hlen group hgroup
       have : lines = [] := by
         cases lines <;> simp at hlen ⊢
-      simp [this, groupsFuel] at hgroup
+      simp [groupsFuel] at hgroup
   | succ n ih =>
       intro lines hlen group hgroup
       cases lines with
@@ -193,7 +193,7 @@ theorem splitDiff_partition (lines : List (List Char)) :
   rw [← List.takeWhile_append_dropWhile (l := lines)
     (p := fun line => !isHunk line)]
   rw [groupsFuel_flatten]
-  · simp [List.append_assoc]
+  · simp
   · exact Nat.le_refl _
 
 /-- The header contains no hunk marker. -/
