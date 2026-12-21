@@ -1429,145 +1429,134 @@ Deferring lets a coalesced frame cost no trace events."
   "End the span of `window-state-change-hook'."
   (tuned-perf--redisplay-phase-end))
 
+(defun tuned-perf--ms-arg (key microseconds)
+  "Return (KEY MILLISECONDS) for an event, or nil without MICROSECONDS."
+  (when microseconds
+    (list key (tuned-perf--ms microseconds))))
+
+(defun tuned-perf--frame-coalesced-arg (pending)
+  "Return the argument saying that PENDING frames were left out before this."
+  (when (> pending 0)
+    (list :coalesced pending)))
+
+(defun tuned-perf--frame-place-args (frame)
+  "Return the arguments naming the selected buffer and mode of FRAME."
+  (append (when (tuned-perf--frame-selected-buffer frame)
+            (list :buffer (tuned-perf--frame-selected-buffer frame)))
+          (when (tuned-perf--frame-selected-mode frame)
+            (list :mode (tuned-perf--frame-selected-mode frame)))))
+
+(defun tuned-perf--frame-args (frame jank interval pending cut)
+  "Return the arguments of the redisplay span of FRAME.
+JANK, INTERVAL, PENDING and CUT are as in `tuned-perf--record-frame'."
+  (append (list :windows (tuned-perf--frame-windows frame)
+                :fontified (tuned-perf--frame-fontified frame)
+                :jank (if jank t :false))
+          (tuned-perf--ms-arg :interval-ms interval)
+          (tuned-perf--frame-coalesced-arg pending)
+          (tuned-perf--ms-arg :key-latency-ms
+                              (tuned-perf--frame-key-latency frame))
+          (tuned-perf--ms-arg :command-latency-ms
+                              (tuned-perf--frame-command-latency frame))
+          (tuned-perf--ms-arg :after-command-ms
+                              (tuned-perf--frame-after-command frame))
+          (when (tuned-perf--frame-scroll frame) (list :scrolled t))
+          (when (tuned-perf--frame-resize frame) (list :resized t))
+          (when (tuned-perf--frame-state frame) (list :state-changed t))
+          (when (tuned-perf--frame-buffer-change frame)
+            (list :buffer-changed t))
+          (tuned-perf--frame-place-args frame)
+          (when cut (list :cut t))))
+
+(defun tuned-perf--record-frame (frame now duration budget interval pending cut)
+  "Write the closed redisplay FRAME to the trace.
+NOW is when it ended, DURATION its length, BUDGET the longest it may take
+without being jank, and INTERVAL the time since the frame before it, or nil,
+all in microseconds.  PENDING frames were coalesced into this one, and CUT
+says that the recording is stopping."
+  (let ((start (tuned-perf--frame-start frame))
+        (windows (tuned-perf--frame-windows frame))
+        (jank (> duration budget))
+        (latency (or (tuned-perf--frame-key-latency frame)
+                     (tuned-perf--frame-command-latency frame))))
+    ;; Details first, so the frame span stays the newest event.
+    (dolist (window (reverse (tuned-perf--frame-pre-seen frame)))
+      (tuned-perf--mark-window-redisplay window start))
+    (pcase-dolist (`(,name ,span-start ,span-duration ,args)
+                   (reverse (tuned-perf--frame-spans frame)))
+      (tuned-perf--record "X" name "redisplay" span-start span-duration 5 args))
+    ;; The band says what the user was waiting for: the time from the key or
+    ;; the command to the end of this frame.
+    (tuned-perf--main-close
+     (tuned-perf--frame-main frame) "redisplay"
+     (append (list :kind "frame" :windows windows :jank (if jank t :false))
+             (when jank (list :cname "bad"))
+             (tuned-perf--frame-coalesced-arg pending)
+             (tuned-perf--ms-arg :visible-ms
+                                 (and latency (+ latency duration)))))
+    (tuned-perf--record "X" "redisplay frame" "redisplay" start duration 5
+                        (tuned-perf--frame-args frame jank interval pending cut))
+    ;; Jank is a discrete event (a caret at the start of the bad frame), not
+    ;; a 0/1 counter curve.
+    (when jank
+      (tuned-perf--record "i" "^" "redisplay" start nil 5
+                          (append (list :frame-ms (tuned-perf--ms duration)
+                                        :budget-ms (tuned-perf--ms budget)
+                                        :windows windows)
+                                  (tuned-perf--frame-coalesced-arg pending)
+                                  (tuned-perf--frame-place-args frame))))
+    (when (memq 'counters tuned-perf-trace-categories)
+      (tuned-perf--record "C" "redisplay frame" "counters" now nil nil
+                          (append (list :ms (tuned-perf--ms duration)
+                                        :interval-ms (tuned-perf--ms (or interval 0))
+                                        :windows windows)
+                                  (tuned-perf--frame-coalesced-arg pending))))))
+
 (defun tuned-perf--redisplay-frame-end (&optional cut)
   "Close the open redisplay frame.  CUT says the recording is stopping.
 A frame faster than `tuned-perf-trace-frame-min-interval' is coalesced into
 the next recorded frame; a janky frame is always recorded."
   (when (and tuned-perf--recording (not tuned-perf--inside))
     (tuned-perf--redisplay-phase-end)
-    (let ((frame tuned-perf--frame)
-          (timer tuned-perf--frame-timer))
-      (when frame
-        (setq tuned-perf--frame nil
-              tuned-perf--frame-timer nil)
-        (when (timerp timer)
-          (ignore-errors (cancel-timer timer)))
-        ;; Emacs redisplays as soon as this timer returns.  That redisplay is
-        ;; the tracer's echo, not a frame the user caused.
-        (unless cut
-          (setq tuned-perf--frame-echo t))
-        (let* ((now (tuned-perf--elapsed))
-               (start (tuned-perf--frame-start frame))
-               (duration (max 0 (- now start)))
-               (budget (* 1000000.0 (or tuned-perf-trace-frame-budget 0)))
-               (jank (and (> duration budget) t))
-               (min-interval
-                (* 1000000.0 (or tuned-perf-trace-frame-min-interval 0)))
-               (since-recorded
-                (and tuned-perf--last-recorded-frame-start
-                     (- start tuned-perf--last-recorded-frame-start)))
-               (record (or jank
-                           (null since-recorded)
-                           (>= since-recorded min-interval)))
-               (interval (or since-recorded
-                             (tuned-perf--frame-interval frame))))
-          (setq tuned-perf--frame-count (1+ tuned-perf--frame-count))
-          (when jank
-            (setq tuned-perf--jank-count (1+ tuned-perf--jank-count)))
-          (when (> duration tuned-perf--frame-max)
-            (setq tuned-perf--frame-max duration))
-          (if (not record)
-              (progn
-                (setq tuned-perf--coalesced-pending
-                      (1+ tuned-perf--coalesced-pending)
-                      tuned-perf--coalesced-count
-                      (1+ tuned-perf--coalesced-count))
-                ;; Too fast to be a frame the user saw: leave it out of the
-                ;; band, which covers the gap with idle time.
-                (tuned-perf--main-abandon (tuned-perf--frame-main frame)))
+    (when-let* ((frame tuned-perf--frame))
+      (when (timerp tuned-perf--frame-timer)
+        (ignore-errors (cancel-timer tuned-perf--frame-timer)))
+      (setq tuned-perf--frame nil
+            tuned-perf--frame-timer nil)
+      ;; Emacs redisplays as soon as this timer returns.  That redisplay is
+      ;; the tracer's echo, not a frame the user caused.
+      (unless cut
+        (setq tuned-perf--frame-echo t))
+      (let* ((now (tuned-perf--elapsed))
+             (start (tuned-perf--frame-start frame))
+             (duration (max 0 (- now start)))
+             (budget (* 1000000.0 (or tuned-perf-trace-frame-budget 0)))
+             (jank (> duration budget))
+             (min-interval
+              (* 1000000.0 (or tuned-perf-trace-frame-min-interval 0)))
+             (since-recorded
+              (and tuned-perf--last-recorded-frame-start
+                   (- start tuned-perf--last-recorded-frame-start))))
+        (cl-incf tuned-perf--frame-count)
+        (when jank
+          (cl-incf tuned-perf--jank-count))
+        (setq tuned-perf--frame-max (max tuned-perf--frame-max duration))
+        (if (or jank
+                (null since-recorded)
+                (>= since-recorded min-interval))
             (let ((pending tuned-perf--coalesced-pending))
               (setq tuned-perf--last-recorded-frame-start start
-                    tuned-perf--coalesced-pending 0
-                    tuned-perf--recorded-frame-count
-                    (1+ tuned-perf--recorded-frame-count))
-              ;; Details first, so the frame span stays the newest event.
-              (dolist (window (reverse (tuned-perf--frame-pre-seen frame)))
-                (tuned-perf--mark-window-redisplay window start))
-              (dolist (span (reverse (tuned-perf--frame-spans frame)))
-                (tuned-perf--record "X" (nth 0 span) "redisplay"
-                                     (nth 1 span) (nth 2 span) 5
-                                     (nth 3 span)))
-              (let ((args (append
-                           (list :windows (tuned-perf--frame-windows frame)
-                                 :fontified (tuned-perf--frame-fontified frame)
-                                 :jank (if jank t :false))
-                           (when interval
-                             (list :interval-ms (tuned-perf--ms interval)))
-                           (when (> pending 0)
-                             (list :coalesced pending))
-                           (when (tuned-perf--frame-key-latency frame)
-                             (list :key-latency-ms
-                                   (tuned-perf--ms
-                                    (tuned-perf--frame-key-latency frame))))
-                           (when (tuned-perf--frame-command-latency frame)
-                             (list :command-latency-ms
-                                   (tuned-perf--ms
-                                    (tuned-perf--frame-command-latency frame))))
-                           (when (tuned-perf--frame-after-command frame)
-                             (list :after-command-ms
-                                   (tuned-perf--ms
-                                    (tuned-perf--frame-after-command frame))))
-                           (when (tuned-perf--frame-scroll frame)
-                             (list :scrolled t))
-                           (when (tuned-perf--frame-resize frame)
-                             (list :resized t))
-                           (when (tuned-perf--frame-state frame)
-                             (list :state-changed t))
-                           (when (tuned-perf--frame-buffer-change frame)
-                             (list :buffer-changed t))
-                           (when (tuned-perf--frame-selected-buffer frame)
-                             (list :buffer
-                                   (tuned-perf--frame-selected-buffer frame)))
-                           (when (tuned-perf--frame-selected-mode frame)
-                             (list :mode
-                                   (tuned-perf--frame-selected-mode frame)))
-                           (when cut (list :cut t)))))
-                ;; The band says what the user was waiting for: the time from
-                ;; the key or the command to the end of this frame.
-                (tuned-perf--main-close
-                 (tuned-perf--frame-main frame) "redisplay"
-                 (append (list :kind "frame"
-                               :windows (tuned-perf--frame-windows frame)
-                               :jank (if jank t :false))
-                         (when jank (list :cname "bad"))
-                         (when (> pending 0)
-                           (list :coalesced pending))
-                         (let ((latency (or (tuned-perf--frame-key-latency
-                                             frame)
-                                            (tuned-perf--frame-command-latency
-                                             frame))))
-                           (when latency
-                             (list :visible-ms
-                                   (tuned-perf--ms (+ latency duration)))))))
-                (tuned-perf--record "X" "redisplay frame" "redisplay"
-                                     start duration 5 args)
-                ;; Jank is a discrete event (a caret at the start of the bad
-                ;; frame), not a 0/1 counter curve.
-                (when jank
-                  (tuned-perf--record
-                   "i" "^" "redisplay" start nil 5
-                   (append (list :frame-ms (tuned-perf--ms duration)
-                                 :budget-ms (tuned-perf--ms budget)
-                                 :windows (tuned-perf--frame-windows frame))
-                           (when (> pending 0)
-                             (list :coalesced pending))
-                           (when (tuned-perf--frame-selected-buffer frame)
-                             (list :buffer
-                                   (tuned-perf--frame-selected-buffer frame)))
-                           (when (tuned-perf--frame-selected-mode frame)
-                             (list :mode
-                                   (tuned-perf--frame-selected-mode
-                                    frame))))))
-                (when (memq 'counters tuned-perf-trace-categories)
-                  (tuned-perf--record
-                   "C" "redisplay frame" "counters" now nil nil
-                   (append (list :ms (tuned-perf--ms duration)
-                                 :interval-ms
-                                 (tuned-perf--ms (or interval 0))
-                                 :windows
-                                 (tuned-perf--frame-windows frame))
-                           (when (> pending 0)
-                             (list :coalesced pending)))))))))))))
+                    tuned-perf--coalesced-pending 0)
+              (cl-incf tuned-perf--recorded-frame-count)
+              (tuned-perf--record-frame
+               frame now duration budget
+               (or since-recorded (tuned-perf--frame-interval frame))
+               pending cut))
+          (cl-incf tuned-perf--coalesced-pending)
+          (cl-incf tuned-perf--coalesced-count)
+          ;; Too fast to be a frame the user saw: leave it out of the band,
+          ;; which covers the gap with idle time.
+          (tuned-perf--main-abandon (tuned-perf--frame-main frame)))))))
 
 (defun tuned-perf--jit-lock-around (original start)
   "Time ORIGINAL, a `jit-lock-function' call starting at START."
