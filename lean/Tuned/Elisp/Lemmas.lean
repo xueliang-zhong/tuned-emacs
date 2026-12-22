@@ -176,6 +176,22 @@ attribute [elisp] null not equal eq cons list add sub mul div min max
 
 /-! Lists. -/
 
+/-- For a list with a known beginning, as in `(nth 2 (list a b c))`. -/
+@[elisp] theorem nthcdr_cons (i : Int) (x y : Val) :
+    nthcdr (.int i) (.cons x y)
+      = nthcdrFrom (.cons x y) i.toNat (.cons x y) := rfl
+
+@[elisp] theorem nth_cons (i : Int) (x y : Val) :
+    nth (.int i) (.cons x y)
+      = (do car (← nthcdrFrom (.cons x y) i.toNat (.cons x y))) := rfl
+
+@[elisp] theorem nthcdrFrom_zero (whole v : Val) :
+    nthcdrFrom whole 0 v = pure v := by
+  cases v <;> rfl
+
+@[elisp] theorem nthcdrFrom_succ_cons (whole x y : Val) (n : Nat) :
+    nthcdrFrom whole (n + 1) (.cons x y) = nthcdrFrom whole n y := rfl
+
 @[elisp] theorem elements_ofList (xs : List Val) :
     elements (ofList xs) = pure xs := by
   induction xs with
@@ -247,7 +263,7 @@ end Prim
 its Lisp is evaluated.  When that fails, the evaluated statement is the goal
 that is left. -/
 macro "elisp_auto" : tactic =>
-  `(tactic| (simp +contextual [elisp] <;> first
+  `(tactic| (simp [elisp, -bind_pure_comp] <;> first
       | (intros; omega)
       | grind
       | skip))

@@ -546,7 +546,7 @@ The value is (TEXT . CALLED)."
   "Return (TYPE . FORMAT) of SORT: its Lean type and the term for its value."
   (pcase sort
     ('int '("Int" . "(Val.int %s)"))
-    ('nat '("Nat" . "(Val.int (Int.ofNat %s))"))
+    ('nat '("Nat" . "(Val.int ↑%s)"))
     ('bool '("Bool" . "(ofBool %s)"))
     ('string '("String" . "(Val.str %s)"))
     ('val '("Val" . "%s"))
@@ -556,7 +556,8 @@ The value is (TEXT . CALLED)."
        (cons (format "List %s" (if (string-search " " type)
                                    (format "(%s)" type)
                                  type))
-             (format "(ofList (%%s.map fun x => %s))" (format format "x")))))))
+             (format "(ofList (%%s.map fun (x : %s) => %s))"
+                     type (format format "x")))))))
 
 (defun tuned-theorem-export--theorem (theorem)
   "Return the Lean definitions of THEOREM and what they call.
