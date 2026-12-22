@@ -253,6 +253,29 @@ Rules that matter:
 8. Only a theorem with a `:by` is exported. One that is only tested may use all
    of Lisp.
 
+**Assignments.** Lean has no variables that change. A form that assigns local
+variables returns, beside its value, what they are now, and what follows binds
+the same names again: `(setq x (cdr x))` becomes `let «x» ← Prim.cdr «x»`, and
+an `if` that assigns `x` returns `(value, «x»)` from both branches. Arguments
+are evaluated in order, so `(list x (setq x 1))` still sees the old `x` first.
+
+**Loops.** A loop becomes a definition of its own, `«f».loop1`, a function of
+the variables it reads and of those it assigns.
+
+| Lisp      | Lean                              | Does it end?                |
+|-----------|-----------------------------------|-----------------------------|
+| `dolist`  | recursion on the list             | Lean sees that it does      |
+| `dotimes` | recursion on the number of rounds | Lean sees that it does      |
+| `while`   | `partial_fixpoint`                | That is part of the theorem |
+
+`nreverse` is mutation, but the usual way to build a list is safe: a local
+variable that starts as nil, is changed only by `push`, and is read once, by an
+`nreverse` outside of any loop. Nothing else then has the conses it changes, so
+it is `reverse`. Every other `nreverse` stops the export.
+
+Also refused: a variable that hides one that is being assigned, and a function
+that calls itself inside a loop.
+
 The condition and the claim become definitions of their own, so they can be
 run and compared with Emacs like any function. Generated for the example:
 
@@ -317,9 +340,10 @@ Strings, the first part of version 2: `concat` `substring` `aref` `string=`
 `string-equal` `string-empty-p` `string-prefix-p` `string-suffix-p`
 `make-string`, and `cadr` `cddr` `car-safe` `cdr-safe` for lists.
 
-Version 2 adds strings, then `dolist`, `while` and local `setq` (translated
-to a recursive helper over the changed variables), then `mapcar` and
-`seq-filter` with a literal `lambda`.
+Its second part: `setq` of local variables, `push`, `pop`, `prog1`, `while`,
+`dolist`, `dotimes`, and `nreverse` as described in section 7.2.
+
+Its last part will be `mapcar` and `seq-filter` with a literal `lambda`.
 
 A rough scan of `lisp/` finds that 48 of 1,518 functions already fit version 1
 (it also counted some string functions), and 64 with loops and lambdas. That

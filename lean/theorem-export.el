@@ -271,6 +271,10 @@ With LIST non-nil they are the elements of its only argument."
 (defvar tuned-theorem-export--called nil
   "The functions of lisp/ called by what is being translated.")
 
+(defvar tuned-theorem-export--pushed nil
+  "The variables whose list may be given to `nreverse'.
+See `tuned-theorem-export--only-pushed-p'.")
+
 (defconst tuned-theorem-export--nil '(value . "Val.nil")
   "The translation of nil.")
 
@@ -304,17 +308,18 @@ With LIST non-nil they are the elements of its only argument."
                    form "a constant whose value is computed"))
                  (t (cons 'value (tuned-theorem-export--literal value))))))))
 
-(defun tuned-theorem-export--progn (forms variables)
-  "Translate FORMS, evaluated in order, where VARIABLES are bound."
+(defun tuned-theorem-export--progn (forms variables &optional live)
+  "Translate FORMS, evaluated in order, where VARIABLES are bound.
+See `tuned-theorem-export--live' for LIVE."
   (if (null (cdr forms))
-      (tuned-theorem-export--expression (car forms) variables)
-    (let ((first (tuned-theorem-export--expression (car forms) variables))
-          (rest (tuned-theorem-export--progn (cdr forms) variables)))
-      ;; The value is dropped, but the form may signal or not end.
-      (if (eq (car first) 'value)
-          rest
-        (tuned-theorem-export--do (tuned-theorem-export--bind "_" first)
-                                  (tuned-theorem-export--tail rest))))))
+      (tuned-theorem-export--live (car forms) variables live)
+    ;; The value is dropped, but the form may assign, signal or not end.
+    (let ((items (tuned-theorem-export--step (car forms) variables "_"))
+          (rest (tuned-theorem-export--progn (cdr forms) variables live)))
+      (if items
+          (apply #'tuned-theorem-export--do
+                 (append items (list (tuned-theorem-export--tail rest))))
+        rest))))
 
 (defun tuned-theorem-export--conditional (condition then else)
   "Return the translation of (if CONDITION THEN ELSE), three terms."
@@ -362,47 +367,60 @@ Both are terms."
     (`(,variable ,form) (list variable form))
     (_ (tuned-theorem-export--fail binding "not a binding"))))
 
-(defun tuned-theorem-export--let (bindings body variables)
-  "Translate a `let' of BINDINGS around BODY where VARIABLES are bound."
+(defun tuned-theorem-export--let (bindings body variables &optional live)
+  "Translate a `let' of BINDINGS around BODY where VARIABLES are bound.
+See `tuned-theorem-export--live' for LIVE."
   (let* ((bindings (mapcar #'tuned-theorem-export--binding bindings))
-         (names (mapcar (lambda (binding)
-                          (tuned-theorem-export--variable (car binding)))
-                        bindings))
-         ;; Every value is computed outside the new bindings.
-         (terms (mapcar (lambda (binding)
-                          (tuned-theorem-export--expression
-                           (cadr binding) variables))
-                        bindings))
-         (inner (tuned-theorem-export--progn
-                 body (append (mapcar #'car bindings) variables)))
-         (clash (seq-some
-                 (lambda (i)
-                   (seq-some (lambda (name)
-                               (string-search name (cdr (nth i terms))))
-                             (take i names)))
-                 (number-sequence 0 (1- (length names)))))
-         (fresh (lambda (name) (concat (substring name 0 -1) "'»"))))
+         (symbols (mapcar #'car bindings))
+         (names (mapcar #'tuned-theorem-export--variable symbols))
+         ;; Every value is computed outside the new bindings.  Lean binds one
+         ;; after the other: when a value assigns, or uses a name bound before
+         ;; it, all go through fresh names.
+         (step (lambda (binding name)
+                 (tuned-theorem-export--step (cadr binding) variables name)))
+         (steps (seq-mapn step bindings names))
+         (clash (or (seq-some (lambda (binding)
+                                (tuned-theorem-export--assigned
+                                 (cadr binding) variables))
+                              bindings)
+                    (seq-some
+                     (lambda (i)
+                       (seq-some
+                        (lambda (name)
+                          (string-search name (string-join (nth i steps) " ")))
+                        (take i names)))
+                     (number-sequence 0 (1- (length names))))))
+         (fresh (mapcar (lambda (name) (concat (substring name 0 -1) "'»"))
+                        names))
+         (inner (let ((tuned-theorem-export--pushed
+                       (append
+                        (mapcar #'car
+                                (seq-filter
+                                 (lambda (binding)
+                                   (and (null (cadr binding))
+                                        (tuned-theorem-export--only-pushed-p
+                                         (car binding) body)))
+                                 bindings))
+                        (seq-difference tuned-theorem-export--pushed
+                                        symbols))))
+                  (tuned-theorem-export--progn
+                   body (append symbols variables) live))))
     (unless (= (length names) (length (delete-dups (copy-sequence names))))
       (tuned-theorem-export--fail bindings "a variable bound twice"))
-    (cond ((null bindings) inner)
-          ;; Lean binds one after the other.  When a later value uses a name
-          ;; bound before it, all go through fresh names.
-          (clash
-           (apply #'tuned-theorem-export--do
-                  (append
-                   (seq-mapn (lambda (name term)
-                               (tuned-theorem-export--bind
-                                (funcall fresh name) term))
-                             names terms)
-                   (mapcar (lambda (name)
-                             (format "let %s := %s" name
-                                     (funcall fresh name)))
-                           names)
-                   (list (tuned-theorem-export--tail inner)))))
-          (t
-           (apply #'tuned-theorem-export--do
-                  (append (seq-mapn #'tuned-theorem-export--bind names terms)
-                          (list (tuned-theorem-export--tail inner))))))))
+    (when (seq-intersection symbols live)
+      (tuned-theorem-export--fail
+       bindings "a variable that hides one that is assigned"))
+    (if (null bindings)
+        inner
+      (when clash
+        (setq steps (append (seq-mapn step bindings fresh)
+                            (seq-mapn (lambda (name fresh)
+                                        (list (format "let %s := %s"
+                                                      name fresh)))
+                                      names fresh))))
+      (apply #'tuned-theorem-export--do
+             (append (apply #'append steps)
+                     (list (tuned-theorem-export--tail inner)))))))
 
 (defun tuned-theorem-export--identity-p (form)
   "Return non-nil when FORM is a literal that `eq' compares like `equal'.
@@ -412,14 +430,10 @@ character."
       (and (integerp form) (< (abs form) (ash 1 28)))
       (and (eq (car-safe form) 'quote) (symbolp (cadr form)))))
 
-(defun tuned-theorem-export--primitive (entry form variables)
-  "Translate FORM, a call of the primitive ENTRY, where VARIABLES are bound."
+(defun tuned-theorem-export--primitive (entry form arguments)
+  "Return the call FORM of the primitive ENTRY with the terms ARGUMENTS."
   (pcase-let* ((`(,function ,name ,arity ,least ,list-name) entry)
-               (count (length (cdr form)))
-               (arguments (mapcar (lambda (argument)
-                                    (tuned-theorem-export--expression
-                                     argument variables))
-                                  (cdr form))))
+               (count (length (cdr form))))
     (unless (pcase arity
               ('many (>= count least))
               (`(,least . ,most) (<= least count most))
@@ -438,8 +452,8 @@ character."
         (tuned-theorem-export--call (concat "Prim." name) arguments)
       (tuned-theorem-export--call (concat "Prim." list-name) arguments t))))
 
-(defun tuned-theorem-export--application (form variables)
-  "Translate FORM, a call of a function of lisp/, where VARIABLES are bound."
+(defun tuned-theorem-export--application (form arguments)
+  "Return the call FORM of a function of lisp/ with the terms ARGUMENTS."
   (let ((definition (gethash (car form) tuned-theorem-export--functions)))
     (when (eq definition 'twice)
       (tuned-theorem-export--fail form "a function defined twice in lisp/"))
@@ -453,10 +467,498 @@ character."
         (push (car form) tuned-theorem-export--called))
       (tuned-theorem-export--call
        (tuned-theorem-export--name (car form))
-       (append (mapcar (lambda (argument)
-                         (tuned-theorem-export--expression argument variables))
-                       (cdr form))
+       (append arguments
                (make-list (- most count) tuned-theorem-export--nil))))))
+
+(defun tuned-theorem-export--function-call (form arguments)
+  "Return the call FORM with the terms ARGUMENTS, or nil for no known function."
+  (let ((primitive (assq (car form) tuned-theorem-export--primitives)))
+    (cond (primitive
+           (tuned-theorem-export--primitive primitive form arguments))
+          ((and (symbolp (car form))
+                (gethash (car form) tuned-theorem-export--functions))
+           (tuned-theorem-export--application form arguments)))))
+
+(defun tuned-theorem-export--expandable-p (form)
+  "Return non-nil when FORM is a call of a macro."
+  (and (symbolp (car form)) (macrop (car form))
+       (not (special-form-p (car form)))))
+
+;; ============================================================
+;; Assignments
+;; ============================================================
+;; Lean has no variables that change.  A form that assigns local variables
+;; returns, beside its value, what they are now, and the rest goes on with new
+;; bindings of the same names.  What a form is asked to return in this way is
+;; called LIVE below: a list of variables, sorted by name.
+
+(defvar tuned-theorem-export--loops nil
+  "The Lean definitions of the loops found so far, the last one first.")
+
+(defvar tuned-theorem-export--loop-count 0
+  "How many loops the definition has so far.")
+
+(defvar tuned-theorem-export--definition nil
+  "The Lean name of the definition being translated.")
+
+(defun tuned-theorem-export--only-pushed-p (variable body)
+  "Return non-nil when VARIABLE, nil at first, is only built up in BODY.
+That is by `push', and it is read once, by an `nreverse' outside of any loop.
+Then nothing else has the conses that `nreverse' changes, and nothing looks at
+VARIABLE afterwards, so it does what `reverse' does."
+  (let ((count 0))
+    (letrec
+        ((every (lambda (forms loop)
+                  (let ((ok t))
+                    (while (and ok (consp forms))
+                      (setq ok (funcall walk (pop forms) loop)))
+                    (and ok (not (and forms (eq forms variable)))))))
+         (walk (lambda (form loop)
+                 (pcase form
+                   ((pred atom) (or (null form) (not (eq form variable))))
+                   (`(quote . ,_) t)
+                   (`(push ,item ,(pred (eq variable)))
+                    (funcall walk item loop))
+                   (`(nreverse ,(pred (eq variable)))
+                    (and (not loop) (= 1 (setq count (1+ count)))))
+                   (`(,(or 'dolist 'dotimes) ,spec . ,forms)
+                    (and (funcall every spec loop) (funcall every forms t)))
+                   (`(,(or 'while 'lambda 'function) . ,forms)
+                    (funcall every forms t))
+                   (_ (funcall every form loop))))))
+      (and (funcall every body nil) (= count 1)))))
+
+(defun tuned-theorem-export--assigned (form variables)
+  "Return those of VARIABLES that FORM assigns, sorted by name."
+  (let (found)
+    (letrec
+        ((every (lambda (forms hidden)
+                  (dolist (form forms) (funcall walk form hidden))))
+         (walk
+          (lambda (form hidden)
+            (pcase form
+              ((or (pred atom) `(quote . ,_)) nil)
+              (`(setq . ,pairs)
+               (while pairs
+                 (let ((variable (pop pairs)))
+                   (unless (or (memq variable hidden)
+                               (not (memq variable variables)))
+                     (cl-pushnew variable found)))
+                 (funcall walk (pop pairs) hidden)))
+              (`(let ,bindings . ,body)
+               (dolist (binding bindings)
+                 (funcall walk (car-safe (cdr-safe binding)) hidden))
+               (funcall every body
+                        (append (mapcar (lambda (binding)
+                                          (or (car-safe binding) binding))
+                                        bindings)
+                                hidden)))
+              (`(let* ,bindings . ,body)
+               (dolist (binding bindings)
+                 (funcall walk (car-safe (cdr-safe binding)) hidden)
+                 (push (or (car-safe binding) binding) hidden))
+               (funcall every body hidden))
+              (`(cond . ,clauses)
+               (dolist (clause clauses)
+                 (when (proper-list-p clause) (funcall every clause hidden))))
+              (`(function (lambda ,parameters . ,body))
+               (funcall every body (append parameters hidden)))
+              (`(function . ,_) nil)
+              (`(dolist (,variable ,list . ,result) . ,body)
+               (funcall walk list hidden)
+               (funcall every result hidden)
+               (funcall every body (cons variable hidden)))
+              (`(dotimes (,variable ,count . ,result) . ,body)
+               (funcall walk count hidden)
+               (funcall every result (cons variable hidden))
+               (funcall every body (cons variable hidden)))
+              ((guard (and (not (tuned-theorem-export--known-p form))
+                           (tuned-theorem-export--expandable-p form)))
+               (funcall walk (macroexpand-1 form) hidden))
+              ((pred proper-list-p) (funcall every (cdr form) hidden))))))
+      (funcall walk form nil))
+    (sort found #'string<)))
+
+(defun tuned-theorem-export--known-p (form)
+  "Return non-nil when FORM calls a function of the model or of lisp/."
+  (and (symbolp (car form))
+       (or (assq (car form) tuned-theorem-export--primitives)
+           (gethash (car form) tuned-theorem-export--functions))))
+
+(defun tuned-theorem-export--threaded-p (form variables)
+  "Return non-nil when `tuned-theorem-export--threaded' is for FORM.
+It assigns some of VARIABLES, or it is a loop or a `prog1'."
+  (or (memq (car-safe form) '(setq while dolist dotimes prog1))
+      (tuned-theorem-export--assigned form variables)))
+
+(defun tuned-theorem-export--tuple (value live)
+  "Return the Lean text of VALUE together with the variables LIVE."
+  (if live
+      (format "(%s)" (string-join
+                      (cons value (mapcar #'tuned-theorem-export--name live))
+                      ", "))
+    value))
+
+(defun tuned-theorem-export--return (value live)
+  "Return the term that yields the text VALUE and the variables LIVE."
+  (if live
+      (cons 'res (concat "pure " (tuned-theorem-export--tuple value live)))
+    (cons 'value value)))
+
+(defun tuned-theorem-export--live (form variables live)
+  "Translate FORM where VARIABLES are bound, to return LIVE as well.
+LIVE lists variables: the term yields a tuple of the value of FORM and of what
+these are after it.  When LIVE is nil it yields the value alone."
+  (cond ((null live) (tuned-theorem-export--expression form variables))
+        ((tuned-theorem-export--threaded-p form variables)
+         (tuned-theorem-export--threaded form variables live))
+        (t
+         (let ((term (tuned-theorem-export--expression form variables)))
+           (if (eq (car term) 'value)
+               (tuned-theorem-export--return (cdr term) live)
+             (tuned-theorem-export--do
+              (tuned-theorem-export--bind "«value'»" term)
+              (tuned-theorem-export--res
+               (tuned-theorem-export--return "«value'»" live))))))))
+
+(defun tuned-theorem-export--step (form variables name)
+  "Return the items of a block that bind the Lean NAME to the value of FORM.
+They bind again those of VARIABLES that FORM assigns.  NAME is \"_\" for a
+value that is not used."
+  (let ((assigned (tuned-theorem-export--assigned form variables)))
+    (pcase form
+      (`(pop ,(and variable (pred (lambda (v) (memq v variables)))))
+       (let ((list (tuned-theorem-export--name variable)))
+         (append (unless (equal name "_")
+                   (list (format "let %s ← Prim.carSafe %s" name list)))
+                 (list (format "let %s ← Prim.cdr %s" list list)))))
+      (`(setq ,variable ,value)
+       (unless (memq variable variables)
+         (tuned-theorem-export--fail
+          form "an assignment to a variable that is not local"))
+       (let ((target (tuned-theorem-export--name variable)))
+         (append
+          (if (memq variable (tuned-theorem-export--assigned value variables))
+              (append (tuned-theorem-export--step value variables "«value'»")
+                      (list (format "let %s := «value'»" target)))
+            (tuned-theorem-export--step value variables target))
+          (unless (equal name "_")
+            (list (format "let %s := %s" name target))))))
+      (`(setq ,variable ,value . ,(and more (pred consp)))
+       (append (tuned-theorem-export--step `(setq ,variable ,value)
+                                           variables "_")
+               (tuned-theorem-export--step `(setq ,@more) variables name)))
+      ((and (guard (equal name "_"))
+            (or `(while . ,_) `(,(or 'dolist 'dotimes) (,_ ,_) . ,_)))
+       (tuned-theorem-export--loop-items form variables))
+      ((guard assigned)
+       (list (tuned-theorem-export--bind
+              (tuned-theorem-export--tuple name assigned)
+              (tuned-theorem-export--threaded form variables assigned))))
+      (_
+       (let ((term (tuned-theorem-export--expression form variables)))
+         (unless (and (eq (car term) 'value) (equal name "_"))
+           (list (tuned-theorem-export--bind name term))))))))
+
+(defun tuned-theorem-export--steps (forms variables)
+  "Return the items of a block that evaluate FORMS for what they assign."
+  (mapcan (lambda (form)
+            (tuned-theorem-export--step form variables "_"))
+          forms))
+
+(defun tuned-theorem-export--threaded (form variables live)
+  "Translate FORM, which assigns some of VARIABLES or is a loop.
+See `tuned-theorem-export--live' for LIVE."
+  (let ((again (lambda (form)
+                 (tuned-theorem-export--live form variables live)))
+        (finish (lambda (items term)
+                  (apply #'tuned-theorem-export--do
+                         (append items
+                                 (list (tuned-theorem-export--tail term)))))))
+    (pcase form
+      ('(setq) (funcall again nil))
+      (`(setq . ,_)
+       (funcall finish (tuned-theorem-export--step form variables "«value'»")
+                (tuned-theorem-export--return "«value'»" live)))
+      (`(progn . ,forms) (tuned-theorem-export--progn forms variables live))
+      (`(prog1 ,first . ,rest)
+       (funcall finish
+                (append (tuned-theorem-export--step first variables "«value'»")
+                        (tuned-theorem-export--steps rest variables))
+                (tuned-theorem-export--return "«value'»" live)))
+      (`(if ,condition ,then . ,else)
+       (let ((then (funcall again then))
+             (else (tuned-theorem-export--progn else variables live)))
+         (if (tuned-theorem-export--assigned condition variables)
+             (funcall finish
+                      (tuned-theorem-export--step condition variables
+                                                  "«test'»")
+                      (tuned-theorem-export--conditional
+                       '(value . "«test'»") then else))
+           (tuned-theorem-export--conditional
+            (tuned-theorem-export--expression condition variables)
+            then else))))
+      (`(when ,condition . ,then)
+       (funcall again `(if ,condition (progn ,@then))))
+      (`(unless ,condition . ,else)
+       (funcall again `(if ,condition nil ,@else)))
+      ('(cond) (funcall again nil))
+      (`(cond (,condition) . ,clauses)
+       (funcall again `(or ,condition (cond ,@clauses))))
+      (`(cond (t . ,body) . ,_) (funcall again `(progn ,@body)))
+      (`(cond (,condition . ,body) . ,clauses)
+       (funcall again `(if ,condition (progn ,@body) (cond ,@clauses))))
+      ((or '(and) '(or)) (funcall again (eq (car form) 'and)))
+      (`(,(or 'and 'or) ,last) (funcall again last))
+      (`(and ,first . ,rest) (funcall again `(if ,first (and ,@rest))))
+      (`(or ,first . ,rest)
+       (funcall finish (tuned-theorem-export--step first variables "«or'»")
+                (tuned-theorem-export--conditional
+                 '(value . "«or'»")
+                 (tuned-theorem-export--return "«or'»" live)
+                 (funcall again `(or ,@rest)))))
+      (`(let ,bindings . ,body)
+       (tuned-theorem-export--let bindings body variables live))
+      (`(let* () . ,body) (tuned-theorem-export--progn body variables live))
+      (`(let* (,first . ,rest) . ,body)
+       (tuned-theorem-export--let
+        (list first) (if rest `((let* ,rest ,@body)) body) variables live))
+      (`(while . ,_)
+       (funcall finish (tuned-theorem-export--loop-items form variables)
+                (tuned-theorem-export--return "Val.nil" live)))
+      (`(dolist (,_ ,_ . ,result) . ,_)
+       (funcall finish (tuned-theorem-export--loop-items form variables)
+                (tuned-theorem-export--progn result variables live)))
+      (`(dotimes (,variable ,_ . ,result) . ,_)
+       (funcall finish (tuned-theorem-export--loop-items form variables)
+                (if (null result)
+                    (tuned-theorem-export--return "Val.nil" live)
+                  (when (memq variable live)
+                    (tuned-theorem-export--fail
+                     form "a variable that hides one that is assigned"))
+                  ;; The variable ends as the number of rounds.
+                  (tuned-theorem-export--do
+                   (format "let %s := Val.int (max 0 «count'»)"
+                           (tuned-theorem-export--variable variable))
+                   (tuned-theorem-export--tail
+                    (tuned-theorem-export--progn
+                     result (cons variable variables) live))))))
+      ((guard (tuned-theorem-export--known-p form))
+       ;; The arguments in order, each as it is when its turn comes.
+       (let* ((items nil)
+              (index 0)
+              (terms
+               (mapcar
+                (lambda (argument)
+                  (if (and (atom argument) (not (memq argument variables)))
+                      (tuned-theorem-export--expression argument variables)
+                    (let ((name (format "«%d'»" (setq index (1+ index)))))
+                      (setq items
+                            (append items (tuned-theorem-export--step
+                                           argument variables name)))
+                      (cons 'value name))))
+                (cdr form)))
+              (call (tuned-theorem-export--function-call form terms)))
+         (if (null live)
+             (funcall finish items call)
+           (funcall finish
+                    (append items
+                            (list (tuned-theorem-export--bind "«value'»" call)))
+                    (tuned-theorem-export--return "«value'»" live)))))
+      ((guard (tuned-theorem-export--expandable-p form))
+       (funcall again (macroexpand-1 form)))
+      (_ (tuned-theorem-export--fail
+          form "an assignment where the subset has none")))))
+
+;; ============================================================
+;; Loops
+;; ============================================================
+;; A loop becomes a definition of its own, a function of the variables that it
+;; reads and of those that it assigns.  It returns nil and the latter.
+
+(defun tuned-theorem-export--loop (variables assigned translate)
+  "Define a loop and return the items that run it.
+ASSIGNED are those of VARIABLES that it assigns.  TRANSLATE is called with the
+Lean text that calls the loop, up to the variables it assigns, and returns a
+list (TEXT ENDING ARGUMENTS): the definition after its type, what follows it,
+and the arguments of the first call that are not variables."
+  (setq tuned-theorem-export--loop-count (1+ tuned-theorem-export--loop-count))
+  (let* ((name (format "%s.loop%d" tuned-theorem-export--definition
+                       tuned-theorem-export--loop-count))
+         (mark "\0")                     ; for the variables that it reads
+         (called tuned-theorem-export--called)
+         (tuned-theorem-export--called nil)
+         (parts (funcall translate (concat name mark)))
+         (names (mapcar #'tuned-theorem-export--name assigned))
+         (free (seq-filter (lambda (variable)
+                             (string-search variable (car parts)))
+                           (seq-difference
+                            (mapcar #'tuned-theorem-export--name
+                                    (delete-dups (copy-sequence variables)))
+                            names)))
+         (words (mapconcat (lambda (variable) (concat " " variable)) free "")))
+    (when (memq (cdr tuned-theorem-export--where) tuned-theorem-export--called)
+      (tuned-theorem-export--fail
+       (cdr tuned-theorem-export--where)
+       "a function that calls itself inside a loop"))
+    (push (concat "def " name
+                  (and free (format "\n    (%s : Val)" (string-join free " ")))
+                  " :\n    "
+                  (string-replace mark words (car parts))
+                  (nth 1 parts) "\n")
+          tuned-theorem-export--loops)
+    (cons (list (format "let %s ← %s%s%s%s"
+                        (tuned-theorem-export--tuple "_" assigned)
+                        name words (nth 2 parts)
+                        (mapconcat (lambda (name) (concat " " name)) names "")))
+          (seq-union called tuned-theorem-export--called))))
+
+(defun tuned-theorem-export--run-loop (variables assigned translate)
+  "Like `tuned-theorem-export--loop', and note the functions it calls."
+  (pcase-let ((`(,items . ,called)
+               (tuned-theorem-export--loop variables assigned translate)))
+    (setq tuned-theorem-export--called called)
+    items))
+
+(defun tuned-theorem-export--loop-type (assigned)
+  "Return the Lean type of the result of a loop that assigns ASSIGNED."
+  (if assigned
+      (format "Res (Val%s)" (mapconcat (lambda (_) " × Val") assigned ""))
+    "Res Val"))
+
+(defun tuned-theorem-export--arrows (assigned)
+  "Return the Lean types of the variables ASSIGNED, as arguments."
+  (mapconcat (lambda (_) "Val → ") assigned ""))
+
+(defun tuned-theorem-export--body-assigned (variable body variables)
+  "Return those of VARIABLES that BODY assigns, but for VARIABLE.
+VARIABLE is the one that the loop binds for BODY."
+  (tuned-theorem-export--assigned `(let ((,variable nil)) ,@body) variables))
+
+(defun tuned-theorem-export--loop-items (form variables)
+  "Return the items of a block that run the loop FORM, but for its result.
+VARIABLES are bound around it."
+  (pcase form
+    (`(while ,condition . ,body)
+     (tuned-theorem-export--while condition body variables))
+    (`(dolist (,variable ,list . ,_) . ,body)
+     (append (tuned-theorem-export--step list variables "«list'»")
+             (tuned-theorem-export--dolist variable body variables)))
+    (`(dotimes (,variable ,count . ,_) . ,body)
+     (append (tuned-theorem-export--step count variables "«count'»")
+             (list "let «count'» ← Prim.toInt «count'»")
+             (tuned-theorem-export--dotimes variable body variables)))))
+
+(defun tuned-theorem-export--while (condition body variables)
+  "Return the items that run a `while' of CONDITION and BODY.
+VARIABLES are bound around the loop.  Whether it ends is for a proof to say."
+  (let* ((assigned (tuned-theorem-export--assigned `(progn ,condition ,@body)
+                                                   variables))
+         (names (mapconcat (lambda (variable)
+                             (concat " " (tuned-theorem-export--name variable)))
+                           assigned "")))
+    (tuned-theorem-export--run-loop
+     variables assigned
+     (lambda (call)
+       (let* ((tests (and (tuned-theorem-export--assigned condition variables)
+                          (tuned-theorem-export--step condition variables
+                                                      "«test'»")))
+              (round (apply #'tuned-theorem-export--do
+                            (append (tuned-theorem-export--steps body variables)
+                                    (list (concat call names)))))
+              (block
+               (apply #'tuned-theorem-export--do
+                      (append
+                       tests
+                       (list
+                        (tuned-theorem-export--tail
+                         (tuned-theorem-export--conditional
+                          (if tests '(value . "«test'»")
+                            (tuned-theorem-export--expression
+                             condition variables))
+                          round
+                          (tuned-theorem-export--return
+                           "Val.nil" assigned))))))))
+         (list (concat (and assigned
+                            (format "(%s : Val) → " (string-trim-left names)))
+                       (tuned-theorem-export--loop-type assigned)
+                       " := fun" names " =>\n  "
+                       (tuned-theorem-export--indent (cdr block) 2))
+               "\npartial_fixpoint"
+               ""))))))
+
+(defun tuned-theorem-export--dolist (variable body variables)
+  "Return the items that run BODY for each VARIABLE of the list «list'».
+VARIABLES are bound around the loop.  It goes down the list, so Lean sees that
+it ends."
+  (let* ((assigned (tuned-theorem-export--body-assigned
+                    variable body variables))
+         (names (mapcar #'tuned-theorem-export--name assigned))
+         (hole (mapconcat (lambda (_) ", _") names "")))
+    (tuned-theorem-export--run-loop
+     variables assigned
+     (lambda (call)
+       (list (format "Val → %s%s
+  | .cons %s «tail'»%s =>
+      %s
+  | .nil%s => pure %s
+  | «tail'»%s => wrong \"listp\" «tail'»"
+                     (tuned-theorem-export--arrows assigned)
+                     (tuned-theorem-export--loop-type assigned)
+                     (tuned-theorem-export--variable variable)
+                     (mapconcat (lambda (name) (concat ", " name)) names "")
+                     (tuned-theorem-export--indent
+                      (cdr (apply #'tuned-theorem-export--do
+                                  (append
+                                   (tuned-theorem-export--steps
+                                    body (cons variable variables))
+                                   (list (string-join
+                                          (cons (concat call " «tail'»") names)
+                                          " ")))))
+                      6)
+                     (mapconcat (lambda (name) (concat ", " name)) names "")
+                     (tuned-theorem-export--tuple "Val.nil" assigned)
+                     hole)
+             "" " «list'»")))))
+
+(defun tuned-theorem-export--dotimes (variable body variables)
+  "Return the items that run BODY with VARIABLE from 0 below «count'».
+VARIABLES are bound around the loop."
+  (let* ((assigned (tuned-theorem-export--body-assigned
+                    variable body variables))
+         (names (mapcar #'tuned-theorem-export--name assigned))
+         (comma (mapconcat (lambda (name) (concat ", " name)) names "")))
+    (tuned-theorem-export--run-loop
+     variables assigned
+     (lambda (call)
+       (list (format "Nat → Int → %s%s
+  | 0, _%s => pure %s
+  | «left'» + 1, «index'»%s =>
+      %s"
+                     (tuned-theorem-export--arrows assigned)
+                     (tuned-theorem-export--loop-type assigned)
+                     comma
+                     (tuned-theorem-export--tuple "Val.nil" assigned)
+                     comma
+                     (tuned-theorem-export--indent
+                      (cdr (apply #'tuned-theorem-export--do
+                                  (format "let %s := Val.int «index'»"
+                                          (tuned-theorem-export--variable
+                                           variable))
+                                  (append
+                                   (tuned-theorem-export--steps
+                                    body (cons variable variables))
+                                   (list (string-join
+                                          (cons (concat
+                                                 call " «left'» («index'» + 1)")
+                                                names)
+                                          " ")))))
+                      6))
+             "" " «count'».toNat 0")))))
+
+;; ============================================================
+;; The dispatch
+;; ============================================================
 
 (defun tuned-theorem-export--expression (form variables)
   "Return the translation of FORM where VARIABLES are bound."
@@ -467,9 +969,16 @@ character."
     (let ((translate (lambda (form)
                        (tuned-theorem-export--expression form variables)))
           (body (lambda (forms)
-                  (tuned-theorem-export--progn forms variables)))
-          primitive)
+                  (tuned-theorem-export--progn forms variables))))
       (pcase form
+        ((guard (tuned-theorem-export--threaded-p form variables))
+         (tuned-theorem-export--threaded form variables nil))
+        (`(nreverse ,(and list (pred symbolp)))
+         (unless (memq list tuned-theorem-export--pushed)
+           (tuned-theorem-export--fail
+            form "`nreverse' of a list that is not just built here by `push'"))
+         (cons 'res (concat "Prim.reverse "
+                            (tuned-theorem-export--name list))))
         (`(quote ,value)
          (cons 'value (tuned-theorem-export--literal value)))
         (`(if ,condition ,then . ,else)
@@ -504,19 +1013,12 @@ character."
         (`(let* (,first . ,rest) . ,forms)
          (tuned-theorem-export--let
           (list first) (if rest `((let* ,rest ,@forms)) forms) variables))
-        ((guard (setq primitive
-                      (assq (car form) tuned-theorem-export--primitives)))
-         (tuned-theorem-export--primitive primitive form variables))
-        ((guard (and (symbolp (car form))
-                     (gethash (car form) tuned-theorem-export--functions)))
-         (tuned-theorem-export--application form variables))
-        ;; They expand to names of their own and `while'; say what is meant.
-        (`(,(or 'dolist 'dotimes) . ,_)
-         (tuned-theorem-export--fail form "a loop, which is not in the subset"))
+        ((guard (tuned-theorem-export--known-p form))
+         (tuned-theorem-export--function-call
+          form (mapcar translate (cdr form))))
         ;; One step at a time, not `macroexpand-all': that also applies the
         ;; compiler macros, which turn functions of the subset into others.
-        ((guard (and (symbolp (car form)) (macrop (car form))
-                     (not (special-form-p (car form)))))
+        ((guard (tuned-theorem-export--expandable-p form))
          (funcall translate (macroexpand-1 form)))
         (_ (tuned-theorem-export--fail form "not in the subset"))))))
 
@@ -524,21 +1026,31 @@ character."
 ;; Definitions
 ;; ============================================================
 (defun tuned-theorem-export--define (name variables body &optional function)
-  "Return the Lean definition NAME of BODY, a list of forms over VARIABLES.
-It joins the simp set, unless it is the FUNCTION that it calls: then it is a
-`partial_fixpoint', which needs no termination proof and promises none."
+  "Translate BODY, a list of forms over VARIABLES, to the Lean definition NAME.
+Return (TEXT . CALLED), with the definitions of its loops before it and the
+functions of lisp/ that it calls.  It joins the simp set, unless it is the
+FUNCTION that it calls: then it is a `partial_fixpoint', which needs no
+termination proof and promises none."
   (let* ((names (mapcar #'tuned-theorem-export--variable variables))
          (tuned-theorem-export--called nil)
+         (tuned-theorem-export--pushed nil)
+         (tuned-theorem-export--loops nil)
+         (tuned-theorem-export--loop-count 0)
+         (tuned-theorem-export--definition name)
          (text (tuned-theorem-export--res
                 (tuned-theorem-export--progn body variables)))
          (recursive (and function
                          (memq function tuned-theorem-export--called))))
-    (concat (if recursive "" "@[elisp] ")
-            "def " name
-            (and names (format "\n    (%s : Val)" (string-join names " ")))
-            " : Res Val :=\n  "
-            (tuned-theorem-export--indent text 2)
-            (if recursive "\npartial_fixpoint\n" "\n"))))
+    (cons
+     (concat (mapconcat (lambda (loop) (concat loop "\n"))
+                        (reverse tuned-theorem-export--loops) "")
+             (if recursive "" "@[elisp] ")
+             "def " name
+             (and names (format "\n    (%s : Val)" (string-join names " ")))
+             " : Res Val :=\n  "
+             (tuned-theorem-export--indent text 2)
+             (if recursive "\npartial_fixpoint\n" "\n"))
+     (reverse tuned-theorem-export--called))))
 
 (defun tuned-theorem-export--function (name)
   "Return the Lean definition of the function NAME and what it calls.
@@ -547,18 +1059,13 @@ The value is (TEXT . CALLED)."
                 (gethash name tuned-theorem-export--functions))
                (tuned-theorem-export--where (cons file name))
                (`(,required . ,optional)
-                (tuned-theorem-export--parameters parameters))
-               (body (tuned-theorem-export--body body)))
+                (tuned-theorem-export--parameters parameters)))
     (when (or (assq name tuned-theorem-export--primitives)
               (special-form-p name))
       (tuned-theorem-export--fail name "a primitive that lisp/ redefines"))
-    (let ((tuned-theorem-export--called nil))
-      ;; `--define' keeps its own list; translate once more for this one.
-      (tuned-theorem-export--progn body (append required optional))
-      (cons (tuned-theorem-export--define
-             (tuned-theorem-export--name name)
-             (append required optional) body name)
-            (reverse tuned-theorem-export--called)))))
+    (tuned-theorem-export--define
+     (tuned-theorem-export--name name) (append required optional)
+     (tuned-theorem-export--body body) name)))
 
 (defun tuned-theorem-export--sort (sort)
   "Return (TYPE . FORMAT) of SORT: its Lean type and the term for its value."
@@ -586,7 +1093,12 @@ The value is (TEXT . CALLED)."
          (variables (plist-get theorem :variables))
          (names (mapcar #'car variables))
          (given (plist-get theorem :given))
-         (tuned-theorem-export--called nil)
+         (condition (unless (eq given t)
+                      (tuned-theorem-export--define
+                       (concat name ".given") names (list given))))
+         (claim (tuned-theorem-export--define
+                 (concat name ".claim") names
+                 (list (plist-get theorem :claim))))
          (terms (mapconcat
                  (lambda (variable)
                    (concat " "
@@ -595,17 +1107,11 @@ The value is (TEXT . CALLED)."
                                    (tuned-theorem-export--name
                                     (car variable)))))
                  variables "")))
-    (dolist (form (list given (plist-get theorem :claim)))
-      (tuned-theorem-export--expression form names))
     (cons
      (concat
       (format "/-! `%s` -/\n\n" (plist-get theorem :name))
-      (unless (eq given t)
-        (concat (tuned-theorem-export--define
-                 (concat name ".given") names (list given))
-                "\n"))
-      (tuned-theorem-export--define
-       (concat name ".claim") names (list (plist-get theorem :claim)))
+      (and condition (concat (car condition) "\n"))
+      (car claim)
       (format "\n@[elisp] def %s.Statement : Prop :=\n" name)
       (and variables
            (format "  ∀ %s,\n"
@@ -619,7 +1125,7 @@ The value is (TEXT . CALLED)."
       (unless (eq given t)
         (format "    Assumed (%s.given%s) →\n" name terms))
       (format "    Holds (%s.claim%s)\n" name terms))
-     (reverse tuned-theorem-export--called))))
+     (seq-union (cdr condition) (cdr claim)))))
 
 ;; ============================================================
 ;; Files
