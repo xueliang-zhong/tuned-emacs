@@ -113,7 +113,7 @@ jobs:
         run: bash bin/tuned bench startup --runs 5
 
       - name: Upload the startup report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: startup-report-windows
           path: reports/startup/
