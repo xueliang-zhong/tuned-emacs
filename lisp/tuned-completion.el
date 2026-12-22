@@ -521,6 +521,19 @@ below when it fits there, otherwise on the side with more room."
   (let ((above (and (> wanted below) (> row below))))
     (cons above (max 1 (min wanted (if above row below))))))
 
+(deftheorem tuned-completion-side-fits
+    ((wanted nat) (row nat) (below nat))
+  "The menu has a row and fits on its side, which is the roomier one if not all
+of it fits below."
+  :given (and (< 0 wanted) (or (< 0 row) (< 0 below)))
+  :by auto
+  (let* ((side (tuned-completion--side wanted row below))
+         (room (if (car side) row below)))
+    (and (<= 1 (cdr side) wanted)
+         (<= (cdr side) room)
+         (or (= (cdr side) wanted)
+             (= (cdr side) (max row below))))))
+
 (defun tuned-completion--placement (wanted)
   "Return (ABOVE . ROWS) for a menu of WANTED rows next to point."
   (let* ((bol (save-excursion (vertical-motion 0) (point)))

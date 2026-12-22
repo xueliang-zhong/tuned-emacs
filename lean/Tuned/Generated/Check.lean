@@ -9,3 +9,6 @@ example : Tuned.Generated.«tuned-completion-wrap-index-in-range».Statement :=
 
 example : Tuned.Generated.«tuned-completion-window-shows-index».Statement :=
   Tuned.Theorems.«tuned-completion-window-shows-index»
+
+example : Tuned.Generated.«tuned-completion-side-fits».Statement :=
+  Tuned.Theorems.«tuned-completion-side-fits»

@@ -82,4 +82,60 @@ theorem _root_.Tuned.Theorems.«tuned-completion-window-shows-index» :
     «tuned-completion-window-shows-index».Statement := by
   elisp_auto
 
+@[elisp] def «tuned-completion--side»
+    («wanted» «row» «below» : Val) : Res Val :=
+  do
+    let «above» ← (do
+         if truthy (← Prim.gt «wanted» «below») then
+           Prim.gt «row» «below»
+         else
+           pure Val.nil)
+    Prim.cons
+        «above»
+        (← (do
+              Prim.max
+                  (Val.int 1)
+                  (← (do
+                        Prim.min «wanted» (← (if truthy «above» then pure «row» else pure «below»))))))
+
+/-! `tuned-completion-side-fits` -/
+
+@[elisp] def «tuned-completion-side-fits».given
+    («wanted» «row» «below» : Val) : Res Val :=
+  do
+    if truthy (← Prim.lt (Val.int 0) «wanted») then
+      (do
+         let «or'» ← Prim.lt (Val.int 0) «row»
+         if truthy «or'» then pure «or'» else Prim.lt (Val.int 0) «below»)
+    else
+      pure Val.nil
+
+@[elisp] def «tuned-completion-side-fits».claim
+    («wanted» «row» «below» : Val) : Res Val :=
+  do
+    let «side» ← «tuned-completion--side» «wanted» «row» «below»
+    let «room» ← (do if truthy (← Prim.car «side») then pure «row» else pure «below»)
+    if truthy (← (do Prim.leN [(Val.int 1), (← Prim.cdr «side»), «wanted»])) then
+      (do
+         if truthy (← (do Prim.le (← Prim.cdr «side») «room»)) then
+           (do
+              let «or'» ← (do Prim.numEq (← Prim.cdr «side») «wanted»)
+              if truthy «or'» then
+                pure «or'»
+              else
+                (do Prim.numEq (← Prim.cdr «side») (← Prim.max «row» «below»)))
+         else
+           pure Val.nil)
+    else
+      pure Val.nil
+
+@[elisp] def «tuned-completion-side-fits».Statement : Prop :=
+  ∀ («wanted» : Nat) («row» : Nat) («below» : Nat),
+    Holds («tuned-completion-side-fits».given (Val.int ↑«wanted») (Val.int ↑«row») (Val.int ↑«below»)) →
+    Holds («tuned-completion-side-fits».claim (Val.int ↑«wanted») (Val.int ↑«row») (Val.int ↑«below»))
+
+theorem _root_.Tuned.Theorems.«tuned-completion-side-fits» :
+    «tuned-completion-side-fits».Statement := by
+  elisp_auto
+
 end Tuned.Generated

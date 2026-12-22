@@ -27,6 +27,15 @@ def table : List (String × (List Val → Option (Res Val))) := [
     | _ => none),
   ("tuned-completion-window-shows-index.claim", fun
     | [x1, x2, x3] => some («tuned-completion-window-shows-index».claim x1 x2 x3)
+    | _ => none),
+  ("tuned-completion--side", fun
+    | [x1, x2, x3] => some («tuned-completion--side» x1 x2 x3)
+    | _ => none),
+  ("tuned-completion-side-fits.given", fun
+    | [x1, x2, x3] => some («tuned-completion-side-fits».given x1 x2 x3)
+    | _ => none),
+  ("tuned-completion-side-fits.claim", fun
+    | [x1, x2, x3] => some («tuned-completion-side-fits».claim x1 x2 x3)
     | _ => none)]
 
 end Tuned.Generated

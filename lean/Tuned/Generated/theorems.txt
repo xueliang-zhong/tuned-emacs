@@ -1,2 +1,3 @@
 Tuned.Theorems.«tuned-completion-wrap-index-in-range»
 Tuned.Theorems.«tuned-completion-window-shows-index»
+Tuned.Theorems.«tuned-completion-side-fits»

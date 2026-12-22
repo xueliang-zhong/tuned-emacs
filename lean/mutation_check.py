@@ -365,6 +365,12 @@ MUTATIONS = [
              "(- index rows)",
              "theorem/tuned-completion-window-shows-index",
              THEOREM),
+    Mutation("the menu is higher than the room on its side",
+             "tuned-completion.el",
+             "(max 1 (min wanted (if above row below)))",
+             "(max 1 wanted)",
+             "theorem/tuned-completion-side-fits",
+             THEOREM),
 ]
 
 
