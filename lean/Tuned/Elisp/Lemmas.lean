@@ -354,6 +354,51 @@ lengths that comes first changes nothing. -/
     rw [this]; rfl
   · rfl
 
+/-! Functions that take a function.  When the function returns `g x` for each
+element `x`, these are the functions of Lean's library on `g`. -/
+
+attribute [elisp] mapcar seqFilter seqFind seqSome
+
+@[elisp] theorem mapped_nil (f : Val → Res Val) : mapped f [] = pure [] := rfl
+
+@[elisp] theorem filtered_nil (f : Val → Res Val) :
+    filtered f [] = pure [] := rfl
+
+@[elisp] theorem found_nil (f : Val → Res Val) : found f [] = pure .nil := rfl
+
+@[elisp] theorem someOf_nil (f : Val → Res Val) :
+    someOf f [] = pure .nil := rfl
+
+theorem mapped_eq (f : Val → Res Val) (g : Val → Val) (xs : List Val)
+    (h : ∀ x ∈ xs, f x = pure (g x)) :
+    mapped f xs = pure (xs.map g) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+      simp only [mapped, h x (by simp), pure_bind,
+        ih fun y hy => h y (by simp [hy]), List.map_cons]
+
+theorem filtered_eq (f : Val → Res Val) (g : Val → Bool) (xs : List Val)
+    (h : ∀ x ∈ xs, ∃ y, f x = pure y ∧ truthy y = g x) :
+    filtered f xs = pure (xs.filter g) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+      obtain ⟨y, hy, ht⟩ := h x (by simp)
+      simp only [filtered, hy, pure_bind,
+        ih fun z hz => h z (by simp [hz]), List.filter_cons, ht]
+
+theorem found_eq (f : Val → Res Val) (g : Val → Bool) (xs : List Val)
+    (h : ∀ x ∈ xs, ∃ y, f x = pure y ∧ truthy y = g x) :
+    found f xs = pure ((xs.find? g).getD .nil) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+      obtain ⟨y, hy, ht⟩ := h x (by simp)
+      simp only [found, hy, pure_bind, ih fun z hz => h z (by simp [hz]), ht,
+        List.find?_cons]
+      cases g x <;> simp
+
 end Prim
 
 /-- Prove a generated statement that is linear arithmetic, or simpler, once

@@ -407,6 +407,54 @@ def makeString (n c : Val) : Res Val :=
       else wrong "wholenump" n
   | n => wrong "wholenump" n
 
+/-! ## Functions that take a function
+
+Emacs measures the sequence before the first call, so a dotted list signals
+whatever the function does. -/
+
+/-- Call `f` on each of the values, in order. -/
+def mapped (f : Val → Res Val) : List Val → Res (List Val)
+  | [] => pure []
+  | x :: xs => do
+      let y ← f x
+      let ys ← mapped f xs
+      pure (y :: ys)
+
+def mapcar (f : Val → Res Val) (v : Val) : Res Val := do
+  pure (ofList (← mapped f (← sequence v)))
+
+/-- Those of the values for which `f` is not `nil`. -/
+def filtered (f : Val → Res Val) : List Val → Res (List Val)
+  | [] => pure []
+  | x :: xs => do
+      let y ← f x
+      let ys ← filtered f xs
+      pure (if truthy y then x :: ys else ys)
+
+/-- `seq-filter`. -/
+def seqFilter (f : Val → Res Val) (v : Val) : Res Val := do
+  pure (ofList (← filtered f (← sequence v)))
+
+/-- The first of the values for which `f` is not `nil`. -/
+def found (f : Val → Res Val) : List Val → Res Val
+  | [] => pure .nil
+  | x :: xs => do if truthy (← f x) then pure x else found f xs
+
+/-- `seq-find`. -/
+def seqFind (f : Val → Res Val) (v : Val) : Res Val := do
+  found f (← sequence v)
+
+/-- The first result of `f` that is not `nil`. -/
+def someOf (f : Val → Res Val) : List Val → Res Val
+  | [] => pure .nil
+  | x :: xs => do
+      let y ← f x
+      if truthy y then pure y else someOf f xs
+
+/-- `seq-some`. -/
+def seqSome (f : Val → Res Val) (v : Val) : Res Val := do
+  someOf f (← sequence v)
+
 /-! ## The table
 
 What the exporter calls each Lisp function, runnable by name.  The conformance

@@ -343,7 +343,9 @@ Strings, the first part of version 2: `concat` `substring` `aref` `string=`
 Its second part: `setq` of local variables, `push`, `pop`, `prog1`, `while`,
 `dolist`, `dotimes`, and `nreverse` as described in section 7.2.
 
-Its last part will be `mapcar` and `seq-filter` with a literal `lambda`.
+Its last part: `mapcar`, `seq-filter`, `seq-find` and `seq-some` with a function
+written out there, a `lambda` of one argument or a quoted name. The `lambda` may
+read the variables around it and not assign them.
 
 A rough scan of `lisp/` finds that 48 of 1,518 functions already fit version 1
 (it also counted some string functions), and 64 with loops and lambdas. That

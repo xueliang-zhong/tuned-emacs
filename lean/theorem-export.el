@@ -52,6 +52,11 @@ the arguments left out being nil.  It is (FUNCTION NAME many LEAST LIST-NAME)
 for one that takes LEAST or more: NAME is used for two of them and LIST-NAME,
 on a list, otherwise.")
 
+(defconst tuned-theorem-export--mappers
+  '((mapcar . "mapcar") (seq-filter . "seqFilter") (seq-find . "seqFind")
+    (seq-some . "seqSome"))
+  "The functions of a function and a sequence, with their names in the model.")
+
 ;; ============================================================
 ;; Errors
 ;; ============================================================
@@ -470,6 +475,63 @@ character."
        (append arguments
                (make-list (- most count) tuned-theorem-export--nil))))))
 
+(defun tuned-theorem-export--repeated (translate)
+  "Return what TRANSLATE does, for code inside a loop or a callback.
+It cannot call the function that is being defined, and the lists it can reach
+from outside are read more than once."
+  (let ((called tuned-theorem-export--called)
+        (tuned-theorem-export--pushed nil))
+    (setq tuned-theorem-export--called nil)
+    (prog1 (funcall translate)
+      (when (memq (cdr tuned-theorem-export--where)
+                  tuned-theorem-export--called)
+        (tuned-theorem-export--fail
+         (cdr tuned-theorem-export--where)
+         "a function that calls itself inside a loop"))
+      (setq tuned-theorem-export--called
+            (seq-union called tuned-theorem-export--called)))))
+
+(defun tuned-theorem-export--callback (function variables)
+  "Translate FUNCTION, the first argument of a mapper, to a Lean function.
+VARIABLES are bound around it.  It is a literal: a `lambda' of one argument or
+the quoted name of a function."
+  (pcase function
+    ((or `(function (lambda ,parameters . ,body))
+         `(lambda ,parameters . ,body))
+     (unless (and (= (length parameters) 1)
+                  (not (memq (car parameters) '(&optional &rest))))
+       (tuned-theorem-export--fail
+        function "a function that does not take one argument"))
+     (when (tuned-theorem-export--assigned
+            `(let ((,(car parameters) nil)) ,@body) variables)
+       (tuned-theorem-export--fail
+        function "a function that assigns a variable outside of it"))
+     (format "(fun %s =>\n  %s)"
+             (tuned-theorem-export--variable (car parameters))
+             (tuned-theorem-export--indent
+              (tuned-theorem-export--branch
+               (tuned-theorem-export--repeated
+                (lambda ()
+                  (tuned-theorem-export--progn
+                   (tuned-theorem-export--body body)
+                   (cons (car parameters) variables)))))
+              2)))
+    (`(,(or 'function 'quote) ,(and name (pred symbolp)))
+     (tuned-theorem-export--callback `(lambda (x) (,name x)) variables))
+    (_ (tuned-theorem-export--fail
+        function "a function that is not written out here"))))
+
+(defun tuned-theorem-export--mapper (form arguments variables)
+  "Return FORM, a call of a mapper, with its sequence the term in ARGUMENTS.
+VARIABLES are bound around it."
+  (unless (= (length form) 3)
+    (tuned-theorem-export--fail form "wrong number of arguments"))
+  (tuned-theorem-export--call
+   (concat "Prim." (cdr (assq (car form) tuned-theorem-export--mappers)))
+   (list (cons 'value
+               (tuned-theorem-export--callback (nth 1 form) variables))
+         (car arguments))))
+
 (defun tuned-theorem-export--function-call (form arguments)
   "Return the call FORM with the terms ARGUMENTS, or nil for no known function."
   (let ((primitive (assq (car form) tuned-theorem-export--primitives)))
@@ -583,6 +645,7 @@ VARIABLE afterwards, so it does what `reverse' does."
   "Return non-nil when FORM calls a function of the model or of lisp/."
   (and (symbolp (car form))
        (or (assq (car form) tuned-theorem-export--primitives)
+           (assq (car form) tuned-theorem-export--mappers)
            (gethash (car form) tuned-theorem-export--functions))))
 
 (defun tuned-theorem-export--threaded-p (form variables)
@@ -745,7 +808,8 @@ See `tuned-theorem-export--live' for LIVE."
                      result (cons variable variables) live))))))
       ((guard (tuned-theorem-export--known-p form))
        ;; The arguments in order, each as it is when its turn comes.
-       (let* ((items nil)
+       (let* ((mapper (assq (car form) tuned-theorem-export--mappers))
+              (items nil)
               (index 0)
               (terms
                (mapcar
@@ -757,8 +821,10 @@ See `tuned-theorem-export--live' for LIVE."
                             (append items (tuned-theorem-export--step
                                            argument variables name)))
                       (cons 'value name))))
-                (cdr form)))
-              (call (tuned-theorem-export--function-call form terms)))
+                (nthcdr (if mapper 2 1) form)))
+              (call (if mapper
+                        (tuned-theorem-export--mapper form terms variables)
+                      (tuned-theorem-export--function-call form terms))))
          (if (null live)
              (funcall finish items call)
            (funcall finish
@@ -786,9 +852,8 @@ and the arguments of the first call that are not variables."
   (let* ((name (format "%s.loop%d" tuned-theorem-export--definition
                        tuned-theorem-export--loop-count))
          (mark "\0")                     ; for the variables that it reads
-         (called tuned-theorem-export--called)
-         (tuned-theorem-export--called nil)
-         (parts (funcall translate (concat name mark)))
+         (parts (tuned-theorem-export--repeated
+                 (lambda () (funcall translate (concat name mark)))))
          (names (mapcar #'tuned-theorem-export--name assigned))
          (free (seq-filter (lambda (variable)
                              (string-search variable (car parts)))
@@ -797,28 +862,16 @@ and the arguments of the first call that are not variables."
                                     (delete-dups (copy-sequence variables)))
                             names)))
          (words (mapconcat (lambda (variable) (concat " " variable)) free "")))
-    (when (memq (cdr tuned-theorem-export--where) tuned-theorem-export--called)
-      (tuned-theorem-export--fail
-       (cdr tuned-theorem-export--where)
-       "a function that calls itself inside a loop"))
     (push (concat "def " name
                   (and free (format "\n    (%s : Val)" (string-join free " ")))
                   " :\n    "
                   (string-replace mark words (car parts))
                   (nth 1 parts) "\n")
           tuned-theorem-export--loops)
-    (cons (list (format "let %s ← %s%s%s%s"
-                        (tuned-theorem-export--tuple "_" assigned)
-                        name words (nth 2 parts)
-                        (mapconcat (lambda (name) (concat " " name)) names "")))
-          (seq-union called tuned-theorem-export--called))))
-
-(defun tuned-theorem-export--run-loop (variables assigned translate)
-  "Like `tuned-theorem-export--loop', and note the functions it calls."
-  (pcase-let ((`(,items . ,called)
-               (tuned-theorem-export--loop variables assigned translate)))
-    (setq tuned-theorem-export--called called)
-    items))
+    (list (format "let %s ← %s%s%s%s"
+                  (tuned-theorem-export--tuple "_" assigned)
+                  name words (nth 2 parts)
+                  (mapconcat (lambda (name) (concat " " name)) names "")))))
 
 (defun tuned-theorem-export--loop-type (assigned)
   "Return the Lean type of the result of a loop that assigns ASSIGNED."
@@ -857,7 +910,7 @@ VARIABLES are bound around the loop.  Whether it ends is for a proof to say."
          (names (mapconcat (lambda (variable)
                              (concat " " (tuned-theorem-export--name variable)))
                            assigned "")))
-    (tuned-theorem-export--run-loop
+    (tuned-theorem-export--loop
      variables assigned
      (lambda (call)
        (let* ((tests (and (tuned-theorem-export--assigned condition variables)
@@ -895,7 +948,7 @@ it ends."
                     variable body variables))
          (names (mapcar #'tuned-theorem-export--name assigned))
          (hole (mapconcat (lambda (_) ", _") names "")))
-    (tuned-theorem-export--run-loop
+    (tuned-theorem-export--loop
      variables assigned
      (lambda (call)
        (list (format "Val → %s%s
@@ -928,7 +981,7 @@ VARIABLES are bound around the loop."
                     variable body variables))
          (names (mapcar #'tuned-theorem-export--name assigned))
          (comma (mapconcat (lambda (name) (concat ", " name)) names "")))
-    (tuned-theorem-export--run-loop
+    (tuned-theorem-export--loop
      variables assigned
      (lambda (call)
        (list (format "Nat → Int → %s%s
@@ -1013,6 +1066,9 @@ VARIABLES are bound around the loop."
         (`(let* (,first . ,rest) . ,forms)
          (tuned-theorem-export--let
           (list first) (if rest `((let* ,rest ,@forms)) forms) variables))
+        ((guard (assq (car form) tuned-theorem-export--mappers))
+         (tuned-theorem-export--mapper
+          form (mapcar translate (nthcdr 2 form)) variables))
         ((guard (tuned-theorem-export--known-p form))
          (tuned-theorem-export--function-call
           form (mapcar translate (cdr form))))
