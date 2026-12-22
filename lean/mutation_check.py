@@ -389,6 +389,12 @@ MUTATIONS = [
              "(substring head 17)",
              "theorem/tuned-modeline-parse-head-names-the-branch",
              THEOREM),
+    Mutation("an idle buffer that asked for it shows the loader",
+             "tuned-lean.el",
+             "(seq-filter (lambda (buffer) (member buffer busy)) requested)",
+             "(seq-filter (lambda (buffer) (or buffer busy)) requested)",
+             "theorem/tuned-lean-spinning-among-is-busy-and-asked",
+             THEOREM),
 ]
 
 

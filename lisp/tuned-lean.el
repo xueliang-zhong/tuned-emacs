@@ -41,6 +41,7 @@
 ;;
 ;;; Code:
 
+(eval-when-compile (require 'tuned-theorem))
 (require 'cl-lib)
 (require 'imenu)
 (require 'rx)
@@ -120,6 +121,13 @@ its macros: turn this off to read only the buffers where F8 was pressed."
   "Return those of the buffers REQUESTED that are among those BUSY.
 Modelled by `Tuned.LeanSpin.spinningAmong'."
   (seq-filter (lambda (buffer) (member buffer busy)) requested))
+
+(deftheorem tuned-lean-spinning-among-is-busy-and-asked
+    ((busy (list val)) (requested (list val)) (buffer val))
+  "The loader is for a buffer that asked for it and is busy, and no other."
+  :by (lean "Tuned.Theorems.Lean")
+  (equal (and (member buffer (tuned-lean--spinning-among busy requested)) t)
+         (and (member buffer busy) (member buffer requested) t)))
 
 (declare-function tuned-spinner-mode-line-start "tuned-spinner")
 (declare-function tuned-spinner-mode-line-label "tuned-spinner")
