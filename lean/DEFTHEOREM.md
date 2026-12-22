@@ -215,13 +215,16 @@ Why these choices:
 
 ### 7.2 Translation
 
-The exporter reads the form with Emacs's own `read`, runs `macroexpand-all`,
-and prints Lean. Every expression becomes a term of type `Res Val`.
+The exporter reads the form with Emacs's own `read` and prints Lean. A macro
+it does not know is expanded one step at a time. `macroexpand-all` would also
+apply compiler macros, which replace functions of the subset by others. Every
+expression becomes a term of type `Res Val`. A variable or a literal has no
+effect, so it is passed as it is.
 
 | Lisp              | Lean                                 |
 |-------------------|--------------------------------------|
 | `x`               | `pure «x»`                           |
-| `(f a b)`         | `(do f (← A) (← B))`                 |
+| `(f a b)`         | `(do Prim.f (← A) (← B))`            |
 | `(if c a b)`      | `(do if truthy (← C) then A else B)` |
 | `(let ((x e)) b)` | `(do let «x» ← E; B)`                |
 
@@ -237,22 +240,31 @@ Rules that matter:
 5. **A free variable is an error**, except a `defconst` with a literal value.
 6. Names are quoted, `«my-reverse»`, so they match the Lisp exactly.
 7. Called functions are exported too, in dependency order.
+8. Only a theorem with a `:by` is exported. One that is only tested may use all
+   of Lisp.
 
-Generated output for the example, shortened only in line breaks:
+The condition and the claim become definitions of their own, so they can be
+run and compared with Emacs like any function. Generated for the example:
 
 ```lean
-def «tuned-completion--wrap-index»
-    («index» : Val) («delta» : Val) («count» : Val) : Res Val :=
-  (do mod (← (do add (← pure «index») (← pure «delta»))) (← pure «count»))
+@[elisp] def «tuned-completion--wrap-index»
+    («index» «delta» «count» : Val) : Res Val :=
+  do Prim.mod (← Prim.add «index» «delta») «count»
 
-def «tuned-completion-wrap-index-in-range».Statement : Prop :=
+@[elisp] def «tuned-completion-wrap-index-in-range».given
+    («index» «delta» «count» : Val) : Res Val :=
+  Prim.lt (Val.int 0) «count»
+
+@[elisp] def «tuned-completion-wrap-index-in-range».claim ... := ...
+
+@[elisp] def «tuned-completion-wrap-index-in-range».Statement : Prop :=
   ∀ («index» : Int) («delta» : Int) («count» : Int),
-    let «index» := Val.int «index»
-    let «delta» := Val.int «delta»
-    let «count» := Val.int «count»
-    Holds (do lt (← pure (.int (0))) (← pure «count»)) →
-    Holds (do let «i» ← ...; ...)
+    Holds («tuned-completion-wrap-index-in-range».given (Val.int «index») ...) →
+    Holds («tuned-completion-wrap-index-in-range».claim (Val.int «index») ...)
 ```
+
+`Generated/Check.lean` then uses each proof as a proof of its statement, so a
+missing proof, or one of something else, fails the build.
 
 ### 7.3 Proofs
 

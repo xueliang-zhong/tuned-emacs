@@ -6,7 +6,8 @@
 ;; A theorem proved in Lean is about the model of Emacs Lisp in
 ;; lean/Tuned/Elisp/.  These tests run the model and the real functions on the
 ;; same arguments and compare the outcomes, signals and their data included.
-;; They are skipped when `lake' is not on PATH; the Lean CI job runs them.
+;; They do the same with the definitions that lean/theorem-export.el makes.
+;; Without `lake' on PATH they are skipped; the Lean CI job runs them.
 
 ;;; Code:
 
@@ -21,6 +22,8 @@
   (expand-file-name "../lean/"
                     (file-name-directory (or load-file-name buffer-file-name)))
   "The directory of the Lean project.")
+
+(load (expand-file-name "theorem-export.el" tuned-theorem-lean--dir) nil t t)
 
 ;; ============================================================
 ;; Running the model
@@ -158,7 +161,7 @@ Half of them are numbers only, or a function of numbers would seldom return."
 
 (ert-deftest tuned-theorem-lean-every-primitive-is-tested ()
   "The table of the model and the list tested here name the same functions."
-  (should (equal (sort (tuned-theorem-lean--lake "exe" "elisp-check")
+  (should (equal (sort (tuned-theorem-lean--lake "exe" "elisp-check" "primitives")
                        #'string<)
                  (sort (mapcar #'symbol-name
                                (mapcan (lambda (entry)
@@ -180,7 +183,8 @@ Half of them are numbers only, or a function of numbers would seldom return."
               (/ -7 2) (/ 7 -2) (/ 1 0 a) (/ 0) (/ -1) (/ 5)
               (< a) (< 2 1 a) (- 5) (-) (* 0 a)))
     (tuned-theorem-lean--primitive-cases 300))
-   (lambda (file) (tuned-theorem-lean--lake "exe" "elisp-check" file))))
+   (lambda (file) (tuned-theorem-lean--lake "exe" "elisp-check" "primitives"
+                                            file))))
 
 (ert-deftest tuned-theorem-lean-byte-code-agrees ()
   "A compiled call returns what the function does, or signals as well.
@@ -206,6 +210,230 @@ since the subset has nothing that handles an error."
                              (string-prefix-p "ok " fast))))
           (ert-fail (format "%S: %s, compiled %s"
                             (cons name arguments) plain fast)))))))
+
+;; ============================================================
+;; The exported definitions
+;; ============================================================
+(defun tuned-theorem-lean--ends-p (function arguments)
+  "Return non-nil unless calling FUNCTION with ARGUMENTS recurses too deep.
+The model would not come back from a recursion without end."
+  (condition-case nil
+      (progn (apply function (tuned-theorem--copy arguments)) t)
+    (excessive-lisp-nesting nil)
+    (error t)))
+
+(defun tuned-theorem-lean--exported-cases (directory count)
+  "Return COUNT cases for each definition exported from DIRECTORY.
+A condition or a claim gets values of the sorts of its variables, and a
+function gets anything.  The files must be loaded."
+  (let ((tuned-theorem--state tuned-theorem--seed)
+        (theorems (seq-filter (lambda (theorem) (plist-get theorem :by))
+                              (tuned-theorem-read-directory directory)))
+        cases)
+    (cl-flet ((add (name function arguments)
+                (dotimes (i count)
+                  (let ((arguments (funcall arguments i)))
+                    (when (tuned-theorem-lean--ends-p function arguments)
+                      (push `(,name ,function ,@arguments) cases))))))
+      (dolist (theorem theorems)
+        (let ((variables (plist-get theorem :variables)))
+          (dolist (part '(:given :claim))
+            (unless (eq t (plist-get theorem part))
+              (add (format "%s.%s" (plist-get theorem :name)
+                           (substring (symbol-name part) 1))
+                   (eval `(lambda ,(mapcar #'car variables)
+                            ,(plist-get theorem part))
+                         t)
+                   (lambda (i)
+                     (mapcar (lambda (variable)
+                               (tuned-theorem--generate (cadr variable)
+                                                        (/ i 8)))
+                             variables)))))))
+      ;; The table of the exporter names the functions.
+      (with-temp-buffer
+        (insert (cdr (assoc "Table.lean"
+                            (tuned-theorem-export--files directory))))
+        (goto-char (point-min))
+        (while (re-search-forward "^  (\"\\([^\"]+\\)\", fun\n    | \\[\\(.*\\)\\]"
+                                  nil t)
+          (let ((name (match-string 1))
+                (arity (length (split-string (match-string 2) ", " t))))
+            (unless (string-match-p "\\.\\(given\\|claim\\)\\'" name)
+              (add name (intern name)
+                   (lambda (i)
+                     (let (arguments)
+                       (dotimes (_ arity)
+                         (push (if (= 0 (mod i 2))
+                                   (tuned-theorem-lean--argument)
+                                 (tuned-theorem--generate 'int 10))
+                               arguments))
+                       arguments))))))))
+    (nreverse cases)))
+
+(ert-deftest tuned-theorem-lean-exported-functions-agree ()
+  "The definitions made from lisp/ do what the functions of lisp/ do."
+  (let ((directory (tuned-theorem-export--lisp-dir)))
+    (tuned-theorem-load-directory directory)
+    (tuned-theorem-lean--compare
+     (tuned-theorem-lean--exported-cases directory 200)
+     (lambda (file)
+       (tuned-theorem-lean--lake "exe" "elisp-check" "generated" file)))))
+
+(ert-deftest tuned-theorem-lean-exported-files-are-fresh ()
+  "The committed files are what the Lisp exports to."
+  (tuned-theorem-export-check))
+
+(defconst tuned-theorem-lean--sample "\
+;;; tuned-sample.el --- every form of the subset -*- lexical-binding: t; -*-
+(eval-when-compile (require 'tuned-theorem))
+(defconst tuned-sample-limit 3 \"A constant.\")
+(defconst tuned-sample-names '(\"a\\\"b\\\\\" nil (t . :key) -4 \"\\n\\t\\0é中\"))
+(defun tuned-sample-reverse (xs)
+  \"Return XS in reverse.\"
+  (declare (pure t))
+  (if (null xs) nil
+    (append (tuned-sample-reverse (cdr xs)) (list (car xs)))))
+(defun tuned-sample-swap (a b)
+  (let ((a b) (b a) (c (list a b))) (list a b c)))
+(defun tuned-sample-in-turn (a b)
+  (let* ((a (cons b a)) b (c (list a b))) (list a b c)))
+(defun tuned-sample-cond (x y)
+  (cond ((eq x 'foo) 1)
+        ((car (cond ((consp x) x) (t nil))))
+        ((integerp x) (1+ x) (cond ((< x 0)) ((= x 0) nil) ((> x 5) y)))
+        ((stringp x) (length x))
+        (t (list x y))))
+(defun tuned-sample-logic (x y)
+  (list (and) (or) (and x) (or x) (and x y 1) (or x y 1)
+        (or (cdr-safe-of x) (or (null y) x) y)
+        (when x) (when x 1 y) (unless x) (unless x 1 y)
+        (if x y) (if x y 1 2) (not x)))
+(defun cdr-safe-of (x) (and (consp x) (cdr x)))
+(defun tuned-sample-order (x y)
+  \"Which signal comes first tells the order.\"
+  (progn (car x) (+ (progn (cdr y) 1) (car x) (length y))))
+(defun tuned-sample-lazy (x y)
+  \"A branch that is not taken signals nothing.\"
+  (if (or (null x) (integerp x)) x (if (consp x) (+ (car x) y) (/ 1 y))))
+(defun tuned-sample-numbers (x &optional y z)
+  (list (min x 2 tuned-sample-limit) (max x) (- x) (- x 1 2) (+) (* x)
+        (/ x 2 -3) (< 0 x 5) (= x x x) (mod x 3) (% x -3) y z
+        tuned-sample-names tuned-sample-limit))
+(defun tuned-sample-calls (x)
+  (list (tuned-sample-numbers (+ x 1))
+        (tuned-sample-numbers x (tuned-sample-swap x x))))
+(defun tuned-sample-long (first-long-name second-long-name)
+  \"Long enough to be broken into lines.\"
+  (let ((third-long-name (append first-long-name second-long-name nil))
+        (fourth-long-name (list first-long-name (if (consp second-long-name)
+                                                    (car second-long-name)
+                                                  second-long-name))))
+    (if (member (car first-long-name) (cdr third-long-name))
+        (append (nthcdr 1 fourth-long-name) (nthcdr (length third-long-name)
+                                                    first-long-name))
+      (assoc (nth 1 third-long-name) (list fourth-long-name third-long-name)))))
+(deftheorem tuned-sample-all ((x val) (y val) (n int))
+  \"Calls every function; it is run, not proved.\"
+  :by (lean \"None\")
+  (list (tuned-sample-reverse x) (tuned-sample-swap x y)
+        (tuned-sample-in-turn x y) (tuned-sample-cond x y)
+        (tuned-sample-logic x y) (tuned-sample-lazy x y)
+        (tuned-sample-order x y) (tuned-sample-calls n)
+        (tuned-sample-long x y)))
+(deftheorem tuned-sample-sorts ((i int) (n nat) (b bool) (s string)
+                                (xs (list int)) (ys (list (list val))) (v val))
+  :given (or b (< i n) (null xs))
+  :by auto
+  (and (integerp i) (<= 0 n) (or b (not b)) (stringp s) (listp xs)
+       (<= 0 (length (append xs ys)))
+       (equal (reverse (reverse ys)) ys)
+       (equal v v)))
+"
+  "Functions that use every form of the subset, and claims about them.")
+
+(defmacro tuned-theorem-lean--with-sample (contents &rest body)
+  "Run BODY with DIRECTORY bound to one with CONTENTS as tuned-sample.el."
+  (declare (indent 1))
+  `(let ((directory (file-name-as-directory
+                     (make-temp-file "tuned-theorem-" t)))
+         (coding-system-for-write 'utf-8-unix))
+     (unwind-protect
+         (progn
+           (with-temp-file (expand-file-name "tuned-sample.el" directory)
+             (insert ,contents))
+           ,@body)
+       (delete-directory directory t))))
+
+(ert-deftest tuned-theorem-lean-every-form-agrees ()
+  "Each form of the subset does in Lean what it does in Emacs."
+  (tuned-theorem-lean--with-sample tuned-theorem-lean--sample
+    (let ((files (tuned-theorem-export--files directory))
+          (program (expand-file-name "Sample.lean" directory)))
+      (load (expand-file-name "tuned-sample.el" directory) nil t t)
+      ;; One file for all of it, so nothing is built in the project.
+      (with-temp-file program
+        (insert "import Tuned.Elisp.Lemmas\nimport Tuned.Elisp.Codec\n")
+        (dolist (name '("Sample.lean" "Table.lean"))
+          (insert (replace-regexp-in-string "^import .*\n" ""
+                                            (cdr (assoc name files)))))
+        (insert "
+def main (args : List String) : IO Unit := do
+  for line in (← IO.FS.lines args.head!) do
+    IO.println (Tuned.Elisp.Codec.answer Tuned.Generated.table line)\n"))
+      (tuned-theorem-lean--compare
+       (tuned-theorem-lean--exported-cases directory 150)
+       (lambda (file)
+         (tuned-theorem-lean--lake "env" "lean" "--run" program file))))))
+
+(ert-deftest tuned-theorem-lean-export-refuses-the-rest ()
+  "What is outside the subset stops the export and says where it is."
+  (pcase-dolist
+      (`(,reason ,body . ,before)
+       '(("not in the subset" (setq x 1))
+         ("not in the subset" (while x nil))
+         ("not in the subset" (mapcar (lambda (y) y) x))
+         ("not in the subset" (dolist (y x) y))
+         ("not in the subset" (tuned-sample-unknown x))
+         ("not in the subset" (point))
+         ("a free variable" y)
+         ("a free variable" (car load-path))
+         ("a constant whose value is computed" c (defconst c (list 1)))
+         ("a dynamic binding" (let ((case-fold-search nil)) x))
+         ("a dynamic binding" (let ((dyn 1)) x) (defvar dyn nil))
+         ("needs a literal symbol" (eq x x))
+         ("needs a literal symbol" (eq x 5))
+         ("wrong number of arguments" (car x x))
+         ("wrong number of arguments" (/))
+         ("wrong number of arguments" (g) (defun g (x) x))
+         ("&rest is not in the subset" (g x) (defun g (&rest x) x))
+         ("a function defined twice" (g) (defun g () 1) (defun g () 2))
+         ("functions that call each other" (g x)
+          (defun g (x) (h x)) (defun h (x) (g x)))
+         ("a value that is not modelled" 1.5)
+         ("a value that is not modelled" [1])
+         ("a value that is not modelled" '(1 . 2.0))
+         ("a variable bound twice" (let ((y 1) (y 2)) y))
+         ("a name Lean cannot have" (let ((y\' 1)) y\'))))
+    (tuned-theorem-lean--with-sample
+        (concat ";;; -*- lexical-binding: t; -*-\n"
+                (mapconcat #'prin1-to-string
+                           `(,@before
+                             (defun f (x) ,body)
+                             (deftheorem claim ((x val)) :by auto (f x)))
+                           "\n"))
+      (let ((message (error-message-string
+                      (should-error (tuned-theorem-export--files directory))))
+            (case-fold-search t))
+        (should (string-match-p (regexp-quote reason) message))
+        (unless (string-search "each other" message)
+          (should (string-prefix-p "tuned-sample.el: " message)))))))
+
+(ert-deftest tuned-theorem-lean-export-only-what-asks-for-a-proof ()
+  "A theorem without `:by' may use all of Lisp."
+  (tuned-theorem-lean--with-sample
+      "(deftheorem claim ((x val)) (progn (point) (mapcar #'list (list x))))"
+    (should (equal "" (cdr (assoc "theorems.txt"
+                                  (tuned-theorem-export--files directory)))))))
 
 (provide 'tuned-theorem-lean-tests)
 ;;; tuned-theorem-lean-tests.el ends here

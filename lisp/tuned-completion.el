@@ -47,6 +47,8 @@
 
 ;;; Code:
 
+(eval-when-compile (require 'tuned-theorem))
+
 (declare-function posframe-show "posframe")
 (declare-function posframe-hide "posframe")
 (declare-function posframe-poshandler-point-bottom-left-corner "posframe")
@@ -398,6 +400,14 @@ the current buffer.  DEADLINE bounds the whole scan."
 (defun tuned-completion--wrap-index (index delta count)
   "Return INDEX moved by DELTA modulo COUNT, as the menu wraps."
   (mod (+ index delta) count))
+
+(deftheorem tuned-completion-wrap-index-in-range
+    ((index int) (delta int) (count int))
+  "Moving in the menu always selects one of its candidates."
+  :given (< 0 count)
+  :by (lean "Tuned.Theorems.Completion")
+  (let ((i (tuned-completion--wrap-index index delta count)))
+    (and (<= 0 i) (< i count))))
 
 (defun tuned-completion--move (delta)
   "Move DELTA candidates, wrapping around, and insert the result."

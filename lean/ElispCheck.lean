@@ -1,22 +1,25 @@
 import Tuned.Elisp.Codec
-import Tuned.Elisp.Prim
+import Tuned.Generated.Table
 
 /-! Runs the Emacs Lisp model for `tests/tuned-theorem-lean-tests.el`.
 
-    lake exe elisp-check               the names of the functions
-    lake exe elisp-check cases.txt     one answer for each line -/
+    lake exe elisp-check TABLE               the names of its functions
+    lake exe elisp-check TABLE cases.txt     one answer for each line
+
+TABLE is `primitives` or `generated`, the definitions exported from lisp/. -/
 
 open Tuned.Elisp
 
 def main (args : List String) : IO UInt32 := do
-  match args with
-  | [] =>
-      for (name, _) in Prim.table do IO.println name
+  let tables := [("primitives", Prim.table), ("generated", Tuned.Generated.table)]
+  match args.head?.bind (tables.lookup ·), args.tail with
+  | some table, [] =>
+      for (name, _) in table do IO.println name
       return 0
-  | [file] =>
+  | some table, [file] =>
       for line in (← IO.FS.lines file) do
-        IO.println (Codec.answer Prim.table line)
+        IO.println (Codec.answer table line)
       return 0
-  | _ =>
-      IO.eprintln "usage: elisp-check [FILE]"
+  | _, _ =>
+      IO.eprintln "usage: elisp-check primitives|generated [FILE]"
       return 1
