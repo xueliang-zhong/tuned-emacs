@@ -19,8 +19,6 @@ trap 'rm -f "$tmp"' EXIT
 
 {
     echo "import Tuned"
-    # A long name must not move the list of its axioms to the next line.
-    echo "set_option format.width 10000"
     while IFS= read -r name; do
         case "$name" in
             "" | "#"*) continue ;;
@@ -29,7 +27,14 @@ trap 'rm -f "$tmp"' EXIT
     done < <(cat axioms.txt Tuned/Generated/theorems.txt)
 } >"$tmp"
 
-output=$(lake env lean "$tmp")
+# After a long name Lean breaks the list of axioms; a line that starts with a
+# space goes on from the one before it.
+raw=$(lake env lean "$tmp") || {
+    printf '%s\nLean could not read the theorems\n' "$raw" >&2
+    exit 1
+}
+output=$(printf '%s\n' "$raw" |
+    awk 'NR > 1 && !/^ / { print "" } { printf "%s", $0 } END { print "" }')
 printf '%s\n' "$output"
 
 # `#print axioms` prints either "does not depend on any axioms" or

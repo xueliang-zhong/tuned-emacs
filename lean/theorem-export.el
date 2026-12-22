@@ -1430,7 +1430,6 @@ example : Tuned.Generated.%s.Statement :=
                (with-temp-file file
                  (insert (format "import Tuned.Generated.%s
 import %s
-set_option format.width 10000
 example : Tuned.Generated.%s.Statement := Tuned.Theorems.%s
 #print axioms Tuned.Theorems.%s\n" generated module name name name)))
                (pcase-let ((`(,status . ,output)
@@ -1439,11 +1438,11 @@ example : Tuned.Generated.%s.Statement := Tuned.Theorems.%s
                  (and (eq status 0)
                       (or (string-search "does not depend on any axioms"
                                          output)
-                          (and (string-match "depends on axioms: \\[\\(.*\\)\\]"
+                          (and (string-match "depends on axioms: \\[\\([^]]*\\)\\]"
                                              output)
                                (null (seq-difference
                                       (split-string (match-string 1 output)
-                                                    ", " t)
+                                                    "[, \n]+" t)
                                       tuned-theorem-export--axioms))))))))
       (delete-file file))))
 
