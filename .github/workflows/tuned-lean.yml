@@ -109,6 +109,15 @@ jobs:
             -l tests/tuned-pure-model-tests.el \
             -f ert-run-tests-batch-and-exit
 
+      # `deftheorem' proves claims about a model of Emacs Lisp: every primitive
+      # of the model must return or signal what Emacs does.
+      - name: Conformance of the Emacs Lisp model
+        run: |
+          emacs -Q --batch --eval '(setq load-prefer-newer t)' \
+            -L lisp -L tests \
+            -l tests/tuned-theorem-lean-tests.el \
+            -f ert-run-tests-batch-and-exit
+
       # Break the Lisp in the places of lean/mutation_check.py; the
       # check must turn red each time.  The scripts copy only *.el, so this
       # also proves the source-only rule.

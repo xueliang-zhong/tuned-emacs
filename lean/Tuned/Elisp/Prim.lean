@@ -1,0 +1,310 @@
+import Tuned.Elisp.Val
+
+/-
+# The primitives
+
+Each definition follows what `emacs` does when the function is called, the
+signal and its data included.  Nothing here is proved: that these definitions
+match Emacs is what `tests/tuned-theorem-lean-tests.el` checks, on random and on
+wrong-typed arguments.
+
+The data of a signal is easy to get wrong.  A dotted list makes `length`,
+`append` and `reverse` signal with its tail, but `nthcdr`, `member` and
+`assoc` with the whole list.
+
+The functions that take any number of arguments have a definition `...N` on a
+list, and one on two arguments, the usual case, which is easier to reason
+about.
+-/
+
+namespace Tuned.Elisp.Prim
+
+/-! ## Tests -/
+
+def null (x : Val) : Res Val := pure (ofBool (decide (x = .nil)))
+
+def not (x : Val) : Res Val := null x
+
+def consp : Val → Res Val
+  | .cons _ _ => pure .t
+  | _ => pure .nil
+
+def atom : Val → Res Val
+  | .cons _ _ => pure .nil
+  | _ => pure .t
+
+def listp : Val → Res Val
+  | .cons _ _ => pure .t
+  | x => null x
+
+def integerp : Val → Res Val
+  | .int _ => pure .t
+  | _ => pure .nil
+
+def stringp : Val → Res Val
+  | .str _ => pure .t
+  | _ => pure .nil
+
+def symbolp : Val → Res Val
+  | .sym _ => pure .t
+  | _ => pure .nil
+
+def equal (x y : Val) : Res Val := pure (ofBool (decide (x = y)))
+
+/-- `eq`, only for a call with a literal symbol on one side: identity is
+equality for symbols, and nothing here knows it for other values. -/
+def eq (x y : Val) : Res Val := equal x y
+
+/-! ## Lists -/
+
+def cons (x y : Val) : Res Val := pure (.cons x y)
+
+def list (xs : List Val) : Res Val := pure (ofList xs)
+
+def car : Val → Res Val
+  | .cons x _ => pure x
+  | .nil => pure .nil
+  | v => wrong "listp" v
+
+def cdr : Val → Res Val
+  | .cons _ y => pure y
+  | .nil => pure .nil
+  | v => wrong "listp" v
+
+/-- Go `n` conses down `v`, a tail of `whole`. -/
+def nthcdrFrom (whole : Val) : Nat → Val → Res Val
+  | 0, v => pure v
+  | n + 1, .cons _ y => nthcdrFrom whole n y
+  | _ + 1, .nil => pure .nil
+  | _ + 1, _ => wrong "listp" whole
+
+def nthcdr (n v : Val) : Res Val :=
+  match n with
+  | .int i => nthcdrFrom v i.toNat v
+  | n => wrong "integerp" n
+
+/-- As the function is called.  Byte code signals with the tail instead of the
+whole list when `n` runs past the end of a dotted one. -/
+def nth (n v : Val) : Res Val := do car (← nthcdr n v)
+
+/-- The elements of a list; a dotted one signals with its tail. -/
+def elements : Val → Res (List Val)
+  | .cons x y => do pure (x :: (← elements y))
+  | .nil => pure []
+  | v => wrong "listp" v
+
+/-- The characters of a string, as Lisp sees them. -/
+def characters (s : String) : List Val :=
+  s.toList.map fun c => .int c.toNat
+
+/-- The elements of a sequence. -/
+def sequence : Val → Res (List Val)
+  | .str s => pure (characters s)
+  | .int i => wrong "sequencep" (.int i)
+  | .sym s => if s = "nil" then pure [] else wrong "sequencep" (.sym s)
+  | v => elements v
+
+def length (v : Val) : Res Val := do pure (.int (← sequence v).length)
+
+/-- Put `xs` before `tail`. -/
+def prepend (xs : List Val) (tail : Val) : Val := xs.foldr .cons tail
+
+def append (x y : Val) : Res Val := do pure (prepend (← sequence x) y)
+
+/-- The arguments before the last are sequences; the last is taken as it is. -/
+def appendN : List Val → Res Val
+  | [] => pure .nil
+  | [x] => pure x
+  | x :: xs => do
+      let items ← sequence x
+      let tail ← appendN xs
+      pure (prepend items tail)
+
+def reverse : Val → Res Val
+  | .str s => pure (.str (String.ofList s.toList.reverse))
+  | v => do pure (ofList (← sequence v).reverse)
+
+/-- Look for `x` in `v`, a tail of `whole`. -/
+def memberFrom (whole x : Val) : Val → Res Val
+  | .cons y ys => if x = y then pure (.cons y ys) else memberFrom whole x ys
+  | .nil => pure .nil
+  | _ => wrong "listp" whole
+
+def member (x v : Val) : Res Val := memberFrom v x v
+
+/-- Look for the pair of `k` in `v`, a tail of `whole`.  What is not a pair is
+skipped. -/
+def assocFrom (whole k : Val) : Val → Res Val
+  | .cons (.cons k' x) ys =>
+      if k = k' then pure (.cons k' x) else assocFrom whole k ys
+  | .cons _ ys => assocFrom whole k ys
+  | .nil => pure .nil
+  | _ => wrong "listp" whole
+
+def assoc (k v : Val) : Res Val := assocFrom v k v
+
+/-! ## Numbers -/
+
+/-- The integer `v`, for a function that takes any number. -/
+def toInt : Val → Res Int
+  | .int i => pure i
+  | v => wrong "number-or-marker-p" v
+
+/-- The quotient, truncated; a zero divisor signals. -/
+def quotient (a b : Int) : Res Int :=
+  if b = 0 then throw .arith else pure (a.tdiv b)
+
+/-- Fold `f` over the arguments from the left.  Each is looked at when its turn
+comes, so `(/ 1 0 'a)` divides by zero and never sees `a`. -/
+def fold (f : Int → Int → Res Int) (a : Int) : List Val → Res Val
+  | [] => pure (.int a)
+  | x :: xs => do
+      let b ← toInt x
+      let c ← f a b
+      fold f c xs
+
+def add (x y : Val) : Res Val := do
+  let a ← toInt x
+  let b ← toInt y
+  pure (.int (a + b))
+
+def sub (x y : Val) : Res Val := do
+  let a ← toInt x
+  let b ← toInt y
+  pure (.int (a - b))
+
+def mul (x y : Val) : Res Val := do
+  let a ← toInt x
+  let b ← toInt y
+  pure (.int (a * b))
+
+def div (x y : Val) : Res Val := do
+  let a ← toInt x
+  let b ← toInt y
+  let c ← quotient a b
+  pure (.int c)
+
+def min (x y : Val) : Res Val := do
+  let a ← toInt x
+  let b ← toInt y
+  pure (.int (Min.min a b))
+
+def max (x y : Val) : Res Val := do
+  let a ← toInt x
+  let b ← toInt y
+  pure (.int (Max.max a b))
+
+def addN (xs : List Val) : Res Val := fold (fun a b => pure (a + b)) 0 xs
+
+def mulN (xs : List Val) : Res Val := fold (fun a b => pure (a * b)) 1 xs
+
+def subN : List Val → Res Val
+  | [] => pure (.int 0)
+  | [x] => do pure (.int (-(← toInt x)))
+  | x :: xs => do fold (fun a b => pure (a - b)) (← toInt x) xs
+
+/-- `(/)` has no meaning; the exporter refuses it. -/
+def divN : List Val → Res Val
+  | [] => throw .arith
+  | [x] => do
+      let a ← toInt x
+      let c ← quotient 1 a
+      pure (.int c)
+  | x :: xs => do fold quotient (← toInt x) xs
+
+/-- `(min)` has no meaning; the exporter refuses it. -/
+def minN : List Val → Res Val
+  | [] => throw .arith
+  | x :: xs => do fold (fun a b => pure (Min.min a b)) (← toInt x) xs
+
+/-- `(max)` has no meaning; the exporter refuses it. -/
+def maxN : List Val → Res Val
+  | [] => throw .arith
+  | x :: xs => do fold (fun a b => pure (Max.max a b)) (← toInt x) xs
+
+/-- The result has the sign of the divisor. -/
+def mod (x y : Val) : Res Val := do
+  let a ← toInt x
+  let b ← toInt y
+  if b = 0 then throw .arith else pure (.int (a.fmod b))
+
+/-- The integer `v`, for a function that takes only integers. -/
+def toInteger : Val → Res Int
+  | .int i => pure i
+  | v => wrong "integer-or-marker-p" v
+
+/-- `%`: the result has the sign of the dividend. -/
+def rem (x y : Val) : Res Val := do
+  let a ← toInteger x
+  let b ← toInteger y
+  if b = 0 then throw .arith else pure (.int (a.tmod b))
+
+/-- `1+`. -/
+def succ (x : Val) : Res Val := do pure (.int ((← toInt x) + 1))
+
+/-- `1-`. -/
+def pred (x : Val) : Res Val := do pure (.int ((← toInt x) - 1))
+
+/-- Compare two numbers. -/
+def compare (p : Int → Int → Bool) (x y : Val) : Res Val := do
+  let a ← toInt x
+  let b ← toInt y
+  pure (ofBool (p a b))
+
+def lt : Val → Val → Res Val := compare fun a b => decide (a < b)
+def le : Val → Val → Res Val := compare fun a b => decide (a ≤ b)
+def gt : Val → Val → Res Val := compare fun a b => decide (a > b)
+def ge : Val → Val → Res Val := compare fun a b => decide (a ≥ b)
+def numEq : Val → Val → Res Val := compare fun a b => decide (a = b)
+
+/-- Compare each argument with the next, up to the first pair that is not in
+order.  One argument is in order whatever it is: `(< 'a)` is `t`. -/
+def chain (p : Val → Val → Res Val) : List Val → Res Val
+  | x :: y :: rest => do
+      if truthy (← p x y) then chain p (y :: rest) else pure .nil
+  | _ => pure .t
+
+def ltN : List Val → Res Val := chain lt
+def leN : List Val → Res Val := chain le
+def gtN : List Val → Res Val := chain gt
+def geN : List Val → Res Val := chain ge
+def numEqN : List Val → Res Val := chain numEq
+
+/-! ## The table
+
+What the exporter calls each Lisp function, runnable by name.  The conformance
+test asks for its names, so a primitive that is not tested is noticed. -/
+
+/-- A primitive of one argument. -/
+def fn1 (f : Val → Res Val) : List Val → Option (Res Val)
+  | [x] => some (f x)
+  | _ => none
+
+/-- A primitive of two arguments. -/
+def fn2 (f : Val → Val → Res Val) : List Val → Option (Res Val)
+  | [x, y] => some (f x y)
+  | _ => none
+
+/-- A primitive of `least` or more arguments: `f` for two, `g` otherwise. -/
+def fnN (least : Nat) (f : Val → Val → Res Val) (g : List Val → Res Val) :
+    List Val → Option (Res Val)
+  | [x, y] => some (f x y)
+  | xs => if xs.length < least then none else some (g xs)
+
+def table : List (String × (List Val → Option (Res Val))) := [
+  ("null", fn1 null), ("not", fn1 not), ("consp", fn1 consp),
+  ("atom", fn1 atom), ("listp", fn1 listp), ("integerp", fn1 integerp),
+  ("stringp", fn1 stringp), ("symbolp", fn1 symbolp), ("equal", fn2 equal),
+  ("cons", fn2 cons), ("list", fun xs => some (list xs)),
+  ("car", fn1 car), ("cdr", fn1 cdr), ("nth", fn2 nth),
+  ("nthcdr", fn2 nthcdr), ("length", fn1 length),
+  ("append", fnN 0 append appendN), ("reverse", fn1 reverse),
+  ("member", fn2 member), ("assoc", fn2 assoc),
+  ("+", fnN 0 add addN), ("-", fnN 0 sub subN), ("*", fnN 0 mul mulN),
+  ("/", fnN 1 div divN), ("mod", fn2 mod), ("%", fn2 rem),
+  ("1+", fn1 succ), ("1-", fn1 pred),
+  ("<", fnN 1 lt ltN), ("<=", fnN 1 le leN), (">", fnN 1 gt gtN),
+  (">=", fnN 1 ge geN), ("=", fnN 1 numEq numEqN),
+  ("min", fnN 1 min minN), ("max", fnN 1 max maxN)]
+
+end Tuned.Elisp.Prim

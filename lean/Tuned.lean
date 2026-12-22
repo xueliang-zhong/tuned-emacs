@@ -74,3 +74,4 @@ import Tuned.FunctionKeys
 import Tuned.GitStatusExtras
 import Tuned.GitPullTarget
 import Tuned.InputMethod
+import Tuned.Elisp.Prim
