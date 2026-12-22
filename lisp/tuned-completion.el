@@ -491,6 +491,17 @@ HEIGHT is the configured menu height and COUNT the number of candidates."
          (first (max 0 (min (- index (/ rows 2)) (- count rows)))))
     (cons first rows)))
 
+(deftheorem tuned-completion-window-shows-index
+    ((index nat) (height nat) (count nat))
+  "The menu shows the selected candidate and stays inside the list."
+  :given (and (< 0 height) (< index count))
+  :by auto
+  (let ((w (tuned-completion--window index height count)))
+    (and (<= 0 (car w))
+         (<= (car w) index)
+         (< index (+ (car w) (cdr w)))
+         (<= (+ (car w) (cdr w)) count))))
+
 ;; ============================================================
 ;; Overlay menu, drawn over the text
 ;; ============================================================

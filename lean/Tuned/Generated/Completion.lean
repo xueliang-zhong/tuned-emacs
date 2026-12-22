@@ -31,4 +31,55 @@ open Tuned.Elisp
     Holds («tuned-completion-wrap-index-in-range».given (Val.int «index») (Val.int «delta») (Val.int «count»)) →
     Holds («tuned-completion-wrap-index-in-range».claim (Val.int «index») (Val.int «delta») (Val.int «count»))
 
+@[elisp] def «tuned-completion--window»
+    («index» «height» «count» : Val) : Res Val :=
+  do
+    let «rows» ← Prim.min «height» «count»
+    let «first» ← (do
+         Prim.max
+             (Val.int 0)
+             (← (do
+                   Prim.min
+                       (← (do Prim.sub «index» (← Prim.div «rows» (Val.int 2))))
+                       (← Prim.sub «count» «rows»))))
+    Prim.cons «first» «rows»
+
+/-! `tuned-completion-window-shows-index` -/
+
+@[elisp] def «tuned-completion-window-shows-index».given
+    («index» «height» «count» : Val) : Res Val :=
+  do
+    if truthy (← Prim.lt (Val.int 0) «height») then
+      Prim.lt «index» «count»
+    else
+      pure Val.nil
+
+@[elisp] def «tuned-completion-window-shows-index».claim
+    («index» «height» «count» : Val) : Res Val :=
+  do
+    let «w» ← «tuned-completion--window» «index» «height» «count»
+    if truthy (← (do Prim.le (Val.int 0) (← Prim.car «w»))) then
+      (do
+         if truthy (← (do Prim.le (← Prim.car «w») «index»)) then
+           (do
+              if truthy (← (do
+                              Prim.lt «index» (← (do Prim.add (← Prim.car «w») (← Prim.cdr «w»))))) then
+                (do
+                   Prim.le (← (do Prim.add (← Prim.car «w») (← Prim.cdr «w»))) «count»)
+              else
+                pure Val.nil)
+         else
+           pure Val.nil)
+    else
+      pure Val.nil
+
+@[elisp] def «tuned-completion-window-shows-index».Statement : Prop :=
+  ∀ («index» : Nat) («height» : Nat) («count» : Nat),
+    Holds («tuned-completion-window-shows-index».given (Val.int ↑«index») (Val.int ↑«height») (Val.int ↑«count»)) →
+    Holds («tuned-completion-window-shows-index».claim (Val.int ↑«index») (Val.int ↑«height») (Val.int ↑«count»))
+
+theorem _root_.Tuned.Theorems.«tuned-completion-window-shows-index» :
+    «tuned-completion-window-shows-index».Statement := by
+  elisp_auto
+
 end Tuned.Generated

@@ -359,6 +359,12 @@ MUTATIONS = [
              "(% (+ index delta) count)",
              "theorem/tuned-completion-wrap-index-in-range",
              THEOREM),
+    Mutation("the menu scrolls past the selected candidate",
+             "tuned-completion.el",
+             "(- index (/ rows 2))",
+             "(- index rows)",
+             "theorem/tuned-completion-window-shows-index",
+             THEOREM),
 ]
 
 

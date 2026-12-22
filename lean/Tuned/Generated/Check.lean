@@ -6,3 +6,6 @@ import Tuned.Theorems.Completion
 
 example : Tuned.Generated.«tuned-completion-wrap-index-in-range».Statement :=
   Tuned.Theorems.«tuned-completion-wrap-index-in-range»
+
+example : Tuned.Generated.«tuned-completion-window-shows-index».Statement :=
+  Tuned.Theorems.«tuned-completion-window-shows-index»
