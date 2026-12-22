@@ -2,6 +2,7 @@
 import Tuned.Elisp.Prim
 import Tuned.Generated.Completion
 import Tuned.Generated.LeanLens
+import Tuned.Generated.MarkdownMath
 
 /-! The generated definitions by name, for the test that runs them and the
 Lisp on the same arguments. -/
@@ -46,6 +47,12 @@ def table : List (String × (List Val → Option (Res Val))) := [
     | _ => none),
   ("tuned-lean-lens-mark-is-in-the-line.claim", fun
     | [x1, x2, x3, x4, x5, x6] => some («tuned-lean-lens-mark-is-in-the-line».claim x1 x2 x3 x4 x5 x6)
+    | _ => none),
+  ("tuned-markdown-math--merge-max", fun
+    | [x1, x2] => some («tuned-markdown-math--merge-max» x1 x2)
+    | _ => none),
+  ("tuned-markdown-math-merge-max-fits-both.claim", fun
+    | [x1, x2, x3] => some («tuned-markdown-math-merge-max-fits-both».claim x1 x2 x3)
     | _ => none)]
 
 end Tuned.Generated

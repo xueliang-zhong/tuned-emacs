@@ -377,6 +377,12 @@ MUTATIONS = [
              "(max from (max 0 (- stop indent)))",
              "theorem/tuned-lean-lens-mark-is-in-the-line",
              THEOREM),
+    Mutation("a shorter row of a table cuts the longer one",
+             "tuned-markdown-math.el",
+             "((null b) a)",
+             "((null b) nil)",
+             "theorem/tuned-markdown-math-merge-max-fits-both",
+             THEOREM),
 ]
 
 

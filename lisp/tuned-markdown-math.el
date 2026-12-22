@@ -16,6 +16,7 @@
 
 ;;; Code:
 
+(eval-when-compile (require 'tuned-theorem))
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
@@ -889,6 +890,15 @@ ASCENT is that of the image; the colour and family are the formula's."
         ((null b) a)
         (t (cons (max (car a) (car b))
                  (tuned-markdown-math--merge-max (cdr a) (cdr b))))))
+
+(deftheorem tuned-markdown-math-merge-max-fits-both
+    ((a (list nat)) (b (list nat)) (column nat))
+  "Every cell of both rows fits in its merged column, and no column is added."
+  :by (lean "Tuned.Theorems.MarkdownMath")
+  (let ((merged (tuned-markdown-math--merge-max a b)))
+    (and (= (length merged) (max (length a) (length b)))
+         (<= (or (nth column a) 0) (or (nth column merged) 0))
+         (<= (or (nth column b) 0) (or (nth column merged) 0)))))
 
 (defun tuned-markdown-math--column-widths (rows)
   "Return the width of each column of ROWS of widths: its widest cell."
