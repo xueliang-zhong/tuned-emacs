@@ -51,8 +51,8 @@ def symbolp : Val → Res Val
 
 def equal (x y : Val) : Res Val := pure (ofBool (decide (x = y)))
 
-/-- `eq`, only for a call with a literal symbol on one side: identity is
-equality for symbols, and nothing here knows it for other values. -/
+/-- `eq`, only for a call with a literal symbol or a small integer on one side:
+identity is equality for them, and nothing here knows it for other values. -/
 def eq (x y : Val) : Res Val := equal x y
 
 /-! ## Lists -/
@@ -70,6 +70,22 @@ def cdr : Val → Res Val
   | .cons _ y => pure y
   | .nil => pure .nil
   | v => wrong "listp" v
+
+/-- `cadr`. -/
+def cadr (x : Val) : Res Val := do car (← cdr x)
+
+/-- `cddr`. -/
+def cddr (x : Val) : Res Val := do cdr (← cdr x)
+
+/-- `car-safe`. -/
+def carSafe : Val → Res Val
+  | .cons x _ => pure x
+  | _ => pure .nil
+
+/-- `cdr-safe`. -/
+def cdrSafe : Val → Res Val
+  | .cons _ y => pure y
+  | _ => pure .nil
 
 /-- Go `n` conses down `v`, a tail of `whole`. -/
 def nthcdrFrom (whole : Val) : Nat → Val → Res Val
@@ -270,6 +286,127 @@ def gtN : List Val → Res Val := chain gt
 def geN : List Val → Res Val := chain ge
 def numEqN : List Val → Res Val := chain numEq
 
+/-! ## Strings -/
+
+/-- Whether `i` fits in a fixnum.  A few functions want one. -/
+def isFixnum (i : Int) : Bool := decide (-2 ^ 61 ≤ i ∧ i < 2 ^ 61)
+
+/-- The character `v`.  Emacs has more of them than Unicode. -/
+def toChar : Val → Res Char
+  | .int i =>
+      if i < 0 ∨ 0x3FFFFF < i then wrong "characterp" (.int i)
+      else if i.toNat.isValidChar then pure (Char.ofNat i.toNat)
+      else throw .outside
+  | v => wrong "characterp" v
+
+/-- The characters in a list of them. -/
+def toChars : List Val → Res (List Char)
+  | [] => pure []
+  | x :: xs => do
+      let c ← toChar x
+      let cs ← toChars xs
+      pure (c :: cs)
+
+/-- One argument of `concat`.  A dotted list is noticed before what is in it. -/
+def toText : Val → Res String
+  | .str s => pure s
+  | .int i => wrong "sequencep" (.int i)
+  | .sym s => if s = "nil" then pure "" else wrong "sequencep" (.sym s)
+  | v => do pure (String.ofList (← toChars (← elements v)))
+
+/-- The arguments of `concat` put together. -/
+def texts : List Val → Res String
+  | [] => pure ""
+  | x :: xs => do
+      let s ← toText x
+      let rest ← texts xs
+      pure (s ++ rest)
+
+def concat (xs : List Val) : Res Val := do pure (.str (← texts xs))
+
+/-- A bound of `substring` in a string of `size` characters: from the end when
+it is negative, and `other` when it is `nil`. -/
+def bound (size other : Int) : Val → Res Int
+  | .int i =>
+      if isFixnum i then pure (if i < 0 then i + size else i)
+      else wrong "integerp" (.int i)
+  | .nil => pure other
+  | v => wrong "integerp" v
+
+def substring (v start stop : Val) : Res Val :=
+  match v with
+  | .str s => do
+      let size : Int := s.toList.length
+      let i ← bound size 0 start
+      let j ← bound size size stop
+      if 0 ≤ i ∧ i ≤ j ∧ j ≤ size then
+        pure (.str (String.ofList ((s.toList.take j.toNat).drop i.toNat)))
+      else throw (.outOfRange (ofList [v, start, stop]))
+  | v => wrong "arrayp" v
+
+/-- `aref`; strings are the only arrays here. -/
+def aref (v index : Val) : Res Val :=
+  match index with
+  | .int i =>
+      if isFixnum i then
+        match v with
+        | .str s =>
+            if 0 ≤ i ∧ i < s.toList.length then
+              pure (.int (s.toList[i.toNat]?.getD ' ').toNat)
+            else throw (.outOfRange (ofList [v, index]))
+        | v => wrong "arrayp" v
+      else wrong "fixnump" index
+  | v => wrong "fixnump" v
+
+/-- The string `v`. -/
+def toStr : Val → Res String
+  | .str s => pure s
+  | v => wrong "stringp" v
+
+/-- `string-prefix-p`.  It compares the lengths first, and those of lists as
+well, so a list that is too long is no error. -/
+def stringPrefix (x v : Val) : Res Val := do
+  let n ← sequence x
+  let m ← sequence v
+  if m.length < n.length then pure .nil else
+    let a ← toStr x
+    let b ← toStr v
+    pure (ofBool (a.toList.isPrefixOf b.toList))
+
+/-- `string-suffix-p`; it measures its second argument first. -/
+def stringSuffix (x v : Val) : Res Val := do
+  let m ← sequence v
+  let n ← sequence x
+  if m.length < n.length then pure .nil else
+    let a ← toStr x
+    let b ← toStr v
+    pure (ofBool (a.toList.isSuffixOf b.toList))
+
+/-- A string, or the name of a symbol. -/
+def toName : Val → Res String
+  | .str s => pure s
+  | .sym s => pure s
+  | v => wrong "stringp" v
+
+/-- `string=`. -/
+def stringEq (x y : Val) : Res Val := do
+  let a ← toName x
+  let b ← toName y
+  pure (ofBool (decide (a = b)))
+
+/-- `string-empty-p`. -/
+def stringEmpty (x : Val) : Res Val := stringEq x (.str "")
+
+/-- `make-string`. -/
+def makeString (n c : Val) : Res Val :=
+  match n with
+  | .int i =>
+      if 0 ≤ i ∧ isFixnum i then do
+        let c ← toChar c
+        pure (.str (String.ofList (List.replicate i.toNat c)))
+      else wrong "wholenump" n
+  | n => wrong "wholenump" n
+
 /-! ## The table
 
 What the exporter calls each Lisp function, runnable by name.  The conformance
@@ -291,6 +428,13 @@ def fnN (least : Nat) (f : Val → Val → Res Val) (g : List Val → Res Val) :
   | [x, y] => some (f x y)
   | xs => if xs.length < least then none else some (g xs)
 
+/-- `substring`, whose bounds may be left out. -/
+def substringN : List Val → Option (Res Val)
+  | [v] => some (substring v .nil .nil)
+  | [v, i] => some (substring v i .nil)
+  | [v, i, j] => some (substring v i j)
+  | _ => none
+
 def table : List (String × (List Val → Option (Res Val))) := [
   ("null", fn1 null), ("not", fn1 not), ("consp", fn1 consp),
   ("atom", fn1 atom), ("listp", fn1 listp), ("integerp", fn1 integerp),
@@ -305,6 +449,12 @@ def table : List (String × (List Val → Option (Res Val))) := [
   ("1+", fn1 succ), ("1-", fn1 pred),
   ("<", fnN 1 lt ltN), ("<=", fnN 1 le leN), (">", fnN 1 gt gtN),
   (">=", fnN 1 ge geN), ("=", fnN 1 numEq numEqN),
-  ("min", fnN 1 min minN), ("max", fnN 1 max maxN)]
+  ("min", fnN 1 min minN), ("max", fnN 1 max maxN),
+  ("cadr", fn1 cadr), ("cddr", fn1 cddr), ("car-safe", fn1 carSafe),
+  ("cdr-safe", fn1 cdrSafe), ("concat", fun xs => some (concat xs)),
+  ("substring", substringN), ("aref", fn2 aref),
+  ("string-prefix-p", fn2 stringPrefix), ("string-suffix-p", fn2 stringSuffix),
+  ("string=", fn2 stringEq), ("string-equal", fn2 stringEq),
+  ("string-empty-p", fn1 stringEmpty), ("make-string", fn2 makeString)]
 
 end Tuned.Elisp.Prim

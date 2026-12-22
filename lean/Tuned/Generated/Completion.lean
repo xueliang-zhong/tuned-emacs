@@ -28,7 +28,7 @@ open Tuned.Elisp
 
 @[elisp] def «tuned-completion-wrap-index-in-range».Statement : Prop :=
   ∀ («index» : Int) («delta» : Int) («count» : Int),
-    Holds («tuned-completion-wrap-index-in-range».given (Val.int «index») (Val.int «delta») (Val.int «count»)) →
+    Assumed («tuned-completion-wrap-index-in-range».given (Val.int «index») (Val.int «delta») (Val.int «count»)) →
     Holds («tuned-completion-wrap-index-in-range».claim (Val.int «index») (Val.int «delta») (Val.int «count»))
 
 @[elisp] def «tuned-completion--window»
@@ -75,7 +75,7 @@ open Tuned.Elisp
 
 @[elisp] def «tuned-completion-window-shows-index».Statement : Prop :=
   ∀ («index» : Nat) («height» : Nat) («count» : Nat),
-    Holds («tuned-completion-window-shows-index».given (Val.int ↑«index») (Val.int ↑«height») (Val.int ↑«count»)) →
+    Assumed («tuned-completion-window-shows-index».given (Val.int ↑«index») (Val.int ↑«height») (Val.int ↑«count»)) →
     Holds («tuned-completion-window-shows-index».claim (Val.int ↑«index») (Val.int ↑«height») (Val.int ↑«count»))
 
 theorem _root_.Tuned.Theorems.«tuned-completion-window-shows-index» :
@@ -131,7 +131,7 @@ theorem _root_.Tuned.Theorems.«tuned-completion-window-shows-index» :
 
 @[elisp] def «tuned-completion-side-fits».Statement : Prop :=
   ∀ («wanted» : Nat) («row» : Nat) («below» : Nat),
-    Holds («tuned-completion-side-fits».given (Val.int ↑«wanted») (Val.int ↑«row») (Val.int ↑«below»)) →
+    Assumed («tuned-completion-side-fits».given (Val.int ↑«wanted») (Val.int ↑«row») (Val.int ↑«below»)) →
     Holds («tuned-completion-side-fits».claim (Val.int ↑«wanted») (Val.int ↑«row») (Val.int ↑«below»))
 
 theorem _root_.Tuned.Theorems.«tuned-completion-side-fits» :

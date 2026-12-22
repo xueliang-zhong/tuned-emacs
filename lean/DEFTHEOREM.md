@@ -193,6 +193,8 @@ inductive Val where
 inductive Signal where
   | wrongType (predicate : String) (v : Val)
   | arith
+  | outOfRange (data : Val)
+  | outside  -- not a signal: Emacs has a value here and the model has none
 
 /-- `none`: does not terminate.  `some (.error e)`: signals `e`.
     `some (.ok v)`: returns `v`. -/
@@ -203,6 +205,12 @@ def Holds (r : Res Val) : Prop := ∃ v, r = pure v ∧ truthy v = true
 
 This type carries the whole meaning from section 4: `Holds` is false for a
 signal, for an endless loop and for `nil`.
+
+Emacs has characters that are not in Unicode, such as raw bytes, and `concat`
+can make a string of them. Lean's `String` cannot hold it, so the outcome is
+`outside`. A claim that meets it is not proved. A `:given` that meets it counts
+as true (`Assumed` in `Val.lean`), because in Emacs it may be: the theorem is
+never let off an input that the model does not know.
 
 Why these choices:
 
@@ -302,8 +310,12 @@ Details that are easy to get wrong:
   (`Int.tmod`, `Int.tdiv`). `(mod 1 -5)` is `-4`. A zero divisor signals
   `arith-error`.
 - `(append '(1 . 2) '(3))` signals `wrong-type-argument listp 2`.
-- `eq` is allowed only when one side is a literal symbol, `t` or `nil`.
-  Identity of other values is not in the model.
+- `eq` is allowed only when one side is a literal symbol, `t`, `nil` or a
+  character. Identity of other values is not in the model.
+
+Strings, the first part of version 2: `concat` `substring` `aref` `string=`
+`string-equal` `string-empty-p` `string-prefix-p` `string-suffix-p`
+`make-string`, and `cadr` `cddr` `car-safe` `cdr-safe` for lists.
 
 Version 2 adds strings, then `dolist`, `while` and local `setq` (translated
 to a recursive helper over the changed variables), then `mapcar` and

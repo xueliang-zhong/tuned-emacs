@@ -56,7 +56,7 @@ open Tuned.Elisp
 
 @[elisp] def «tuned-lean-lens-mark-is-in-the-line».Statement : Prop :=
   ∀ («indent» : Nat) («length» : Nat) («line» : Nat) («column» : Nat) («last-line» : Nat) («last-column» : Nat),
-    Holds («tuned-lean-lens-mark-is-in-the-line».given (Val.int ↑«indent») (Val.int ↑«length») (Val.int ↑«line») (Val.int ↑«column») (Val.int ↑«last-line») (Val.int ↑«last-column»)) →
+    Assumed («tuned-lean-lens-mark-is-in-the-line».given (Val.int ↑«indent») (Val.int ↑«length») (Val.int ↑«line») (Val.int ↑«column») (Val.int ↑«last-line») (Val.int ↑«last-column»)) →
     Holds («tuned-lean-lens-mark-is-in-the-line».claim (Val.int ↑«indent») (Val.int ↑«length») (Val.int ↑«line») (Val.int ↑«column») (Val.int ↑«last-line») (Val.int ↑«last-column»))
 
 theorem _root_.Tuned.Theorems.«tuned-lean-lens-mark-is-in-the-line» :

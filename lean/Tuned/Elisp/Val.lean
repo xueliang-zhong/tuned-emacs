@@ -38,6 +38,12 @@ inductive Signal where
   | wrongType (predicate : String) (value : Val)
   /-- `(arith-error)` -/
   | arith
+  /-- `(args-out-of-range DATA...)`, with the data as a list -/
+  | outOfRange (data : Val)
+  /-- Not a signal of Emacs: what it returns here is a string with a character
+  that is not in Unicode, such as a raw byte, and the model has no such
+  string. -/
+  | outside
   deriving DecidableEq, Repr
 
 /-- The outcome of an evaluation.  `none`: it does not terminate.
@@ -62,5 +68,9 @@ def ofList : List Val → Val
 /-- The meaning of a claim: it terminates, signals nothing and is not
 `nil`. -/
 def Holds (r : Res Val) : Prop := ∃ v, r = pure v ∧ truthy v = true
+
+/-- The condition of a claim holds, or may hold: where the model has no value
+for it, Emacs has one, so the claim must not be let off. -/
+def Assumed (r : Res Val) : Prop := Holds r ∨ r = throw .outside
 
 end Tuned.Elisp

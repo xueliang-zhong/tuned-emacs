@@ -32,6 +32,13 @@
     (nthcdr "nthcdr" 2) (length "length" 1) (reverse "reverse" 1)
     (member "member" 2) (assoc "assoc" 2)
     (mod "mod" 2) (% "rem" 2) (1+ "succ" 1) (1- "pred" 1)
+    (cadr "cadr" 1) (cddr "cddr" 1) (car-safe "carSafe" 1)
+    (cdr-safe "cdrSafe" 1)
+    (aref "aref" 2) (substring "substring" (1 . 3))
+    (string-prefix-p "stringPrefix" 2) (string-suffix-p "stringSuffix" 2)
+    (string= "stringEq" 2) (string-equal "stringEq" 2)
+    (string-empty-p "stringEmpty" 1) (make-string "makeString" 2)
+    (concat nil many 0 "concat")
     (list nil many 0 "list")
     (append "append" many 0 "appendN")
     (+ "add" many 0 "addN") (- "sub" many 0 "subN") (* "mul" many 0 "mulN")
@@ -40,9 +47,10 @@
     (>= "ge" many 1 "geN") (= "numEq" many 1 "numEqN")
     (min "min" many 1 "minN") (max "max" many 1 "maxN"))
   "The Lisp functions of the model with their names in `Tuned.Elisp.Prim'.
-An entry is (FUNCTION NAME ARITY), or (FUNCTION NAME many LEAST LIST-NAME)
-for one that takes LEAST or more arguments: NAME is used for two of them and
-LIST-NAME, on a list, otherwise.")
+An entry is (FUNCTION NAME ARITY), where ARITY is a number or (LEAST . MOST),
+the arguments left out being nil.  It is (FUNCTION NAME many LEAST LIST-NAME)
+for one that takes LEAST or more: NAME is used for two of them and LIST-NAME,
+on a list, otherwise.")
 
 ;; ============================================================
 ;; Errors
@@ -396,9 +404,12 @@ Both are terms."
                   (append (seq-mapn #'tuned-theorem-export--bind names terms)
                           (list (tuned-theorem-export--tail inner))))))))
 
-(defun tuned-theorem-export--symbol-literal-p (form)
-  "Return non-nil when FORM is a literal symbol."
+(defun tuned-theorem-export--identity-p (form)
+  "Return non-nil when FORM is a literal that `eq' compares like `equal'.
+That is a symbol, or an integer small enough for every Emacs, so also a
+character."
   (or (memq form '(nil t)) (keywordp form)
+      (and (integerp form) (< (abs form) (ash 1 28)))
       (and (eq (car-safe form) 'quote) (symbolp (cadr form)))))
 
 (defun tuned-theorem-export--primitive (entry form variables)
@@ -409,14 +420,21 @@ Both are terms."
                                     (tuned-theorem-export--expression
                                      argument variables))
                                   (cdr form))))
-    (unless (if (integerp arity) (= count arity) (>= count least))
+    (unless (pcase arity
+              ('many (>= count least))
+              (`(,least . ,most) (<= least count most))
+              (_ (= count arity)))
       (tuned-theorem-export--fail form "wrong number of arguments"))
+    (when (consp arity)
+      (setq arguments (append arguments
+                              (make-list (- (cdr arity) count)
+                                         tuned-theorem-export--nil))))
     (when (and (eq function 'eq)
-               (not (seq-some #'tuned-theorem-export--symbol-literal-p
+               (not (seq-some #'tuned-theorem-export--identity-p
                               (cdr form))))
       (tuned-theorem-export--fail
-       form "`eq' needs a literal symbol on one side; use `equal'"))
-    (if (or (integerp arity) (and name (= count 2)))
+       form "`eq' needs a literal symbol or character on one side; use `equal'"))
+    (if (or (not (eq arity 'many)) (and name (= count 2)))
         (tuned-theorem-export--call (concat "Prim." name) arguments)
       (tuned-theorem-export--call (concat "Prim." list-name) arguments t))))
 
@@ -599,7 +617,7 @@ The value is (TEXT . CALLED)."
                                     (cadr variable)))))
                     variables " ")))
       (unless (eq given t)
-        (format "    Holds (%s.given%s) →\n" name terms))
+        (format "    Assumed (%s.given%s) →\n" name terms))
       (format "    Holds (%s.claim%s)\n" name terms))
      (reverse tuned-theorem-export--called))))
 

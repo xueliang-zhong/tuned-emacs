@@ -54,6 +54,8 @@ def writeRes (r : Res Val) : String :=
   match r.run with
   | none => "endless"
   | some (.error .arith) => "arith-error"
+  | some (.error (.outOfRange data)) => s!"args-out-of-range {write data}"
+  | some (.error .outside) => "outside"
   | some (.error (.wrongType p v)) => s!"wrong-type-argument {p} {write v}"
   | some (.ok v) => s!"ok {write v}"
 

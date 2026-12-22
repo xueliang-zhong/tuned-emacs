@@ -85,6 +85,45 @@ attribute [elisp] pure_bind bind_assoc
     Holds (if c then x else y) ↔ (c → Holds x) ∧ (¬ c → Holds y) := by
   split <;> simp [*]
 
+@[elisp] theorem assumed_pure (v : Val) :
+    Assumed (pure v) ↔ truthy v = true := by
+  constructor
+  · rintro (h | h)
+    · exact (holds_pure v).mp h
+    · cases h
+  · exact fun h => .inl ((holds_pure v).mpr h)
+
+@[elisp] theorem assumed_wrong (p : String) (v : Val) :
+    Assumed (wrong p v) ↔ False := by
+  constructor
+  · rintro (h | h)
+    · exact (holds_wrong p v).mp h
+    · cases h
+  · exact False.elim
+
+@[elisp] theorem assumed_arith : Assumed (throw .arith) ↔ False := by
+  constructor
+  · rintro (h | h)
+    · exact (holds_throw _).mp h
+    · cases h
+  · exact False.elim
+
+@[elisp] theorem assumed_outOfRange (v : Val) :
+    Assumed (throw (.outOfRange v)) ↔ False := by
+  constructor
+  · rintro (h | h)
+    · exact (holds_throw _).mp h
+    · cases h
+  · exact False.elim
+
+@[elisp] theorem assumed_outside : Assumed (throw .outside) ↔ True :=
+  ⟨fun _ => trivial, fun _ => .inr rfl⟩
+
+@[elisp] theorem assumed_ite (c : Prop) [Decidable c] (x y : Res Val) :
+    Assumed (if c then x else y) ↔
+      (c → Assumed x) ∧ (¬ c → Assumed y) := by
+  split <;> simp [*]
+
 /-! ## Primitives -/
 
 namespace Prim
@@ -256,6 +295,64 @@ theorem nthcdrFrom_ofList (whole : Val) (n : Nat) (xs : List Val) :
 @[elisp] theorem nth_ofList (i : Int) (xs : List Val) :
     nth (.int i) (ofList xs) = pure (xs[i.toNat]?.getD .nil) := by
   simp [nth, nthcdr_ofList, car_ofList]
+
+/-! Strings. -/
+
+attribute [elisp] cadr cddr concat texts stringEq stringEmpty
+
+@[elisp] theorem carSafe_cons (x y : Val) : carSafe (.cons x y) = pure x := rfl
+
+@[elisp] theorem cdrSafe_cons (x y : Val) : cdrSafe (.cons x y) = pure y := rfl
+
+@[elisp] theorem carSafe_nil : carSafe .nil = pure .nil := rfl
+
+@[elisp] theorem cdrSafe_nil : cdrSafe .nil = pure .nil := rfl
+
+@[elisp] theorem carSafe_ofList (xs : List Val) :
+    carSafe (ofList xs) = pure (xs.head?.getD .nil) := by
+  cases xs <;> rfl
+
+@[elisp] theorem toText_str (s : String) : toText (.str s) = pure s := rfl
+
+@[elisp] theorem toText_nil : toText .nil = pure "" := rfl
+
+@[elisp] theorem toStr_str (s : String) : toStr (.str s) = pure s := rfl
+
+@[elisp] theorem toName_str (s : String) : toName (.str s) = pure s := rfl
+
+@[elisp] theorem characters_length (s : String) :
+    (characters s).length = s.toList.length := by
+  simp [characters]
+
+/-- On strings `string-prefix-p` is the prefix order; the comparison of the
+lengths that comes first changes nothing. -/
+@[elisp] theorem stringPrefix_str (a b : String) :
+    stringPrefix (.str a) (.str b)
+      = pure (ofBool (a.toList.isPrefixOf b.toList)) := by
+  simp only [stringPrefix, sequence_str, pure_bind, characters_length, toStr]
+  split
+  · rename_i h
+    have : a.toList.isPrefixOf b.toList = false := by
+      rw [Bool.eq_false_iff]
+      intro hp
+      have := (List.isPrefixOf_iff_prefix.mp hp).length_le
+      omega
+    rw [this]; rfl
+  · rfl
+
+@[elisp] theorem stringSuffix_str (a b : String) :
+    stringSuffix (.str a) (.str b)
+      = pure (ofBool (a.toList.isSuffixOf b.toList)) := by
+  simp only [stringSuffix, sequence_str, pure_bind, characters_length, toStr]
+  split
+  · rename_i h
+    have : a.toList.isSuffixOf b.toList = false := by
+      rw [Bool.eq_false_iff]
+      intro hp
+      have := (List.isSuffixOf_iff_suffix.mp hp).length_le
+      omega
+    rw [this]; rfl
+  · rfl
 
 end Prim
 

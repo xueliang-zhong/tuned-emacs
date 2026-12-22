@@ -66,11 +66,27 @@ Skip the test when there is no lake, unless Lean is required."
                  (tuned-theorem-lean--write (cdr value))))
         (t (error "%S is not a value of the model" value))))
 
+(defun tuned-theorem-lean--unicode-p (value)
+  "Return non-nil when the strings in VALUE have only Unicode characters."
+  (cond ((consp value) (and (tuned-theorem-lean--unicode-p (car value))
+                            (tuned-theorem-lean--unicode-p (cdr value))))
+        ((stringp value)
+         ;; In a unibyte string what is not ASCII is a raw byte.
+         (let ((most (if (multibyte-string-p value) #x10ffff 127)))
+           (seq-every-p (lambda (c) (and (<= c most)
+                                         (not (<= #xd800 c #xdfff))))
+                        value)))
+        (t t)))
+
 (defun tuned-theorem-lean--outcome (function arguments)
   "Return what calling FUNCTION with ARGUMENTS does, as the model writes it."
   (condition-case err
-      (concat "ok " (tuned-theorem-lean--write
-                     (apply function (tuned-theorem--copy arguments))))
+      (let ((value (apply function (tuned-theorem--copy arguments))))
+        (if (tuned-theorem-lean--unicode-p value)
+            (concat "ok " (tuned-theorem-lean--write value))
+          "outside"))
+    (args-out-of-range
+     (concat "args-out-of-range " (tuned-theorem-lean--write (cdr err))))
     (arith-error "arith-error")
     (wrong-type-argument
      (format "wrong-type-argument %s %s" (nth 1 err)
@@ -110,16 +126,19 @@ RUN returns the answers of the model for a file with one case per line."
 ;; ============================================================
 (defconst tuned-theorem-lean--arities
   '((1 null not consp atom listp integerp stringp symbolp car cdr length
-       reverse 1+ 1-)
-    (2 equal cons nth nthcdr member assoc mod %)
-    ((0 5) list append + - *)
+       reverse 1+ 1- cadr cddr car-safe cdr-safe string-empty-p)
+    (2 equal cons nth nthcdr member assoc mod % aref string-prefix-p
+       string-suffix-p string= string-equal make-string)
+    ((1 3) substring)
+    ((0 5) list append + - * concat)
     ((1 5) / < <= > >= = min max))
   "The primitives of the model by the arguments they take: N or (LEAST MOST).")
 
 (defun tuned-theorem-lean--argument ()
   "Return an argument for a primitive, of any type and mostly small.
 Small ones make equal elements and equal keys likely."
-  (pcase (tuned-theorem--random 8)
+  (pcase (tuned-theorem--random 9)
+    (8 (tuned-theorem--generate 'string 3))
     (0 (tuned-theorem--generate 'val 12))
     ((or 1 2) (tuned-theorem--generate 'int 3))
     (3 (tuned-theorem--generate 'int 30))
@@ -140,7 +159,8 @@ Small ones make equal elements and equal keys likely."
 
 (defun tuned-theorem-lean--primitive-cases (count)
   "Return COUNT cases for each primitive, wrong-typed arguments included.
-Half of them are numbers only, or a function of numbers would seldom return."
+Half of them are numbers only, or a function of numbers would seldom return,
+and a quarter have a string first."
   (let ((tuned-theorem--state tuned-theorem--seed)
         cases)
     (pcase-dolist (`(,arity . ,names) tuned-theorem-lean--arities)
@@ -156,6 +176,18 @@ Half of them are numbers only, or a function of numbers would seldom return."
                         (tuned-theorem-lean--argument)
                       (tuned-theorem--generate 'int (if (= 1 (mod i 4)) 2 30)))
                     arguments))
+            (when (and arguments (= 0 (mod i 4)))
+              (setcar arguments (tuned-theorem--generate 'string 6))
+              ;; A piece of it, for the functions that compare two strings.
+              (when (and (cdr arguments) (= 0 (mod i 8)))
+                (setcar (cdr arguments)
+                        (substring (car arguments)
+                                   (tuned-theorem--random
+                                    (1+ (length (car arguments))))))
+                (when (= 0 (mod i 16))
+                  (setq arguments (cons (cadr arguments)
+                                        (cons (car arguments)
+                                              (cddr arguments)))))))
             (push `(,(symbol-name name) ,name ,@arguments) cases)))))
     (nreverse cases)))
 
@@ -181,7 +213,25 @@ Half of them are numbers only, or a function of numbers would seldom return."
               (length "é中😀") (reverse "é中") (reverse "")
               (mod 1 -5) (mod -7 5) (mod ,(ash 1 70) -7) (% -7 5) (% 7 -5)
               (/ -7 2) (/ 7 -2) (/ 1 0 a) (/ 0) (/ -1) (/ 5)
-              (< a) (< 2 1 a) (- 5) (-) (* 0 a)))
+              (< a) (< 2 1 a) (- 5) (-) (* 0 a)
+              (concat "a" (98 99) nil "é") (concat (98 . b) 5) (concat (a . b))
+              (concat (b) 5) (concat (-1)) (concat (,(ash 1 70)))
+              (concat (55296)) (concat (4194303)) (concat (4194304))
+              (substring "aé中" -2) (substring "abc" -2 -1)
+              (substring "abc" 2 1) (substring "abc" 4) (substring "abc" -4)
+              (substring "abc" nil 2) (substring "abc" 0 ,(ash 1 70))
+              (substring "abc" 5 a) (substring 5 a) (substring nil 0)
+              (aref "aé中" 2) (aref "abc" 3) (aref "abc" -1) (aref a b)
+              (aref "abc" ,(ash 1 70)) (aref "abc" ,(ash 1 60))
+              (aref "abc" ,(ash 1 61)) (aref "abc" ,(- (ash 1 61)))
+              (string-prefix-p (1 2 3) "a") (string-prefix-p (97) "abc")
+              (string-prefix-p "" nil) (string-prefix-p 5 6)
+              (string-suffix-p 5 6) (string-suffix-p "b中" "ab中")
+              (string-suffix-p (1 . 2) (3 . 4)) (string-suffix-p nil "a")
+              (string= nil "nil") (string= a "a") (string= 5 6)
+              (make-string 2 20013) (make-string 0 a) (make-string -1 b)
+              (make-string 2 55296) (make-string 2 ,(ash 1 70))
+              (make-string ,(ash 1 70) 97)))
     (tuned-theorem-lean--primitive-cases 300))
    (lambda (file) (tuned-theorem-lean--lake "exe" "elisp-check" "primitives"
                                             file))))
@@ -309,6 +359,15 @@ function gets anything.  The files must be loaded."
         (when x) (when x 1 y) (unless x) (unless x 1 y)
         (if x y) (if x y 1 2) (not x)))
 (defun cdr-safe-of (x) (and (consp x) (cdr x)))
+(defun tuned-sample-text (x y n)
+  (list (cadr (list x y)) (cddr (list x y n)) (car-safe x) (cdr-safe y)
+        (eq n ?\\\\) (eq ?a (car-safe x))
+        (if (stringp x)
+            (list (substring x 0) (concat x \"é\\n\" (list ?b) nil)
+                  (string= x \"a\") (string-empty-p x)
+                  (if (< 0 (length x)) (aref x 0) (make-string 3 ?中))
+                  (string-prefix-p \"a\" x) (string-suffix-p x \"ba\"))
+          (substring \"hello\" n (car-safe x)))))
 (defun tuned-sample-order (x y)
   \"Which signal comes first tells the order.\"
   (progn (car x) (+ (progn (cdr y) 1) (car x) (length y))))
@@ -339,7 +398,7 @@ function gets anything.  The files must be loaded."
         (tuned-sample-in-turn x y) (tuned-sample-cond x y)
         (tuned-sample-logic x y) (tuned-sample-lazy x y)
         (tuned-sample-order x y) (tuned-sample-calls n)
-        (tuned-sample-long x y)))
+        (tuned-sample-long x y) (tuned-sample-text x y n)))
 (deftheorem tuned-sample-sorts ((i int) (n nat) (b bool) (s string)
                                 (xs (list int)) (ys (list (list val))) (v val))
   :given (or b (< i n) (null xs))
@@ -401,7 +460,7 @@ def main (args : List String) : IO Unit := do
          ("a dynamic binding" (let ((case-fold-search nil)) x))
          ("a dynamic binding" (let ((dyn 1)) x) (defvar dyn nil))
          ("needs a literal symbol" (eq x x))
-         ("needs a literal symbol" (eq x 5))
+         ("needs a literal symbol" (eq x (1+ x)))
          ("wrong number of arguments" (car x x))
          ("wrong number of arguments" (/))
          ("wrong number of arguments" (g) (defun g (x) x))
