@@ -32,6 +32,7 @@
 
 ;;; Code:
 
+(eval-when-compile (require 'tuned-theorem))
 (require 'seq)
 (require 'subr-x)
 (require 'tuned-spinner)
@@ -160,6 +161,12 @@ mode block does not change on the way.")
 A detached head gives its short hash; anything shorter gives nil."
   (cond ((string-prefix-p "ref: refs/heads/" head) (substring head 16))
         ((>= (length head) 7) (substring head 0 7))))
+
+(deftheorem tuned-modeline-parse-head-names-the-branch ((branch string))
+  "The mode line names the branch that HEAD is on, whatever its name."
+  :by (lean "Tuned.Theorems.Modeline")
+  (equal (tuned-modeline--parse-head (concat "ref: refs/heads/" branch))
+         branch))
 
 (defun tuned-modeline--read-branch (dir)
   "The branch checked out in DIR, a short hash when detached, or nil.

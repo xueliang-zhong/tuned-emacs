@@ -383,6 +383,12 @@ MUTATIONS = [
              "((null b) nil)",
              "theorem/tuned-markdown-math-merge-max-fits-both",
              THEOREM),
+    Mutation("the mode line cuts the first letter off the branch",
+             "tuned-modeline.el",
+             "(substring head 16)",
+             "(substring head 17)",
+             "theorem/tuned-modeline-parse-head-names-the-branch",
+             THEOREM),
 ]
 
 

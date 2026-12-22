@@ -3,6 +3,7 @@ import Tuned.Elisp.Prim
 import Tuned.Generated.Completion
 import Tuned.Generated.LeanLens
 import Tuned.Generated.MarkdownMath
+import Tuned.Generated.Modeline
 
 /-! The generated definitions by name, for the test that runs them and the
 Lisp on the same arguments. -/
@@ -53,6 +54,12 @@ def table : List (String × (List Val → Option (Res Val))) := [
     | _ => none),
   ("tuned-markdown-math-merge-max-fits-both.claim", fun
     | [x1, x2, x3] => some («tuned-markdown-math-merge-max-fits-both».claim x1 x2 x3)
+    | _ => none),
+  ("tuned-modeline--parse-head", fun
+    | [x1] => some («tuned-modeline--parse-head» x1)
+    | _ => none),
+  ("tuned-modeline-parse-head-names-the-branch.claim", fun
+    | [x1] => some («tuned-modeline-parse-head-names-the-branch».claim x1)
     | _ => none)]
 
 end Tuned.Generated

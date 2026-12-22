@@ -2,8 +2,10 @@
 import Tuned.Generated.Completion
 import Tuned.Generated.LeanLens
 import Tuned.Generated.MarkdownMath
+import Tuned.Generated.Modeline
 import Tuned.Theorems.Completion
 import Tuned.Theorems.MarkdownMath
+import Tuned.Theorems.Modeline
 
 /-! Every theorem of lisp/ that names a proof has one, of its own statement. -/
 
@@ -21,3 +23,6 @@ example : Tuned.Generated.«tuned-lean-lens-mark-is-in-the-line».Statement :=
 
 example : Tuned.Generated.«tuned-markdown-math-merge-max-fits-both».Statement :=
   Tuned.Theorems.«tuned-markdown-math-merge-max-fits-both»
+
+example : Tuned.Generated.«tuned-modeline-parse-head-names-the-branch».Statement :=
+  Tuned.Theorems.«tuned-modeline-parse-head-names-the-branch»
