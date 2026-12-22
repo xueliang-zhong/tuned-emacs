@@ -27,6 +27,7 @@
 
 ;;; Code:
 
+(eval-when-compile (require 'tuned-theorem))
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
@@ -383,6 +384,16 @@ on below is marked to the end.  Modelled by `Tuned.LeanLens.mark'."
          (width (max 0 (- length indent)))
          (from (min (max 0 (- (nth 1 tactic) indent)) width)))
     (cons from (max from (min (max 0 (- stop indent)) width)))))
+
+(deftheorem tuned-lean-lens-mark-is-in-the-line
+    ((indent nat) (length nat) (line nat) (column nat)
+     (last-line nat) (last-column nat))
+  "What is marked is a part of the line that is shown."
+  :given (<= indent length)
+  :by auto
+  (let ((mark (tuned-lean-lens--mark
+               indent length (list line column last-line last-column))))
+    (<= 0 (car mark) (cdr mark) (- length indent))))
 
 (defun tuned-lean-lens--suggestion (tactic suggestions)
   "Return the suggestion of Lean that begins where TACTIC does, or nil.

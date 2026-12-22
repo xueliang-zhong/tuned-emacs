@@ -371,6 +371,12 @@ MUTATIONS = [
              "(max 1 wanted)",
              "theorem/tuned-completion-side-fits",
              THEOREM),
+    Mutation("a tactic is marked past the end of its line",
+             "tuned-lean-lens.el",
+             "(max from (min (max 0 (- stop indent)) width))",
+             "(max from (max 0 (- stop indent)))",
+             "theorem/tuned-lean-lens-mark-is-in-the-line",
+             THEOREM),
 ]
 
 
