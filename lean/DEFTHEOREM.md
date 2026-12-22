@@ -1,7 +1,8 @@
 # `deftheorem`: one Lisp file, tested by Emacs and proved by Lean
 
 Design document for the agents who will build it.
-Status: design, with a working prototype of the core mechanism (section 11).
+Status: M1 to M5 are built. Section 11 says what they showed; M6 waits for a
+decision.
 Written 2026-12-22 against `tuned-emacs` commit `6aea164`.
 
 ## 1. The idea
@@ -140,7 +141,8 @@ this is ever published to MELPA, rename the macro to `tuned-deftheorem` there.
 | `lean/Tuned/Elisp/Lemmas.lean` | Lemmas about them, and `elisp_auto`                |
 | `lean/Tuned/Generated/*.lean`  | Generated and committed. Never edited.             |
 | `lean/Tuned/Theorems/*.lean`   | Proofs by hand                                     |
-| `tests/tuned-theorem-tests.el` | Tests of the macro and exporter; runs all theorems |
+| `tests/tuned-theorem-tests.el` | Tests of the macro; runs all theorems              |
+| `tests/tuned-theorem-lean-tests.el` | The model and the exporter against Emacs     |
 
 ## 6. The Emacs side
 
@@ -450,6 +452,33 @@ theorem «tuned-completion-wrap-index-in-range» :
 Half of it only turns the Lisp `:given` into `0 < count`. That step belongs in
 one lemma per comparison in `Lemmas.lean`, and is the first job of
 `elisp_auto`.
+
+### After M5
+
+Run on Lean 4.36.0 and GNU Emacs 31.1, on macOS. Five theorems are proved:
+
+| Function | What a user would notice | Proof |
+|---|---|---|
+| `tuned-completion--wrap-index` | Moving always selects a candidate | 4 lines |
+| `tuned-completion--window` | The selected candidate is visible | `auto` |
+| `tuned-completion--side` | The menu fits on its side | `auto` |
+| `tuned-lean-lens--mark` | The mark stays in the line | `auto` |
+| `tuned-markdown-math--merge-max` | A merged column fits both rows | 60 lines |
+
+- **Effort.** Straight-line functions over integers cost nothing beyond the
+  claim: `elisp_auto` closes them. A product or a divisor that is a variable
+  needs a lemma or two by hand. Recursion needs a real proof, most of it about
+  what the function computes, which later theorems can use again.
+- **Bugs found.** None in the five functions. The conformance test found one
+  thing about Emacs: byte code and the function `nth` signal with different
+  data on a dotted list. No claim of the subset can tell them apart.
+- **Reading.** The claims are in the words of the code, and there is no model
+  to keep in step. A hand-written model still says more where the point is a
+  sequence of events.
+- **Subset.** The exporter takes the bodies of 85 of 1,535 functions as they
+  are, not counting whether the functions they call fit too.
+
+Not tried yet: loops, string functions, Emacs 30.1, Linux and Windows.
 
 ## 12. Prior art
 
