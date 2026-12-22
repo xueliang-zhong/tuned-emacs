@@ -917,6 +917,15 @@ ASCENT is that of the image; the colour and family are the formula's."
             i (1+ i)))
     (nreverse starts)))
 
+(deftheorem tuned-markdown-math-starts-leave-room
+    ((widths (list nat)) (i nat))
+  "Each column has a start, and the next one starts after it ends."
+  :given (< (1+ i) (length widths))
+  :by (lean "Tuned.Theorems.MarkdownMath")
+  (let ((starts (tuned-markdown-math--starts widths)))
+    (and (= (length starts) (length widths))
+         (< (+ (nth i starts) (nth i widths)) (nth (1+ i) starts)))))
+
 (defun tuned-markdown-math--cell-x (j start width w)
   "Return where a cell W wide starts in column J at START, WIDTH wide.
 Even columns are right-aligned, odd ones left-aligned."

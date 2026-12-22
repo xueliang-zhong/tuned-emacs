@@ -395,6 +395,12 @@ MUTATIONS = [
              "(seq-filter (lambda (buffer) (or buffer busy)) requested)",
              "theorem/tuned-lean-spinning-among-is-busy-and-asked",
              THEOREM),
+    Mutation("a column starts inside the one before it",
+             "tuned-markdown-math.el",
+             "(setq at (+ at width (tuned-markdown-math--gap i))",
+             "(setq at (+ at (tuned-markdown-math--gap i))",
+             "theorem/tuned-markdown-math-starts-leave-room",
+             THEOREM),
 ]
 
 

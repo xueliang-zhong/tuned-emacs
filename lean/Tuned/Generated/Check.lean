@@ -29,5 +29,8 @@ example : Tuned.Generated.«tuned-lean-spinning-among-is-busy-and-asked».Statem
 example : Tuned.Generated.«tuned-markdown-math-merge-max-fits-both».Statement :=
   Tuned.Theorems.«tuned-markdown-math-merge-max-fits-both»
 
+example : Tuned.Generated.«tuned-markdown-math-starts-leave-room».Statement :=
+  Tuned.Theorems.«tuned-markdown-math-starts-leave-room»
+
 example : Tuned.Generated.«tuned-modeline-parse-head-names-the-branch».Statement :=
   Tuned.Theorems.«tuned-modeline-parse-head-names-the-branch»

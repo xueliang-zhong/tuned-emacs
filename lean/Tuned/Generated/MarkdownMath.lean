@@ -59,4 +59,59 @@ partial_fixpoint
   ∀ («a» : List Nat) («b» : List Nat) («column» : Nat),
     Holds («tuned-markdown-math-merge-max-fits-both».claim (ofList («a».map fun (x : Nat) => (Val.int ↑x))) (ofList («b».map fun (x : Nat) => (Val.int ↑x))) (Val.int ↑«column»))
 
+@[elisp] def «tuned-markdown-math--gap»
+    («i» : Val) : Res Val :=
+  do
+    if truthy (← (do Prim.numEq (← Prim.rem «i» (Val.int 2)) (Val.int 0))) then
+      pure (Val.int 10)
+    else
+      pure (Val.int 30)
+
+def «tuned-markdown-math--starts».loop1 :
+    Val → Val → Val → Val → Res (Val × Val × Val × Val)
+  | .cons «width» «tail'», «at», «i», «starts» =>
+      do
+        let (_, «starts») ← (do
+             let «starts» ← Prim.cons «at» «starts»
+             let «value'» := «starts»
+             pure («value'», «starts»))
+        let «at» ← (do Prim.addN [«at», «width», (← «tuned-markdown-math--gap» «i»)])
+        let «i» ← Prim.succ «i»
+        «tuned-markdown-math--starts».loop1 «tail'» «at» «i» «starts»
+  | .nil, «at», «i», «starts» => pure (Val.nil, «at», «i», «starts»)
+  | «tail'», _, _, _ => wrong "listp" «tail'»
+
+@[elisp] def «tuned-markdown-math--starts»
+    («widths» : Val) : Res Val :=
+  do
+    let «at» := (Val.int 0)
+    let «i» := (Val.int 0)
+    let «starts» := Val.nil
+    let «list'» := «widths»
+    let (_, «at», «i», «starts») ← «tuned-markdown-math--starts».loop1 «list'» «at» «i» «starts»
+    Prim.reverse «starts»
+
+/-! `tuned-markdown-math-starts-leave-room` -/
+
+@[elisp] def «tuned-markdown-math-starts-leave-room».given
+    («widths» «i» : Val) : Res Val :=
+  do Prim.lt (← Prim.succ «i») (← Prim.length «widths»)
+
+@[elisp] def «tuned-markdown-math-starts-leave-room».claim
+    («widths» «i» : Val) : Res Val :=
+  do
+    let «starts» ← «tuned-markdown-math--starts» «widths»
+    if truthy (← (do Prim.numEq (← Prim.length «starts») (← Prim.length «widths»))) then
+      (do
+         Prim.lt
+             (← (do Prim.add (← Prim.nth «i» «starts») (← Prim.nth «i» «widths»)))
+             (← (do Prim.nth (← Prim.succ «i») «starts»)))
+    else
+      pure Val.nil
+
+@[elisp] def «tuned-markdown-math-starts-leave-room».Statement : Prop :=
+  ∀ («widths» : List Nat) («i» : Nat),
+    Assumed («tuned-markdown-math-starts-leave-room».given (ofList («widths».map fun (x : Nat) => (Val.int ↑x))) (Val.int ↑«i»)) →
+    Holds («tuned-markdown-math-starts-leave-room».claim (ofList («widths».map fun (x : Nat) => (Val.int ↑x))) (Val.int ↑«i»))
+
 end Tuned.Generated

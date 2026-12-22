@@ -62,6 +62,18 @@ def table : List (String × (List Val → Option (Res Val))) := [
   ("tuned-markdown-math-merge-max-fits-both.claim", fun
     | [x1, x2, x3] => some («tuned-markdown-math-merge-max-fits-both».claim x1 x2 x3)
     | _ => none),
+  ("tuned-markdown-math--gap", fun
+    | [x1] => some («tuned-markdown-math--gap» x1)
+    | _ => none),
+  ("tuned-markdown-math--starts", fun
+    | [x1] => some («tuned-markdown-math--starts» x1)
+    | _ => none),
+  ("tuned-markdown-math-starts-leave-room.given", fun
+    | [x1, x2] => some («tuned-markdown-math-starts-leave-room».given x1 x2)
+    | _ => none),
+  ("tuned-markdown-math-starts-leave-room.claim", fun
+    | [x1, x2] => some («tuned-markdown-math-starts-leave-room».claim x1 x2)
+    | _ => none),
   ("tuned-modeline--parse-head", fun
     | [x1] => some («tuned-modeline--parse-head» x1)
     | _ => none),
