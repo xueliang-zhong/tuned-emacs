@@ -1,8 +1,7 @@
 # `deftheorem`: one Lisp file, tested by Emacs and proved by Lean
 
 Design document for the agents who will build it.
-Status: M1 to M5 are built. Section 11 says what they showed; M6 waits for a
-decision.
+Status: M1 to M6 are built. Section 11 says what they showed.
 Written 2026-12-22 against `tuned-emacs` commit `6aea164`.
 
 ## 1. The idea
@@ -516,7 +515,26 @@ Run on Lean 4.36.0 and GNU Emacs 31.1, on macOS. Five theorems are proved:
 - **Subset.** The exporter takes the bodies of 85 of 1,535 functions as they
   are, not counting whether the functions they call fit too.
 
-Not tried yet: loops, string functions, Emacs 30.1, Linux and Windows.
+### After M6
+
+Four more theorems, one for each thing the subset gained:
+
+| Function | What a user would notice | New here | Proof |
+|---|---|---|---|
+| `tuned-modeline--parse-head` | The branch is named | strings | 8 lines |
+| `tuned-lean--spinning-among` | Who shows the loader | `seq-filter` | 25 lines |
+| `tuned-markdown-math--starts` | Columns do not overlap | `dolist` | 85 lines |
+| `tuned-markdown-math--find` | The search ends, on a match | `while` | 105 lines |
+
+- **Effort.** A loop costs a real proof. Its shape is always the same: say
+  what the loop has done after the rest of its input, by induction, and read
+  the claim off that. For a `while`, the induction is on what gets smaller.
+- **Bugs found.** None in the four functions.
+- **Subset.** The exporter takes the bodies of 120 of 1,535 functions, and 63
+  of them together with all they call. What stops the most others now is
+  `format`, `memq` and `plist-get`; the last two would be small additions.
+
+Not tried yet: Emacs 30.1, Linux and Windows.
 
 ## 12. Prior art
 
