@@ -167,17 +167,52 @@ KIND names the handler list in the error message."
           (goto-char (point-max))
           (insert chunk)))))
   (dolist (fn (process-get proc 'tuned-async-on-output))
-    (tuned-async--call-handler proc 'on-output fn chunk)))
+    (tuned-async--call-handler proc 'on-output fn chunk))
+  (unless (process-live-p proc)
+    (tuned-async--count-leftover proc (length chunk))))
+
+(defvar tuned-async--draining nil
+  "The process whose pipe `tuned-async--drain' is reading, or nil.")
+
+(defun tuned-async--count-leftover (proc count)
+  "Note that COUNT more characters came from PROC after it exited.
+A child of PROC may hold the pipe and write to it without end, and Emacs, in C,
+reads from a dead process until the pipe is empty.  Its filter is the only Lisp
+that runs meanwhile, so the end has to come from here.  What PROC wrote itself
+was in the pipe when it exited.  After as much as a pipe holds, 1 MiB or
+`read-process-output-max', all of that has been read: read no more."
+  (let ((read (+ count (or (process-get proc 'tuned-async-leftover) 0))))
+    (process-put proc 'tuned-async-leftover read)
+    (when (>= read (max 1048576 read-process-output-max))
+      ;; This ends the loop of Emacs when it handles the exit...
+      (set-process-filter proc t)
+      ;; ...and this the one of `accept-process-output'.
+      (when (eq proc tuned-async--draining)
+        (throw 'tuned-async--drained nil)))))
+
+(defun tuned-async--drain (proc)
+  "Read what PROC, which has exited, left in its pipe.
+See `tuned-async--count-leftover' for where that ends."
+  (let ((tuned-async--draining proc)
+        (rounds 1000))
+    (catch 'tuned-async--drained
+      ;; The integer JUST-THIS-ONE means: do not run timers either, so another
+      ;; task's reaper cannot start an end flow inside this one.
+      (while (and (> rounds 0)
+                  (not (eq (process-filter proc) t))
+                  (accept-process-output proc 0 nil 1))
+        (setq rounds (1- rounds))))))
 
 (defun tuned-async--finish-one (proc)
   "Run PROC's end flow once.  The caller has checked that it has not run."
   (process-put proc 'tuned-async-finished t)
   (tuned-async--stop-timeout-timer proc)
-  ;; The process has exited, but data may still be in the pipe.  The
-  ;; integer JUST-THIS-ONE means: do not run timers either, so another
-  ;; task's reaper cannot start an end flow inside this one.
+  ;; The process has exited, but data may still be in the pipe.
   (when (tuned-async-buffer proc)
-    (while (accept-process-output proc 0 nil 1)))
+    (tuned-async--drain proc))
+  ;; What a child writes from here on is not PROC's: read no more, so that no
+  ;; output handler runs after the on-exit handlers.
+  (set-process-filter proc t)
   (let ((status (process-get proc 'tuned-async-status)))
     (unless (memq status '(cancelled timeout))
       (process-put proc 'tuned-async-status 'done)))
@@ -261,8 +296,7 @@ run by the outer one in a loop, so the Lisp stack stays constant."
        ((process-get proc 'tuned-async-finished) nil)
        ((process-live-p proc) nil)
        (t
-        (while (and (not (process-get proc 'tuned-async-finished))
-                    (accept-process-output proc 0 nil 1)))
+        (tuned-async--drain proc)
         (tuned-async--finish proc)))
     (error
      (message "tuned-async: reaper of %s failed: %s"

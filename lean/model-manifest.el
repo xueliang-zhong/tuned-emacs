@@ -371,7 +371,7 @@
 	("tuned-async-slot" "tuned-async-abort" "tuned-async-live-p"
 	 "tuned-async--finish-one")
 	:fingerprint
-	"e6ea551505769bcc9cd35cec22ee1cba141a9e96fa614ff4c69ccff287e52963")
+	"70cd26a64e22756ccf0f204ceab9a289b77fe7c1ad40cc149f7f3efdc0f230a4")
  (:lisp "tuned-modeline--name" :lean
 	"Tuned.Composition.Width.Design.loaderEnd" :theorem
 	"Tuned.Composition.Width.Design.loader_seen" :spec
