@@ -94,6 +94,7 @@ jobs:
             tests/tuned-lean-lens-tests.el \
             tests/tuned-lean-doc-tests.el \
             tests/tuned-elisp-doc-tests.el \
+            tests/tuned-theorem-tests.el \
             tests/tuned-markdown-math-tests.el \
             tests/tuned-worker-tests.el \
             tests/tuned-latency-kit-tests.el \
