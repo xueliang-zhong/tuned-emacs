@@ -1,0 +1,5 @@
+# What is covered.  Written by `cover.sh record'; `cover.sh check' fails
+# when a function here is no longer covered as well.
+given tuned-completion--window intent_shows_the_selected_candidate
+proved tuned-git-core--label
+given tuned-markdown-math--find
