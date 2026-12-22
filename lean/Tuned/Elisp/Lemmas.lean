@@ -354,6 +354,58 @@ lengths that comes first changes nothing. -/
     rw [this]; rfl
   · rfl
 
+theorem isPlace_of_le (size : Nat) (i : Int) (h : i.natAbs ≤ size) :
+    isPlace size i = true := by
+  simp [isPlace, h]
+
+/-- A piece of a string between two places in order. -/
+theorem substring_str (s : String) (i j : Int) (h0 : 0 ≤ i) (h1 : i ≤ j)
+    (h2 : j ≤ s.toList.length) :
+    substring (.str s) (.int i) (.int j)
+      = pure (.str (String.ofList ((s.toList.take j.toNat).drop i.toNat))) := by
+  have hi := isPlace_of_le s.toList.length i (by omega)
+  have hj := isPlace_of_le s.toList.length j (by omega)
+  have ni : ¬ i < 0 := by omega
+  have nj : ¬ j < 0 := by omega
+  simp only [substring, bound, hi, hj, ni, nj, ite_true, ite_false, pure_bind]
+  rw [ite_eq_left ⟨h0, h1, h2⟩]
+
+/-- The rest of a string from a place in it. -/
+theorem substring_str_nil (s : String) (i : Int) (h0 : 0 ≤ i)
+    (h1 : i ≤ s.toList.length) :
+    substring (.str s) (.int i) .nil
+      = pure (.str (String.ofList (s.toList.drop i.toNat))) := by
+  have hi := isPlace_of_le s.toList.length i (by omega)
+  have ni : ¬ i < 0 := by omega
+  simp only [substring, bound, hi, ni, ite_true, ite_false, pure_bind]
+  rw [ite_eq_left ⟨h0, h1, Int.le_refl _⟩]
+  simp
+
+/-- A character of a string. -/
+theorem aref_str (s : String) (i : Int) (h0 : 0 ≤ i)
+    (h1 : i < s.toList.length) :
+    aref (.str s) (.int i)
+      = pure (.int (s.toList[i.toNat]?.getD ' ').toNat) := by
+  have hi := isPlace_of_le s.toList.length i (by omega)
+  simp only [aref, hi, ite_true]
+  rw [ite_eq_left ⟨h0, h1⟩]
+
+/-- `member` finds an element of a proper list, and says so by not being
+`nil`. -/
+theorem member_ofList (x : Val) (xs : List Val) :
+    ∃ v, member x (ofList xs) = pure v ∧ truthy v = decide (x ∈ xs) := by
+  suffices h : ∀ whole, ∃ v, memberFrom whole x (ofList xs) = pure v ∧
+      truthy v = decide (x ∈ xs) from h _
+  intro whole
+  induction xs with
+  | nil => exact ⟨.nil, rfl, by simp [truthy]⟩
+  | cons y ys ih =>
+      by_cases h : x = y
+      · exact ⟨.cons y (ofList ys), by simp [ofList, memberFrom, h],
+          by simp [truthy_cons, h]⟩
+      · obtain ⟨v, hv, ht⟩ := ih
+        exact ⟨v, by simp [ofList, memberFrom, h, hv], by simp [ht, h]⟩
+
 /-! Functions that take a function.  When the function returns `g x` for each
 element `x`, these are the functions of Lean's library on `g`. -/
 

@@ -291,6 +291,13 @@ def numEqN : List Val → Res Val := chain numEq
 /-- Whether `i` fits in a fixnum.  A few functions want one. -/
 def isFixnum (i : Int) : Bool := decide (-2 ^ 61 ≤ i ∧ i < 2 ^ 61)
 
+/-- Whether `i` is accepted as a place in a string of `size` characters, inside
+it or not.  A place inside is a fixnum in Emacs, where no string is longer than
+that.  A string of Lean may be, and is let through here, so that no theorem
+needs a condition about strings that do not exist. -/
+def isPlace (size : Nat) (i : Int) : Bool :=
+  isFixnum i || decide (i.natAbs ≤ size)
+
 /-- The character `v`.  Emacs has more of them than Unicode. -/
 def toChar : Val → Res Char
   | .int i =>
@@ -326,9 +333,9 @@ def concat (xs : List Val) : Res Val := do pure (.str (← texts xs))
 
 /-- A bound of `substring` in a string of `size` characters: from the end when
 it is negative, and `other` when it is `nil`. -/
-def bound (size other : Int) : Val → Res Int
+def bound (size : Nat) (other : Int) : Val → Res Int
   | .int i =>
-      if isFixnum i then pure (if i < 0 then i + size else i)
+      if isPlace size i then pure (if i < 0 then i + size else i)
       else wrong "integerp" (.int i)
   | .nil => pure other
   | v => wrong "integerp" v
@@ -336,7 +343,7 @@ def bound (size other : Int) : Val → Res Int
 def substring (v start stop : Val) : Res Val :=
   match v with
   | .str s => do
-      let size : Int := s.toList.length
+      let size := s.toList.length
       let i ← bound size 0 start
       let j ← bound size size stop
       if 0 ≤ i ∧ i ≤ j ∧ j ≤ size then
@@ -348,7 +355,7 @@ def substring (v start stop : Val) : Res Val :=
 def aref (v index : Val) : Res Val :=
   match index with
   | .int i =>
-      if isFixnum i then
+      if isPlace (match v with | .str s => s.toList.length | _ => 0) i then
         match v with
         | .str s =>
             if 0 ≤ i ∧ i < s.toList.length then
