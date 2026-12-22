@@ -27,13 +27,6 @@ open Lean Meta Elab Command
 /-- The axioms of Lean's own logic. -/
 def standard : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
-/-- `∀ x₁ ... xₙ, p x₁ ... xₙ`, or `∃` with `ex`, for `p : Val → ... → Prop`. -/
-def closing (ex : Bool) (p : Expr) : MetaM Expr := do
-  forallTelescope (← inferType p) fun xs _ => do
-    let body := (mkAppN p xs).headBeta
-    if ex then xs.foldrM (fun x b => do mkAppM ``Exists #[← mkLambdaFVars #[x] b]) body
-    else mkForallFVars xs body
-
 /-- Whether `name` is a theorem that shows `type`. -/
 def shows (name : Name) (type : Expr) : MetaM Bool := do
   match (← getEnv).find? name with
@@ -60,9 +53,9 @@ def line (f : Name) : MetaM String := do
     return missing "the contract has the wrong type"
   unless ← shows (f ++ `covered) statement do
     return missing "covered does not show the statement"
-  unless ← shows (f ++ `example) (← closing true pre) do
+  unless ← shows (f ++ `example) (mkApp (mkConst (f ++ `Example)) pre) do
     return missing "example does not show that some arguments satisfy pre"
-  let total ← shows (f ++ `total) (← closing false pre)
+  let total ← shows (f ++ `total) (mkApp (mkConst (f ++ `Total)) pre)
   let intents := env.constants.fold (init := []) fun found name info =>
     match info, name with
     | .thmInfo _, .str parent s =>

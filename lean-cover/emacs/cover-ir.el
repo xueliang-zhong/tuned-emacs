@@ -38,6 +38,10 @@ one would appear as a function that does not exist, see the rule `callee'.")
 
 (defvar cover-functions nil "Every function of the Lisp, in order.")
 (defvar cover-files nil "The plists the worker wrote, without the functions.")
+(defvar cover-variables nil
+  "Hash table from a variable that a file of lisp/ gives a value to the files.")
+(defvar cover-requires nil
+  "Alist from a file of lisp/ to those it requires when it is loaded.")
 (defvar cover-index nil "Hash table from the name of a function to its plist.")
 
 ;; ============================================================
@@ -158,8 +162,39 @@ Each file gets an Emacs of its own, so the order cannot matter."
           (when (gethash (plist-get function :name) cover-index)
             (error "Two functions are called %s" (plist-get function :name)))
           (puthash (plist-get function :name) function cover-index))))
+    (cover--read-variables)
     (setq cover-functions (nreverse cover-functions)
           cover-files (nreverse cover-files))))
+
+(defun cover--read-variables ()
+  "Set `cover-variables' and `cover-requires' from the source."
+  (setq cover-variables (make-hash-table :test #'eq) cover-requires nil)
+  (dolist (source (cover-sources))
+    (let ((file (file-name-nondirectory source)) (needs nil) form)
+      (with-temp-buffer
+        (insert-file-contents source)
+        (while (setq form (condition-case nil (read (current-buffer))
+                            (end-of-file nil)))
+          (pcase form
+            (`(,(or 'defvar 'defconst 'defcustom 'defvar-local) ,name ,_ . ,_)
+             (push file (gethash name cover-variables)))
+            (`(define-minor-mode ,name . ,_)
+             (push file (gethash name cover-variables)))
+            (`(require ',feature . ,_)
+             (push (format "%s.el" feature) needs)))))
+      (push (cons file needs) cover-requires))))
+
+(defun cover-variable-loaded-p (name file)
+  "Return non-nil when the variable NAME has a value once FILE is loaded."
+  (or (boundp name)
+      (let ((queue (list file)) seen found)
+        (while (and queue (not found))
+          (let ((next (pop queue)))
+            (unless (member next seen)
+              (push next seen)
+              (setq found (member next (gethash name cover-variables))
+                    queue (append (cdr (assoc next cover-requires)) queue)))))
+        found)))
 
 (defun cover-function (name)
   "Return the function NAME, a symbol, or signal an error."
@@ -300,7 +335,11 @@ A parameter that is never assigned keeps its name; the others are vN."
           (cl-pushnew (cover-sets insn) assigned))))
     (lambda (slot)
       (or (and (integerp slot) (not (memq slot assigned))
-               (nth slot parameters))
+               ;; `cover-lean--with-captures' puts what a closure captured into
+               ;; slots from 1000 on.
+               (if (>= slot 1000) (nth (- slot 1000) parameters)
+                 (nth (+ slot (or (plist-get function :captured) 0))
+                      parameters)))
           (intern (format "v%s" slot))))))
 
 (provide 'cover-ir)

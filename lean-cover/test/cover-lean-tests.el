@@ -130,6 +130,9 @@ Return how many answers were `outside'."
            do (if (equal answer "outside") (cl-incf outside)
                 (let ((real (cover-tests--outcome (cadr case) (cddr case))))
                   (unless (or (equal answer real)
+                              ;; A function has a name in the model only.
+                              (and (string-match-p " x[0-9.]+ " answer)
+                                   (string-prefix-p "ok " real))
                               (and (not same-signal)
                                    (not (string-prefix-p "ok " answer))
                                    (not (string-prefix-p "ok " real))
@@ -200,9 +203,10 @@ turn on modes that write to `user-emacs-directory'."
 (ert-deftest cover-generated-functions-agree-with-the-lisp ()
   "Every function of lisp/ that can be written as Lean does the same there."
   (cover-ledger)
-  (let* ((names (seq-remove #'cover-lean-obstacle
+  (let* ((names (seq-filter #'cover-lean-pure-p
                             (mapcar (lambda (f) (plist-get f :name))
-                                    cover-functions)))
+                                    (seq-filter (lambda (f) (plist-get f :line))
+                                                cover-functions))))
          (cover-tests--state 1) cases)
     (should (> (length names) 40))
     (cover-tests--with-project
@@ -210,10 +214,12 @@ turn on modes that write to `user-emacs-directory'."
       (let ((modules (cover-lean-closure names)))
         (dolist (module modules)
           (cover--write (expand-file-name
-                         (format "Cover/Generated/%s.lean" (car module)) directory)
-                        (cdr module)))
+                         (format "Cover/Generated/%s.lean"
+                                 (cover-lean-file-name (car module)))
+                         directory)
+                        (plist-get (cdr module) :text)))
         (cover--write (expand-file-name "Cover/Generated/Table.lean" directory)
-                      (cover--table (mapcar #'car modules))))
+                      (cover--table (cover--testable modules))))
       (dolist (file (seq-uniq (mapcar (lambda (name)
                                         (plist-get (cover-function name) :file))
                                       names)))
@@ -231,8 +237,270 @@ turn on modes that write to `user-emacs-directory'."
       (cover-tests--compare directory "generated" cases nil))))
 
 ;; ============================================================
+;; State
+;; ============================================================
+(defconst cover-tests--stateful "
+(defvar s-a 1)
+(defvar s-b 2)
+(defvar-local s-c 3)
+(defun s-set (b x y) (setq s-a x s-c y) (list s-a s-b s-c))
+(defun s-visit (b x y)
+  (when (buffer-live-p b) (with-current-buffer b (setq s-a x s-c y) (list s-a s-c))))
+(defun s-jump (b x y) (set-buffer b) (setq s-c x) (list (current-buffer) s-c))
+(defun s-let (b x y)
+  (let ((s-a x) (s-c y)) (setq s-b (list s-a s-c)) (setq s-a 7 s-c 8)) (list s-a s-b s-c))
+(defun s-let-elsewhere (b x y)
+  (list (let ((s-a x) (s-c y)) (set-buffer b) (setq s-a 5 s-c 6) (list s-a s-c)) s-a s-c))
+(defun s-nested (b x y)
+  (let ((s-a x)) (save-current-buffer (let ((s-a y)) (set-buffer b) (setq s-b s-a))
+    (setq s-c s-a)) (list s-a s-b s-c (current-buffer))))
+(defun s-excursion (b x y)
+  (save-excursion (set-buffer b) (setq s-c x)) (list s-c (current-buffer)))
+(defun s-same (b x y) (list (eq b (current-buffer)) (buffer-live-p b) (eq x 'a)))
+(defun s-loop (b x y)
+  (let ((n 0)) (while (< n 3) (setq s-a (cons n s-a) n (1+ n))) s-a))
+(defun s-bound (b x y) (list (boundp 's-a) (boundp 's-nowhere)))
+(defun s-void (b x y) (if (buffer-live-p b) s-nowhere (setq s-a s-nowhere)))
+(defun s-catch (b x y) (condition-case e (car x) (error (list 'caught e))))
+(defun s-catch-range (b x y) (condition-case e (aref \"abc\" x) (error e)))
+(defun s-catch-arith (b x y) (condition-case e (/ x 0) (error e)))
+(defun s-catch-void (b x y) (condition-case e s-nowhere (error e)))
+(defun s-catch-other (b x y) (condition-case nil (car x) (arith-error 'no)))
+(defun s-catch-dead (b x y)
+  (condition-case e (with-current-buffer b (setq s-c x) (car y))
+    (error (list e s-c (current-buffer)))))
+(defun s-catch-let (b x y)
+  (let ((s-a 5))
+    (condition-case nil
+        (let ((s-a 6) (s-c x)) (set-buffer b) (setq s-b (list s-a s-c)) (car x))
+      (error (list s-a s-b s-c (current-buffer))))))
+(defun s-catch-inner (b x y)
+  (condition-case e
+      (condition-case nil (progn (setq s-a y) (car x)) (void-variable 'inner))
+    (wrong-type-argument (list 'outer s-a (cdr e)))))
+(defun s-again (b x y)
+  (condition-case e
+      (condition-case i (car x) (error (setq s-b 'seen) (signal (car i) (cdr i))))
+    (wrong-type-argument (list s-b e))))
+(defun s-signal (b x y)
+  (condition-case e (signal 'args-out-of-range (list x y)) (error e)))
+(defun s-escape (b x y) (setq s-a x) (signal 'arith-error nil))
+(defun s-user-error (b x y) (condition-case e (user-error \"No\") (error (car e))))
+(defun s-throw (b x y)
+  (catch 'out
+    (condition-case nil
+        (let ((s-a 9)) (when (eq x 'a) (throw 'out (list s-a y))) (car x))
+      (error (list 'error s-a)))))
+(defun s-throw-past (b x y)
+  (catch 'out (catch 'in (when (eq x 'a) (throw 'out y)) (setq s-a 'in)) (list s-a)))
+(defun s-catch-loop (b x y)
+  (let ((n 0))
+    (while (< n 3) (condition-case nil (progn (setq s-b n) (car x)) (error (setq s-a n)))
+      (setq n (1+ n)))
+    (list n s-a s-b)))
+" "Functions that use every part of the state model and nothing unknown.
+Each takes a buffer and two values.")
+
+(defconst cover-tests--state-names
+  '(s-set s-visit s-jump s-let s-let-elsewhere s-nested s-excursion s-same
+    s-loop s-bound s-void s-catch s-catch-range
+    s-catch-arith s-catch-void s-catch-other s-catch-dead s-catch-let
+    s-catch-inner s-again s-signal s-escape s-user-error s-throw s-throw-past
+    s-catch-loop))
+
+(defun cover-tests--state-runner (names)
+  "Return a Lean program that runs NAMES in a world the tests set up too."
+  (concat
+   "import Cover.Semantics.Codec\n"
+   (mapconcat (lambda (n) (cover-lean-import "Generated" n)) names "")
+   "open Cover\n
+def E : Emacs := ⟨fun _ _ w => (.ok .nil, w), fun w => w.other, fun _ _ => false⟩
+
+/-- Buffer 0 is current, 1 is alive with a local s-a, 2 was killed. -/
+def start : World where
+  vars n := match n with
+    | \"s-a\" => some (.int 1) | \"s-b\" => some (.int 2) | \"s-c\" => some (.int 3)
+    | _ => none
+  locals b n := if b = 1 ∧ n = \"s-a\" then some (.int 10) else none
+  auto n := n = \"s-c\"
+  live := [0, 1]
+  next := 3
+  current := 0
+  undo := []
+  other := 0
+
+/-- What can be seen of a world: the variables in the live buffers. -/
+def seen (w : World) : String :=
+  let all := [0, 1].flatMap fun b => [\"s-a\", \"s-b\", \"s-c\"].map fun n =>
+    match { w with current := b }.value n with
+    | some v => Codec.write v
+    | none => \"void\"
+  s!\"{w.current} {w.undo.length} {\"; \".intercalate all}\"
+
+def functions : List (String × (Emacs → Val → Val → Val → Act Val)) := ["
+   (mapconcat (lambda (n) (format "(\"%s\", Lisp.%s)" n (cover-lean-name n))) names ", ")
+   "]
+
+def main (args : List String) : IO Unit := do
+  for line in (← IO.FS.lines args.head!) do
+    match line.splitOn \" \" with
+    | name :: words =>
+        match functions.lookup name, Codec.readAll words.length words with
+        | some f, some [b, x, y] =>
+            match f E b x y start with
+            | none => IO.println \"endless\"
+            | some (r, w) =>
+                IO.println s!\"{Codec.writeRes (match r with | .ok v => pure v | .error e => throw e)} | {seen w}\"
+        | _, _ => IO.println \"unreadable\"
+    | _ => IO.println \"unreadable\"
+"))
+
+(defun cover-tests--state-real (name b x y)
+  "Return what NAME does with the buffer number B, X and Y in this Emacs.
+The buffers and variables are set up as in `cover-tests--state-runner'."
+  (let* ((buffers (list (generate-new-buffer "s0") (generate-new-buffer "s1")
+                        (generate-new-buffer "s2")))
+         (cover-tests--objects nil)
+         (buffer (nth b buffers))
+         ;; Buffers are written by their number here.
+         (write (lambda (value)
+                  (cl-labels ((w (v)
+                                (cond ((bufferp v)
+                                       (format "b%d" (seq-position buffers v)))
+                                      ((consp v)
+                                       (format "c %s %s" (w (car v)) (w (cdr v))))
+                                      (t (cover-tests--write v)))))
+                    (w value)))))
+    (unwind-protect
+        (progn
+          (set-default 's-a 1) (set-default 's-b 2) (set-default 's-c 3)
+          (with-current-buffer (nth 1 buffers) (setq-local s-a 10))
+          (kill-buffer (nth 2 buffers))
+          (with-temp-buffer
+            (set-buffer (nth 0 buffers))
+            (let ((outcome
+                   (condition-case err
+                       (concat "ok " (funcall write (funcall name buffer x y)))
+                     (void-variable
+                      (concat "void-variable " (cover-tests--write (cadr err))))
+                     (wrong-type-argument
+                      (format "wrong-type-argument %s %s" (nth 1 err)
+                              (funcall write (nth 2 err))))
+                     (error (if (equal (cadr err) "Selecting deleted buffer")
+                                "deleted-buffer"
+                              (format "raised %s %s" (car err)
+                                      (funcall write (cdr err))))))))
+              ;; After a signal the bindings are gone here and not in the
+              ;; model, where nobody has caught it yet: only the outcome counts.
+              (if (not (string-prefix-p "ok " outcome)) outcome
+                (format "%s | %d 0 %s" outcome
+                        (seq-position buffers (current-buffer))
+                        (mapconcat
+                         (lambda (b)
+                           (with-current-buffer (nth b buffers)
+                             (mapconcat (lambda (n) (funcall write (symbol-value n)))
+                                        '(s-a s-b s-c) "; ")))
+                         '(0 1) "; "))))))
+      (mapc (lambda (b) (when (buffer-live-p b) (kill-buffer b))) buffers))))
+
+(ert-deftest cover-state-agrees-with-emacs ()
+  "Variables, `let', local values and dead buffers do in the model what they do
+in Emacs."
+  (cover-tests--with cover-tests--stateful
+    (dolist (name cover-tests--state-names)
+      (should-not (cover-lean-pure-p name))
+      (should-not (cover-lean-obstacle name)))
+    (cover-tests--with-project
+      (dolist (module (cover-lean-closure cover-tests--state-names))
+        (should-not (string-match-p "E\\.\\(run\\|ask\\)" (plist-get (cdr module) :text)))
+        (cover--write (expand-file-name (format "Cover/Generated/%s.lean" (car module))
+                                        directory)
+                      (plist-get (cdr module) :text)))
+      (cover--write (expand-file-name "StateRun.lean" directory)
+                    (cover-tests--state-runner cover-tests--state-names))
+      (cover--write (expand-file-name "lakefile.toml" directory)
+                    (concat (cover--read (expand-file-name "lakefile.toml" directory))
+                            "\n[[lean_exe]]\nname = \"state-run\"\nroot = \"StateRun\"\n"))
+      (with-temp-buffer
+        (insert cover-tests--stateful)
+        (goto-char (point-min))
+        (let (form)
+          (while (setq form (condition-case nil (read (current-buffer))
+                              (end-of-file nil)))
+            (eval form t))))
+      (let ((file (expand-file-name "cases" directory)) (cases nil)
+            (cover-dir directory))
+        (dolist (name cover-tests--state-names)
+          (dolist (b '(0 1 2))
+            (dolist (x '(a 5 nil)) (dolist (y '(b "t" (1 2)))
+              (push (list name b x y) cases)))))
+        (with-temp-file file
+          (dolist (case cases)
+            (insert (format "%s b%d %s %s\n" (nth 0 case) (nth 1 case)
+                            (cover-tests--write (nth 2 case))
+                            (cover-tests--write (nth 3 case))))))
+        (pcase-let* ((`(,status . ,output) (cover--lake "exe" "state-run" file))
+                     (answers (seq-filter
+                               (lambda (l) (string-match-p
+                                            "^\\(ok\\|raised\\|thrown\\|void\\|deleted\\|outside\\|wrong\\|endless\\|unread\\)" l))
+                               (split-string output "\n" t))))
+          (unless (and (eq status 0) (= (length answers) (length cases)))
+            (ert-fail output))
+          (cl-loop
+           for case in cases for answer in answers
+           do (let ((real (apply #'cover-tests--state-real case)))
+                (should (equal (list case real)
+                               (list case (if (string-prefix-p "ok " answer) answer
+                                            (car (split-string answer " | ")))))))))))))
+
+(ert-deftest cover-try-tells-safe-callbacks-from-unsafe-ones ()
+  "The automation takes a callback that checks its buffer, and none that uses
+a buffer which may be dead by then."
+  (cover-tests--with "
+(defvar s-buffer nil)
+(defun s-other () (kill-buffer (car (buffer-list))))
+(defun s-safe (b) (when (buffer-live-p b) (with-current-buffer b (s-other))))
+(defun s-unchecked (b) (with-current-buffer b (s-other)))
+(defun s-too-late (b) (when (buffer-live-p b) (s-other) (set-buffer b)))
+(defun s-variable () (when (buffer-live-p s-buffer) (set-buffer s-buffer)))
+(defun s-variable-too-late () (when (buffer-live-p s-buffer) (s-other) (set-buffer s-buffer)))
+(defun s-ignored (b) (ignore-errors (with-current-buffer b (s-other))))
+(defun s-other-error (b) (condition-case nil (set-buffer b) (arith-error nil)))
+(defun s-in-handler (b) (condition-case nil (s-other) (error (set-buffer b))))
+(defun s-make (b) (dolist (f '(s-safe s-unchecked s-too-late)) (run-at-time 1 nil f b))
+  (run-at-time 1 nil #'s-ignored b) (run-at-time 1 nil #'s-other-error b)
+  (run-at-time 1 nil #'s-in-handler b)
+  (run-at-time 1 nil #'s-variable) (run-at-time 1 nil #'s-variable-too-late))"
+    (cover-tests--with-project
+      (let* ((cover-dir directory)
+             (output (with-output-to-string
+                       (cover-command-try "s-safe" "s-unchecked" "s-too-late"
+                                          "s-variable" "s-variable-too-late"
+                                          "s-ignored" "s-other-error" "s-in-handler"))))
+        (dolist (line '("holds   s-safe" "stuck   s-unchecked" "stuck   s-too-late"
+                        "holds   s-variable" "stuck   s-variable-too-late"
+                        "holds   s-ignored" "stuck   s-other-error" "stuck   s-in-handler"))
+          (should (string-match-p (concat "^" (regexp-quote line) "$") output)))))))
+
+;; ============================================================
 ;; False proofs
 ;; ============================================================
+(defun cover-tests--only (name directory)
+  "Leave only the proof of NAME in the project DIRECTORY, to build less."
+  (let ((cover-dir directory) (claims (expand-file-name "covered.txt" directory)))
+    (dolist (file (directory-files (expand-file-name "Cover/Proofs" directory) t
+                                   "\\.lean\\'"))
+      (unless (equal (file-name-base file) name) (delete-file file)))
+    (cover--write claims
+                  (concat (string-join
+                           (seq-filter (lambda (line)
+                                         (member name (split-string line " ")))
+                                       (split-string (cover--read claims) "\n"))
+                           "\n")
+                          "\n"))
+    (cover-ledger)
+    (cover--sync)))
+
 (defun cover-tests--check (directory)
   "Return the error of `cover.sh check' in the project DIRECTORY, or nil."
   (let ((cover-dir directory) (cover--status nil)
@@ -247,6 +515,7 @@ turn on modes that write to `user-emacs-directory'."
     (let* ((name "tuned-git-core--label")
            (file (expand-file-name (format "Cover/Proofs/%s.lean" name) directory))
            (good (cover--read file)))
+      (cover-tests--only name directory)
       (cl-flet ((refused (from to reason)
                   (should (string-search from good))
                   (cover--write file (string-replace from to good))
@@ -279,6 +548,7 @@ turn on modes that write to `user-emacs-directory'."
   (cover-tests--with-project
     (let* ((root (file-name-as-directory (make-temp-file "cover-lisp-" t)))
            (cover-build-dir (expand-file-name "build/" root)))
+      (cover-tests--only "tuned-markdown-math--find" directory)
       (unwind-protect
           (progn
             (copy-directory cover-lisp-dir (expand-file-name "lisp" root) nil t t)

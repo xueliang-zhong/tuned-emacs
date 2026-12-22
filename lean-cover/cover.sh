@@ -36,6 +36,8 @@ if [[ "${1:-}" = test ]]; then
     tests=(cover-two-runs-are-identical cover-every-rule-is-needed
            cover-primitives-agree-with-emacs
            cover-generated-functions-agree-with-the-lisp
+           cover-state-agrees-with-emacs
+           cover-try-tells-safe-callbacks-from-unsafe-ones
            cover-check-refuses-a-false-proof
            cover-check-notices-a-change-of-the-lisp)
     rest="(not (member $(printf '%s ' "${tests[@]}")))"

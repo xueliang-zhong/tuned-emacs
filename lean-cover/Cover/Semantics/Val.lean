@@ -27,7 +27,11 @@ inductive Kind where
   | rawString
   /-- A symbol that is not interned: its name does not identify it. -/
   | uninterned
-  /-- A buffer, a window, a hash table, ... -/
+  /-- A buffer.  Which ones are alive is part of the state. -/
+  | buffer
+  | window
+  | process
+  /-- A hash table, a timer, a frame, ... -/
   | other
   deriving DecidableEq, Repr
 
@@ -38,6 +42,8 @@ inductive Val where
   | str (s : String)
   | cons (car cdr : Val)
   | object (kind : Kind) (id : Nat)
+  /-- A function written in place, with the list of what it captured. -/
+  | closure (name : String) (captured : Val)
   deriving DecidableEq, Repr
 
 namespace Val
@@ -61,6 +67,16 @@ inductive Signal where
   /-- Not a signal of Emacs: the model does not know what happens.  A proof
   that a function returns therefore also shows that this is not reached. -/
   | outside
+  /-- `(void-variable NAME)` -/
+  | void (name : String)
+  /-- `(error "Selecting deleted buffer")` -/
+  | deletedBuffer
+  /-- What `signal`, `error` or `user-error` raises on purpose. -/
+  | raised (name : String) (data : Val)
+  /-- `(throw TAG VALUE)` -/
+  | thrown (tag value : Val)
+  /-- Whatever a function signals that the model does not know. -/
+  | foreign (function : String) (data : Val)
   deriving DecidableEq, Repr
 
 /-- The outcome of an evaluation.  `none`: it does not terminate.

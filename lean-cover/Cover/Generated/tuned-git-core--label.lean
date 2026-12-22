@@ -69,11 +69,19 @@ namespace Cover.Lisp
     («char» : Val) : Res Val := do
   «tuned-git-core--label».bb_0 «char»
 
-/-- What covers the function: for all arguments that satisfy `pre`, it
-ends, signals nothing and returns a value that satisfies `post`. -/
+/-- What covers the function: for all arguments that satisfy `pre`, it ends,
+signals nothing and returns a value that satisfies `post`. -/
 def «tuned-git-core--label».Covered (pre : Val → Prop)
     (post : Val → Val → Prop) : Prop :=
-  ∀ «char» : Val, pre «char» →
+  ∀ («char» : Val), pre «char» →
     Runs («tuned-git-core--label» «char») (post «char»)
+
+/-- The contract is not empty. -/
+def «tuned-git-core--label».Example (pre : Val → Prop) : Prop :=
+  ∃ «char», pre «char»
+
+/-- Nothing is asked of a caller. -/
+def «tuned-git-core--label».Total (pre : Val → Prop) : Prop :=
+  ∀ «char», pre «char»
 
 end Cover.Lisp

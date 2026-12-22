@@ -21,11 +21,19 @@ namespace Cover.Lisp
     («index» «height» «count» : Val) : Res Val := do
   «tuned-completion--window».bb_0 «index» «height» «count»
 
-/-- What covers the function: for all arguments that satisfy `pre`, it
-ends, signals nothing and returns a value that satisfies `post`. -/
+/-- What covers the function: for all arguments that satisfy `pre`, it ends,
+signals nothing and returns a value that satisfies `post`. -/
 def «tuned-completion--window».Covered (pre : Val → Val → Val → Prop)
     (post : Val → Val → Val → Val → Prop) : Prop :=
-  ∀ «index» «height» «count» : Val, pre «index» «height» «count» →
+  ∀ («index» «height» «count» : Val), pre «index» «height» «count» →
     Runs («tuned-completion--window» «index» «height» «count») (post «index» «height» «count»)
+
+/-- The contract is not empty. -/
+def «tuned-completion--window».Example (pre : Val → Val → Val → Prop) : Prop :=
+  ∃ «index» «height» «count», pre «index» «height» «count»
+
+/-- Nothing is asked of a caller. -/
+def «tuned-completion--window».Total (pre : Val → Val → Val → Prop) : Prop :=
+  ∀ «index» «height» «count», pre «index» «height» «count»
 
 end Cover.Lisp

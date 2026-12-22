@@ -23,7 +23,8 @@ def readText (s : String) : Option String :=
 
 def kinds : List (Char × Kind) := [
   ('f', .float), ('m', .marker), ('a', .array), ('r', .rawString),
-  ('u', .uninterned), ('o', .other)]
+  ('u', .uninterned), ('b', .buffer), ('w', .window), ('p', .process),
+  ('o', .other)]
 
 def writeKind (k : Kind) : String :=
   match kinds.find? (·.2 = k) with
@@ -36,6 +37,7 @@ def write : Val → String
   | .str s => s!"s{writeText s}"
   | .cons x y => s!"c {write x} {write y}"
   | .object k i => s!"{writeKind k}{i}"
+  | .closure f x => s!"x{writeText f} {write x}"
 
 /-- Read one value from `words`.  Each step takes a word, so their number is
 fuel enough. -/
@@ -68,6 +70,11 @@ def writeRes (r : Res Val) : String :=
   | some (.error .arith) => "arith-error"
   | some (.error (.outOfRange data)) => s!"args-out-of-range {write data}"
   | some (.error .outside) => "outside"
+  | some (.error (.void n)) => s!"void-variable y{writeText n}"
+  | some (.error (.raised s d)) => s!"raised {s} {write d}"
+  | some (.error (.thrown t v)) => s!"thrown {write t} {write v}"
+  | some (.error .deletedBuffer) => "deleted-buffer"
+  | some (.error (.foreign f _)) => s!"foreign {f}"
   | some (.error (.wrongType p v)) => s!"wrong-type-argument {p} {write v}"
   | some (.ok v) => s!"ok {write v}"
 

@@ -114,7 +114,9 @@ compiler guarantees that bindings and handlers are undone on every way out.")
     (string-match domain) (string-match-p domain) (set-match-data domain match)
     ;; These signal when an argument has the wrong type, and no more.
     (format domain) (message domain) (propertize domain) (plist-member domain)
+    (plist-get domain) (process-live-p domain) (process-get domain)
     (expand-file-name domain) (split-string domain) (string-trim domain)
+    (boundp domain) (fboundp domain)
     (gethash domain) (make-hash-table domain) (default-value domain bound)
     ;; These change variables and definitions that others see.
     (make-local-variable domain keeps) (kill-local-variable domain keeps)
@@ -123,7 +125,8 @@ compiler guarantees that bindings and handlers are undone on every way out.")
     (advice-add domain keeps) (advice-remove domain keeps)
     ;; These wait, and other code runs meanwhile.
     (sit-for outside yields) (sleep-for outside yields)
-    (accept-process-output outside yields) (redisplay outside yields)
+    ;; From a dead process this one reads, in C, until the pipe is empty.
+    (accept-process-output outside yields ends) (redisplay outside yields)
     (read-event outside yields) (read-key outside yields)
     (read-char outside yields) (read-key-sequence outside yields)
     (read-string outside yields) (read-from-minibuffer outside yields)

@@ -80,11 +80,19 @@ end
     («close» «s» «from» : Val) : Res Val := do
   «tuned-markdown-math--find».bb_0 «close» «s» «from»
 
-/-- What covers the function: for all arguments that satisfy `pre`, it
-ends, signals nothing and returns a value that satisfies `post`. -/
+/-- What covers the function: for all arguments that satisfy `pre`, it ends,
+signals nothing and returns a value that satisfies `post`. -/
 def «tuned-markdown-math--find».Covered (pre : Val → Val → Val → Prop)
     (post : Val → Val → Val → Val → Prop) : Prop :=
-  ∀ «close» «s» «from» : Val, pre «close» «s» «from» →
+  ∀ («close» «s» «from» : Val), pre «close» «s» «from» →
     Runs («tuned-markdown-math--find» «close» «s» «from») (post «close» «s» «from»)
+
+/-- The contract is not empty. -/
+def «tuned-markdown-math--find».Example (pre : Val → Val → Val → Prop) : Prop :=
+  ∃ «close» «s» «from», pre «close» «s» «from»
+
+/-- Nothing is asked of a caller. -/
+def «tuned-markdown-math--find».Total (pre : Val → Val → Val → Prop) : Prop :=
+  ∀ «close» «s» «from», pre «close» «s» «from»
 
 end Cover.Lisp

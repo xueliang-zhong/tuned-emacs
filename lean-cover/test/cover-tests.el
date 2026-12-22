@@ -248,25 +248,42 @@ and each belongs to the function that makes it."
     (should (equal before after))))
 
 (ert-deftest cover-says-why-a-function-cannot-be-written ()
-  "What the model does not know stops the generator, with a reason."
+  "What the model does not know stops the generator, with a reason, or gives a
+function with state."
   (cover-tests--with "
 (defvar s-state nil)
 (defun s-get () s-state)
 (defun s-user () (list (s-get)))
 (defun s-same (a b) (eq a b))
 (defun s-float () 1.5)
+(defun s-vector () [1 2])
 (defun s-rest (&rest xs) xs)
+(defun s-change (x) (setcar x 1))
+(defun s-fail () (error \"No\"))
+(defun s-handle () (ignore-errors (s-get)))
+(defun s-changed-inside (x)
+  (let ((n 0)) (condition-case nil (progn (setq n 1) (car x)) (error n))))
 (defun s-fine (a &optional b) (if b (list a) 'no))
 (defun s-short (a) (s-fine a))
-(defun s-wrong (a) (s-fine a 1 2))"
+(defun s-closure (a) (lambda (b) (list a b)))"
     (pcase-dolist (`(,name ,reason)
-                   '((s-get "symbol-value") (s-user "it calls `s-get'")
-                     (s-same "identity") (s-float "not modelled")
-                     (s-rest "variable number") (s-wrong "gets 3 arguments")))
+                   '((s-vector "not modelled") (s-rest "variable number")
+                     (s-change "changes a list")
+                     (s-changed-inside "changes a local variable")))
       (should (string-match-p reason (or (cover-lean-obstacle name) "nothing"))))
-    (should-not (cover-lean-obstacle 's-fine))
-    (should-not (cover-lean-obstacle 's-short))
-    (should (string-match-p "«s-fine» «a» Val.nil" (car (cover-lean-module 's-short))))))
+    (dolist (name '(s-same s-float s-fine s-short s-closure s-closure/1))
+      (should (cover-lean-pure-p name)))
+    (dolist (name '(s-get s-user s-fail s-handle))
+      (should-not (cover-lean-pure-p name))
+      (should-not (cover-lean-obstacle name)))
+    (cl-flet ((text (name) (plist-get (cover-lean-module name) :text)))
+      (should (string-search "«s-fine» «a» Val.nil" (text 's-short)))
+      ;; A function with state is unknown to the others unless they ask for it.
+      (should (string-search "E.run \"s-get\" []" (text 's-user)))
+      (should (string-search "Val.closure \"s-closure/1\" (Val.cons «a» Val.nil)"
+                             (text 's-closure)))
+      ;; What runs later cannot rely on the state it was made in.
+      (should (string-search "(«captured0» «b» : Val)" (text 's-closure/1))))))
 
 (provide 'cover-tests)
 ;;; cover-tests.el ends here

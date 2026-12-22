@@ -55,9 +55,18 @@ def numberp : Val → Res Val
 
 def equal (x y : Val) : Res Val := pure (ofBool (decide (x = y)))
 
-/-- `eq`, only for a call with a literal symbol or a small integer on one side:
-identity is equality for them, and nothing here knows it for other values. -/
-def eq (x y : Val) : Res Val := equal x y
+/-- Whether identity is equality for this value. -/
+def hasIdentity : Val → Bool
+  | .int i => decide (-2 ^ 61 ≤ i ∧ i < 2 ^ 61)
+  | .sym _ | .object .uninterned _ | .object .buffer _ | .object .window _
+  | .object .process _ => true
+  | _ => false
+
+/-- `eq`.  What is not equal is not the same; what is equal may be. -/
+def eq (x y : Val) : Res Val :=
+  if x = y then
+    if hasIdentity x then pure .t else throw .outside
+  else pure .nil
 
 /-! ## Lists -/
 
@@ -122,7 +131,7 @@ def sequence : Val → Res (List Val)
   | .str s => pure (characters s)
   | .int i => wrong "sequencep" (.int i)
   | .sym s => if s = "nil" then pure [] else wrong "sequencep" (.sym s)
-  | .object .array _ | .object .rawString _ => throw .outside
+  | .object .array _ | .object .rawString _ | .closure _ _ => throw .outside
   | .object k i => wrong "sequencep" (.object k i)
   | v => elements v
 
@@ -327,7 +336,7 @@ def toText : Val → Res String
   | .str s => pure s
   | .int i => wrong "sequencep" (.int i)
   | .sym s => if s = "nil" then pure "" else wrong "sequencep" (.sym s)
-  | .object .array _ | .object .rawString _ => throw .outside
+  | .object .array _ | .object .rawString _ | .closure _ _ => throw .outside
   | .object k i => wrong "sequencep" (.object k i)
   | v => do pure (String.ofList (← toChars (← elements v)))
 
@@ -359,12 +368,12 @@ def substring (v start stop : Val) : Res Val :=
       if 0 ≤ i ∧ i ≤ j ∧ j ≤ size then
         pure (.str (String.ofList ((s.toList.take j.toNat).drop i.toNat)))
       else throw (.outOfRange (ofList [v, start, stop]))
-  | .object .array _ | .object .rawString _ => throw .outside
+  | .object .array _ | .object .rawString _ | .closure _ _ => throw .outside
   | v => wrong "arrayp" v
 
 /-- An array the model does not look into. -/
 def isArray : Val → Bool
-  | .object .array _ | .object .rawString _ => true
+  | .object .array _ | .object .rawString _ | .closure _ _ => true
   | _ => false
 
 /-- `aref`; strings are the only arrays it looks into. -/
@@ -513,7 +522,7 @@ def table : List (String × (List Val → Option (Res Val))) := [
   ("null", fn1 null), ("not", fn1 not), ("consp", fn1 consp),
   ("atom", fn1 atom), ("listp", fn1 listp), ("integerp", fn1 integerp),
   ("stringp", fn1 stringp), ("symbolp", fn1 symbolp),
-  ("numberp", fn1 numberp), ("equal", fn2 equal),
+  ("numberp", fn1 numberp), ("equal", fn2 equal), ("eq", fn2 eq),
   ("cons", fn2 cons), ("list", fun xs => some (list xs)),
   ("car", fn1 car), ("cdr", fn1 cdr), ("nth", fn2 nth),
   ("nthcdr", fn2 nthcdr), ("length", fn1 length),

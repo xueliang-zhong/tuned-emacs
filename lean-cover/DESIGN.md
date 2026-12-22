@@ -1,7 +1,7 @@
 # `lean-cover`: find every implicit assumption, cover it with a proof
 
 Design document for the agents who will build it.
-Status: M1 is built, with the pure part of M2: the ledger, the generator and
+Status: M1 is built, M4 for variables and buffers, and part of M2: the ledger, the generator and
 the workflow (`README.md`). Section 14 says what that showed.
 Written 2026-12-22 against `tuned-emacs` commit `d928353` and GNU Emacs 31.1.
 
@@ -207,6 +207,11 @@ end
 - `partial_fixpoint` lets Lean accept a loop before anyone proved that it ends.
 - Only blocks on a cycle need to be mutual. A block with one predecessor may be
   inlined, to give smaller proofs.
+- Code under a handler is a computation of its own. It returns the number of the
+  block where it left the handler, with the values that block needs.
+- A handler sees local variables as they are when the error comes. Here it gets
+  them as they were at the start, so a function that changes one in between, if
+  the handler uses it, is refused. There are three in `lisp/`.
 - A block that several others jump to stays a definition. It is proved once
   and used at each jump.
 - Constant callees sit in slots, so `funcall` is resolved by following
@@ -230,10 +235,24 @@ rejects it. Strings need a case for characters outside Unicode.
 
 ### 4.4 State
 
-A function without state instructions gets the simple type `Res Val`. The
-others also take and return a `World`: variables, heap, buffers, and what the
-border owns. The generator picks the smallest type that fits, so that pure
-functions stay easy.
+A function without state has the type `Res Val`. The others have `Act Val`: they
+take and return a `World`, and a change made before a signal stays. The
+generator tries the first and falls back to the second, so pure functions stay
+easy.
+
+`World` has the variables, with their buffer-local values, and the buffers:
+which exist, which are alive, which one is current, and what a `let` or
+`save-current-buffer` has to put back. The text, the windows and all else are
+one opaque part. Lists do not change: `setcar` and its like are refused, and the
+rule `owned` lists every place that changes one.
+
+A function that somebody else calls later, a closure or one that was given away,
+gets a stricter statement: its `pre` **cannot mention the state**. Whatever was
+true when the timer was set may not be when it runs. This is a matter of the
+type, so no agent can forget it.
+
+A function with state treats the other functions with state as unknown (section
+6), unless its proof module asks for a definition with `-- model: NAME`.
 
 Agents need not reason about `World` directly. They may define their own
 abstraction, such as "a queue with one running job", prove once that the code
@@ -313,11 +332,38 @@ of the calls, the 200 most used 85%. For each, take the first that works:
 1. **Define it.** `car`, `aref`, `mod`: plain Lean. No axiom.
 2. **Extract it.** `string-trim`, `seq-filter`: they are Lisp too, so run them
    through the same pipeline.
-3. **Axiom.** `kill-buffer`, `window-buffer`, `process-send-string`: C, the
-   system or the screen. State the laws that are needed, and only those.
-4. **Unknown.** No law yet. The call may return anything, signal anything and
-   change any state. This is always sound, so an unknown function never
-   blocks the build. It only makes less provable.
+3. **Unknown.** `kill-buffer`, `process-send-string`, a function of a package:
+   the call may return anything, signal anything and change any state, within
+   the limits below. An unknown function never blocks the build. It only makes
+   less provable.
+4. **Axiom.** Where a proof needs a law about an unknown function. None has been
+   needed so far.
+
+**How the unknown is modelled.** Every definition with state takes a parameter
+`E : Emacs`, a function that says what each unknown call does, and a theorem is
+for **all** `E`. This is stronger than an axiom and cannot contradict itself.
+The limits are built into the definition of a call (`Emacs.run`):
+
+- a buffer that was killed stays dead, and a new buffer is a new object;
+- the current buffer is alive;
+- a variable with a default value keeps one;
+- the caller's `let` bindings are still there;
+- the call comes back.
+
+These five are what we believe about code that we cannot see. The last one is the
+weakest: it failed once, for `accept-process-output` on a dead process (see
+`FINDINGS.md`), and that call has an entry `ends` of its own since. So a proof that
+a function ends does not replace measuring one that waits. A signal from such
+a call is not the function's fault, so a theorem allows it, and the entry of
+that call stays `open`. A function that, by the rules, changes no variable and
+no buffer is asked with `Emacs.ask`, which leaves them alone.
+
+**Errors.** A signal is a value that `State.handle` can catch. An error of Emacs
+itself, or one that `lisp/` raises, is matched against the conditions by name.
+Whether a handler takes a signal of an unknown call is unknown too: it may be
+`C-g` or a `throw`, which `error` does not catch. So a proof has to be right in
+both cases. What the model does not know at all, `outside`, is never caught;
+else `ignore-errors` would hide a hole in the model.
 
 ### 6.1 Axioms that cannot contradict each other
 
@@ -514,10 +560,11 @@ build red.
 **M3. Contracts across calls.** `requires` entries, roots, and the report.
 *Done when* one interactive command is covered from the root down.
 
-**M4. State and the border.** `World`, the first border (buffers), then
-`yields` and `captured`.
+**M4. State and the border.** *Built for variables and buffers.*
 *Done when* one timer callback of `lisp/` is proved to survive its buffer being
-killed, or is refuted.
+killed, or is refuted: 18 of the 32 are proved. Errors, handlers and `throw` are
+in the model as well. Still to do: windows and processes, and what is always
+true of a variable, such as "a list or nil", which now stops the most callbacks.
 
 **M5. Scale.** Agents in parallel, callees first.
 *Then stop and judge* by the numbers of section 13.
@@ -552,7 +599,8 @@ only a small part, improve lemmas and block inlining first.
 - How to turn a slot back into the name of its variable. LIMPLE keeps only
   slot numbers; the parameters are known, local variables may have to be
   matched against the source.
-- Which invariants a global variable has, and who states them. A first version
+- Which invariants a global variable has, and who states them. Two timer
+  callbacks wait for this. A first version
   can take the `:type` of a `defcustom` and the writes seen in `lisp/`.
 - Whether `quit` deserves an entry at every loop or only where state was
   changed before it. Start with the second reading only if M1 shows noise.
@@ -588,8 +636,37 @@ now has a test or stops the tool:
 
 - **Coverage.** Three functions, as a trial of the workflow: one automatic, one
   with arithmetic and an intent, one loop. No bug in `lisp/` was found.
-- **Reach.** 56 functions can be written as Lean today. All of them agreed with
-  the real functions on 200 random calls each. State is what stops most others.
 - **The check was attacked** with a `sorry`, an axiom, an empty contract, a
   theorem of the right name on another statement, a deleted proof and a changed
   function in `lisp/`. It refused each.
+
+### Building M4
+
+- **Reach.** 1,795 of the 2,395 functions can be written as Lean, 274 of them
+  without state. Before, it was 56. Errors that are handled or raised, and
+  functions that change a list, stop most of the others.
+- **Timers.** 32 functions are given to a timer. 11 cannot be written yet, for the
+  reasons above. Of the 21 others, 15 are covered by the automation alone and one
+  by hand, because of a loop. No bug was found.
+- **The five that are stuck** are not bugs, as far as reading them shows. Three
+  rely on the shape of a variable, or of what a function returned. One relies on
+  a package being loaded, and one has a loop over such a result.
+- **Emacs corrected the model once.** While a `let` holds the default value of a
+  variable that becomes local when set, `setq` does not make it local. The model
+  did. The test compares 297 runs, dead buffers and `let` across buffers included.
+- **The automation refuses what it should**: a callback that does not check its
+  buffer, one that checks and then runs other code first, and the same through a
+  variable.
+
+### Adding errors
+
+- **Reach.** 2,066 of 2,395 functions, 271 more than before.
+- **Timers.** 31 of the 32 callbacks can be written, and 19 are covered, with the
+  reaper after its fix.
+- **One finding**, in `FINDINGS.md`, now fixed: a child of a finished task could
+  block Emacs. The entry of the rule `ends` was the only one in the reaper that
+  the automation could not close. The first fix was proved and did not work,
+  because one of the five beliefs of section 6 was wrong there.
+- **The test was tested.** With the model broken in three places, the comparison
+  with Emacs missed one: no function in it went past the end of a string under a
+  handler. Now one does. It has 26 functions and 702 runs.
