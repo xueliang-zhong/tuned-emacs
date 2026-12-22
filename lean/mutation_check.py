@@ -26,6 +26,7 @@ JOBS = int(os.environ.get("TUNED_MUTATION_JOBS", 0)) or max(
 
 PURE = "tuned-pure-model-tests.el"
 QUEUE = "tuned-async-queue-model-tests.el"
+THEOREM = "tuned-theorem-tests.el"
 
 
 class Mutation(NamedTuple):
@@ -345,6 +346,19 @@ MUTATIONS = [
              "(rows (/ (window-body-height window) 2))",
              "(rows (/ (window-body-height window) 3))",
              "tuned-pure-model-center-loader-agrees"),
+    # A claim made with `deftheorem' must fail when its function is wrong.
+    Mutation("the menu no longer wraps",
+             "tuned-completion.el",
+             "(mod (+ index delta) count)",
+             "(+ index delta)",
+             "theorem/tuned-completion-wrap-index-in-range",
+             THEOREM),
+    Mutation("the menu wraps to a negative index",
+             "tuned-completion.el",
+             "(mod (+ index delta) count)",
+             "(% (+ index delta) count)",
+             "theorem/tuned-completion-wrap-index-in-range",
+             THEOREM),
 ]
 
 
@@ -418,7 +432,7 @@ def main():
     problems = []
     with ThreadPoolExecutor(JOBS) as pool:
         # An unmutated copy must pass, otherwise the check proves nothing.
-        baselines = pool.map(check_baseline, (PURE, QUEUE))
+        baselines = pool.map(check_baseline, (PURE, QUEUE, THEOREM))
         together = [m for m in MUTATIONS if not m.alone]
         for mutation, problem in zip(
                 together, pool.map(check_mutation, together)):

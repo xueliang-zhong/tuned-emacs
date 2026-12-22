@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Check the spec theorems against an axiom whitelist.  A `sorry` shows up as
+# Check the spec theorems, and those stated in lisp/ with `deftheorem', against
+# an axiom whitelist.  A `sorry` shows up as
 # `sorryAx`; a new axiom (or a changed statement that needs one) fails here.
 set -euo pipefail
 
@@ -18,12 +19,14 @@ trap 'rm -f "$tmp"' EXIT
 
 {
     echo "import Tuned"
+    # A long name must not move the list of its axioms to the next line.
+    echo "set_option format.width 10000"
     while IFS= read -r name; do
         case "$name" in
             "" | "#"*) continue ;;
         esac
         echo "#print axioms $name"
-    done < axioms.txt
+    done < <(cat axioms.txt Tuned/Generated/theorems.txt)
 } >"$tmp"
 
 output=$(lake env lean "$tmp")
@@ -47,4 +50,5 @@ if printf '%s\n' "$output" | grep -q "sorryAx"; then
     exit 1
 fi
 
-echo "axiom whitelist ok ($(grep -cvE '^[[:space:]]*(#|$)' axioms.txt) theorems)"
+echo "axiom whitelist ok ($(cat axioms.txt Tuned/Generated/theorems.txt |
+    grep -cvE '^[[:space:]]*(#|$)') theorems)"

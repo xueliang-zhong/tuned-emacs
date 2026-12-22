@@ -4,7 +4,8 @@ name: tuned-emacs (Lean models)
 # invalidates a model must not pass CI.  This job builds every model, checks
 # the Lisp fingerprints, the manifest/Spec/axioms correspondence and the axiom
 # whitelist, runs the queue and pure differential tests from source, and then
-# breaks the Lisp, place by place, to prove the tests notice.
+# breaks the Lisp, place by place, to prove the tests notice.  The theorems
+# stated in lisp/ with `deftheorem' are exported again, proved and tested.
 
 on:
   push:
@@ -65,6 +66,24 @@ jobs:
         run: |
           emacs -Q --batch -l lean/verify-manifest.el \
             --eval '(tuned-manifest-check "lean/model-manifest.el")'
+
+      # Lean proves what was exported: it must be the Lisp of this commit.
+      - name: Check that the exported theorems are fresh
+        run: |
+          emacs -Q --batch -L lisp -l lean/theorem-export.el \
+            -f tuned-theorem-export-check
+
+      - name: Report the theorems
+        run: |
+          emacs -Q --batch -L lisp -l lean/theorem-export.el \
+            -f tuned-theorem-report
+
+      - name: Test the theorems
+        run: |
+          emacs -Q --batch --eval '(setq load-prefer-newer t)' \
+            -L lisp -L tests \
+            -l tests/tuned-theorem-tests.el \
+            -f ert-run-tests-batch-and-exit
 
       - name: Differential queue check
         run: |

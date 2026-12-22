@@ -814,5 +814,76 @@ example : Tuned.Generated.%s.Statement :=
              (string-join stale ", ")))
     (message "generated files ok")))
 
+;; ============================================================
+;; Report
+;; ============================================================
+(defconst tuned-theorem-export--axioms
+  '("propext" "Classical.choice" "Quot.sound")
+  "The axioms of Lean a proof may use, as in verify-axioms.sh.")
+
+(defun tuned-theorem-export--run-lake (&rest arguments)
+  "Run lake with ARGUMENTS and return (STATUS . OUTPUT)."
+  (let ((default-directory tuned-theorem-export--lean-dir)
+        (coding-system-for-read 'utf-8))
+    (with-temp-buffer
+      (cons (apply #'call-process "lake" nil t nil arguments)
+            (buffer-string)))))
+
+(defun tuned-theorem-export--proof-module (theorem)
+  "Return the Lean module with the proof of THEOREM."
+  (pcase (plist-get theorem :by)
+    (`(lean ,module) module)
+    (_ (concat "Tuned.Generated."
+               (tuned-theorem-export--module (plist-get theorem :file))))))
+
+(defun tuned-theorem-export--proved-p (theorem)
+  "Ask Lean whether THEOREM is proved, by the whitelisted axioms only."
+  (let* ((module (tuned-theorem-export--proof-module theorem))
+         (generated (tuned-theorem-export--module (plist-get theorem :file)))
+         (name (tuned-theorem-export--name (plist-get theorem :name)))
+         (file (make-temp-file "tuned-theorem-" nil ".lean"))
+         (coding-system-for-write 'utf-8-unix))
+    (unwind-protect
+        (and (eq 0 (car (tuned-theorem-export--run-lake "build" module)))
+             (progn
+               (with-temp-file file
+                 (insert (format "import Tuned.Generated.%s
+import %s
+set_option format.width 10000
+example : Tuned.Generated.%s.Statement := Tuned.Theorems.%s
+#print axioms Tuned.Theorems.%s\n" generated module name name name)))
+               (pcase-let ((`(,status . ,output)
+                            (tuned-theorem-export--run-lake
+                             "env" "lean" file)))
+                 (and (eq status 0)
+                      (or (string-search "does not depend on any axioms"
+                                         output)
+                          (and (string-match "depends on axioms: \\[\\(.*\\)\\]"
+                                             output)
+                               (null (seq-difference
+                                      (split-string (match-string 1 output)
+                                                    ", " t)
+                                      tuned-theorem-export--axioms))))))))
+      (delete-file file))))
+
+(defun tuned-theorem-report ()
+  "Print a line for each theorem of lisp/: proved, tested or unproved.
+Only what Lean has just checked is called proved.  Fail when a theorem names
+a proof and is not proved, or when the generated files are stale: then Lean
+would speak of other Lisp than this."
+  (tuned-theorem-export-check)
+  (let ((failed nil))
+    (dolist (theorem (tuned-theorem-read-directory
+                      (tuned-theorem-export--lisp-dir)))
+      (let ((status (cond ((null (plist-get theorem :by)) "tested")
+                          ((tuned-theorem-export--proved-p theorem) "proved")
+                          (t (setq failed t) "unproved"))))
+        (princ (format "%-8s  %-50s  lisp/%s:%d\n" status
+                       (plist-get theorem :name)
+                       (file-name-nondirectory (plist-get theorem :file))
+                       (plist-get theorem :line)))))
+    (when failed
+      (kill-emacs 1))))
+
 (provide 'theorem-export)
 ;;; theorem-export.el ends here

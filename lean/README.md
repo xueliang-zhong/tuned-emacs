@@ -16,7 +16,8 @@ The project uses Lean 4.36 (`lean/lean-toolchain`) and has no external
 dependencies.
 
 `lake build` also builds `async-queue-check`, the executable used by the
-queue differential test, and `tuned-check`, used by the pure-function checks
+queue differential test, `elisp-check`, which runs the model of Emacs Lisp for
+`../tests/tuned-theorem-lean-tests.el`, and `tuned-check`, used by the pure-function checks
 in `../tests/tuned-pure-model-tests.el`:
 
 ```sh
@@ -32,6 +33,33 @@ each line.  `tuned-check` takes a command and a file with one case per line;
 the table `commands` in `TunedCheck.lean` lists them, and so does
 `lake exe tuned-check` on its own.  The ERT tests write random traces/cases, run both the
 executable and the real Lisp function, and compare the observations.
+
+## Theorems stated in the Lisp
+
+For a pure function there is a second way, without a model written by hand: a
+`deftheorem` beside its `defun` (`../lisp/tuned-theorem.el`; the design is
+`DEFTHEOREM.md`).  In normal use it expands to nothing.  As a test it is tried
+on 200 generated inputs, and `theorem-export.el` translates it, with the
+functions it calls, into `Tuned/Generated/`, where Lean proves it for all
+inputs.  Those files are committed and never edited.
+
+```sh
+# From the root of the repository.  After a change to such a function or claim:
+emacs -Q --batch -L lisp -l lean/theorem-export.el -f tuned-theorem-export
+# Then `lake build`, and what each theorem is, proved or only tested:
+emacs -Q --batch -L lisp -l lean/theorem-export.el -f tuned-theorem-report
+```
+
+A proof with `:by (lean "Tuned.Theorems.NAME")` is written in that module,
+under the name of the theorem.  `:by auto` leaves it to the tactic
+`elisp_auto`.
+
+What Lean proves is about the model of Emacs Lisp in `Tuned/Elisp/`.  Three
+things are trusted, and tested in `../tests/tuned-theorem-lean-tests.el`: that
+the primitives do what Emacs does, that the exporter translates each form
+faithfully, and that byte code behaves like the source.  Not covered: a
+function that is advised or redefined at run time, running out of memory, and
+passing `max-lisp-eval-depth`.
 
 ## Keeping the models tied to the code
 
