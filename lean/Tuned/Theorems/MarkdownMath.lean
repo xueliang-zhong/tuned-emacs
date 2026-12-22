@@ -67,6 +67,105 @@ theorem «tuned-markdown-math-merge-max-fits-both» :
     simp [elisp, hspec, mergeMax_length, ha, hb, hm, -bind_pure_comp] <;>
     omega
 
+/-! ## `tuned-markdown-math--find` -/
+
+/-- `close` is in `s` at the place `k`. -/
+def Match (close s : String) (k : Nat) : Prop :=
+  k + close.toList.length ≤ s.toList.length ∧
+    close = String.ofList ((s.toList.take (k + close.toList.length)).drop k)
+
+/-- What the search cuts out of `s` to compare it. -/
+theorem find_piece (close s : String) (k : Nat)
+    (h : k + close.toList.length ≤ s.toList.length) :
+    Prim.substring (.str s) (.int ↑k) (.int (↑k + ↑close.toList.length))
+      = pure (.str (String.ofList
+          ((s.toList.take (k + close.toList.length)).drop k))) := by
+  have hs := Prim.substring_str s ↑k (↑k + ↑close.toList.length)
+    (by omega) (by omega) (by omega)
+  rwa [show ((k : Int) + ↑close.toList.length).toNat
+      = k + close.toList.length by omega, Int.toNat_natCast] at hs
+
+/-- Once something is found the loop is over. -/
+theorem find_loop_found (length close s i : Val) (a : Int) :
+    «tuned-markdown-math--find».loop1 length close s (.int a) i
+      = pure (.nil, .int a, i) := by
+  rw [«tuned-markdown-math--find».loop1]
+  simp [elisp]
+
+/-- The loop ends, because the place goes up to the length of `s`.  It ends
+with nothing, or with a match that is not before the place. -/
+theorem find_loop (close s : String) (n i : Nat)
+    (hn : s.toList.length - i ≤ n) :
+    ∃ r j, «tuned-markdown-math--find».loop1 (.int ↑s.toList.length)
+        (.str close) (.str s) .nil (.int ↑i) = pure (.nil, r, j) ∧
+      (r = .nil ∨ ∃ k : Nat, r = .int ↑k ∧ i ≤ k ∧ Match close s k) := by
+  induction n generalizing i with
+  | zero =>
+      have hi : ¬ i < s.toList.length := by omega
+      refine ⟨.nil, .int ↑i, ?_, .inl rfl⟩
+      rw [«tuned-markdown-math--find».loop1]
+      simp [elisp, eq_false hi]
+  | succ n ih =>
+      by_cases hi : i < s.toList.length
+      · -- The rounds after this one, `d` places on.
+        have rest : ∀ d : Nat, 0 < d → ∃ r j,
+            «tuned-markdown-math--find».loop1 (.int ↑s.toList.length)
+              (.str close) (.str s) .nil (.int (↑i + ↑d)) = pure (.nil, r, j) ∧
+            (r = .nil ∨
+              ∃ k : Nat, r = .int ↑k ∧ i ≤ k ∧ Match close s k) := by
+          intro d hd
+          obtain ⟨r, j, h, hr⟩ := ih (i + d) (by omega)
+          refine ⟨r, j, by simpa using h, ?_⟩
+          rcases hr with hr | ⟨k, hk, hik, hm⟩
+          · exact .inl hr
+          · exact .inr ⟨k, hk, by omega, hm⟩
+        obtain ⟨c, haref⟩ : ∃ c : Int,
+            Prim.aref (.str s) (.int ↑i) = pure (.int c) :=
+          ⟨_, Prim.aref_str s ↑i (by omega) (by omega)⟩
+        rw [«tuned-markdown-math--find».loop1]
+        by_cases hfit : i + close.toList.length ≤ s.toList.length
+        · have hfit' : (i : Int) + ↑close.toList.length
+              ≤ ↑s.toList.length := by omega
+          have hsub := find_piece close s i hfit
+          by_cases hm : close = String.ofList
+              ((s.toList.take (i + close.toList.length)).drop i)
+          · refine ⟨.int ↑i, .int ↑i, ?_,
+              .inr ⟨i, rfl, Nat.le_refl i, hfit, hm⟩⟩
+            simp only [elisp, eq_true hi, eq_true hfit', hsub, eq_true hm,
+              find_loop_found, Int.ofNat_lt, decide_true]
+            simp
+          · by_cases hc : c = 92
+            · simpa [elisp, eq_true hi, eq_true hfit', hsub, eq_false hm, haref,
+                eq_true hc] using rest 2 (by omega)
+            · simpa [elisp, eq_true hi, eq_true hfit', hsub, eq_false hm, haref,
+                eq_false hc] using rest 1 (by omega)
+        · have hfit' : ¬ (i : Int) + ↑close.toList.length
+              ≤ ↑s.toList.length := by omega
+          by_cases hc : c = 92
+          · simpa [elisp, eq_true hi, eq_false hfit', haref, eq_true hc] using
+              rest 2 (by omega)
+          · simpa [elisp, eq_true hi, eq_false hfit', haref, eq_false hc] using
+              rest 1 (by omega)
+      · refine ⟨.nil, .int ↑i, ?_, .inl rfl⟩
+        rw [«tuned-markdown-math--find».loop1]
+        simp [elisp, eq_false hi]
+
+theorem «tuned-markdown-math-find-is-a-match» :
+    «tuned-markdown-math-find-is-a-match».Statement := by
+  intro close s start
+  obtain ⟨r, j, hloop, hr⟩ := find_loop close s _ start (Nat.le_refl _)
+  have hfind : «tuned-markdown-math--find» (.str close) (.str s) (.int ↑start)
+      = pure r := by
+    simp [elisp, hloop]
+  simp only [«tuned-markdown-math-find-is-a-match».claim, hfind, pure_bind]
+  rcases hr with rfl | ⟨k, rfl, hk, hfit, hm⟩
+  · simp [elisp]
+  · have hfit' : (k : Int) + ↑close.toList.length
+        ≤ ↑s.toList.length := by omega
+    have hk' : (start : Int) ≤ ↑k := by omega
+    simp only [elisp, find_piece close s k hfit, eq_true hfit', eq_true hk']
+    simpa using hm
+
 /-! ## `tuned-markdown-math--starts` -/
 
 /-- The space after column `i`. -/

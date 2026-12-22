@@ -56,6 +56,12 @@ def table : List (String × (List Val → Option (Res Val))) := [
   ("tuned-lean-spinning-among-is-busy-and-asked.claim", fun
     | [x1, x2, x3] => some («tuned-lean-spinning-among-is-busy-and-asked».claim x1 x2 x3)
     | _ => none),
+  ("tuned-markdown-math--find", fun
+    | [x1, x2, x3] => some («tuned-markdown-math--find» x1 x2 x3)
+    | _ => none),
+  ("tuned-markdown-math-find-is-a-match.claim", fun
+    | [x1, x2, x3] => some («tuned-markdown-math-find-is-a-match».claim x1 x2 x3)
+    | _ => none),
   ("tuned-markdown-math--merge-max", fun
     | [x1, x2] => some («tuned-markdown-math--merge-max» x1 x2)
     | _ => none),

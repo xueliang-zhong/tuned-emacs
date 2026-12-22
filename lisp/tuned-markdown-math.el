@@ -47,6 +47,16 @@
             (t (setq i (1+ i)))))
     found))
 
+(deftheorem tuned-markdown-math-find-is-a-match
+    ((close string) (s string) (from nat))
+  "The search ends, and what it finds is a whole CLOSE in S from FROM on."
+  :by (lean "Tuned.Theorems.MarkdownMath")
+  (let ((at (tuned-markdown-math--find close s from)))
+    (or (null at)
+        (and (<= from at)
+             (<= (+ at (length close)) (length s))
+             (equal close (substring s at (+ at (length close))))))))
+
 (defun tuned-markdown-math--blank-p (char)
   "Non-nil when CHAR is a blank."
   (memq char '(?\s ?\t ?\n)))

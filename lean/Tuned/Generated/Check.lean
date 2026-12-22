@@ -26,6 +26,9 @@ example : Tuned.Generated.«tuned-lean-lens-mark-is-in-the-line».Statement :=
 example : Tuned.Generated.«tuned-lean-spinning-among-is-busy-and-asked».Statement :=
   Tuned.Theorems.«tuned-lean-spinning-among-is-busy-and-asked»
 
+example : Tuned.Generated.«tuned-markdown-math-find-is-a-match».Statement :=
+  Tuned.Theorems.«tuned-markdown-math-find-is-a-match»
+
 example : Tuned.Generated.«tuned-markdown-math-merge-max-fits-both».Statement :=
   Tuned.Theorems.«tuned-markdown-math-merge-max-fits-both»
 

@@ -7,6 +7,85 @@ namespace Tuned.Generated
 
 open Tuned.Elisp
 
+def «tuned-markdown-math--find».loop1
+    («length» «close» «s» : Val) :
+    («found» «i» : Val) → Res (Val × Val × Val) := fun «found» «i» =>
+  do
+    if truthy (← (do
+                    if truthy (← Prim.not «found») then
+                      Prim.lt «i» «length»
+                    else
+                      pure Val.nil)) then
+      (do
+         let (_, «found», «i») ← (do
+              if truthy (← (do
+                              if truthy (← (do Prim.le (← (do Prim.add «i» (← Prim.length «close»))) «length»)) then
+                                (do
+                                   Prim.stringEq
+                                       «close»
+                                       (← (do
+                                             Prim.substring «s» «i» (← (do Prim.add «i» (← Prim.length «close»))))))
+                              else
+                                pure Val.nil)) then
+                (do
+                   let «found» := «i»
+                   let «value'» := «found»
+                   pure («value'», «found», «i»))
+              else
+                (do
+                   if truthy (← (do Prim.numEq (← Prim.aref «s» «i») (Val.int 92))) then
+                     (do
+                        let «i» ← Prim.add «i» (Val.int 2)
+                        let «value'» := «i»
+                        pure («value'», «found», «i»))
+                   else
+                     (do
+                        let «i» ← Prim.succ «i»
+                        let «value'» := «i»
+                        pure («value'», «found», «i»))))
+         «tuned-markdown-math--find».loop1 «length» «close» «s» «found» «i»)
+    else
+      pure (Val.nil, «found», «i»)
+partial_fixpoint
+
+@[elisp] def «tuned-markdown-math--find»
+    («close» «s» «from» : Val) : Res Val :=
+  do
+    let «i» := «from»
+    let «length» ← Prim.length «s»
+    let «found» := Val.nil
+    let (_, «found», «i») ← «tuned-markdown-math--find».loop1 «length» «close» «s» «found» «i»
+    pure «found»
+
+/-! `tuned-markdown-math-find-is-a-match` -/
+
+@[elisp] def «tuned-markdown-math-find-is-a-match».claim
+    («close» «s» «from» : Val) : Res Val :=
+  do
+    let «at» ← «tuned-markdown-math--find» «close» «s» «from»
+    let «or'» ← Prim.null «at»
+    if truthy «or'» then
+      pure «or'»
+    else
+      (do
+         if truthy (← Prim.le «from» «at») then
+           (do
+              if truthy (← (do
+                              Prim.le (← (do Prim.add «at» (← Prim.length «close»))) (← Prim.length «s»))) then
+                (do
+                   Prim.equal
+                       «close»
+                       (← (do
+                             Prim.substring «s» «at» (← (do Prim.add «at» (← Prim.length «close»))))))
+              else
+                pure Val.nil)
+         else
+           pure Val.nil)
+
+@[elisp] def «tuned-markdown-math-find-is-a-match».Statement : Prop :=
+  ∀ («close» : String) («s» : String) («from» : Nat),
+    Holds («tuned-markdown-math-find-is-a-match».claim (Val.str «close») (Val.str «s») (Val.int ↑«from»))
+
 def «tuned-markdown-math--merge-max»
     («a» «b» : Val) : Res Val :=
   do

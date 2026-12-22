@@ -401,6 +401,12 @@ MUTATIONS = [
              "(setq at (+ at (tuned-markdown-math--gap i))",
              "theorem/tuned-markdown-math-starts-leave-room",
              THEOREM),
+    Mutation("the search for a delimiter runs past the end",
+             "tuned-markdown-math.el",
+             "(<= (+ i (length close)) length)",
+             "(<= i length)",
+             "theorem/tuned-markdown-math-find-is-a-match",
+             THEOREM),
 ]
 
 
