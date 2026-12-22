@@ -60,8 +60,11 @@
 
 (defun tuned-lean-lens-tests--finish (run &optional table code)
   "End RUN, writing TABLE to its output file, with exit CODE."
-  (write-region (or table tuned-lean-lens-tests--table) nil
-                (car (last (plist-get run :command))) nil 'silent)
+  ;; Lean writes UTF-8 whatever the system's own encoding is; Emacs would ask
+  ;; for one on Windows, and nobody answers in a batch run.
+  (let ((coding-system-for-write 'utf-8-unix))
+    (write-region (or table tuned-lean-lens-tests--table) nil
+                  (car (last (plist-get run :command))) nil 'silent))
   (funcall (plist-get run :on-done) "boom" (or code 0)))
 
 (defun tuned-lean-lens-tests--at (line column)
