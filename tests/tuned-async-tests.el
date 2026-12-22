@@ -781,6 +781,68 @@ its own group; this pins that, since `make-process' has no keyword for it."
     (should (tuned-async-test--late-p
              (lambda () (eq (tuned-async-status proc) 'done))))))
 
+;; What a dead task left in its pipe.  Its children may write there without end.
+
+(ert-deftest tuned-async-leftover-ends-after-a-full-pipe ()
+  "The filter stops the reading once a full pipe was read, and not before."
+  (let ((proc (tuned-async-start '("sh" "-c" "exit 0")))
+        (read-process-output-max 65536))
+    (should (tuned-async-test--wait-settled proc))
+    (process-put proc 'tuned-async-leftover nil)
+    (set-process-filter proc #'ignore)
+    (let ((tuned-async--draining proc) (reads 0))
+      (should (eq (catch 'tuned-async--drained
+                    (while t
+                      (cl-incf reads)
+                      (tuned-async--count-leftover proc 65536)
+                      (should-not (eq (process-filter proc) t))))
+                  nil))
+      (should (= reads 16)))
+    (should (eq (process-filter proc) t))
+    ;; Another process does not end the drain of this one.
+    (let ((tuned-async--draining nil))
+      (tuned-async--count-leftover proc 65536))))
+
+(defun tuned-async-test--exit-unnoticed (proc)
+  "Wait until PROC has exited, without letting Emacs read its pipe."
+  (let ((rounds 0))
+    (while (and (process-live-p proc) (< (cl-incf rounds) 500))
+      (call-process "sleep" nil nil nil "0.02"))
+    (should-not (process-live-p proc))))
+
+(ert-deftest tuned-async-reaper-does-not-wait-for-a-child-that-writes ()
+  "A task is over when it exits, also when its child goes on writing.
+The reaper used to read for as long as the child wrote."
+  (skip-unless (not (eq system-type 'windows-nt)))
+  (let* ((proc (tuned-async-start
+                ;; `yes' writes faster than Emacs reads, so the pipe is never dry.
+                '("sh" "-c" "(yes & sleep 4; kill $!) 2>/dev/null & exit 0")))
+         (exited nil) (late 0))
+    (unwind-protect
+        (progn
+          (tuned-async-on-output proc (lambda (_p _chunk)
+                                        (when exited (cl-incf late))))
+          (tuned-async-on-exit proc (lambda (_p) (setq exited t)))
+          (tuned-async-test--exit-unnoticed proc)
+          (let ((start (float-time)))
+            (tuned-async--reap-task proc)
+            (should (< (- (float-time) start) 2)))
+          (should exited)
+          (should (eq (tuned-async-status proc) 'done))
+          ;; What the child still writes belongs to nobody.
+          (dotimes (_ 5) (accept-process-output nil 0.05))
+          (should (= late 0)))
+      (delete-process proc))))
+
+(ert-deftest tuned-async-reaper-keeps-all-that-the-task-wrote ()
+  "The limit takes nothing from the task's own output."
+  (skip-unless (not (eq system-type 'windows-nt)))
+  (let ((proc (tuned-async-start
+               '("sh" "-c" "head -c 8000 /dev/zero | tr '\\0' x"))))
+    (tuned-async-test--exit-unnoticed proc)
+    (tuned-async--reap-task proc)
+    (should (equal (tuned-async-output proc) (make-string 8000 ?x)))))
+
 (ert-deftest tuned-async-abort-kills-grandchildren ()
   "Aborting a task also removes the children in its process group."
   (skip-unless (not (eq system-type 'windows-nt)))
