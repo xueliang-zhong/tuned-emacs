@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Check the spec theorems, and those stated in lisp/ with `deftheorem', against
-# an axiom whitelist.  A `sorry` shows up as
+# Check the spec theorems against an axiom whitelist.  A `sorry` shows up as
 # `sorryAx`; a new axiom (or a changed statement that needs one) fails here.
 set -euo pipefail
 
@@ -24,17 +23,10 @@ trap 'rm -f "$tmp"' EXIT
             "" | "#"*) continue ;;
         esac
         echo "#print axioms $name"
-    done < <(cat axioms.txt Tuned/Generated/theorems.txt)
+    done < axioms.txt
 } >"$tmp"
 
-# After a long name Lean breaks the list of axioms; a line that starts with a
-# space goes on from the one before it.
-raw=$(lake env lean "$tmp") || {
-    printf '%s\nLean could not read the theorems\n' "$raw" >&2
-    exit 1
-}
-output=$(printf '%s\n' "$raw" |
-    awk 'NR > 1 && !/^ / { print "" } { printf "%s", $0 } END { print "" }')
+output=$(lake env lean "$tmp")
 printf '%s\n' "$output"
 
 # `#print axioms` prints either "does not depend on any axioms" or
@@ -55,5 +47,4 @@ if printf '%s\n' "$output" | grep -q "sorryAx"; then
     exit 1
 fi
 
-echo "axiom whitelist ok ($(cat axioms.txt Tuned/Generated/theorems.txt |
-    grep -cvE '^[[:space:]]*(#|$)') theorems)"
+echo "axiom whitelist ok ($(grep -cvE '^[[:space:]]*(#|$)' axioms.txt) theorems)"

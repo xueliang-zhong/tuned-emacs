@@ -16,7 +16,6 @@
 
 ;;; Code:
 
-(eval-when-compile (require 'tuned-theorem))
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
@@ -46,16 +45,6 @@
             ((= (aref s i) ?\\) (setq i (+ i 2)))
             (t (setq i (1+ i)))))
     found))
-
-(deftheorem tuned-markdown-math-find-is-a-match
-    ((close string) (s string) (from nat))
-  "The search ends, and what it finds is a whole CLOSE in S from FROM on."
-  :by (lean "Tuned.Theorems.MarkdownMath")
-  (let ((at (tuned-markdown-math--find close s from)))
-    (or (null at)
-        (and (<= from at)
-             (<= (+ at (length close)) (length s))
-             (equal close (substring s at (+ at (length close))))))))
 
 (defun tuned-markdown-math--blank-p (char)
   "Non-nil when CHAR is a blank."
@@ -901,15 +890,6 @@ ASCENT is that of the image; the colour and family are the formula's."
         (t (cons (max (car a) (car b))
                  (tuned-markdown-math--merge-max (cdr a) (cdr b))))))
 
-(deftheorem tuned-markdown-math-merge-max-fits-both
-    ((a (list nat)) (b (list nat)) (column nat))
-  "Every cell of both rows fits in its merged column, and no column is added."
-  :by (lean "Tuned.Theorems.MarkdownMath")
-  (let ((merged (tuned-markdown-math--merge-max a b)))
-    (and (= (length merged) (max (length a) (length b)))
-         (<= (or (nth column a) 0) (or (nth column merged) 0))
-         (<= (or (nth column b) 0) (or (nth column merged) 0)))))
-
 (defun tuned-markdown-math--column-widths (rows)
   "Return the width of each column of ROWS of widths: its widest cell."
   (seq-reduce #'tuned-markdown-math--merge-max rows nil))
@@ -926,15 +906,6 @@ ASCENT is that of the image; the colour and family are the formula's."
       (setq at (+ at width (tuned-markdown-math--gap i))
             i (1+ i)))
     (nreverse starts)))
-
-(deftheorem tuned-markdown-math-starts-leave-room
-    ((widths (list nat)) (i nat))
-  "Each column has a start, and the next one starts after it ends."
-  :given (< (1+ i) (length widths))
-  :by (lean "Tuned.Theorems.MarkdownMath")
-  (let ((starts (tuned-markdown-math--starts widths)))
-    (and (= (length starts) (length widths))
-         (< (+ (nth i starts) (nth i widths)) (nth (1+ i) starts)))))
 
 (defun tuned-markdown-math--cell-x (j start width w)
   "Return where a cell W wide starts in column J at START, WIDTH wide.

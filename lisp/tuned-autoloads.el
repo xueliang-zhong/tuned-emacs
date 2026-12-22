@@ -879,11 +879,6 @@ shows \"checking...\" until the answer arrives, so Emacs does not wait." t)
 (register-definition-prefixes "tuned-themes" '("tuned-themes--"))
 
 
-;;; Generated autoloads from tuned-theorem.el
-
-(register-definition-prefixes "tuned-theorem" '("deftheorem" "tuned-theorem-"))
-
-
 ;;; Generated autoloads from tuned-tmux-terminal.el
 
 (defvar tuned-tmux-terminal-mode nil

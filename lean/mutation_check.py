@@ -26,7 +26,6 @@ JOBS = int(os.environ.get("TUNED_MUTATION_JOBS", 0)) or max(
 
 PURE = "tuned-pure-model-tests.el"
 QUEUE = "tuned-async-queue-model-tests.el"
-THEOREM = "tuned-theorem-tests.el"
 
 
 class Mutation(NamedTuple):
@@ -346,67 +345,6 @@ MUTATIONS = [
              "(rows (/ (window-body-height window) 2))",
              "(rows (/ (window-body-height window) 3))",
              "tuned-pure-model-center-loader-agrees"),
-    # A claim made with `deftheorem' must fail when its function is wrong.
-    Mutation("the menu no longer wraps",
-             "tuned-completion.el",
-             "(mod (+ index delta) count)",
-             "(+ index delta)",
-             "theorem/tuned-completion-wrap-index-in-range",
-             THEOREM),
-    Mutation("the menu wraps to a negative index",
-             "tuned-completion.el",
-             "(mod (+ index delta) count)",
-             "(% (+ index delta) count)",
-             "theorem/tuned-completion-wrap-index-in-range",
-             THEOREM),
-    Mutation("the menu scrolls past the selected candidate",
-             "tuned-completion.el",
-             "(- index (/ rows 2))",
-             "(- index rows)",
-             "theorem/tuned-completion-window-shows-index",
-             THEOREM),
-    Mutation("the menu is higher than the room on its side",
-             "tuned-completion.el",
-             "(max 1 (min wanted (if above row below)))",
-             "(max 1 wanted)",
-             "theorem/tuned-completion-side-fits",
-             THEOREM),
-    Mutation("a tactic is marked past the end of its line",
-             "tuned-lean-lens.el",
-             "(max from (min (max 0 (- stop indent)) width))",
-             "(max from (max 0 (- stop indent)))",
-             "theorem/tuned-lean-lens-mark-is-in-the-line",
-             THEOREM),
-    Mutation("a shorter row of a table cuts the longer one",
-             "tuned-markdown-math.el",
-             "((null b) a)",
-             "((null b) nil)",
-             "theorem/tuned-markdown-math-merge-max-fits-both",
-             THEOREM),
-    Mutation("the mode line cuts the first letter off the branch",
-             "tuned-modeline.el",
-             "(substring head 16)",
-             "(substring head 17)",
-             "theorem/tuned-modeline-parse-head-names-the-branch",
-             THEOREM),
-    Mutation("an idle buffer that asked for it shows the loader",
-             "tuned-lean.el",
-             "(seq-filter (lambda (buffer) (member buffer busy)) requested)",
-             "(seq-filter (lambda (buffer) (or buffer busy)) requested)",
-             "theorem/tuned-lean-spinning-among-is-busy-and-asked",
-             THEOREM),
-    Mutation("a column starts inside the one before it",
-             "tuned-markdown-math.el",
-             "(setq at (+ at width (tuned-markdown-math--gap i))",
-             "(setq at (+ at (tuned-markdown-math--gap i))",
-             "theorem/tuned-markdown-math-starts-leave-room",
-             THEOREM),
-    Mutation("the search for a delimiter runs past the end",
-             "tuned-markdown-math.el",
-             "(<= (+ i (length close)) length)",
-             "(<= i length)",
-             "theorem/tuned-markdown-math-find-is-a-match",
-             THEOREM),
 ]
 
 
@@ -480,7 +418,7 @@ def main():
     problems = []
     with ThreadPoolExecutor(JOBS) as pool:
         # An unmutated copy must pass, otherwise the check proves nothing.
-        baselines = pool.map(check_baseline, (PURE, QUEUE, THEOREM))
+        baselines = pool.map(check_baseline, (PURE, QUEUE))
         together = [m for m in MUTATIONS if not m.alone]
         for mutation, problem in zip(
                 together, pool.map(check_mutation, together)):

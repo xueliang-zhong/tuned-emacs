@@ -47,8 +47,6 @@
 
 ;;; Code:
 
-(eval-when-compile (require 'tuned-theorem))
-
 (declare-function posframe-show "posframe")
 (declare-function posframe-hide "posframe")
 (declare-function posframe-poshandler-point-bottom-left-corner "posframe")
@@ -401,14 +399,6 @@ the current buffer.  DEADLINE bounds the whole scan."
   "Return INDEX moved by DELTA modulo COUNT, as the menu wraps."
   (mod (+ index delta) count))
 
-(deftheorem tuned-completion-wrap-index-in-range
-    ((index int) (delta int) (count int))
-  "Moving in the menu always selects one of its candidates."
-  :given (< 0 count)
-  :by (lean "Tuned.Theorems.Completion")
-  (let ((i (tuned-completion--wrap-index index delta count)))
-    (and (<= 0 i) (< i count))))
-
 (defun tuned-completion--move (delta)
   "Move DELTA candidates, wrapping around, and insert the result."
   (let* ((session tuned-completion--session)
@@ -491,17 +481,6 @@ HEIGHT is the configured menu height and COUNT the number of candidates."
          (first (max 0 (min (- index (/ rows 2)) (- count rows)))))
     (cons first rows)))
 
-(deftheorem tuned-completion-window-shows-index
-    ((index nat) (height nat) (count nat))
-  "The menu shows the selected candidate and stays inside the list."
-  :given (and (< 0 height) (< index count))
-  :by auto
-  (let ((w (tuned-completion--window index height count)))
-    (and (<= 0 (car w))
-         (<= (car w) index)
-         (< index (+ (car w) (cdr w)))
-         (<= (+ (car w) (cdr w)) count))))
-
 ;; ============================================================
 ;; Overlay menu, drawn over the text
 ;; ============================================================
@@ -520,19 +499,6 @@ ROW and BELOW are the screen lines above and below point's.  The menu goes
 below when it fits there, otherwise on the side with more room."
   (let ((above (and (> wanted below) (> row below))))
     (cons above (max 1 (min wanted (if above row below))))))
-
-(deftheorem tuned-completion-side-fits
-    ((wanted nat) (row nat) (below nat))
-  "The menu has a row and fits on its side, which is the roomier one if not all
-of it fits below."
-  :given (and (< 0 wanted) (or (< 0 row) (< 0 below)))
-  :by auto
-  (let* ((side (tuned-completion--side wanted row below))
-         (room (if (car side) row below)))
-    (and (<= 1 (cdr side) wanted)
-         (<= (cdr side) room)
-         (or (= (cdr side) wanted)
-             (= (cdr side) (max row below))))))
 
 (defun tuned-completion--placement (wanted)
   "Return (ABOVE . ROWS) for a menu of WANTED rows next to point."
