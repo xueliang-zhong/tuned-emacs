@@ -78,32 +78,65 @@ def place (idx : Array Nat) (n hash : Nat) : (fuel i : Nat) → Array Nat
   | fuel + 1, i => if idx.getD i 0 = 0 then idx.setIfInBounds i (n + 1)
       else place idx n hash fuel (if i + 1 = idx.size then 0 else i + 1)
 
-def reindex (hs : Array Nat) (size : Nat) : Array Nat :=
-  (hs.foldl (fun (idx, n) x => (place idx n x size (x % size), n + 1)) (Array.replicate size 0, 0)).1
+/-- The hash of an entry without a key. -/
+def gone : Nat := 2 ^ 61
 
-/-- Append an entry whose key is not in the table. -/
+def reindex (hs : Array Nat) (size : Nat) : Array Nat :=
+  (hs.foldl (fun (idx, n) x => (if x = gone then idx else place idx n x size (x % size), n + 1))
+    (Array.replicate size 0, 0)).1
+
+/-- Add an entry whose key is not in the table. -/
 def add (t : Tbl) (k v : Val) (hash : Nat) : Tbl :=
   match t with
-  | { test, keys, vals, hs, idx, live, weak } =>
-    let n := keys.size
-    let hs := hs.push hash
-    let idx := if 3 * (n + 1) > 2 * idx.size then reindex hs (max 8 (4 * (n + 1)))
-      else let size := idx.size; place idx n hash size (hash % size)
-    { test, keys := keys.push k, vals := vals.push v, hs, idx, live := live + 1, weak }
+  | { test, keys, vals, hs, idx, live, free, fill, weak } =>
+    let reuse := free.size ≠ 0
+    let n := if reuse then free.getD (free.size - 1) 0 else keys.size
+    let keys := if reuse then keys.setIfInBounds n k else keys.push k
+    let vals := if reuse then vals.setIfInBounds n v else vals.push v
+    let hs := if reuse then hs.setIfInBounds n hash else hs.push hash
+    let count := hs.size
+    if 3 * (fill + 1) > 2 * idx.size then
+      let idx := reindex hs (max 8 (4 * count))
+      { test, keys, vals, hs, idx, live := live + 1, free := free.pop, fill := count, weak }
+    else
+      let size := idx.size
+      { test, keys, vals, hs, idx := place idx n hash size (hash % size), live := live + 1, free := free.pop, fill := fill + 1, weak }
 
 def addF (k v : Val) (hash : Nat) : Obj → Obj | .hash t => .hash (t.add k v hash) | o => o
 def setF (n : Nat) (v : Val) : Obj → Obj
-  | .hash { test, keys, vals, hs, idx, live, weak } => .hash { test, keys, vals := vals.setIfInBounds n v, hs, idx, live, weak }
+  | .hash { test, keys, vals, hs, idx, live, free, fill, weak } =>
+    .hash { test, keys, vals := vals.setIfInBounds n v, hs, idx, live, free, fill, weak }
   | o => o
 def removeF (n : Nat) : Obj → Obj
-  | .hash { test, keys, vals, hs, idx, live, weak } =>
-    .hash { test, keys := keys.setIfInBounds n .unbound, vals := vals.setIfInBounds n .nil, hs, idx, live := live - 1, weak }
+  | .hash { test, keys, vals, hs, idx, live, free, fill, weak } =>
+    .hash { test, keys := keys.setIfInBounds n .unbound, vals := vals.setIfInBounds n .nil, hs := hs.setIfInBounds n gone
+            idx, live := live - 1, free := free.push n, fill, weak }
   | o => o
 def clearF : Obj → Obj | .hash t => .hash { test := t.test, weak := t.weak } | o => o
 
 theorem addF_ok (k v hash) : HD.Changes (addF k v hash) k v :=
   ⟨fun o => by cases o <;> rfl, fun o c => by
-    cases o <;> simp only [addF, Obj.child, add, Array.mem_push] <;> grind⟩
+    cases o <;> simp only [addF, Obj.child]
+    case hash t =>
+      have pushed : ∀ (a : Array Val) (r : Prop) [Decidable r] n x, c ∈ (if r then a.setIfInBounds n x else a.push x) →
+          c ∈ a ∨ c = x := by
+        intro a r _ n x hc
+        split at hc
+        · exact Array.mem_or_eq_of_mem_setIfInBounds hc
+        · exact Array.mem_push.1 hc
+      have key : ∀ w, c ∈ (t.add k v hash).keys ∨ c ∈ (t.add k v hash).vals ∨ c = w →
+          (t.add k v hash).weak = w → w = t.weak → (c ∈ t.keys ∨ c ∈ t.vals ∨ c = t.weak) ∨ c = k ∨ c = v := by
+        intro w hc _ hw
+        rcases hc with hc | hc | hc
+        · have : c ∈ t.keys ∨ c = k := by
+            unfold add at hc; simp only at hc; split at hc <;> exact pushed _ _ _ _ hc
+          exact this.elim (.inl ∘ .inl) (.inr ∘ .inl)
+        · have : c ∈ t.vals ∨ c = v := by
+            unfold add at hc; simp only at hc; split at hc <;> exact pushed _ _ _ _ hc
+          exact this.elim (.inl ∘ .inr ∘ .inl) (.inr ∘ .inr)
+        · exact .inl (.inr (.inr (hc.trans hw)))
+      exact fun hc => key _ hc rfl (by unfold add; simp only; split <;> rfl)
+    all_goals exact .inl⟩
 theorem setF_ok (n v) : HD.Changes (setF n v) v v :=
   ⟨fun o => by cases o <;> rfl, fun o c => by
     cases o <;> simp only [setF, Obj.child]

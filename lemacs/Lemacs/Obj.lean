@@ -48,6 +48,10 @@ structure Tbl where
   hs : Array Nat := #[]
   idx : Array Nat := #[]
   live : Nat := 0
+  /-- Entries free for reuse, the last one first, as in Emacs: it decides the order of `maphash`. -/
+  free : Array Nat := #[]
+  /-- Occupied places of `idx`, stale ones included. -/
+  fill : Nat := 0
   weak : Val := Val.nil
 deriving Inhabited
 

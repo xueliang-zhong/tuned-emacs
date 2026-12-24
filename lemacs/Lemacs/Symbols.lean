@@ -18,7 +18,7 @@ def names : Array String := #[
   "elt", "lexical-binding", "internal-make-closure", "standard-output", "buffer", "subr",
   "float", "vector", "record", "hash-table", "marker", "`", ",", ",@", "end-of-file",
   "invalid-read-syntax", "noninteractive", "%lazy", "%current-buffer", "%buffers",
-  "case-fold-search", "%auto", "make-hash-table", "void", "subrp"]
+  "case-fold-search", "%auto", "make-hash-table", "void", "subrp", "set"]
 
 @[inline] def «quote» : Val := .ref 3
 @[inline] def «function» : Val := .ref 4
@@ -125,9 +125,10 @@ def names : Array String := #[
 @[inline] def «makeHashTable» : Val := .ref 105
 @[inline] def «void_» : Val := .ref 106
 @[inline] def «subrp» : Val := .ref 107
+@[inline] def «set» : Val := .ref 108
 
 /-- The constants and the table agree. -/
-theorem agree : [«quote», «function», «progn», «prog1», «if_», «cond», «and», «or», «while», «let_», «letStar», «setq», «lambda», «conditionCase», «unwindProtect», «catch_», «macro_», «autoload», «error», «errorConditions», «voidVariable», «voidFunction», «wrongTypeArgument», «wrongNumberOfArguments», «invalidFunction», «noCatch», «settingConstant», «argsOutOfRange», «excessiveLispNesting», «quit», «optional», «rest», «interactive», «declare», «closure», «oddCall», «resume», «colon», «integer», «symbol», «string», «cons», «defvar», «evalWhenCompile», «evalAndCompile», «saveExcursion», «saveCurrentBuffer», «saveRestriction», «prog2», «funcall», «apply», «car», «cdr», «not», «null», «consp», «symbolp», «stringp», «integerp», «listp», «add1», «sub1», «carSafe», «cdrSafe», «eq», «plus», «minus», «times», «lt», «le», «gt», «ge», «numEq», «setcar», «setcdr», «nth», «nthcdr», «memq», «assq», «aref», «elt», «lexicalBinding», «internalMakeClosure», «standardOutput», «buffer», «subr», «float», «vector», «record», «hashTable», «marker», «backquote», «comma», «commaAt», «endOfFile», «invalidReadSyntax», «noninteractive», «lazy», «currentBuffer», «buffers», «caseFold», «auto_», «makeHashTable», «void_», «subrp»] =
+theorem agree : [«quote», «function», «progn», «prog1», «if_», «cond», «and», «or», «while», «let_», «letStar», «setq», «lambda», «conditionCase», «unwindProtect», «catch_», «macro_», «autoload», «error», «errorConditions», «voidVariable», «voidFunction», «wrongTypeArgument», «wrongNumberOfArguments», «invalidFunction», «noCatch», «settingConstant», «argsOutOfRange», «excessiveLispNesting», «quit», «optional», «rest», «interactive», «declare», «closure», «oddCall», «resume», «colon», «integer», «symbol», «string», «cons», «defvar», «evalWhenCompile», «evalAndCompile», «saveExcursion», «saveCurrentBuffer», «saveRestriction», «prog2», «funcall», «apply», «car», «cdr», «not», «null», «consp», «symbolp», «stringp», «integerp», «listp», «add1», «sub1», «carSafe», «cdrSafe», «eq», «plus», «minus», «times», «lt», «le», «gt», «ge», «numEq», «setcar», «setcdr», «nth», «nthcdr», «memq», «assq», «aref», «elt», «lexicalBinding», «internalMakeClosure», «standardOutput», «buffer», «subr», «float», «vector», «record», «hashTable», «marker», «backquote», «comma», «commaAt», «endOfFile», «invalidReadSyntax», «noninteractive», «lazy», «currentBuffer», «buffers», «caseFold», «auto_», «makeHashTable», «void_», «subrp», «set»] =
     (List.range names.size).map fun i => Val.ref (i + 3) := by decide
 
 end S

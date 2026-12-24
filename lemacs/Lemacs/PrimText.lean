@@ -229,7 +229,7 @@ def searchBuf (back literal : Bool) : Impl := .fn fun h as _ =>
     let rec go : Nat → Nat → Option (Nat × Nat × Regex.Caps) → Option (Nat × Nat × Regex.Caps)
       | 0, _, m => m
       | n + 1, p, _ =>
-        let m := if back then (Regex.backward (src b b.zv) r bound p).map (·.1)
+        let m := if back then (Regex.backward (src b (max p b.pt)) r bound p).map (·.1)
           else if p > bound then none else (Regex.forward (src b bound) r r.lead (bound + 1 - p) p).map (·.1)
         match m with
         | some m => go n (if back then m.1 else m.2.1) (some m)

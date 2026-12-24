@@ -79,8 +79,8 @@ def show_ (x : Float) : String :=
     let rec find : Nat → Nat → Nat
       | 0, _ => 17
       | f + 1, p => if same p then p else find f (p + 1)
-    -- Most numbers are short, or need all digits.
-    let p := if same 15 then find 15 1 else if same 16 then 16 else 17
+    -- Emacs starts at 15 digits, or at 1 for a subnormal number.
+    let p := if a < 2.2250738585072014e-308 then find 17 1 else find 3 15
     let s := general a p
     if s.contains 'e' then s else if s.contains '.' then s else s ++ ".0"
   if neg then "-" ++ body else body

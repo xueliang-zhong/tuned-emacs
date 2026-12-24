@@ -65,7 +65,10 @@ def eof : Err := ⟨"end-of-file", []⟩
 def bad (what : String) : Err := ⟨"invalid-read-syntax", [.str what]⟩
 
 def control (c : Nat) (inStr : Bool) : Nat :=
-  if c = 63 then 127
+  -- Bits above the character are modifiers, and stay.
+  let mods := c / 0x400000 * 0x400000
+  let c := c % 0x400000
+  mods + if c = 63 then 127
   else if 64 ≤ c ∧ c ≤ 95 then c - 64 else if 97 ≤ c ∧ c ≤ 122 then c - 96
   else if inStr then c % 32 else c + 0x4000000
 

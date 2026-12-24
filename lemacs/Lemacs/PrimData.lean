@@ -362,7 +362,7 @@ def trimR (s : Array Nat) : Array Nat := s.popWhile isWs
 
 def capitalize (s : Array Nat) (rest : Bool) : Array Nat :=
   (s.foldl (fun (r, inWord) c =>
-    let w := Chars.isWord c || c == 39 && inWord
+    let w := Chars.isWord c
     (r.push (if w then (if inWord then (if rest then Chars.downcase c else c) else Chars.upcase c) else c), w)) (#[], false)).1
 
 def caseWith (fs : Array Nat → Array Nat) (fc : Nat → Nat) (as : Array Val) : Res :=

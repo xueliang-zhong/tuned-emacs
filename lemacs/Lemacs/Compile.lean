@@ -176,8 +176,8 @@ def analyze : (fuel : Nat) → (env : Env) → (f : Val) → A Exp
         match h.get hd with
         | .cons l r =>
           if l == S.lambda then return .call (← lambda fuel env r) (← body env args)
-          else throw ⟨"invalid-function", [.v hd]⟩
-        | _ => throw ⟨"invalid-function", [.v hd]⟩
+          else return .call (.const hd) []
+        | _ => return .call (.const hd) []
     | _ => return .const f
 
 def setqs (fuel : Nat) (env : Env) : List Val → A (List Exp)
@@ -186,7 +186,9 @@ def setqs (fuel : Nat) (env : Env) : List Val → A (List Exp)
     if !h.isSym s then throw (.wrongType "symbolp" s)
     let one ← match ← lookupVar env s true with
       | some x => pure (.set x e)
-      | none => if s.isNil || s == .t || isKeyword h s then throw ⟨"setting-constant", [.v s]⟩ else pure (.gset s e)
+      | none => if s.isNil || s == .t || isKeyword h s then
+          -- An error when it runs, not when it is compiled.
+          pure (.call (.const S.set) [.const s, e]) else pure (.gset s e)
     return one :: (← setqs fuel env r)
   | _ => return []
 

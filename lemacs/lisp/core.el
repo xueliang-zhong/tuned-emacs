@@ -14,6 +14,7 @@
 (%special-value 'load-file-name nil)
 (%special-value 'lexical-binding t)
 (%special-value '%lib nil)
+(%special-value '%locals nil)
 
 ;; Quoted lambdas, autoloads and definitions of lib.el that nobody used yet.
 (defalias '%odd-call
@@ -96,7 +97,7 @@
                       'function #'(lambda (f)
                                     (if (eq (car-safe (car (cdr f))) 'lambda)
                                         (list 'function (%mx-lambda (car (cdr f))))
-                                      f))
+                                      (if (assq (car (cdr f)) %locals) (cdr (assq (car (cdr f)) %locals)) f)))
                       'lambda #'(lambda (f) (list 'function (%mx-lambda f)))
                       'let #'(lambda (f) (cons (car f) (cons (%mx-bindings (car (cdr f))) (%mx-list (cdr (cdr f))))))
                       'let* #'(lambda (f) (cons (car f) (cons (%mx-bindings (car (cdr f))) (%mx-list (cdr (cdr f))))))
@@ -141,7 +142,7 @@
                      (setq bs (cons (list (car (car l)) (list 'quote (cdr (car l)))) bs)))
                  (setq l (cdr l)))
                (funcall (%compile (%mx (list 'let* bs form)) t))))
-            (t (funcall (%compile (%mx form) lexical))))))
+            (t (%eval-top form lexical)))))
 
 ;; Forms at top level: a `progn' is evaluated piece by piece, so that a macro defined in it
 ;; can be used by what follows.
@@ -152,7 +153,7 @@
             (let ((l (cdr form)) (v nil))
               (while l (setq v (%eval-top (car l) lexical)) (setq l (cdr l)))
               v)
-          (eval form lexical)))))
+          (if (consp form) (funcall (%compile (%mx form) lexical)) (eval form lexical))))))
 
 ;;; Backquote
 
