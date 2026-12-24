@@ -420,15 +420,18 @@ theorem dispatch_eq (k : Regs α) (h st is ks caps pc bp hp np prims inv i) :
     | _ => false
   | _ => false
 
-/-- `loop`, but with `stop` it pauses where `wants` says so. -/
-def loopP (stop : Bool) : Nat → M → M
-  | 0, m => m
+/-- `loop`, but it can pause: with `stop` where `wants` says so, with `tr` (tracing) when the
+collector is due.  It also returns how many of the `n` instructions are left. -/
+def loopP (stop tr : Bool) : Nat → M → M × Nat
+  | 0, m => (m, 0)
   | n + 1, m => match m.status with
-    | .run => if stop && wants m.h m.st m.is m.pc then m else loopP stop n m.gc.step
-    | _ => m
+    | .run =>
+      if (stop && wants m.h m.st m.is m.pc) || (tr && !decide (m.h.1.debt < m.h.1.slice)) then (m, n + 1)
+      else loopP stop tr n m.gc.step
+    | _ => (m, n + 1)
 
 /-- Pausing changes nothing: what is left to do is what the plain loop would still do. -/
-theorem loopP_loop (stop : Bool) (n : Nat) (m : M) : ∃ k, ∀ j, loop (k + j) m = loop j (loopP stop n m) := by
+theorem loopP_loop (stop tr : Bool) (n : Nat) (m : M) : ∃ k, ∀ j, loop (k + j) m = loop j (loopP stop tr n m).1 := by
   induction n generalizing m with
   | zero => exact ⟨0, fun j => by rw [Nat.zero_add]; rfl⟩
   | succ n ih =>
@@ -442,19 +445,20 @@ theorem loopP_loop (stop : Bool) (n : Nat) (m : M) : ∃ k, ∀ j, loop (k + j) 
         rw [show k + 1 + j = (k + j) + 1 by omega, loop, r]; exact h j
     · exact ⟨0, fun j => by rw [Nat.zero_add]⟩
 
-def loopF (stop : Bool) : Nat → Regs M
+def loopF (stop tr : Bool) : Nat → Regs (M × Nat)
   | 0, h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv =>
-    ⟨h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv⟩
+    (⟨h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv⟩, 0)
   | n + 1, h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv =>
     match status with
     | .run =>
-      if stop && wants h st is pc then ⟨h, st, is, ks, caps, pc, bp, hp, np, .run, prims, inv⟩
+      if stop && wants h st is pc then (⟨h, st, is, ks, caps, pc, bp, hp, np, .run, prims, inv⟩, n + 1)
       else if h.1.debt < h.1.slice then
-        dispatch (loopF stop n) h st is ks caps pc bp hp np prims inv (is.getD pc .halt)
-      else (gcStep ⟨h, st, is, ks, caps, pc, bp, hp, np, .run, prims, inv⟩).with_ (loopF stop n)
-    | s => ⟨h, st, is, ks, caps, pc, bp, hp, np, s, prims, inv⟩
+        dispatch (loopF stop tr n) h st is ks caps pc bp hp np prims inv (is.getD pc .halt)
+      else if tr then (⟨h, st, is, ks, caps, pc, bp, hp, np, .run, prims, inv⟩, n + 1)
+      else (gcStep ⟨h, st, is, ks, caps, pc, bp, hp, np, .run, prims, inv⟩).with_ (loopF stop tr n)
+    | s => (⟨h, st, is, ks, caps, pc, bp, hp, np, s, prims, inv⟩, n + 1)
 
-theorem loopF_eq (stop : Bool) (n : Nat) (m : M) : m.with_ (loopF stop n) = loopP stop n m := by
+theorem loopF_eq (stop tr : Bool) (n : Nat) (m : M) : m.with_ (loopF stop tr n) = loopP stop tr n m := by
   induction n generalizing m with
   | zero => obtain ⟨⟩ := m; rfl
   | succ n ih =>
@@ -462,18 +466,23 @@ theorem loopF_eq (stop : Bool) (n : Nat) (m : M) : m.with_ (loopF stop n) = loop
     cases status with
     | run =>
       simp only [with_, loopF, loopP]
-      split
-      · rfl
-      split
-      · rename_i c
-        rw [dispatch_eq, ih]; simp only [gc, c, ite_true]; rfl
-      · exact ih _
+      by_cases w : (stop && wants h st is pc) = true
+      · simp only [w, ite_true, Bool.true_or]
+      · have w : (stop && wants h st is pc) = false := by simpa using w
+        by_cases c : h.1.debt < h.1.slice
+        · simp only [w, c, decide_true, Bool.not_true, Bool.and_false, Bool.or_false, ite_true, Bool.false_eq_true, ite_false]
+          rw [dispatch_eq, ih]; simp only [gc, c, ite_true]; rfl
+        · cases tr with
+          | true => simp only [w, c, decide_false, Bool.not_false, Bool.and_true, Bool.or_true, ite_true, Bool.false_eq_true, ite_false]
+          | false =>
+            simp only [w, c, Bool.false_and, Bool.or_false, Bool.false_eq_true, ite_false]
+            exact ih _
     | _ => rfl
 
-def loopP' (stop : Bool) (n : Nat) (m : M) : M := m.with_ (loopF stop n)
+def loopP' (stop tr : Bool) (n : Nat) (m : M) : M × Nat := m.with_ (loopF stop tr n)
 
 /-- The compiler replaces the plain loop by the fast one, on the strength of this theorem. -/
 @[csimp] theorem loopP_eq : @loopP = @loopP' := by
-  funext s n m; exact (loopF_eq s n m).symm
+  funext s t n m; exact (loopF_eq s t n m).symm
 
 end M

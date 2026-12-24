@@ -193,18 +193,22 @@ def skip (m : M) (e : Entry) : Entry × Option { m' : M // Reaches m m' } :=
 abbrev Cache := Array (Val × Option Entry)
 
 /-- Run the machine, skipping what can be skipped.  The result is where the plain interpreter
-arrives too: this type is the correctness of the whole tier. -/
-def advance : (rounds : Nat) → (stop : Bool) → Cache → (m : M) → Cache × Bool × { m' : M // Reaches m m' }
-  | 0, stop, cache, m => (cache, stop, ⟨m, .refl m⟩)
-  | n + 1, stop, cache, m =>
-    let m1 := m.loopP stop (2 ^ 60)
-    have r1 : Reaches m m1 := M.loopP_loop stop (2 ^ 60) m
-    if h : m1.status ≠ .run then (cache, stop, ⟨m1, r1⟩) else
+arrives too: this type is the correctness of the whole tier.  With `tr` it returns after at most
+`n` instructions, or when the collector is due; the number says how many were left. -/
+def advance (tr : Bool) : (rounds : Nat) → (n : Nat) → (stop : Bool) → Cache → (m : M) →
+    Cache × Bool × Nat × { m' : M // Reaches m m' }
+  | 0, n, stop, cache, m => (cache, stop, n, ⟨m, .refl m⟩)
+  | rounds + 1, n, stop, cache, m =>
+    match hm : M.loopP stop tr n m with
+    | (m1, left) =>
+    have r1 : Reaches m m1 := by have := M.loopP_loop stop tr n m; rw [hm] at this; exact this
+    if h : m1.status ≠ .run then (cache, stop, left, ⟨m1, r1⟩) else
+    if tr && !(stop && M.wants m1.h m1.st m1.is m1.pc) then (cache, stop, left, ⟨m1, r1⟩) else
     have run : m1.status = .run := by simpa using h
     -- Paused at a call.
     let plain (cache : Cache) (stop : Bool) :=
       have r2 : Reaches m1 m1.gc.step := ⟨1, fun n => by rw [Nat.add_comm, M.loop, run]⟩
-      let (c, s, ⟨m2, r⟩) := advance n stop cache m1.gc.step; (c, s, ⟨m2, (r1.trans r2).trans r⟩)
+      let (c, s, k, ⟨m2, r⟩) := advance tr rounds left stop cache m1.gc.step; (c, s, k, ⟨m2, (r1.trans r2).trans r⟩)
     let f := match m1.is.getD m1.pc .halt with | .call k => m1.st.getD (m1.st.size - 1 - k) .nil | _ => .nil
     let code := match m1.h.get f with
       | .sym _ _ g _ _ => match m1.h.get g with | .clos c _ => some c | _ => none
@@ -226,8 +230,8 @@ def advance : (rounds : Nat) → (stop : Bool) → Cache → (m : M) → Cache �
           let cache := cache.setIfInBounds i (f, none)
           match skip m1 e with
           | (e, some ⟨m2, r2⟩) =>
-            let (c, s, ⟨m3, r3⟩) := advance n stop (cache.setIfInBounds i (f, some e)) m2
-            (c, s, ⟨m3, (r1.trans r2).trans r3⟩)
+            let (c, s, k, ⟨m3, r3⟩) := advance tr rounds left stop (cache.setIfInBounds i (f, some e)) m2
+            (c, s, k, ⟨m3, (r1.trans r2).trans r3⟩)
           | (e, none) => plain (cache.setIfInBounds i (f, some e)) (e.poor < 20)
 
 end Pure

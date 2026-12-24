@@ -1,5 +1,6 @@
 import Lemacs.PrimText
 import Lemacs.Compile
+import Lemacs.Trace
 import Std.Time.DateTime.Timestamp
 /-! # Primitives that reach the outside: files, processes, time, streams
 
@@ -56,6 +57,9 @@ def prims : Array Prim := #[
     let t ← s h (a as 0)
     if (a as 1).toNat = 2 then (← IO.getStdout).flush; IO.eprint t else IO.print t
     return nil,
+  i "%trace-start" 2 (some 2) fun h as => do Trace.start (← s h (a as 0)) (← lift (nat h (a as 1))); return .v (a as 0),
+  i "%trace-stop" 0 (some 0) fun _ _ => do
+    return match ← act "Writing the trace" "" Trace.stop with | some f => .str f | none => nil,
   i "%flush" 0 (some 0) fun _ _ => do (← IO.getStdout).flush; return nil,
   i "%read-line" 0 (some 0) fun _ _ => do
     (← IO.getStdout).flush
@@ -93,6 +97,7 @@ def prims : Array Prim := #[
   i "%seed" 1 (some 1) fun h as => do IO.setRandSeed (← lift (nat h (a as 0))); return nil,
   i "emacs-pid" 0 (some 0) fun _ _ => do return .int (← IO.Process.getPID).toNat,
   i "%exit" 1 (some 1) fun h as => do
+    let _ ← (Trace.stop.toBaseIO : BaseIO _)
     (← IO.getStdout).flush; IO.Process.exit (← lift (int h (a as 0))).toNat.toUInt8,
   -- Program, arguments, input, directory, environment as (NAME . VALUE); result: (STATUS OUTPUT ERRORS)
   i "%process" 5 (some 5) fun h as => do

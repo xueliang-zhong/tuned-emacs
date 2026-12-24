@@ -1970,6 +1970,15 @@
 (defun memory-use-counts () (list (car (%gc-stats)) 0 0 0 0 0 0))
 (defun memory-limit () 0)
 
+;;; Timelines
+
+(defun perf-trace-start (&optional file period)
+  "Record a timeline for ui.perfetto.dev into FILE.
+The stack is looked at every PERIOD instructions of the machine."
+  (%trace-start (expand-file-name (or file (format-time-string "lemacs-trace-%Y%m%d-%H%M%S.json"))) (or period 20000)))
+(defun perf-trace-stop () "Write the timeline, and return the name of the file." (%trace-stop))
+(defmacro with-perf-trace (file &rest body) `(progn (perf-trace-start ,file) (unwind-protect (progn ,@body) (perf-trace-stop))))
+
 ;;; ERT
 
 (defmacro ert-deftest (name _args &rest body)

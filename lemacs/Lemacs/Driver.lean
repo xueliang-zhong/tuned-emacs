@@ -26,10 +26,35 @@ def serve (m : M) (id n : Nat) : IO M :=
 
 /-- Alternate between the machine, which is proved, and the outside. -/
 partial def run (m : M) (cache : Pure.Cache := #[]) (stop : Bool := true) : IO M := do
-  let (cache, stop, ⟨m, _⟩) := Pure.advance (2 ^ 60) stop cache m
-  match m.status with
-  | .io id n => run (← serve m id n) cache stop
-  | _ => return m
+  match ← Trace.state.get with
+  | none =>
+    let (cache, stop, _, ⟨m, _⟩) := Pure.advance false (2 ^ 60) (2 ^ 60) stop cache m
+    match m.status with
+    | .io id n => run (← serve m id n) cache stop
+    | _ => return m
+  | some t =>
+    Trace.state.set none
+    let (cache, stop, left, ⟨m, _⟩) := Pure.advance true (2 ^ 60) t.period stop cache m
+    let now ← IO.monoNanosNow
+    let t := Trace.sample { t with instr := t.instr + (t.period - left) } m now
+    match m.status with
+    | .io id n =>
+      Trace.state.set (some t)
+      let m ← serve m id n
+      let after ← IO.monoNanosNow
+      Trace.state.modify (·.map fun t => Trace.io t (((allPrims[id]?).map (·.name)).getD "io") now after)
+      run m cache stop
+    | .run =>
+      if m.h.1.debt < m.h.1.slice then Trace.state.set (some t); run m cache stop else
+      -- The collector is due: one slice, timed by itself, and the instruction after it.
+      let before := Trace.phase m.h; let debt := m.h.1.debt; let work := debt * max 2 m.h.1.effort
+      let start ← IO.monoNanosNow
+      let m := m.gc.step
+      let used := m.h.1.used
+      let after ← IO.monoNanosNow
+      Trace.state.set (some (Trace.gc t before (Trace.phase m.h) debt work m.h.1.cycles start after used))
+      run m cache stop
+    | _ => Trace.state.set (some t); return m
 
 def haltCode : Code := { is := #[.halt], ks := #[], req := 0, opt := 0, rest := false }
 def resumeCode : Code := { is := #[.resume], ks := #[], req := 2, opt := 0, rest := false }

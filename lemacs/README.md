@@ -1,0 +1,95 @@
+# lemacs
+
+Emacs Lisp from the command line, written from scratch in Lean 4. It starts about as fast as
+`python3`, takes the options of Emacs, and has no display.
+
+```sh
+cd lemacs && lake build
+.lake/build/bin/lemacs                          # read, evaluate and print
+.lake/build/bin/lemacs script.el a b            # run a file; arguments in command-line-args-left
+.lake/build/bin/lemacs -Q --batch -L lisp -l foo.el -f main --eval '(princ 1)'
+```
+
+## The implementation is the proof
+
+A function returns its result in a type that says what the result is, so the body of the function
+is the proof. A `Heap` is data together with its invariant; a `car` that is not `car` cannot be
+written down. What the types and theorems state:
+
+| Part | Statement | Where |
+|---|---|---|
+| Integers | `add`, `sub`, `mul`, `lt` return the exact result; unboxed values are exactly the fixnums of Emacs | `Val.lean` |
+| Collector | allocation, writes, marking, sweeping keep the tri-colour invariant; a freed slot was out of reach (`freed_unreachable`) | `Heap.lean` |
+| Machine | after every instruction, all that the program holds is safe from the collector | `Machine.lean` |
+| Fast loop | equals the plain interpreter as a function (`loopP_eq`); Lean compiles it instead because of that | `Fast.lean` |
+| Skipped calls | the plain interpreter arrives at the same machine (`advance`) | `Pure.lean`, `Skip.lean`, `Table.lean` |
+| Regexps | a match that is reported comes with its derivation | `Regex.lean` |
+| Buffers | the text after an insertion, a deletion or a move of the gap | `Buffer.lean` |
+| Reader | makes progress and stays in the text, which is why it terminates | `Read.lean` |
+| Hash tables | a value found belongs to a key equal to the one sought | `Hash.lean` |
+
+There is no `sorry`; the theorems use only `propext`, `Classical.choice` and `Quot.sound`.
+
+**Not proved:** that the compiler (`Compile.lean`) keeps the meaning of a form, that a regexp
+search finds a match whenever there is one, that a collection ends, and the many primitives that
+only guarantee safety. These rest on the tests. Trusted besides Lean's kernel: its compiler and
+runtime, and `Driver.lean`, which connects the machine to the outside.
+
+## Optimizations that a proof permits
+
+* **Calls answered from a table.** A function on integers that calls itself more than once is
+  read back from its instructions into an expression, with evidence, and evaluated with a table
+  of proved facts. `(fib 300)` returns at once. An ordinary compiler cannot do this: it does not
+  know that the call has no effect, returns, stays within the stack, and meets no redefinition.
+  Here these are the hypotheses of `call_ok`, and they are checked or proved for each call.
+* **No checks for a safe reference** (`getSafe`), and **no barrier for a write without
+  references** (`barrier_int`).
+* **Fused instructions and calls in one step**, each proved equal to the sequence it replaces.
+
+## The collector
+
+It marks and sweeps in slices between two instructions. Work is proportional to what the program
+allocated since the last slice, so no pause grows with the heap, with two exceptions: one object
+is scanned at once, and the end of marking looks at the whole stack.
+
+```elisp
+(gc-status)                                 ; phase, live objects, cycles, settings
+(gc-tune :slice 2048 :effort 3)             ; smaller slices, less work per allocation
+(gc-step 10000)                             ; collect a little now
+(garbage-collect)                           ; everything
+```
+
+## Timelines
+
+`LEMACS_TRACE=out.json lemacs script.el` writes a trace for <https://ui.perfetto.dev>, in the
+format of `lisp/tuned-perf-trace.el`; from Lisp, use `perf-trace-start` and `perf-trace-stop`.
+Functions are seen by looking at the stack every `LEMACS_TRACE_PERIOD` instructions (20000), so
+shorter calls can be missed; slices of the collector, files and processes are timed one by one.
+Each event has the number of instructions executed, which other work on the computer does not
+change. Without a trace nothing is recorded.
+
+## Differences from Emacs
+
+* No windows, frames, faces, text properties, timers, threads or asynchronous processes. Functions
+  for some of them exist and do nothing, so that libraries load.
+* Variables are never buffer-local: `setq-local` sets the variable everywhere.
+* Bignums with the same value are `eq`. Functions print as `#<function ...>`.
+* The limit for recursion is the size of the stack, about a million calls, not
+  `max-lisp-eval-depth`.
+* After an error in batch mode only the message is printed, without a backtrace.
+
+## Tests
+
+| | Compares with Emacs |
+|---|---|
+| `tests/diff.sh` | values of forms: data, `cl-lib`, buffers, recursion, keys |
+| `tests/corpus.sh` | reading and printing every form of this repository |
+| `tests/cli.sh` | output and exit status of command lines |
+| `tests/ert.sh` | the ERT tests of this repository, one by one |
+| `lemacs tests/stress.el` | the collector during mutation, with tiny slices |
+
+## Working on the Lean code
+
+A heap must have one owner when it changes, or Lean copies the whole table. Take what you need
+from `h` before the change, never use an older heap in a later branch, and build errors only in
+the branch that raises them. If something is slow, look for `lean_copy_expand_array` in a profile.
