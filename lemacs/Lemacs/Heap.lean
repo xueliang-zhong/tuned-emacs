@@ -273,9 +273,13 @@ structure Changes (f : Obj → Obj) (v w : Val) : Prop where
   free : ∀ o, (f o).isFree = o.isFree
   child : ∀ o c, (f o).child c → o.child c ∨ c = v ∨ c = w
 
+/-- `Array.modify`, kept out of line: inlined, a branch in `f` would delay the release of the old
+heap record until after the change, and the change would then copy the object table. -/
+@[noinline] def modify (a : Array Obj) (i : Nat) (f : Obj → Obj) : Array Obj := a.modify i f
+
 @[inline] def write (h : HD) (i : Nat) (f : Obj → Obj) (v w : Val) : HD :=
   let h := h.barrier v w
-  { h with objs := h.objs.modify i f }
+  { h with objs := modify h.objs i f }
 
 theorem barrier_spec (h : HD) (w : h.WF) (v u : Val) (hv : h.Safe v) (hu : h.Safe u) :
     (h.barrier v u).WF ∧ h.Le (h.barrier v u) ∧ (h.barrier v u).objs = h.objs ∧
@@ -297,7 +301,7 @@ theorem barrier_spec (h : HD) (w : h.WF) (v u : Val) (hv : h.Safe v) (hu : h.Saf
 theorem write_ok (h : HD) (i j : Nat) (f : Obj → Obj) (v w : Val) (hf : Changes f v w) :
     (h.write i f v w).ok j = (h.barrier v w).ok j := by
   rw [Bool.eq_iff_iff, ok_iff, ok_iff]
-  simp only [write, mark, Array.getElem?_modify]
+  simp only [write, modify, mark, Array.getElem?_modify]
   by_cases e : i = j
   · subst e
     cases (h.barrier v w).objs[i]? <;> simp [hf.free]
@@ -312,12 +316,12 @@ theorem write_spec (h : HD) (wf : h.WF) (i : Nat) (f : Obj → Obj) (v w : Val)
   have old : ∀ (j : Nat) o', (h.write i f v w).objs[j]? = some o' → ∃ o, (h.barrier v w).objs[j]? = some o ∧
       ∀ c, o'.child c → o.child c ∨ (c = v ∨ c = w) := by
     intro j o' hj
-    simp only [write, Array.getElem?_modify] at hj
+    simp only [write, modify, Array.getElem?_modify] at hj
     split at hj
     · obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.1 hj; exact ⟨o, ho, hf.child o⟩
     · exact ⟨o', hj, fun c => .inl⟩
   refine ⟨⟨?_, ?_, ?_, bw.clear, ?_, ?_, ?_⟩, fun x hx => (sf x).2 (ble x hx)⟩
-  · simpa [write] using bw.size
+  · simpa [write, modify] using bw.size
   · intro j o' c hj hk hc
     obtain ⟨o, ho, H⟩ := old j o' hj
     rw [write_ok h i _ f v w hf] at hk
@@ -333,7 +337,7 @@ theorem write_spec (h : HD) (wf : h.WF) (i : Nat) (f : Obj → Obj) (v w : Val)
     · exact K c k
     · exact (bm m).1
     · exact (bm m).2
-  · simpa [write] using bw.curs
+  · simpa [write, modify] using bw.curs
   · exact fun x hx => (sf x).2 (bw.syms x hx)
   · simp only [sf]; exact bw.three
 

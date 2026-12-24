@@ -144,7 +144,7 @@ theorem barrier_int (h : HD) {v w : Val} (hv : v.isInt = true) (hw : w.isInt = t
 
 /-- Data without references: strings, numbers, buffers. -/
 @[inline] def poke (h : Heap) (r : Val) (f : Obj → Obj) (hf : HD.Changes f (.ofNat 0) (.ofNat 0)) : Heap :=
-  ⟨{ h.1 with objs := h.1.objs.modify r.idx f }, by
+  ⟨{ h.1 with objs := HD.modify h.1.objs r.idx f }, by
     have := (HD.write_spec h.1 h.2 r.idx f _ _ hf (.inl (by simp)) (.inl (by simp))).1
     rwa [HD.write, barrier_int h.1 (by simp) (by simp)] at this⟩
 theorem poke_le (h : Heap) (r f hf) : Le h (h.poke r f hf) := by
