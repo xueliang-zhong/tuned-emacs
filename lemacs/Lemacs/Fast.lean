@@ -412,35 +412,68 @@ theorem dispatch_eq (k : Regs α) (h st is ks caps pc bp hp np prims inv i) :
       · rfl
   | _ => rfl
 
-def loopF : Nat → Regs M
+/-- About to call a function that may be worth evaluating with a table. -/
+@[inline] def wants (h : Heap) (st : Array Val) (is : Array Instr) (pc : Nat) : Bool :=
+  match is.getD pc .halt with
+  | .call n => match h.get (st.getD (st.size - 1 - n) .nil) with
+    | .sym _ _ g _ _ => match h.get g with | .clos c _ => c.hint | _ => false
+    | _ => false
+  | _ => false
+
+/-- `loop`, but with `stop` it pauses where `wants` says so. -/
+def loopP (stop : Bool) : Nat → M → M
+  | 0, m => m
+  | n + 1, m => match m.status with
+    | .run => if stop && wants m.h m.st m.is m.pc then m else loopP stop n m.gc.step
+    | _ => m
+
+/-- Pausing changes nothing: what is left to do is what the plain loop would still do. -/
+theorem loopP_loop (stop : Bool) (n : Nat) (m : M) : ∃ k, ∀ j, loop (k + j) m = loop j (loopP stop n m) := by
+  induction n generalizing m with
+  | zero => exact ⟨0, fun j => by rw [Nat.zero_add]; rfl⟩
+  | succ n ih =>
+    unfold loopP
+    split
+    · rename_i r
+      split
+      · exact ⟨0, fun j => by rw [Nat.zero_add]⟩
+      · obtain ⟨k, h⟩ := ih m.gc.step
+        refine ⟨k + 1, fun j => ?_⟩
+        rw [show k + 1 + j = (k + j) + 1 by omega, loop, r]; exact h j
+    · exact ⟨0, fun j => by rw [Nat.zero_add]⟩
+
+def loopF (stop : Bool) : Nat → Regs M
   | 0, h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv =>
     ⟨h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv⟩
   | n + 1, h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv =>
     match status with
     | .run =>
-      if h.1.debt < h.1.slice then
-        dispatch (loopF n) h st is ks caps pc bp hp np prims inv (is.getD pc .halt)
-      else (gcStep ⟨h, st, is, ks, caps, pc, bp, hp, np, .run, prims, inv⟩).with_ (loopF n)
+      if stop && wants h st is pc then ⟨h, st, is, ks, caps, pc, bp, hp, np, .run, prims, inv⟩
+      else if h.1.debt < h.1.slice then
+        dispatch (loopF stop n) h st is ks caps pc bp hp np prims inv (is.getD pc .halt)
+      else (gcStep ⟨h, st, is, ks, caps, pc, bp, hp, np, .run, prims, inv⟩).with_ (loopF stop n)
     | s => ⟨h, st, is, ks, caps, pc, bp, hp, np, s, prims, inv⟩
 
-theorem loopF_eq (n : Nat) (m : M) : m.with_ (loopF n) = loop n m := by
+theorem loopF_eq (stop : Bool) (n : Nat) (m : M) : m.with_ (loopF stop n) = loopP stop n m := by
   induction n generalizing m with
   | zero => obtain ⟨⟩ := m; rfl
   | succ n ih =>
     obtain ⟨h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv⟩ := m
     cases status with
     | run =>
-      simp only [with_, loopF, loop]
+      simp only [with_, loopF, loopP]
+      split
+      · rfl
       split
       · rename_i c
         rw [dispatch_eq, ih]; simp only [gc, c, ite_true]; rfl
       · exact ih _
     | _ => rfl
 
-def loop' (n : Nat) (m : M) : M := m.with_ (loopF n)
+def loopP' (stop : Bool) (n : Nat) (m : M) : M := m.with_ (loopF stop n)
 
 /-- The compiler replaces the plain loop by the fast one, on the strength of this theorem. -/
-@[csimp] theorem loop_eq : @loop = @loop' := by
-  funext n m; exact (loopF_eq n m).symm
+@[csimp] theorem loopP_eq : @loopP = @loopP' := by
+  funext s n m; exact (loopF_eq s n m).symm
 
 end M

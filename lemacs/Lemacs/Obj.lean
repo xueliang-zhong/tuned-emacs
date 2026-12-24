@@ -24,7 +24,7 @@ inductive Instr
   -- Fused instructions.  Each one is proved equal to the sequence it stands for.
   | locOp1 (i : Nat) (o : Op1) | locConst2 (i k : Nat) (o : Op2) | jlocNil (i t : Nat)
   | locLoc2 (i j : Nat) (o : Op2) | storeLoc (i : Nat)
-deriving Repr, Inhabited
+deriving Repr, Inhabited, DecidableEq
 
 /-- Compiled code.  Constant 0 is the argument list, for `func-arity`, help and printing. -/
 structure Code where
@@ -33,7 +33,9 @@ structure Code where
   req : Nat
   opt : Nat
   rest : Bool
-deriving Inhabited
+  /-- The compiler's guess that this is worth evaluating with a table.  Nothing relies on it. -/
+  hint : Bool := false
+deriving Inhabited, DecidableEq
 
 namespace Code
 def np (c : Code) : Nat := c.req + c.opt + (if c.rest then 1 else 0)

@@ -205,6 +205,7 @@ def conds (fuel : Nat) (env : Env) : List Val → A Exp
   | [] => return .const .nil
   | c :: cs => do
     let l := list h c
+    if l.headD .nil == .t && l.length > 1 then return .seq (← (l.drop 1).mapM (analyze fuel env))
     let test ← analyze fuel env (l.headD .nil)
     let rest ← conds fuel env cs
     match l.drop 1 with
@@ -245,7 +246,7 @@ end
 /-- A constant: a value, or code still to be put into the heap. -/
 inductive K
   | val (v : Val)
-  | code (is : Array Instr) (ks : List K) (req opt : Nat) (rest : Bool)
+  | code (is : Array Instr) (ks : List K) (req opt : Nat) (rest hint : Bool)
 deriving Inhabited
 
 /-- State of the function being emitted. -/
@@ -314,6 +315,14 @@ def bindAll (d : Nat) (xs : List (Nat ⊕ Val)) : GenM Nat := do
     | .inr s => emit (.dbind i (← kval s)); m := m + 1
     i := i + 1
   return m
+/-- Integer code that calls one function, with as many arguments as it takes itself, twice or more. -/
+def hint (is : Array Instr) (ks : Array K) (req : Nat) (simple : Bool) : Bool :=
+  simple && is.all (fun
+    | .const _ | .loc _ | .locConst2 .. | .locLoc2 .. | .locOp1 .. | .op1 _ | .op2 _ | .jnil _ | .jmp _ | .ret => true
+    | .call n => n == req | _ => false) &&
+  (is.filter fun | .call _ => true | _ => false).size ≥ 2 &&
+  ((ks.extract 1 ks.size).filter fun | .val v => !v.isInt | _ => true).size == 1
+
 mutual
 /-- Emit code for `e` with `d` values in the frame.  With `v` it leaves its value on top. -/
 def gen (v : Bool) (d : Nat) : Exp → GenM Unit
@@ -381,7 +390,7 @@ def gen (v : Bool) (d : Nat) : Exp → GenM Unit
       let ((), g) := inner.run {}
       set outer
       let caps ← g.caps.mapM fun x => place x
-      let k ← kcode (.code g.is g.ks.toList req opt rest)
+      let k ← kcode (.code g.is g.ks.toList req opt rest (hint g.is g.ks req (opt == 0 && !rest && params.all (·.isLeft))))
       if caps.isEmpty then emit (.const k) else emit (.clos k caps)
   | .call f args => do
     gen true d f
@@ -510,9 +519,9 @@ end
 /-- Put code and its constants into the heap. -/
 def install (h : Heap) : K → After h
   | .val v => if s : h.Safe v then ⟨(h, v), .refl h, s⟩ else ⟨(h, .nil), .refl h, h.safe_nil⟩
-  | .code is ks req opt rest =>
+  | .code is ks req opt rest hint =>
     let ⟨h1, a, l1, s1⟩ := all h ks #[] (AllSafe.empty h)
-    let r := h1.mk (.clos { is, ks := a, req, opt, rest } #[]) (by
+    let r := h1.mk (.clos { is, ks := a, req, opt, rest, hint } #[]) (by
       rintro c (hc | hc); exacts [s1 c hc, by simp at hc]) rfl
     ⟨r.1, l1.trans r.2.1.le, r.2.2.1⟩
 where

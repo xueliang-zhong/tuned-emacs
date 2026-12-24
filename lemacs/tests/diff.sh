@@ -5,12 +5,12 @@ bin=../../.lake/build/bin/lemacs
 emacs=${EMACS:-emacs}
 out=$(mktemp -d)
 bad=0
-for f in ${*:-data cl buffer}; do
+for f in ${*:-data cl buffer recursion}; do
   LC_ALL=en_US.UTF-8 "$emacs" -Q --batch -l run.el "$f.el" >"$out/$f.emacs" 2>"$out/$f.err1" &
   LC_ALL=en_US.UTF-8 "$bin" -Q --batch -l run.el "$f.el" >"$out/$f.lemacs" 2>"$out/$f.err2" &
 done
 wait
-for f in ${*:-data cl buffer}; do
+for f in ${*:-data cl buffer recursion}; do
   total=$(grep -c '^[0-9]*: ' "$out/$f.emacs")
   if diff "$out/$f.emacs" "$out/$f.lemacs" >"$out/$f.diff"; then echo "$f: $total forms agree"
   else bad=1; echo "$f: of $total forms $(grep -c '^<' "$out/$f.diff") lines differ (< Emacs, > lemacs)"; cat "$out/$f.diff" "$out/$f.err2"; fi

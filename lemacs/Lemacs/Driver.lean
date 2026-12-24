@@ -1,4 +1,4 @@
-import Lemacs.Fast
+import Lemacs.Table
 import Lemacs.PrimSys
 /-! # Starting the machine, and serving its requests -/
 
@@ -24,10 +24,11 @@ def serve (m : M) (id n : Nat) : IO M :=
       | .err h' t d le s => return (⟨h', st, is, ks, caps, pc, bp, hp, np, .run, prims, inv.mono le⟩ : M).signal t d s.1 s.2
     | _ => return ⟨h, st, is, ks, caps, pc, bp, hp, np, .fail, prims, inv⟩
 
-partial def run (m : M) : IO M := do
-  let m := m.loop (2 ^ 60)
+/-- Alternate between the machine, which is proved, and the outside. -/
+partial def run (m : M) (cache : Pure.Cache := #[]) (stop : Bool := true) : IO M := do
+  let (cache, stop, ⟨m, _⟩) := Pure.advance (2 ^ 60) stop cache m
   match m.status with
-  | .io id n => run (← serve m id n)
+  | .io id n => run (← serve m id n) cache stop
   | _ => return m
 
 def haltCode : Code := { is := #[.halt], ks := #[], req := 0, opt := 0, rest := false }
