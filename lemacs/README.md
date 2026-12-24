@@ -28,7 +28,12 @@ HTML, Org, diffs, makefiles, Perl, Ruby and configuration files the samples in `
 same faces as in Emacs. Only lines on the screen are colored. A line keeps its colors until the text or the
 way the line begins (in a string, in a comment) changes. `font-lock-ensure` works in batch too.
 
-Not there yet: suspending with `C-z`, the mouse and menus. The commands are in
+Init files are read as in Emacs: `early-init.el`, packages and `init.el`, from `--init-directory` if it is
+given, and none of them with `-Q`. The terminal configuration of this repository starts with evil, its theme,
+its mode line, leader keys with which-key, ivy and swiper. The mouse sets point, drags a region and scrolls
+after `xterm-mouse-mode`.
+
+Not there yet: suspending with `C-z`, menus, and Magit, which needs more of EIEIO. The commands are in
 `lisp/edit.el`, which a program without `-nw` does not index; `Lemacs/Screen.lean` lays out the lines.
 
 ## Definitions borrowed from Emacs
@@ -37,9 +42,15 @@ lemacs runs without Emacs. Where Emacs is installed (or `EMACSLOADPATH` names it
 libraries can be loaded, and what a bare Emacs has from its own Lisp files is there too: a function that
 lemacs lacks stands for its definition in those files, and that one form is read when it is first used.
 The functions of a file are compiled when they are first called, and a library that a file needs only for
-compiling is loaded when one of its macros or variables turns up. Still, Emacs loads compiled files and
-lemacs reads the source, so large modes start slowly here.
+compiling is loaded when one of its macros or variables turns up.
 `tables/preloaded.txt` says which name is in which file; `tests/preloaded.el` writes it.
+
+## Byte code
+
+`load` takes `.elc` files first, as Emacs does. `Lemacs/ByteCode.lean` translates the byte code of a function into
+instructions of the machine when the function is first called. Where paths meet, the stack must have the same
+layout on each; the translator inserts instructions to make it so, and gives up on code for which it cannot.
+A file with an object that cannot be read is loaded from its source.
 
 ## The implementation is the proof
 
@@ -54,6 +65,7 @@ written down. What the types and theorems state:
 | Machine | after every instruction, all that the program holds is safe from the collector | `Machine.lean` |
 | Fast loop | equals the plain interpreter as a function (`loopP_eq`); Lean compiles it instead because of that | `Fast.lean` |
 | Skipped calls | the plain interpreter arrives at the same machine (`advance`) | `Pure.lean`, `Skip.lean`, `Table.lean` |
+| Byte code | each translated step fits the stack layout that was worked out for it (`sound_step`) | `ByteCode.lean` |
 | Regexps | a match that is reported comes with its derivation | `Regex.lean` |
 | Buffers | the text after an insertion, a deletion or a move of the gap | `Buffer.lean` |
 | Syntax | every step over a token moves ahead and stays within the bound; away from the bound it does not depend on it (`step_bound`) | `Syntax.lean` |
@@ -87,11 +99,11 @@ interprets the same scripts. Startup is included.
 
 | | lemacs | Emacs |
 |---|---|---|
-| Startup (`python3`: 125) | 214 | 889 |
+| Startup (`python3`: 125) | 231 | 892 |
 | Coloring 2,000 lines of Lisp | 5857 | 1992 |
-| Opening and coloring a small Python file | 3030 | 1435 |
-| The same for C | 7000 | 1637 |
-| The same for Org | 17600 | 3873 |
+| Opening and coloring a small Python file | 1903 | 1442 |
+| The same for C | 3940 | 1474 |
+| The same for Org | 13097 | 3927 |
 | `(fib 27)`, answered from the table | 229 | 4083 |
 | Build, reverse and sum lists of 100,000, 20 times | 8477 | 14428 |
 | 100,000 insertions into a hash table | 2187 | 1903 |
@@ -148,8 +160,8 @@ change. Without a trace nothing is recorded.
 ## Differences from Emacs
 
 * There is one frame with a tree of windows. Without `-nw` it is 80 by 25, nothing is drawn, a line of
-  text takes one row, and faces have no attributes. No threads. Functions for some of these exist and
-  do nothing, so that libraries load.
+  text takes one row, and faces have no attributes. Functions for some of these exist and
+  do nothing, so that libraries load. `make-thread` runs its function to the end at once.
 * Processes are connected by pipes, never by a terminal. Lean ignores SIGPIPE, and a process inherits
   that; asynchronous processes and shells are therefore started through zsh or Perl, which undo it,
   where one of them is installed. Idle timers never run, as in Emacs without a keyboard.
@@ -159,8 +171,6 @@ change. Without a trace nothing is recorded.
   those of the program keep their source and print as in Emacs.
 * The limit for recursion is the size of the stack, about a million calls, not
   `max-lisp-eval-depth`.
-* Strings are characters, never bytes: `encode-coding-string` returns its argument, and functions
-  that need bytes, such as `secure-hash`, encode by themselves.
 * Abbrevs do not expand. `\N{...}` knows code points, letters, ideographs and some punctuation, not every name.
 * After an error in batch mode only the message is printed, without a backtrace.
 
@@ -169,15 +179,16 @@ change. Without a trace nothing is recorded.
 | | Compares with Emacs |
 |---|---|
 | `tests/diff.sh` | values of forms: data, `cl-lib`, buffers, local variables, text properties, recursion, keys, functions as data, classes, timers and processes, windows, char-tables, hooks, keymaps, undo, syntax (random texts under five tables) |
+| `tests/bytecode.sh` | values of the same forms, compiled by Emacs |
 | `tests/corpus.sh` | reading and printing every form of this repository |
 | `tests/cli.sh` | output and exit status of command lines |
-| `tests/keys.py` | the saved file, point, kill ring, windows and evil state after typing the same keys into `emacs -nw` and `lemacs -nw` |
+| `tests/keys.py` | the saved file, point, kill ring, windows and evil state after typing the same keys into `emacs -nw` and `lemacs -nw`: plain, with evil, and with a whole profile (`tuned`, `PROFILE=dir`) |
 | `tests/faces.sh` | the faces of files, part by part |
 | `tests/ert.sh` | the ERT tests of this repository, one by one |
 | `lemacs tests/stress.el`, `stress-props.el` | (alone) the collector during mutation, with tiny slices |
 | `lemacs tests/recolor.el` | (alone) coloring after random edits is coloring from scratch |
 
-Of the 799 ERT tests outside `tuned-pure-model-tests.el` that pass in Emacs, 718 pass here; all files
+Of the 798 ERT tests outside `tuned-pure-model-tests.el` that pass in Emacs, 713 pass here; all files
 load. (`tuned-pure-model-tests.el`, 135 tests, takes too long to be run each time; 75 passed when it was
 last run.)
 

@@ -556,6 +556,7 @@ def prims : Array Prim := #[
   ⟨"list", 0, none, .fn list, true⟩,
   -- Lists
   ⟨"funcall", 1, none, .funcall, true⟩, ⟨"apply", 1, none, .apply, false⟩, ⟨"throw", 2, some 2, .throw, false⟩,
+  ⟨"%callers", 0, some 1, .callers, false⟩,
   ⟨"%signal", 2, some 2, .f2 fun h t d st sd => .err h t d (.refl h) ⟨st, sd⟩, true⟩,
   ⟨"%collect", 0, some 1, .collect, true⟩,
   ⟨"car-safe", 1, some 1, .f1 fun h v s => Prim.op1 h .carSafe v s, false⟩,
@@ -687,6 +688,10 @@ def prims : Array Prim := #[
   -- The elements of a function that keeps its source.
   p "%parts" 1 (some 1) fun h as => match h.get (a as 0) with
     | .clos c caps => .ok (match h.parts c caps with | some l => .list l | none => nil) | _ => .ok nil,
+  -- What a function of a compiled file captured: `make-closure` puts it before the other constants.
+  p "%closure-ref" 2 (some 2) fun h as => match h.get (a as 0) with
+    | .clos c _ => return .v (c.ks.getD ((a as 1).toNat + 1) .nil)
+    | _ => .error (.wrongType "closurep" (a as 0)),
   p "%code" 1 (some 1) fun h as => match h.get (a as 0) with
     | .clos c _ => .ok (.list (c.is.toList.map fun i => .str (((toString (repr i)).replace "Instr." "").replace "\n" "")))
     | _ => .ok nil,

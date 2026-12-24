@@ -23,6 +23,8 @@ inductive Impl
   /-- Runs outside the machine, which stops for it. -/
   | io (f : (h : Heap) → (as : Array Val) → h.AllSafe as → IO (Out h))
   | funcall | apply | throw
+  /-- The functions being called, the innermost first: `%callers`. -/
+  | callers
   /-- `symbol-value`: like `f1`, but Lisp is asked for a value that comes late. -/
   | value (f : (h : Heap) → (a : Val) → h.Safe a → Out h)
   /-- Collect garbage: a full cycle, or with an argument that much work. -/
@@ -250,6 +252,17 @@ where
     let m := (m.push (.ofNat m.pc) (m.h.safe_ofNat _)).push (.ofNat m.bp) (m.h.safe_ofNat _)
     (m.load (m.st.size - 2 - c.np)).jump 0
 
+/-- Where on the stack the functions of the innermost `k` calls are, by the saved `bp`s. -/
+def callers : (k bp : Nat) → List Nat
+  | 0, _ => []
+  | k + 1, bp =>
+    if bp ≤ 1 then [] else
+    match m.h.get (m.st.getD (bp - 1) .nil) with
+    | .clos c _ =>
+      let old := (m.st.getD (bp + c.np + 1) .nil).toNat
+      (bp - 1) :: if old < bp then callers k old else []
+    | _ => []
+
 def callPrim (id n : Nat) (p : Prim) : M :=
   if n < p.min || (match p.max with | some k => decide (k < n) | none => false) then
     let f := m.peek n
@@ -275,6 +288,10 @@ def callPrim (id n : Nat) (p : Prim) : M :=
     | some t => unwind t (m.hp + 1) m v (m.peek_safe 0)
     | none => m.fail ⟨"no-catch", [.v tag, .v v]⟩
   | .funcall | .apply => m   -- handled by `call`
+  | .callers =>
+    let l := (m.callers (if n = 0 then 1 else (m.peek 0).toNat) m.bp).toArray
+    m.run1 (n + 1) fun h st s => .ofNew (h.mkList (l.map (st.getD · .nil)) .nil
+      (by intro x hx; obtain ⟨i, _, rfl⟩ := Array.mem_map.1 hx; exact s.getD _) h.safe_nil)
   | .collect =>
     let work := if n = 0 || (m.peek 0).isNil then none else some (m.peek 0).toNat
     match m.cut (m.st.size - n - 1) with
@@ -491,12 +508,38 @@ def leave (n c : Nat) (keep : Array Nat) : M :=
   else { m with status := .fail }
 
 def callK (k n : Nat) : M :=
-  let args := m.st.extract (m.st.size - n) m.st.size
-  let m1 := (m.cut (m.st.size - n)).push (m.k k) (m.k_safe k)
-  call 100 n { m1 with st := m1.st ++ args, inv := ⟨m1.inv.a.append (m.inv.a.extract _ _), m1.inv.b, m1.inv.c⟩ }
+  -- Take all that is needed before the stack changes, or it would be copied.
+  let size := m.st.size
+  let args := m.st.extract (size - n) size
+  let f := m.k k
+  have ha : m.h.AllSafe args := m.inv.a.extract _ _
+  have hf : m.h.Safe f := m.k_safe k
+  let m1 := (m.cut (size - n)).push f hf
+  call 100 n { m1 with st := m1.st ++ args, inv := ⟨m1.inv.a.append ha, m1.inv.b, m1.inv.c⟩ }
 
 @[inline] def locI (i : Nat) : M := m.push (m.loc i) (m.loc_safe i)
 @[inline] def constI (i : Nat) : M := m.push (m.k i) (m.k_safe i)
+
+/-- Push the value of the variable `s`. -/
+@[inline] def varRef (s : Val) (hk : m.h.Safe s) : M :=
+    match e : m.h.get s with
+    | .sym _ v _ _ _ =>
+      if v == .unbound then
+        if hs : isLate m.h s = true ∧ m.h.Safe S.lateValue then
+          call 100 1 ((m.push S.lateValue hs.2).push s hk)
+        else m.fail ⟨"void-variable", [.v s]⟩
+      else m.push v (child_safe hk e (.inl rfl))
+    | _ => m.fail (.wrongType "symbolp" s)
+
+/-- Bind the variable `s` to the value in `slot`. -/
+@[inline] def varBind (slot : Nat) (s : Val) (hk : m.h.Safe s) : M :=
+    match e : m.h.get s with
+    | .sym _ old _ _ fl =>
+      if fl &&& 2 != 0 then m.fail ⟨"setting-constant", [.v s]⟩ else
+      let v := m.loc slot
+      let m := m.entry s old .nil kBind hk (child_safe hk e (.inl rfl)) m.h.safe_nil
+      if hv : m.h.Safe v then m.write s (setValue v) v (setValue_ok v) hv else m
+    | _ => m.fail (.wrongType "symbolp" s)
 
 /-- One instruction.  `pc` already points at the next one. -/
 def exec (i : Instr) : M :=
@@ -519,29 +562,24 @@ def exec (i : Instr) : M :=
     let m' := m.new (.cons v .nil) (by rintro c (rfl | rfl); exacts [m.loc_safe i, m.h.safe_nil]) rfl
     (m'.put (m'.bp + i) (m'.peek 0) (m'.peek_safe 0)).pop
   | .gref i =>
-    let s := m.k i
-    match e : m.h.get s with
-    | .sym _ v _ _ _ =>
-      if v == .unbound then
-        if hs : isLate m.h s = true ∧ m.h.Safe S.lateValue then
-          call 100 1 ((m.push S.lateValue hs.2).push s (m.k_safe i))
-        else m.fail ⟨"void-variable", [.v s]⟩
-      else m.push v (child_safe (m.k_safe i) e (.inl rfl))
-    | _ => m.fail (.wrongType "symbolp" s)
+    match m.h.get (m.k i) with
+    | .sym _ _ _ _ fl =>
+      -- Another name of a variable, made after this code was compiled.
+      if fl &&& 16 != 0 then
+        (if hs : m.h.Safe (m.h.real (m.k i)) then m.varRef (m.h.real (m.k i)) hs else { m with status := .fail })
+      else m.varRef (m.k i) (m.k_safe i)
+    | _ => m.fail (.wrongType "symbolp" (m.k i))
   | .gset i =>
     -- A variable that is local to every buffer where it is set (flag 32): Lisp does that.
     if hs : (match m.h.get (m.k i) with | .sym _ _ _ _ fl => fl &&& 32 != 0 | _ => false) = true ∧ m.h.Safe S.setAuto ∧ hasOdd m = true then
       call 100 2 (((m.top S.setAuto hs.2.1).push (m.peek 0) (m.peek_safe 0)).push (m.k i) (m.k_safe i))
+    else if hr : (match m.h.get (m.k i) with | .sym _ _ _ _ fl => fl &&& 16 != 0 | _ => false) = true ∧ m.h.Safe (m.h.real (m.k i)) then
+      m.setSym (m.h.real (m.k i)) (m.peek 0) hr.2 (m.peek_safe 0)
     else m.setSym (m.k i) (m.peek 0) (m.k_safe i) (m.peek_safe 0)
   | .dbind slot i =>
-    let s := m.k i
-    match e : m.h.get s with
-    | .sym _ old _ _ fl =>
-      if fl &&& 2 != 0 then m.fail ⟨"setting-constant", [.v s]⟩ else
-      let v := m.loc slot
-      let m := m.entry s old .nil kBind (m.k_safe i) (child_safe (m.k_safe i) e (.inl rfl)) m.h.safe_nil
-      if hv : m.h.Safe v then m.write s (setValue v) v (setValue_ok v) hv else m
-    | _ => m.fail (.wrongType "symbolp" s)
+    if hr : (match m.h.get (m.k i) with | .sym _ _ _ _ fl => fl &&& 16 != 0 | _ => false) = true ∧ m.h.Safe (m.h.real (m.k i)) then
+      m.varBind slot (m.h.real (m.k i)) hr.2
+    else m.varBind slot (m.k i) (m.k_safe i)
   | .unbind n =>
     let r := m.peek 0
     let m := unbindN n m

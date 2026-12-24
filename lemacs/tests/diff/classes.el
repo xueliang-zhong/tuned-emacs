@@ -48,3 +48,16 @@
 (list (func-arity 'car) (func-arity 'concat) (func-arity 'nth) (subr-arity (symbol-function 'cons)) (func-arity 'mapcar))
 (list (macroexp-parse-body '("doc" (interactive) 1 2)) (cl-with-gensyms (a b) (eq a b)))
 (list (mapcar (lambda (a) (secure-hash a "é")) '(md5 sha1 sha224 sha256 sha384 sha512)) (secure-hash 'sha1 "abcd" 1 3) (condition-case e (secure-hash 'nope "a") (error e)))
+;; Advice on named functions
+(progn (defun k-a1 (x) (interactive "p") (list 'a1 x)) (defun k-ar (f &rest a) (list 'r (apply f a))) (advice-add 'k-a1 :around #'k-ar) (advice-add 'k-a1 :around #'k-ar) (list (k-a1 1) (commandp 'k-a1) (interactive-form 'k-a1) (and (advice-member-p #'k-ar 'k-a1) t)))
+(progn (defun k-a1 (x) (interactive "P") (list 'new x)) (list (k-a1 1) (interactive-form 'k-a1)))
+(progn (defun k-as (f &rest a) (list 's (apply f a))) (advice-add 'k-a1 :around #'k-as) (advice-remove 'k-a1 #'k-ar) (list (k-a1 1) (advice-member-p #'k-ar 'k-a1)))
+(progn (advice-remove 'k-a1 #'k-as) (list (k-a1 1) (advice--p (symbol-function 'k-a1))))
+(progn (advice-add 'k-later :filter-return #'list) (list (fboundp 'k-later) (and (advice-member-p #'list 'k-later) t) (progn (defun k-later () 5) (k-later)) (progn (advice-remove 'k-later #'list) (k-later))))
+(progn (defun k-a2 (x) x) (advice-add 'k-a2 :around #'k-ar '((depth . 50))) (advice-add 'k-a2 :around #'k-as '((depth . 90))) (prog1 (k-a2 1) (advice-add 'k-a2 :around #'k-ar '((depth . 100) (name . inner)))))
+(let (r) (advice-mapc (lambda (f p) (push (list f p) r)) 'k-a2) (list r (k-a2 2)))
+(progn (advice-remove 'k-a2 'inner) (list (k-a2 1) (help-function-arglist 'k-a2)))
+(progn (defmacro k-am (x) (list 'quote x)) (defun k-aw (f x) (list 'list 1 (funcall f x))) (advice-add 'k-am :around #'k-aw) (list (eval '(k-am z) t) (macrop 'k-am)))
+(progn (defun k-a3 (x) (interactive (list 3)) x) (advice-add 'k-a3 :around (lambda (f x) (interactive (lambda (s) (list (car (eval s)) 4))) (funcall f x))) (eval (nth 1 (interactive-form 'k-a3)) t))
+;; Symbols of their own
+(let ((v (read "[#:v #:v v #1=#:w #1#]"))) (list (eq (aref v 0) (aref v 1)) (eq (aref v 0) (aref v 2)) (eq (aref v 3) (aref v 4)) (symbol-name (aref v 0)) (intern-soft (aref v 0))))

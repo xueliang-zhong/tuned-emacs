@@ -30,3 +30,5 @@
 (defmacro zl2 (x y) (macroexp-let2* nil ((a x) (b y)) `(list ,a ,a ,b ,b)))
 (let ((n 0)) (list (zl2 (setq n (1+ n)) (setq n (+ n 10))) n (zl2 1 2) (macroexpand-1 '(zl2 1 2))))
 (list (cl-destructuring-bind (a b &rest) '(1 2 3 4) (list a b)) (cl-destructuring-bind (a &rest) '(1) a))
+(list (cl-delete nil (list 1 2 3) :if-not #'cl-evenp) (cl-remove nil '(1 2 3) :if #'cl-evenp) (cl-find nil '(1 2 3) :if #'cl-evenp) (cl-position nil '(1 2 3) :if #'cl-evenp) (cl-count nil '(1 2 3) :if-not #'cl-evenp) (cl-substitute 9 nil '(1 2 3) :if #'cl-evenp))
+(list (cl-subst 'x "a" '("a" (b . "a")) :test #'equal) (cl-member 2 '((1) (2)) :key #'car) (time-equal-p nil nil) (time-equal-p nil 5) (time-equal-p 5 '(0 5)))

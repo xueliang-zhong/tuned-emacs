@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Type the same keys into `emacs -nw' and `lemacs -nw' and compare what comes of them.
 
-keys.py [-v] [SUITE...]   suites: plain evil (evil needs EVIL=directory of evil)
+keys.py [-v] [SUITE...]   suites: plain, evil (needs EVIL=directory of evil), tuned (needs PROFILE=directory with an
+init.el, which is copied for each case; links in it stay links)
 ONLY=file limits it to the cases whose keys are lines of the file.  JOBS=2 runs two cases at a time;
 the cases mostly wait, but each has two editors.  CACHE=directory keeps what Emacs did, which
 is the same as long as Emacs, evil, the text and the keys are.
@@ -65,7 +66,8 @@ def case(suite, text, keys):
         # No native compilation: it goes on in the background, long after the Emacs that began it has ended.
         args = ['-Q', '-nw', '--eval', '(setq native-comp-jit-compilation nil native-comp-enable-subr-trampolines nil)']
         if suite == 'evil': args += ['-L', os.environ['EVIL'], '--eval', "(progn (setq evil-undo-system 'undo-redo evil-search-module 'evil-search) (require 'evil) (evil-mode 1))"]
-        end = (['ESC'] if suite == 'evil' else []) + ['C-x', 'C-s', 'C-x', 'C-c']
+        if suite == 'tuned': args = ['-nw'] + args[2:]
+        end = (['ESC', 'ESC'] if suite == 'tuned' else ['ESC'] if suite == 'evil' else []) + ['C-x', 'C-s', 'C-x', 'C-c']
         kept = None
         if 'CACHE' in os.environ:
             kept = os.path.join(os.environ['CACHE'], hashlib.sha256(json.dumps([VERSION, args, REPORT, text, keys, end]).encode()).hexdigest())
@@ -74,7 +76,10 @@ def case(suite, text, keys):
             f = f'{d}/{name}/a.txt'; os.mkdir(f'{d}/{name}'); open(f, 'w').write(text)
             env = {'KEYS_REPORT': f'{d}/{name}/report'}
             if name == 'lemacs': env['EMACSLOADPATH'] = LIB
-            done = run([prog] + args + ['--eval', REPORT, f], keys.split() + end, env)
+            more = []
+            if suite == 'tuned':
+                shutil.copytree(os.environ['PROFILE'], f'{d}/{name}/profile', symlinks=True); more = [f'--init-directory={d}/{name}/profile']
+            done = run([prog] + args + more + ['--eval', REPORT, f], keys.split() + end, env)
             r = open(f'{d}/{name}/report').read() if os.path.exists(f'{d}/{name}/report') else 'no report'
             out.append((open(f).read(), r if done else 'did not end; ' + r))
             if name == 'emacs' and kept and done:

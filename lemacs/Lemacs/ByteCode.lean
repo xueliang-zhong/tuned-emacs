@@ -518,8 +518,17 @@ def params (h : Heap) (desc : Val) : Nat × Nat × Bool × Array Val :=
     if a == S.optional then ((req, opt, rest, vs), 1) else if a == S.rest then ((req, opt, rest, vs), 2) else
     ((if mode = 0 then req + 1 else req, if mode = 1 then opt + 1 else opt, mode = 2 || rest, vs.push a), mode)) |>.1
 
-/-- The function `#[DESC CODE CONSTS DEPTH DOC INTERACTIVE]`; `parts` has all of them. -/
-def function (h : Heap) (parts : Array Val) : Out h :=
+/-- What `function` puts into the heap: the constants, the instructions, and the parameters. -/
+structure Plan where
+  ks : Tree
+  is : Array Instr
+  req : Nat
+  opt : Nat
+  rest : Bool
+
+/-- Translate `#[DESC CODE CONSTS DEPTH DOC INTERACTIVE]`; `parts` has all of them.  This is a function
+of its own, so that nothing refers to the heap any more when it is changed. -/
+@[noinline] def plan (h : Heap) (parts : Array Val) : Except Err Plan :=
   let desc := parts.getD 0 .nil
   match h.get (parts.getD 1 .nil), (match h.get (parts.getD 2 .nil) with | .vec a => some a | _ => if (parts.getD 2 .nil).isNil then some #[] else none) with
   | .str s _, some consts =>
@@ -534,17 +543,25 @@ def function (h : Heap) (parts : Array Val) : Out h :=
         | none => false
         | some l => match next np code inf l i with | none => true | some ns => ns.any fun (t, l') => match m.getD t none with | some c => !fits np l' c | none => true).getD 0
       let what := s!"{repr (decode code i).1} with {(ops ((m.getD i none).getD #[])).size} values, layout {repr ((m.getD i none).getD #[])}"
-      (Err.msg s!"Byte code that cannot be translated, at {i}: {what}").raise else
+      .error (.msg s!"Byte code that cannot be translated, at {i}: {what}") else
     let g := all np code inf consts.size l0 m binds
     let marks := Tree.vec (.sym "%bc" :: parts.toList.map .v)
-    let ⟨(h1, v), l, s⟩ := h.build (.vec (marks :: consts.toList.map .v ++ g.extra.toList.map fun | .inl n => .sym n | .inr v => .v v))
+    .ok { ks := .vec (marks :: consts.toList.map .v ++ g.extra.toList.map fun | .inl n => .sym n | .inr v => .v v), is := g.is, req, opt, rest }
+  | _, _ => .error ⟨"invalid-function", [.v desc]⟩
+
+/-- The function that Emacs compiled to `parts`. -/
+def function (h : Heap) (parts : Array Val) : Out h :=
+  match plan h parts with
+  | .error e => e.raise
+  | .ok p =>
+    let ⟨(h1, v), l, s⟩ := h.build p.ks
     match e : h1.get v with
-    | .vec ks => (Out.ofNew (h1.mk (.clos { is := g.is, ks, req, opt, rest } #[]) (by
+    | .vec ks => (Out.ofNew (h1.mk (.clos { is := p.is, ks, req := p.req, opt := p.opt, rest := p.rest } #[]) (by
         rintro c (hc | hc)
         · exact child_safe s e hc
         · simp at hc) rfl)).after l
-    | _ => (Err.msg "Byte code").raise
-  | _, _ => (Err.mk "invalid-function" [.v desc]).raise
+    -- Not with `h`: were it still needed, `build` would copy it.
+    | _ => ((Err.msg "Byte code").raise (h := h1)).after l
 
 /-- A function whose first constants are the values it captured. -/
 def closure (h : Heap) (f : Val) (vals : Array Val) : Out h :=

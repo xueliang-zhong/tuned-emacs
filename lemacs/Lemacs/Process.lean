@@ -116,7 +116,7 @@ def cooked : IO Unit := do
   if let some s ← before.get then
     before.set none
     let out ← IO.getStdout
-    out.putStr "\x1b[0m\x1b[?2004l\x1b[0 q\x1b[?25h\x1b[?1049l"; out.flush
+    out.putStr "\x1b[0m\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?2004l\x1b[0 q\x1b[?25h\x1b[?1049l"; out.flush
     let _ ← stty #[s]
 
 def get (id : Nat) : IO (Option P) := return ((← table.get)[id]?).join

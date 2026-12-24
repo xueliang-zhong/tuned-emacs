@@ -127,3 +127,20 @@ b")
 (let ((x (read "(#1=(a b) #1# [#1# #2=\"s\" #2#])"))) (list x (eq (car x) (nth 1 x)) (eq (car x) (aref (nth 2 x) 0)) (eq (aref (nth 2 x) 1) (aref (nth 2 x) 2))))
 (let ((x (read "#1=(a . #1#)")) (y (read "#3=[1 (2 #3#)]"))) (list (eq x (cdr x)) (car x) (eq y (nth 1 (aref y 1))) (read "#24r1k") (read "#2r-101") (condition-case e (read "(#9#)") (error (car e)))))
 '(#1=q-a q-b #1#)
+;; Threads that run to their end, and what C has besides
+(let ((th (make-thread (lambda () (+ 1 2)) "a"))) (list (threadp th) (thread-name th) (thread-join th) (thread-live-p th) (type-of th)))
+(let ((th (make-thread (lambda () (car 1))))) (condition-case e (thread-join th) (error e)))
+(let ((m (make-mutex "m"))) (list (mutexp m) (mutex-name m) (with-mutex m 5)))
+(list (documentation-stringp "a") (documentation-stringp 'a) (progn (string-match "b" "abc") (match-data--translate 2) (match-data)))
+(with-temp-buffer (insert "hello wide\nx") (list (buffer-text-pixel-size) (progn (upcase-initials-region 1 11) (buffer-string)) (progn (translate-region-internal 1 5 (let ((s (make-string 256 0))) (dotimes (i 256) (aset s i (if (= i ?e) ?a i))) s)) (buffer-string))))
+(let ((a (generate-new-buffer "swa")) (b (generate-new-buffer "swb"))) (with-current-buffer a (insert "aaa")) (with-current-buffer b (insert "b") (goto-char 1) (buffer-swap-text a)) (prog1 (list (with-current-buffer a (list (point) (buffer-string))) (with-current-buffer b (list (point) (buffer-string)))) (kill-buffer a) (kill-buffer b)))
+(list (internal-lisp-face-equal-p 'bold 'bold) (internal-lisp-face-equal-p 'bold 'italic) (face-equal 'bold 'bold) (face-attribute-relative-p :height 1.2) (face-attribute-relative-p :height 100))
+(list (all-completions "*scr" #'internal-complete-buffer) (test-completion "*scratch*" #'internal-complete-buffer))
+;; A name given to a variable after the code that uses it was compiled
+(progn (defvar k-old '(1 2)) (let ((f (lambda () (list k-new (setq k-new 7) k-old)))) (defvaralias 'k-new 'k-old) (funcall f)))
+;; Fields
+(with-temp-buffer (insert (propertize "ab: " 'field t 'front-sticky t 'rear-nonsticky t) "text") (list (field-beginning 5) (field-end 5) (field-beginning 2) (field-end 2) (field-beginning 7) (constrain-to-field 2 7) (constrain-to-field 7 2) (constrain-to-field 3 2) (field-string 6) (get-pos-property 5 'field) (get-pos-property 1 'field)))
+(with-temp-buffer (insert "ab" (propertize "cd" 'field 'x) "ef") (list (mapcar #'field-beginning '(1 2 3 4 5 6 7)) (mapcar #'field-end '(1 2 3 4 5 6 7)) (mapcar (lambda (p) (get-pos-property p 'field)) '(1 2 3 4 5 6 7))))
+;; Completion
+(list (try-completion "fo" '("foo" "fob")) (try-completion "foo" '("foo")) (try-completion "f" '(("foo" . 1) ("fab" . 2)) (lambda (x) (eq 1 (cdr x)))) (try-completion "x" '("foo")) (let ((completion-ignore-case t)) (list (try-completion "FO" '("foo" "Fob")) (try-completion "foo" '("Foo" "foobar")) (all-completions "FO" '("foo" "bar")) (test-completion "FOO" '("foo")))))
+(list (all-completions "" '(foo "bar" ("baz" 1))) (let ((completion-regexp-list '("a"))) (all-completions "" '("foo" "bar"))) (all-completions "a" (lambda (s p a) (list s p a))) (test-completion "a" (lambda (s p a) (list s p a))) (try-completion "a" (lambda (s p a) (list s p a))) (completion-metadata "" (lambda (s p a) (if (eq a 'metadata) '(metadata (category . x)))) nil) (let ((h (make-hash-table :test 'equal))) (puthash "ab" 1 h) (puthash "ac" 2 h) (list (all-completions "a" h (lambda (_ v) (= v 2))) (try-completion "a" h))))

@@ -340,7 +340,8 @@ def form (i : Nat) (fuel : Nat) : Except Err (After s i Tree) :=
       else if hd : d = 36 ∧ i' + 2 ≤ s.size then .ok ⟨(.sym "load-file-name", i' + 2), by simp; omega⟩
       else if d = 58 then
         let ⟨((t, _), j), hj⟩ := token s (i' + 2) (i' + 2) (Nat.le_refl _) #[] false
-        if hs : j ≤ s.size then .ok ⟨(.sym (toStr t), j), by simp at hj ⊢; omega⟩ else .error eof
+        -- Each `#:NAME` is a symbol of its own; `%make-function` makes it.
+        if hs : j ≤ s.size then .ok ⟨(.list [.sym "%fn", .sym "%new", .str (toStr t)], j), by simp at hj ⊢; omega⟩ else .error eof
       else if hd : d = 35 ∧ i' + 2 ≤ s.size then .ok ⟨(.sym "", i' + 2), by simp; omega⟩
       else if hd : d = 33 then
         -- A line that starts with `#!` is a comment.

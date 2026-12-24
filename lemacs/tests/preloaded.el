@@ -3,11 +3,12 @@
 ;; What a bare Emacs has from its own Lisp files: for each file its functions, macros and variables.
 ;; The private ones, with two hyphens, stand after a bar.  Left out are files about windowing systems, and names with a value that Emacs computes at build time.
 (defvar preloaded--seen nil)
+(defvar preloaded--commands nil)
 (defun names (l)
   (let ((private (lambda (s) (string-search "--" (symbol-name s)))) (join (lambda (l) (mapconcat (lambda (s) (concat " " (symbol-name s))) l ""))))
     (setq l (seq-remove (lambda (s) (string-search " " (symbol-name s))) (nreverse l)))
     (concat (funcall join (seq-remove private l)) " |" (funcall join (seq-filter private l)))))
-(let ((skip "\\`\\(?:term/\\|language/\\|international/\\(?:characters\\|charprop\\|cp51932\\|eucjp\\|fontset\\|charscript\\|emoji\\)\\|image\\|composite\\|fringe\\|tool-bar\\|touch-screen\\|dnd\\|scroll-bar\\|leim/\\|loaddefs\\|ldefs\\|cus-load\\|finder-inf\\|theme-loaddefs\\|disp-table\\|startup\\|cus-start\\|tooltip\\|jka-cmpr-hook\\|epa-hook\\|international/\\(?:ucs-normalize\\|iso-transl\\)\\|emacs-lisp/\\(?:debug-early\\|byte-run\\|backquote\\|cl-preloaded\\|oclosure\\|cl-generic\\|nadvice\\|cconv\\)\\)"))
+(let ((skip "\\`\\(?:term/\\(?:ns\\|common\\|x-\\|w32\\|pgtk\\)\\|language/\\|international/\\(?:characters\\|charprop\\|cp51932\\|eucjp\\|fontset\\|charscript\\|emoji\\)\\|image\\|composite\\|fringe\\|tool-bar\\|touch-screen\\|dnd\\|scroll-bar\\|leim/\\|loaddefs\\|ldefs\\|cus-load\\|finder-inf\\|theme-loaddefs\\|disp-table\\|startup\\|cus-start\\|tooltip\\|jka-cmpr-hook\\|epa-hook\\|international/\\(?:ucs-normalize\\|iso-transl\\)\\|emacs-lisp/\\(?:debug-early\\|byte-run\\|backquote\\|cl-preloaded\\|oclosure\\|cl-generic\\|nadvice\\|cconv\\)\\)"))
   (dolist (e (reverse load-history))
     (let ((f (car e)) (fs nil) (ms nil) (vs nil))
       (when (and (stringp f) (string-match "/lisp/\\(.*?\\)\\.el" f)
@@ -18,6 +19,7 @@
                 ((and (symbolp x) (boundp x)) (push x vs))))
         (when (or fs ms vs)
           (push f preloaded--seen)
+          (let ((cs (seq-filter (lambda (s) (and (commandp s) (not (string-match-p "[ ]\\|--" (symbol-name s))))) fs))) (if cs (push (cons f (reverse cs)) preloaded--commands)))
           (princ (format "%s\nF%s\nM%s\nV%s\n" f (names fs) (names ms) (names vs))))))))
 ;; What Emacs loads when it is called.  Only macros have to be known before, in a file called loaddefs;
 ;; at the end of the table all have a line `:NAME (FILE INTERACTIVE TYPE)\='.
@@ -44,3 +46,5 @@
   (princ (format "C\nF |\nM |\nV%s |\n=\n" (mapconcat (lambda (x) (concat " " (symbol-name (car x)))) all "")))
   (dolist (x all) (princ (format "%s %s\n" (car x) (cdr x)))))
 (dolist (x preloaded--autoloads) (princ (format ":%s %S\n" (car x) (cdr x))))
+;; For M-x: which of the functions above are commands, a line `!FILE NAME...' for each file.
+(dolist (e (nreverse preloaded--commands)) (princ (format "!%s%s\n" (car e) (mapconcat (lambda (s) (concat " " (symbol-name s))) (cdr e) ""))))

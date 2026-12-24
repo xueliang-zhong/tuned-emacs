@@ -5,7 +5,7 @@
 
 ;;; Code:
 
-(fset 'defalias #'(lambda (symbol definition &optional docstring) (fset symbol definition) symbol))
+(fset 'defalias #'(lambda (symbol definition &optional docstring) (if (get symbol '%advice) (%defalias-advised symbol definition) (fset symbol definition)) symbol))
 
 (fset '%defalias-value
       ;; NEW is another name of the variable OLD from here on; a value it had goes to OLD.

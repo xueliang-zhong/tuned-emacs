@@ -154,7 +154,8 @@ theorem call_eq (k : Regs α) (h st is ks caps pc bp hp np prims inv) {c : Code}
     | .gref i =>
       let s := ks.getD i .nil
       match e : h.get s with
-      | .sym _ v _ _ _ =>
+      | .sym _ v _ _ fl =>
+        if fl &&& 16 != 0 then cold (.gref i) else
         if v == .unbound then cold (.gref i)
         else k h (st.push v) is ks caps (pc + 1) bp hp np .run prims
           ⟨inv.a.push (child_safe (inv.b.getD i) e (.inl rfl)), inv.b, inv.c⟩
@@ -277,13 +278,21 @@ theorem dispatch_eq (k : Regs α) (h st is ks caps pc bp hp np prims inv i) :
     · rename_i e
       split
       · rfl
-      · rename_i ne
-        simp only [exec, M.k]
+      · rename_i al
         split
-        · rename_i e'
-          rw [e] at e'; cases e'
-          simp only [ne]; rfl
-        · rename_i x; exact absurd e (x _ _ _ _ _)
+        · rfl
+        · rename_i ne
+          simp only [exec, M.k]
+          split
+          · rename_i e'
+            rw [e] at e'; cases e'
+            simp only [al, Bool.false_eq_true, ↓reduceIte, varRef]
+            split
+            · rename_i e2
+              rw [e] at e2; cases e2
+              simp only [ne]; rfl
+            · rename_i x; exact absurd e (x _ _ _ _ _)
+          · rename_i x; exact absurd e (x _ _ _ _ _)
     · rfl
   | locConst2 i c o =>
     simp only [dispatch]

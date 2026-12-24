@@ -1,0 +1,22 @@
+# TEXT and KEYS, separated by a tab.  With the terminal profile of this repository: evil, leader keys, ivy.
+hello world foo\nsecond line here\n\nfourth (one two) end\n	i x y ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d d u
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: s / o / 0 RET
+hello world foo\nsecond line here\n\nfourth (one two) end\n	/ l i n e RET x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	v e d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	c i w n e w ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	y y p
+hello world foo\nsecond line here\n\nfourth (one two) end\n	g g V G d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	A SPC z ESC . j .
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: % s / e / E / g RET
+hello world foo\nsecond line here\n\nfourth (one two) end\n	q a x j q @ a
+hello world foo\nsecond line here\n\nfourth (one two) end\n	* n x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-v j x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d i (
+hello world foo\nsecond line here\n\nfourth (one two) end\n	o a b c TAB ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	w w D j 0 r Z
+hello world foo\nsecond line here\n\nfourth (one two) end\n	g c c
+hello world foo\nsecond line here\n\nfourth (one two) end\n	> >
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: 3 RET x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	SPC w v
