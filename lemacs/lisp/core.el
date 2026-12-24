@@ -268,9 +268,16 @@
               (cond
                ((if (eq kind ?u) t (eq kind ?m))
                 (let* ((b (1+ (string-search " " lib start)))
-                       (name (intern (substring lib b (string-search " " lib b)))))
+                       (name (%intern (substring lib b (string-search " " lib b)))))
                   (fset name (list '%lazy start (eq kind ?m)))))
-               (t (%eval-top (car (%read lib start)) t))))
+               (t
+                (let ((form (car (%read lib start))))
+                  (let ((v (car (cdr (cdr form)))))
+                    ;; Most variables start with a constant, for which there is nothing to compile.
+                    (cond ((not (eq (car form) 'defvar)) (%eval-top form t))
+                          ((eq (car-safe v) 'quote) (%special-value (car (cdr form)) (car (cdr v))))
+                          ((if (consp v) t (if (symbolp v) (not (memq v '(nil t))) nil)) (%eval-top form t))
+                          (t (%special-value (car (cdr form)) v))))))))
             (setq i start))))))
 
 ;;; core.el ends here

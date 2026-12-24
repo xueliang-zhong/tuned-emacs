@@ -4,7 +4,15 @@ import Lemacs.PrimSys
 
 open Heap
 
-def allPrims : Array Prim := PD.prims ++ PT.prims ++ PS.prims
+def basePrims : Array Prim := PD.prims ++ PT.prims ++ PS.prims
+
+/-- Every primitive, and one that knows how many arguments they take. -/
+def allPrims : Array Prim := basePrims.push <| PD.p "%subr-arity" 1 (some 1) fun h as =>
+  match h.get (as.getD 0 .nil) with
+  | .subr i => .ok <| match basePrims[i]? with
+    | some q => .cons (.int q.min) (match q.max with | some n => .int n | none => .sym "many")
+    | none => .cons (.int 1) (.int 1)
+  | _ => .ok (.v .nil)
 
 namespace Driver
 

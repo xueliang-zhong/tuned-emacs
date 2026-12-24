@@ -586,9 +586,9 @@ def prims : Array Prim := #[
     else if v.isInt then .ok (.sym (if v.bits < 2 ^ 63 then "fixnum" else "bignum")) else
     match h.get v with | .record r => .ok (.v (r.getD 0 .nil)) | _ => .ok (.sym (typeOf h v)),
   -- Symbols
-  ⟨"intern", 1, some 2, .fn fun h as _ => match str h (a as 0) with
+  ⟨"%intern", 1, some 2, .fn fun h as _ => match str h (a as 0) with
     | .ok s => .ofAfter (h.intern (Read.toStr s)) | .error e => e.raise, false⟩,
-  p "intern-soft" 1 (some 2) fun h as => do
+  p "%intern-soft" 1 (some 2) fun h as => do
     return match h.lookup (Read.toStr (← strSym h (a as 0))) with | some v => .v v | none => nil,
   ⟨"make-symbol", 1, some 1, .f1 fun h v _ => match str h v with
     | .ok s => .ofNew (h.mk (.sym (Read.toStr s) .unbound .nil .nil 4)
