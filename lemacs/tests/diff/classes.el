@@ -47,3 +47,4 @@
 (list (rx (not "#")) (rx (not (syntax whitespace))) (let ((l (list :a 1))) (setf (cl-getf l :a) 2) l) (let ((time (decode-time 0 t))) (setf (decoded-time-year time) 2020) (nth 5 time)))
 (list (func-arity 'car) (func-arity 'concat) (func-arity 'nth) (subr-arity (symbol-function 'cons)) (func-arity 'mapcar))
 (list (macroexp-parse-body '("doc" (interactive) 1 2)) (cl-with-gensyms (a b) (eq a b)))
+(list (mapcar (lambda (a) (secure-hash a "é")) '(md5 sha1 sha224 sha256 sha384 sha512)) (secure-hash 'sha1 "abcd" 1 3) (condition-case e (secure-hash 'nope "a") (error e)))
