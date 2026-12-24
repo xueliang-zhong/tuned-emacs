@@ -204,7 +204,11 @@
 (fset 'defun
       (cons 'macro
             #'(lambda (name args &rest body)
-                (list 'defalias (list 'quote name) (list 'function (cons 'lambda (cons args body)))))))
+                (let ((def (list 'defalias (list 'quote name) (list 'function (cons 'lambda (cons args body)))))
+                      (d (if (stringp (car body)) (car (cdr body)) (car body))))
+                  (if (if (eq (car-safe d) 'declare) (assq 'gv-setter (cdr d)) nil)
+                      (list 'progn def (%gv-declare name args (car (cdr (assq 'gv-setter (cdr d))))) (list 'quote name))
+                    def)))))
 
 (defalias '%start
   #'(lambda (args)

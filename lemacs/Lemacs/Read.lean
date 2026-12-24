@@ -165,6 +165,8 @@ def quoteLike (name : String) (t : Tree) : Tree := .list [.sym name, t]
 /-- Close a list of `acc` (last first) with the tail `t`. -/
 def dotted (acc : List Tree) (t : Tree) : Tree := acc.foldl (fun d a => .cons a d) t
 
+def match_ : Tree → Tree | .list (t :: _) => t | t => t
+
 def toRecord : Tree → Tree | .list l => .record l | t => t
 
 mutual
@@ -220,6 +222,10 @@ def form (i : Nat) (fuel : Nat) : Except Err (After s i Tree) :=
         -- A line that starts with `#!` is a comment.
         let ⟨k, hk⟩ := line s (i' + 2) (i' + 2) (Nat.le_refl _)
         do let ⟨(t, j), hj⟩ ← form k fuel; .ok ⟨(t, j), by simp at hj ⊢; omega⟩
+      else if d = 40 then do
+        -- A string with text properties, which are not kept.
+        let ⟨(t, j), hj⟩ ← list (i' + 2) (i' + 2) (Nat.le_refl _) 41 [] fuel
+        .ok ⟨(match_ t, j), by simp at hj ⊢; omega⟩
       else if d = 115 ∧ at_ s (i' + 2) = 40 then do
         let ⟨(t, j), hj⟩ ← list (i' + 3) (i' + 3) (Nat.le_refl _) 41 [] fuel
         .ok ⟨(toRecord t, j), by simp at hj ⊢; omega⟩
