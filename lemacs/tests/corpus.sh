@@ -5,7 +5,7 @@ out=$(mktemp -d); bin=$PWD/.lake/build/bin/lemacs; files=$(ls "$PWD"/../lisp/*.e
 # shellcheck disable=SC2086
 LC_ALL=en_US.UTF-8 "${EMACS:-emacs}" -Q --batch -l tests/diff/forms.el $files >"$out/e" 2>"$out/e.err" &
 # shellcheck disable=SC2086
-LC_ALL=en_US.UTF-8 "$bin" -Q --batch -l tests/diff/forms.el $files >"$out/l" 2>"$out/l.err"
+LC_ALL=en_US.UTF-8 "$bin" -Q --batch -l tests/diff/forms.el $files >"$out/l" 2>"$out/l.err" || echo "lemacs ended with status $?"
 wait
 n=$(wc -l <"$out/e")
 if cmp -s "$out/e" "$out/l"; then echo "corpus: $n forms of $(echo "$files" | wc -l) files read and print the same"; s=0

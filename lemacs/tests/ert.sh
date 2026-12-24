@@ -3,6 +3,8 @@
 # Tests of windows, processes and packages cannot run without a display; they are counted apart.
 cd "$(dirname "$0")/../.." || exit 2
 emacs=${EMACS:-emacs}; bin=${BIN:-$PWD/lemacs/.lake/build/bin/lemacs}; out=${OUT:-$(mktemp -d)}; mkdir -p "$out/home"
+# A fresh HOME would make elan download Lean again, several gigabytes of it.
+export ELAN_HOME=${ELAN_HOME:-$HOME/.elan}
 lib=$("$emacs" -Q --batch --eval '(princ (mapconcat (function identity) (seq-filter (function file-directory-p) load-path) ":"))' 2>/dev/null)
 export HOME=$out/home LC_ALL=en_US.UTF-8
 # Emacs handles SIGALRM itself, so the time limit has to come from outside.
@@ -16,6 +18,7 @@ for f in ${*:-tests/*-tests.el}; do
   EMACSLOADPATH=$lib one "$bin" lemacs "$f"
   wait
 done
+rm -rf "$out/home"
 perl -e '
   my ($out, @f) = @ARGV; my ($both, $pass, $bad, $unloaded) = (0, 0, 0, 0);
   for my $f (@f) { (my $b = $f) =~ s!.*/|\.el$!!g; my (%e, %l);
@@ -25,3 +28,5 @@ perl -e '
     my @g = grep { ($l{$_}[0] // "") eq "pass" } @p; $both += @g;
     printf "  %s: %d of %d\n", $b, scalar @g, scalar @p; if ($ENV{SHOW}) { for (@p) { print "      $_: $l{$_}[1]\n" if ($l{$_}[0] // "") ne "pass" } } }
   print "ERT: of $pass tests that pass in Emacs, $both pass in lemacs; $unloaded are in files that do not load\n"' "$out" ${*:-tests/*-tests.el}
+
+[ -n "$OUT" ] || rm -rf "$out"

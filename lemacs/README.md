@@ -1,7 +1,7 @@
 # lemacs
 
-Emacs Lisp from the command line, written from scratch in Lean 4. It starts about as fast as
-`python3`, takes the options of Emacs, and has no display.
+Emacs Lisp from the command line, written from scratch in Lean 4. It takes the options of
+Emacs, has no display, and starts with a quarter of the instructions Emacs needs.
 
 ```sh
 cd lemacs && lake build
@@ -26,6 +26,7 @@ written down. What the types and theorems state:
 | Regexps | a match that is reported comes with its derivation | `Regex.lean` |
 | Buffers | the text after an insertion, a deletion or a move of the gap | `Buffer.lean` |
 | Reader | makes progress and stays in the text, which is why it terminates | `Read.lean` |
+| Sorting | by `<` or `>` on integers: the result is in order and has the same elements | `PrimData.lean` |
 | Hash tables | a value found belongs to a key equal to the one sought | `Hash.lean` |
 
 There is no `sorry`; the theorems use only `propext`, `Classical.choice` and `Quot.sound`.
@@ -33,7 +34,8 @@ There is no `sorry`; the theorems use only `propext`, `Classical.choice` and `Qu
 **Not proved:** that the compiler (`Compile.lean`) keeps the meaning of a form, that a regexp
 search finds a match whenever there is one, that a collection ends, and the many primitives that
 only guarantee safety. These rest on the tests. Trusted besides Lean's kernel: its compiler and
-runtime, and `Driver.lean`, which connects the machine to the outside.
+runtime, and `Driver.lean`, which
+connects the machine to the outside and has the only two `partial` functions.
 
 ## Optimizations that a proof permits
 
@@ -45,6 +47,32 @@ runtime, and `Driver.lean`, which connects the machine to the outside.
 * **No checks for a safe reference** (`getSafe`), and **no barrier for a write without
   references** (`barrier_int`).
 * **Fused instructions and calls in one step**, each proved equal to the sequence it replaces.
+
+## Speed
+
+Instructions executed, in millions, which other programs on the computer do not change; Emacs 31.1
+interprets the same scripts. Startup is included.
+
+| | lemacs | Emacs |
+|---|---|---|
+| Startup (`python3`: 125) | 223 | 889 |
+| `(fib 27)`, answered from the table | 229 | 4083 |
+| Build, reverse and sum lists of 100,000, 20 times | 8477 | 14428 |
+| 100,000 insertions into a hash table | 2187 | 1903 |
+| Sort 100,000 integers | 1489 | 2009 |
+| 20,000 regexp matches in a buffer | 1515 | 1489 |
+
+Byte-compiled code in Emacs calls functions about twice as fast as this machine. Memory is 13 to
+45 MB where Emacs takes 52 to 74.
+
+### As the child of `tuned-async-evaluate`
+
+The child there is `emacs -Q --batch` and evaluates a form it reads, so that form is interpreted.
+lemacs speaks the same protocol, and gave the same bytes for three requests: small forms (239
+against 889), counting words (1855 against 2113), and searching all files of `lisp/`
+(1592 against 1063: reading files is slower here). `tuned-async-evaluate-program` selects the
+program. A form that needs a real Emacs, such as `native-compile` or one that loads the profile,
+must stay with Emacs.
 
 ## The collector
 
@@ -87,6 +115,10 @@ change. Without a trace nothing is recorded.
 | `tests/cli.sh` | output and exit status of command lines |
 | `tests/ert.sh` | the ERT tests of this repository, one by one |
 | `lemacs tests/stress.el` | the collector during mutation, with tiny slices |
+
+Of the 755 ERT tests that were compared and pass in Emacs, 165 pass here. 355 are in files that do
+not load without packages such as `evil`, `ivy` and `org`; most of the others need windows, timers,
+processes or text properties. `tuned-pure-model-tests.el` and two more files were left out.
 
 ## Working on the Lean code
 

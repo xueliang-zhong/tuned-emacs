@@ -165,6 +165,9 @@ def quoteLike (name : String) (t : Tree) : Tree := .list [.sym name, t]
 /-- Close a list of `acc` (last first) with the tail `t`. -/
 def dotted (acc : List Tree) (t : Tree) : Tree := acc.foldl (fun d a => .cons a d) t
 
+def boolVec (n : Nat) (t : Text) : Tree :=
+  .vec ((List.range n).map fun i => .sym (if (at_ t (i / 8)).testBit (i % 8) then "t" else "nil"))
+
 def match_ : Tree → Tree | .list (t :: _) => t | t => t
 
 def toRecord : Tree → Tree | .list l => .record l | t => t
@@ -222,6 +225,13 @@ def form (i : Nat) (fuel : Nat) : Except Err (After s i Tree) :=
         -- A line that starts with `#!` is a comment.
         let ⟨k, hk⟩ := line s (i' + 2) (i' + 2) (Nat.le_refl _)
         do let ⟨(t, j), hj⟩ ← form k fuel; .ok ⟨(t, j), by simp at hj ⊢; omega⟩
+      else if d = 38 then
+        -- A bool-vector, `#&8"..."`: a vector of `t` and `nil` here.
+        let (n, ⟨j, hj⟩) := digits s 10 9 (i' + 2) 0
+        if at_ s j = 34 then do
+          let ⟨(t, k), hk⟩ ← string s (j + 1) (j + 1) (Nat.le_refl _) #[]
+          .ok ⟨(boolVec n t, k), by simp at hk ⊢; omega⟩
+        else .error (bad "#&...")
       else if d = 40 then do
         -- A string with text properties, which are not kept.
         let ⟨(t, j), hj⟩ ← list (i' + 2) (i' + 2) (Nat.le_refl _) 41 [] fuel

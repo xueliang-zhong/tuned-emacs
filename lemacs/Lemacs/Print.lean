@@ -101,35 +101,52 @@ def symChars (s : String) (o : Out) : Out :=
     if c == 34 || c == 92 || c == 39 || c == 59 || c == 35 || c == 40 || c == 41 || c == 44 || c == 96 || c == 91 || c == 93 || c <= 32 || c == 0xA0
     then (o.push 92).push c else o.push c) o
 
-/-- Print `v`; `esc` for `prin1`, without for `princ`.  `fuel` bounds the depth. -/
-def value (h : Heap) (esc : Bool) : (fuel : Nat) → Val → Out → Out
+/-- What `print-escape-newlines` and `print-escape-multibyte` ask for. -/
+structure Opts where
+  esc : Bool
+  newlines : Bool := false
+  multibyte : Bool := false
+
+/-- The characters of a string literal.  After a hexadecimal escape a hexadecimal digit would be
+read as part of it, so an escape that stands for nothing goes between. -/
+def literal (p : Opts) (s : Array Nat) (o : Out) : Out :=
+  (s.foldl (fun (o, hex) c =>
+    if c == 34 || c == 92 then ((o.push 92).push c, false)
+    else if p.newlines && c == 10 then (puts o "\\n", false)
+    else if p.newlines && c == 12 then (puts o "\\f", false)
+    else if p.multibyte && c > 127 then (puts o ("\\x" ++ FloatText.padL (String.ofList (Nat.toDigits 16 c)) 4), true)
+    else if hex && Read.digit c < 16 then ((puts o "\\ ").push c, false)
+    else (o.push c, false)) (o, false)).1
+
+/-- Print `v`; `p.esc` for `prin1`, without for `princ`.  `fuel` bounds the depth. -/
+def value (h : Heap) (p : Opts) : (fuel : Nat) → Val → Out → Out
   | 0, _, o => puts o "..."
   | fuel + 1, v, o =>
     if v.isInt then puts o (toString v.toInt) else
     match h.get v with
     | .cons a d =>
       let one := match h.get d with | .cons x r => if r.isNil then some x else none | _ => none
-      let pre (s : String) (x : Val) := value h esc fuel x (puts o s)
+      let pre (s : String) (x : Val) := value h p fuel x (puts o s)
       match one with
       | some x =>
         if a == S.quote then pre "'" x else if a == S.function then pre "#'" x
         else if a == S.backquote then pre "`" x else if a == S.comma then pre "," x
         else if a == S.commaAt then pre ",@" x
-        else ((value h esc fuel x ((value h esc fuel a (o.push 40)).push 32))).push 41
+        else ((value h p fuel x ((value h p fuel a (o.push 40)).push 32))).push 41
       | none =>
         let w := h.walk v
         let o := (w.elems.foldl (fun (o, first) x =>
-          (value h esc fuel x (if first then o else o.push 32), false)) (o.push 40, true)).1
-        let o := if w.tail.isNil then o else value h esc fuel w.tail (puts o " . ")
+          (value h p fuel x (if first then o else o.push 32), false)) (o.push 40, true)).1
+        let o := if w.tail.isNil then o else value h p fuel w.tail (puts o " . ")
         o.push 41
-    | .sym n _ _ _ _ => if esc then symChars n o else puts o n
+    | .sym n _ _ _ _ => if p.esc then symChars n o else puts o n
     | .flo x => puts o (FloatText.show_ x)
     | .str s =>
-      if esc then (s.foldl (fun o c => if c == 34 || c == 92 then (o.push 92).push c else o.push c) (o.push 34)).push 34
+      if p.esc then (literal p s (o.push 34)).push 34
       else o ++ s
     | .vec a => (elems fuel a (o.push 91)).push 93
     | .record a => (elems fuel a (puts o "#s(")).push 41
-    | .clos c _ => (value h esc fuel (c.ks.getD 0 .nil) (puts o "#<function ")).push 62
+    | .clos c _ => (value h p fuel (c.ks.getD 0 .nil) (puts o "#<function ")).push 62
     | .subr id => puts o s!"#<subr {id}>"
     | .hash t =>
       let o := puts o "#s(hash-table"
@@ -138,7 +155,7 @@ def value (h : Heap) (esc : Bool) : (fuel : Nat) → Val → Out → Out
       if kv.isEmpty then o.push 41 else
       let o := puts o " data ("
       let o := (kv.foldl (fun (o, first) (k, x) =>
-        (value h esc fuel x ((value h esc fuel k (if first then o else o.push 32)).push 32), false)) (o, true)).1
+        (value h p fuel x ((value h p fuel k (if first then o else o.push 32)).push 32), false)) (o, true)).1
       puts o "))"
     | .buf b => if b.live then puts o s!"#<buffer {b.name}>" else puts o "#<killed buffer>"
     | .marker b s => match h.get b with
@@ -147,9 +164,14 @@ def value (h : Heap) (esc : Bool) : (fuel : Nat) → Val → Out → Out
     | .free _ => puts o "#<free>"
 where
   elems (fuel : Nat) (a : Array Val) (o : Out) : Out :=
-    (a.foldl (fun (o, first) x => (value h esc fuel x (if first then o else o.push 32), false)) (o, true)).1
+    (a.foldl (fun (o, first) x => (value h p fuel x (if first then o else o.push 32), false)) (o, true)).1
 
 def depth : Nat := 5000
-def prin1 (h : Heap) (v : Val) : Out := value h true depth v #[]
-def princ (h : Heap) (v : Val) : Out := value h false depth v #[]
+def flag (h : Heap) (name : String) : Bool :=
+  match h.lookup name with
+  | some s => match h.get s with | .sym _ v .. => !v.isNil && v != .unbound | _ => false
+  | none => false
+def prin1 (h : Heap) (v : Val) : Out :=
+  value h { esc := true, newlines := flag h "print-escape-newlines", multibyte := flag h "print-escape-multibyte" } depth v #[]
+def princ (h : Heap) (v : Val) : Out := value h { esc := false } depth v #[]
 end Print

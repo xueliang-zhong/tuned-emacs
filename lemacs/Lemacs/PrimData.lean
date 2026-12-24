@@ -113,6 +113,35 @@ def filter (p : Val → Bool) (v : Val) (s : h.Safe v) : Out h :=
     mkL (w.elems.filter p) fun x hx => w.safe s x (Array.mem_filter.1 hx).1
   else (Err.wrongType "listp" v).raise
 
+/-! Sorting by a known order needs no calls into Lisp. -/
+
+def intLe (desc : Bool) (a b : Val) : Bool := if desc then decide (b.toInt ≤ a.toInt) else decide (a.toInt ≤ b.toInt)
+
+/-- The result is in order, and has the same elements. -/
+theorem sortInts_spec (desc : Bool) (l : List Val) :
+    (l.mergeSort (intLe desc)).Pairwise (fun a b => intLe desc a b = true) ∧ (l.mergeSort (intLe desc)).Perm l := by
+  refine ⟨List.pairwise_mergeSort ?_ ?_ l, List.mergeSort_perm l _⟩
+  · intro a b c; cases desc <;> simp only [intLe] <;> grind
+  · intro a b; cases desc <;> simp only [intLe] <;> grind
+
+/-- Sort a list of integers (`kind` 0 up, 1 down) or of strings (2).  `t` for anything else. -/
+def sortKnown (v kind : Val) (s : h.Safe v) : Out h :=
+  let w := h.walk v
+  let k := kind.toNat
+  let l := w.elems.toList
+  if !w.tail.isNil then .val .t h.safe_t
+  else if k < 2 && l.all (·.isInt) then
+    mkL (l.mergeSort (intLe (k == 1))).toArray fun x hx => w.safe s x (by simpa [l] using hx)
+  else if k = 2 && l.all h.isStr then
+    let text (v : Val) := match h.get v with | .str s => s | _ => #[]
+    mkL (l.mergeSort fun a b => cmpText (text a) (text b)).toArray fun x hx => w.safe s x (by simpa [l] using hx)
+  else .val .t h.safe_t
+where
+  cmpText (s t : Array Nat) : Bool := go (min s.size t.size) 0 s t
+  go : Nat → Nat → Array Nat → Array Nat → Bool
+    | 0, _, s, t => s.size ≤ t.size
+    | n + 1, i, s, t => let x := s.getD i 0; let y := t.getD i 0; if x = y then go n (i + 1) s t else x < y
+
 def nconc (as : Array Val) (s : h.AllSafe as) : Out h :=
   let parts := as.filter (!·.isNil)
   if parts.size = 0 then .val .nil h.safe_nil else
@@ -492,6 +521,7 @@ def prims : Array Prim := #[
       | some x => exact w.safe s x (Array.mem_of_find?_eq_some e)), false⟩,
   ⟨"delq", 2, some 2, .f2 fun h k v _ s => filter h (· != k) v s, false⟩,
   ⟨"%delete", 2, some 2, .f2 fun h k v _ s => filter h (fun x => !Equal.eqv h Equal.fuel k x) v s, false⟩,
+  ⟨"%sort-known", 2, some 2, .f2 fun h v k s _ => sortKnown h v k s, true⟩,
   ⟨"append", 0, none, .fn append, false⟩, ⟨"nconc", 0, none, .fn nconc, false⟩,
   ⟨"nreverse", 1, some 1, .f1 nreverse, false⟩, p "reverse" 1 (some 1) reverse,
   ⟨"last", 1, some 2, .f2 fun h v n s _ => if n.isNil then nthCell h 1 v s else if n.isInt then nthCell h n.toInt v s
