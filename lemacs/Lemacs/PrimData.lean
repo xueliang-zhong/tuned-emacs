@@ -422,11 +422,36 @@ def strF (f : Array Nat → Array Nat) : Obj → Obj | .str s p => .str (f s) p 
 theorem strF_ok (f) : HD.Changes (strF f) (.ofNat 0) (.ofNat 0) :=
   ⟨fun o => by cases o <;> rfl, fun o c => by cases o <;> simp only [strF, Obj.child] <;> exact .inl⟩
 
+/-- Give the characters from `lo` to `hi` of a char-table the value `x`. -/
+def charTableSet (v : Val) (lo hi : Nat) (x : Val) (sx : h.Safe x) : Out h :=
+  match h.get v with
+  | .record a =>
+    if !Prim.isCharTable h a then (Err.wrongType "char-table-p" v).raise else
+    match h.get (a.getD 1 .nil), h.get (a.getD 2 .nil) with
+    | .vec st, .vec vs =>
+      let n := st.size
+      let old := (Array.range n).map fun i => ((st.getD i .nil).toNat, vs.getD i .nil)
+      let after := vs.getD (Prim.rangeOf st (hi + 1) 64 0 n) .nil
+      let all := (old.filter (·.1 < lo)).push (lo, x)
+      let all := if hi < 0x3fffff then all.push (hi + 1, after) else all
+      let all := all ++ old.filter (·.1 > hi + 1)
+      -- Neighbours with the same value are one range.
+      let all := all.foldl (init := #[]) fun r p => match r.back? with | some q => if q.2 == p.2 then r else r.push p | none => r.push p
+      let ⟨(h1, s1v), l1, s1⟩ := h.build (.vec (all.toList.map fun p => .int p.1))
+      let ⟨(h2, v2v), l2, s2⟩ := h1.build (.vec (all.toList.map fun p => .v p.2))
+      let l := l1.trans l2
+      let h3 := h2.write v (asetF 1 s1v) s1v s1v (asetF_ok _ _) (l2 _ s1) (l2 _ s1)
+      have l3 : Heap.Le h2 h3 := Heap.write_le h2 v _ s1v s1v _ (l2 _ s1) (l2 _ s1)
+      ((Out.wrote (h := h3) v (asetF 2 v2v) v2v v2v (asetF_ok _ _) (l3 _ s2) (l3 _ s2) x (l3 _ (l _ sx))).after l3).after l
+    | _, _ => (Err.wrongType "char-table-p" v).raise
+  | _ => (Err.wrongType "char-table-p" v).raise
+
 def aset (v i x : Val) (sx : h.Safe x) : Out h :=
   if !i.isInt then (Err.wrongType "integerp" i).raise else
   let k := i.toNat
   let bad (_ : Unit) : Out h := (Err.range [.v v, .v i]).raise
   if i.toInt < 0 then bad () else
+  if (match h.get v with | .record a => Prim.isCharTable h a | _ => false) then charTableSet h v k k x sx else
   let set (n : Nat) : Out h := if k < n then .wrote v (asetF k x) x x (asetF_ok k x) sx sx x sx else bad ()
   let kind := match h.get v with | .vec a => (1, a.size) | .record a => (1, a.size) | .str s _ => (2, s.size) | _ => (0, 0)
   if kind.1 = 1 then set kind.2
@@ -569,9 +594,9 @@ def prims : Array Prim := #[
   ⟨"number-or-marker-p", 1, some 1, .f1 fun h v _ => .bool (v.isInt || (match h.get v with | .flo _ | .marker .. => true | _ => false)), false⟩,
   ⟨"characterp", 1, some 1, .f1 fun _ v _ => .bool (v.isInt && 0 ≤ v.toInt && v.toInt ≤ 0x3FFFFF), false⟩,
   ⟨"vectorp", 1, some 1, is fun | .vec _ => true | _ => false, false⟩,
-  ⟨"arrayp", 1, some 1, is fun | .vec _ | .str .. => true | _ => false, false⟩,
+  ⟨"arrayp", 1, some 1, .f1 fun h v _ => .bool (match h.get v with | .vec _ | .str .. => true | .record a => Prim.isCharTable h a | _ => false), false⟩,
   ⟨"recordp", 1, some 1, is fun | .record _ => true | _ => false, false⟩,
-  ⟨"sequencep", 1, some 1, .f1 fun h v _ => .bool (v.isNil || (match h.get v with | .vec _ | .str .. | .cons .. => true | _ => false)), false⟩,
+  ⟨"sequencep", 1, some 1, .f1 fun h v _ => .bool (v.isNil || (match h.get v with | .vec _ | .str .. | .cons .. => true | .record a => Prim.isCharTable h a | _ => false)), false⟩,
   ⟨"%function-object-p", 1, some 1, is fun | .clos .. | .subr _ => true | _ => false, false⟩,
   ⟨"closurep", 1, some 1, is fun | .clos .. => true | _ => false, false⟩,
   ⟨"subrp", 1, some 1, is fun | .subr _ => true | _ => false, false⟩,
@@ -729,6 +754,14 @@ def prims : Array Prim := #[
     return .vec (← as.foldlM (init := #[]) fun r v => do return r ++ (← elems h v)).toList,
   ⟨"aref", 2, some 2, .f2 fun h v i s _ => Prim.aref h v i s, false⟩,
   ⟨"aset", 3, some 3, .f3 fun h v i x _ _ sx => aset h v i x sx, false⟩,
+  -- Char-tables as what they are, records.
+  p "%ct-slot" 2 (some 2) fun h as => match h.get (a as 0) with
+    | .record r => if Prim.isCharTable h r then .ok (.v (r.getD (a as 1).toNat .nil)) else .error (.wrongType "char-table-p" (a as 0))
+    | _ => .error (.wrongType "char-table-p" (a as 0)),
+  ⟨"%ct-put", 3, some 3, .f3 fun h v i x _ _ sx => match h.get v with
+    | .record r => if Prim.isCharTable h r then .wrote v (asetF i.toNat x) x x (asetF_ok _ _) sx sx x sx else (Err.wrongType "char-table-p" v).raise
+    | _ => (Err.wrongType "char-table-p" v).raise, false⟩,
+  ⟨"%ct-set", 4, some 4, .fn fun h as sa => charTableSet h (as.getD 0 .nil) (as.getD 1 .nil).toNat (as.getD 2 .nil).toNat (as.getD 3 .nil) (sa.getD _), false⟩,
   -- Hash tables
   ⟨"make-hash-table", 0, none, .fn fun h as _ => makeHash h as, false⟩,
   ⟨"gethash", 2, some 3, .f3 fun h k v d _ sv sd => gethash h k v d sv sd, false⟩,

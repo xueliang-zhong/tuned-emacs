@@ -72,6 +72,93 @@ def control (c : Nat) (inStr : Bool) : Nat :=
   else if 64 ≤ c ∧ c ≤ 95 then c - 64 else if 97 ≤ c ∧ c ≤ 122 then c - 96
   else if inStr then c % 32 else c + 0x4000000
 
+/-- Characters that programs write by name.  The letters of Latin and Greek are found by rule, and
+so are ideographs and variation selectors; for the rest there is `\\N{U+...}`. -/
+def names : List (String × Nat) := [
+  ("SPACE", 0x20),
+  ("COLON", 0x3A),
+  ("LATIN SMALL LETTER R", 0x72),
+  ("NO-BREAK SPACE", 0xA0),
+  ("COPYRIGHT SIGN", 0xA9),
+  ("SOFT HYPHEN", 0xAD),
+  ("DEGREE SIGN", 0xB0),
+  ("MIDDLE DOT", 0xB7),
+  ("LATIN LETTER GLOTTAL STOP", 0x294),
+  ("MODIFIER LETTER GLOTTAL STOP", 0x2C0),
+  ("COMBINING MACRON BELOW", 0x331),
+  ("COMBINING LOW LINE", 0x332),
+  ("OGHAM SPACE MARK", 0x1680),
+  ("KHMER SIGN CAMNUC PII KUUH", 0x17D6),
+  ("EN QUAD", 0x2000),
+  ("EM QUAD", 0x2001),
+  ("EN SPACE", 0x2002),
+  ("EM SPACE", 0x2003),
+  ("THREE-PER-EM SPACE", 0x2004),
+  ("FOUR-PER-EM SPACE", 0x2005),
+  ("SIX-PER-EM SPACE", 0x2006),
+  ("FIGURE SPACE", 0x2007),
+  ("PUNCTUATION SPACE", 0x2008),
+  ("THIN SPACE", 0x2009),
+  ("HAIR SPACE", 0x200A),
+  ("ZERO WIDTH SPACE", 0x200B),
+  ("ZERO WIDTH NON-JOINER", 0x200C),
+  ("ZERO WIDTH JOINER", 0x200D),
+  ("LEFT-TO-RIGHT MARK", 0x200E),
+  ("RIGHT-TO-LEFT MARK", 0x200F),
+  ("EN DASH", 0x2013),
+  ("EM DASH", 0x2014),
+  ("LEFT SINGLE QUOTATION MARK", 0x2018),
+  ("RIGHT SINGLE QUOTATION MARK", 0x2019),
+  ("LEFT DOUBLE QUOTATION MARK", 0x201C),
+  ("RIGHT DOUBLE QUOTATION MARK", 0x201D),
+  ("BULLET", 0x2022),
+  ("HORIZONTAL ELLIPSIS", 0x2026),
+  ("POP DIRECTIONAL FORMATTING", 0x202C),
+  ("LEFT-TO-RIGHT OVERRIDE", 0x202D),
+  ("RIGHT-TO-LEFT OVERRIDE", 0x202E),
+  ("NARROW NO-BREAK SPACE", 0x202F),
+  ("MEDIUM MATHEMATICAL SPACE", 0x205F),
+  ("FIRST STRONG ISOLATE", 0x2068),
+  ("POP DIRECTIONAL ISOLATE", 0x2069),
+  ("LEFTWARDS ARROW", 0x2190),
+  ("UPWARDS ARROW", 0x2191),
+  ("RIGHTWARDS ARROW", 0x2192),
+  ("DOWNWARDS ARROW", 0x2193),
+  ("FOR ALL", 0x2200),
+  ("THERE EXISTS", 0x2203),
+  ("INFINITY", 0x221E),
+  ("NOT EQUAL TO", 0x2260),
+  ("LESS-THAN OR EQUAL TO", 0x2264),
+  ("GREATER-THAN OR EQUAL TO", 0x2265),
+  ("SNOWMAN", 0x2603),
+  ("WARNING SIGN", 0x26A0),
+  ("CHECK MARK", 0x2713),
+  ("HEAVY CHECK MARK", 0x2714),
+  ("MULTIPLICATION X", 0x2715),
+  ("CIRCLE WITH HORIZONTAL BAR", 0x29B5),
+  ("IDEOGRAPHIC SPACE", 0x3000),
+  ("PRESENTATION FORM FOR VERTICAL COLON", 0xFE13),
+  ("SMALL COLON", 0xFE55),
+  ("ZERO WIDTH NO-BREAK SPACE", 0xFEFF),
+  ("FULLWIDTH COLON", 0xFF1A),
+  ("REPLACEMENT CHARACTER", 0xFFFD),
+  ("EYE", 0x1F441)]
+
+def greek : List String := ["ALPHA", "BETA", "GAMMA", "DELTA", "EPSILON", "ZETA", "ETA", "THETA", "IOTA", "KAPPA", "LAMDA", "MU", "NU",
+  "XI", "OMICRON", "PI", "RHO", "FINAL SIGMA", "SIGMA", "TAU", "UPSILON", "PHI", "CHI", "PSI", "OMEGA"]
+
+def charNamed (s : String) : Option Nat :=
+  let after (p : String) : Option (List Char) := if s.startsWith p then some (s.toList.drop p.length) else none
+  let hex (l : List Char) : Option Nat := if l.isEmpty then none else l.foldlM (init := 0) fun r c =>
+    if c.isDigit then some (16 * r + (c.toNat - 48)) else if 'A' ≤ c ∧ c ≤ 'F' then some (16 * r + (c.toNat - 55)) else none
+  let letter (l : List Char) (base : Nat) : Option Nat := match l with | [c] => if 'A' ≤ c ∧ c ≤ 'Z' then some (base + (c.toNat - 65)) else none | _ => none
+  let gr (l : List Char) (base : Nat) : Option Nat := (greek.findIdx? (· == String.ofList l)).map (base + ·)
+  (names.lookup s) <|> ((after "LATIN SMALL LETTER ").bind (letter · 97)) <|> ((after "LATIN CAPITAL LETTER ").bind (letter · 65))
+    <|> ((after "GREEK SMALL LETTER ").bind (gr · 0x3B1)) <|> ((after "GREEK CAPITAL LETTER ").bind (gr · 0x391))
+    <|> ((after "CJK IDEOGRAPH-").bind hex)
+    <|> ((after "VARIATION SELECTOR-").bind fun l => (String.ofList l).toNat?.bind fun n =>
+      if 1 ≤ n ∧ n ≤ 16 then some (0xFE00 + n - 1) else if 17 ≤ n ∧ n ≤ 256 then some (0xE0100 + n - 17) else none)
+
 /-- The escape after a backslash at `i - 1`.  `none` for an escape that stands for nothing. -/
 def escape (inStr : Bool) : (fuel i : Nat) → Except Err (Option Nat × { j : Nat // i < j })
   | 0, _ => .error (bad "?")
@@ -98,6 +185,11 @@ def escape (inStr : Bool) : (fuel i : Nat) → Except Err (Option Nat × { j : N
     | 'N' =>
       if at_ s (i + 1) = 123 ∧ at_ s (i + 2) = 85 ∧ at_ s (i + 3) = 43 then
         let (r, ⟨j, hj⟩) := digits s 16 8 (i + 4) 0; .ok (some r, ⟨j + 1, by omega⟩)
+      else if at_ s (i + 1) = 123 then
+        let text := (s.extract (i + 2) (i + 100)).takeWhile (· ≠ 125)
+        match charNamed (toStr text) with
+        | some c => .ok (some c, ⟨i + 2 + text.size + 1, by omega⟩)
+        | none => .error (bad ("\\N{" ++ toStr text ++ "}"))
       else .error (bad "\\N{")
     | '^' => modified (i + 1) (by omega) (control · inStr)
     | 'C' => if at_ s (i + 1) = 45 then modified (i + 2) (by omega) (control · inStr) else one c

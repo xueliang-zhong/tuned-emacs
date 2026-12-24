@@ -14,3 +14,16 @@
 (with-temp-buffer (dotimes (i 5) (insert (propertize (number-to-string i) 'n i))) (goto-char 3) (delete-char 1) (insert "..") (list (buffer-string) (let ((p 1) r) (while p (push (cons p (get-text-property p 'n)) r) (setq p (next-single-property-change p 'n))) (nreverse r))))
 (list (string-to-list (propertize "ab" 'k 1)) (hash-table-count (let ((h (make-hash-table :test 'equal))) (puthash (propertize "a" 'k 1) 1 h) (puthash "a" 2 h) h)) (concat (propertize "ab" 'k 1)) (substring (propertize "ab" 'k 1) 0))
 (condition-case e (propertize "a" 'k) (error (car e)))
+;; Many changes in an order that both programs compute alike, and every question after each.
+(let ((seed 7) (r nil))
+  (cl-flet ((rnd (n) (setq seed (% (+ (* seed 1103515245) 12345) 2147483648)) (% (/ seed 65536) n)))
+    (with-temp-buffer
+      (insert (make-string 40 ?x))
+      (dotimes (step 400)
+        (let* ((a (1+ (rnd (buffer-size)))) (b (1+ (rnd (buffer-size)))) (lo (min a b)) (hi (max a b)) (k (nth (rnd 3) '(p q face))) (v (rnd 3)))
+          (pcase (rnd 7)
+            (0 (put-text-property lo hi k v)) (1 (add-text-properties lo hi (list k v 'p 1))) (2 (remove-text-properties lo hi (list k nil))) (3 (set-text-properties lo hi (and (= v 0) (list k v))))
+            (4 (goto-char a) (insert (if (= v 1) (propertize "ab" k v) "cd"))) (5 (when (> (buffer-size) 20) (delete-region lo (min hi (+ lo 4))))) (6 (goto-char a) (insert (buffer-substring lo (min hi (+ lo 5))))))
+          (let ((p (1+ (rnd (buffer-size)))))
+            (push (list (next-single-property-change p k) (previous-single-property-change p k) (next-property-change p) (previous-property-change p) (get-text-property p k) (next-single-property-change p k nil (min (point-max) (+ p 5)))) r))))
+      (list (secure-hash 'md5 (format "%S" (reverse r))) (seq-take r 12)))))

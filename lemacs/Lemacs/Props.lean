@@ -1,4 +1,5 @@
 import Lemacs.Buffer
+import Lemacs.Ops
 /-!
 # Text properties
 
@@ -91,6 +92,79 @@ theorem setF_ok (v) : HD.Changes (setF v) v v :=
 def store {h : Heap} (x : Val) (l : Ivs) (r : Val) (sr : h.Safe r) : Out h :=
   let ⟨(h1, p), l1, sp⟩ := h.build (if l.isEmpty then .v .nil else tree l)
   (Out.wrote (h := h1) x (setF p) p p (setF_ok p) sp sp r (l1 _ sr)).after l1
+
+/-! The list itself, read only as far as the question goes. -/
+
+/-- The first interval of a list, and the rest. -/
+def next? (h : Heap) (v : Val) : Option (Nat × Nat × Val × Val) :=
+  match h.get v with
+  | .cons x r => match h.get x with
+    | .cons s q => match h.get q with
+      | .cons e pl => some (s.toNat, e.toNat, pl, r)
+      | _ => none
+    | _ => none
+  | _ => none
+
+/-- The list of an object whose log is empty: nothing has to be brought up to date first. -/
+def clean? (h : Heap) (v : Val) : Option Val := match h.get v with
+  | .str _ p => some p
+  | .buf b p => if b.log.isEmpty then some p else none
+  | _ => none
+
+/-- The property list at `i`. -/
+def find (h : Heap) (i : Nat) : (fuel : Nat) → Val → Val
+  | 0, _ => .nil
+  | f + 1, v => match next? h v with
+    | some (s, e, pl, r) => if s ≤ i ∧ i < e then pl else if s > i then .nil else find h i f r
+    | none => .nil
+
+/-- The first place after `i` and before `size` where the properties are no longer the `same`. -/
+def cutAfter (h : Heap) (same : Array (Val × Val) → Array (Val × Val) → Bool) (i size : Nat) :
+    (fuel : Nat) → Val → (here : Array (Val × Val)) → (last : Nat) → Option Nat
+  | 0, _, _, _ => none
+  | f + 1, v, here, last =>
+    let gap := i < last ∧ last < size ∧ same here #[] = false
+    match next? h v with
+    | none => if gap then some last else none
+    | some (s, e, pl, r) =>
+      if e ≤ i then cutAfter h same i size f r here last
+      else if s ≤ i then cutAfter h same i size f r (readPlist h pl) e
+      else if last < s ∧ gap then some last
+      else if s ≥ size then none
+      else if same here (readPlist h pl) then cutAfter h same i size f r here e else some s
+
+/-- The last place before `i` and after 0 where the properties are no longer the `same`. -/
+def cutBefore (l : Ivs) (same : Array (Val × Val) → Array (Val × Val) → Bool) (i : Nat) : Option Nat :=
+  let at_ (q : Nat) := ((l.find? fun x => x.s ≤ q && q < x.e).map (·.pl)).getD #[]
+  let here := at_ (i - 1)
+  (l.foldr (init := (none, i)) fun x (r, last) =>
+    if r.isSome || x.s ≥ i then (r, last) else
+    -- `last` is where the interval after this one starts.
+    if x.e < last && x.e < i && last < i && !same here #[] then (some last, x.s)
+    else if x.e < i && !same here x.pl then (some x.e, x.s)
+    else (none, x.s)) |> fun (r, last) => r <|> (if 0 < last ∧ last < i ∧ !same here #[] then some last else none)
+
+/-- Change the properties of a buffer between `s` and `e`.  Only the cells around that place are made
+anew and linked into the list, which belongs to the buffer alone. -/
+def changeBuffer (h : Heap) (bv p : Val) (s e : Nat) (f : Array (Val × Val) → Array (Val × Val)) : Out h :=
+  let (prev, old, rest) := around (h.1.objs.size + 1) p .nil #[]
+  let new := change old s e f
+  let same := old.size == new.size && (old.zip new).all fun (x, y) => x.s == y.s && x.e == y.e && samePl x.pl y.pl
+  if same then .bool false else
+  let ⟨(h1, x), l1, sx⟩ := h.build (new.foldr (init := .v rest) fun i t =>
+    .cons (.cons (.int i.s) (.cons (.int i.e) (.list (i.pl.toList.flatMap fun (k, v) => [.v k, .v v])))) t)
+  (if prev.isNil then Out.wrote (h := h1) bv (setF x) x x (setF_ok x) sx sx .t (h1.safe_bool true)
+   else Out.wrote (h := h1) prev (Prim.setCdrF x) x x (Prim.setCdrF_ok x) sx sx .t (h1.safe_bool true)).after l1
+where
+  /-- The cell before the place, the intervals that touch it, and the list after them. -/
+  around : (fuel : Nat) → (v prev : Val) → Ivs → Val × Ivs × Val
+    | 0, v, prev, l => (prev, l, v)
+    | n + 1, v, prev, l => match next? h v with
+      | none => (prev, l, v)
+      | some (a, b, pl, r) =>
+        if b < s then around n r v l
+        else if a > e then (prev, l, v)
+        else around n r prev (l.push ⟨a, b, readPlist h pl⟩)
 
 /-- A string with properties, if there are any. -/
 def text (s : Array Nat) (l : Ivs) : Tree := let l := norm l; if l.isEmpty then .chars s else .pstr s (tree l)

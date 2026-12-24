@@ -116,14 +116,40 @@ def assoc (p : Val → Bool) : Nat → (v : Val) → h.Safe v → Out h
       else assoc p n d (child_safe s e (.inr rfl))
     | _ => if v = .nil then .val .nil h.safe_nil else (Err.wrongType "listp" v).raise
 
+/-- Whether a record is a char-table: `[char-table STARTS VALUES DEFAULT PARENT EXTRAS PURPOSE]`,
+where the range that begins with `STARTS[i]` has the value `VALUES[i]`. -/
+def isCharTable (a : Array Val) : Bool :=
+  a.size == 7 && (match h.get (a.getD 0 .nil) with | .sym n _ _ _ _ => n == "char-table" | _ => false)
+
+/-- The last range that begins at `c` or before, by halving. -/
+def rangeOf (starts : Array Val) (c : Nat) : (fuel lo hi : Nat) → Nat
+  | 0, lo, _ => lo
+  | f + 1, lo, hi =>
+    if hi ≤ lo + 1 then lo else
+    let m := (lo + hi) / 2
+    if (starts.getD m .nil).toNat ≤ c then rangeOf starts c f m hi else rangeOf starts c f lo m
+
+def charTableGet (c : Nat) : (fuel : Nat) → Array Val → Val
+  | 0, _ => .nil
+  | f + 1, a =>
+    let v := match h.get (a.getD 1 .nil), h.get (a.getD 2 .nil) with
+      | .vec st, .vec vs => vs.getD (rangeOf st c 64 0 st.size) .nil
+      | _, _ => .nil
+    let v := if v.isNil then a.getD 3 .nil else v
+    if !v.isNil then v else match h.get (a.getD 4 .nil) with
+      | .record p => charTableGet c f p
+      | _ => .nil
+
 def aref (v i : Val) (s : h.Safe v) : Out h :=
   if !i.isInt then (Err.wrongType "integerp" i).raise else
   let bad (_ : Unit) : Out h := (Err.range [.v v, .v i]).raise
-  if i.bits % 4 ≠ 0 then bad () else
+  if i.bits % 4 ≠ 0 then (match h.get v with | .record a => if isCharTable h a then (Err.wrongType "characterp" i).raise else bad () | _ => bad ()) else
   let n := i.bits / 4
   match e : h.get v with
   | .vec a => if hi : n < a.size then .val a[n] (child_safe s e (Array.getElem_mem hi)) else bad ()
-  | .record a => if hi : n < a.size then .val a[n] (child_safe s e (Array.getElem_mem hi)) else bad ()
+  | .record a =>
+    if isCharTable h a then .ofAfter (h.build (.v (charTableGet h n 100 a))) else
+    if hi : n < a.size then .val a[n] (child_safe s e (Array.getElem_mem hi)) else bad ()
   | .str a _ => if hi : n < a.size then .int a[n] else bad ()
   | .clos c caps => match h.parts c caps with
     | some l => if hi : n < l.length then .ofAfter (h.build l[n]) else bad ()

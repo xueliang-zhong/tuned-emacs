@@ -253,7 +253,8 @@ def className (s : String) : Option Class := match s with
   | "alpha" => some .alpha | "alnum" => some .alnum | "digit" => some .digit | "xdigit" => some .xdigit
   | "upper" => some .upper | "lower" => some .lower | "space" => some .space | "blank" => some .space
   | "word" => some .word | "punct" => some .punct | "cntrl" => some .cntrl | "graph" => some .graph
-  | "print" => some .graph | "nonascii" => some .nonascii | "multibyte" => some .nonascii | _ => none
+  | "print" => some .graph | "nonascii" => some .nonascii | "multibyte" => some .nonascii
+  | "ascii" => some .nonascii | "unibyte" => some .nonascii | _ => none
 
 /-- The rest of `[...]`, from `i`. -/
 def bracket : (fuel i : Nat) → (first : Bool) → CharSet → Except String (CharSet × Nat)
@@ -264,9 +265,12 @@ def bracket : (fuel i : Nat) → (first : Bool) → CharSet → Except String (C
     if c = 93 ∧ !first then .ok (acc, i + 1) else
     if c = 91 ∧ t.getD (i + 1) 0 = 58 then
       let j := (List.range 12).find? fun k => t.getD (i + 2 + k) 0 = 58 ∧ t.getD (i + 3 + k) 0 = 93
-      let named := j.bind fun k => (className (String.ofList (((t.extract (i + 2) (i + 2 + k)).toList).map Char.ofNat))).map (·, k)
+      let name := String.ofList (((t.extract (i + 2) (i + 2 + j.getD 0)).toList).map Char.ofNat)
+      let named := j.bind fun k => (className name).map (·, k)
       match named with
-      | some (cl, k) => bracket fuel (i + 4 + k) false { acc with classes := (cl, true) :: acc.classes }
+      | some (cl, k) => bracket fuel (i + 4 + k) false { acc with
+          classes := (cl, name != "ascii" && name != "unibyte") :: acc.classes
+          ranges := if name == "print" then (32, 32) :: acc.ranges else acc.ranges }
       | none => .error "Invalid character class name"
     else if t.getD (i + 1) 0 = 45 ∧ i + 2 < t.size ∧ t.getD (i + 2) 0 ≠ 93 then
       bracket fuel (i + 3) false { acc with ranges := (c, t.getD (i + 2) 0) :: acc.ranges }

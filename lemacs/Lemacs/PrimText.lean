@@ -536,18 +536,39 @@ def prims : Array Prim := #[
   p "%props" 1 (some 1) fun h as => .ok (Props.tree (Props.of h (a as 0))),
   p "%props-at" 2 (some 2) fun h as =>
     let i := (a as 1).toNat
+    if let some l := Props.clean? h (a as 0) then
+      let pl := Props.find h i (h.1.objs.size + 1) l
+      if pl.isNil then .ok nil else .ok (.list ((h.walk pl).elems.toList.map .v)) else
     match (Props.of h (a as 0)).find? fun x => x.s ≤ i && i < x.e with
     | some x => .ok (.list (x.pl.toList.flatMap fun (k, v) => [.v k, .v v]))
     | none => .ok nil,
+  -- Object, place, its size, property or nil for all of them, whether to look back: where the
+  -- properties change next, or nil.
+  p "%props-next" 5 (some 5) fun h as =>
+    let i := (a as 1).toNat; let size := (a as 2).toNat; let k := a as 3
+    let get (l : Array (Val × Val)) : Val := ((l.find? (·.1 == k)).map (·.2)).getD .nil
+    let same (x y : Array (Val × Val)) : Bool := if k.isNil then Props.samePl x y else get x == get y
+    let r := if !(a as 4).isNil then Props.cutBefore (Props.of h (a as 0)) same i
+      else match Props.clean? h (a as 0) with
+        | some l => Props.cutAfter h same i size (h.1.objs.size + 1) l #[] 0
+        | none => none
+    .ok (match r with | some n => .int n | none => nil),
+  -- Bring the properties of a buffer up to date.
+  ⟨"%props-sync", 1, some 1, .fn fun h as _ => match Props.clean? h (a as 0) with
+    | some _ => .bool false
+    | none => Props.store (a as 0) (Props.of h (a as 0)) .t (h.safe_bool true), false⟩,
   -- Object, start, end, property list, and 0 to add, 1 to replace all, 2 to remove
   ⟨"%props-change", 5, some 5, .fn fun h as _ =>
-    let l := Props.of h (a as 0)
     let new := Props.readPlist h (a as 3)
     let f : Array (Val × Val) → Array (Val × Val) := match (a as 4).toNat with
       | 0 => Props.putAll new
       | 1 => fun _ => new
       | _ => fun pl => pl.filter fun (k, _) => !new.any (·.1 == k)
     let s := (a as 1).toNat; let e := (a as 2).toNat
+    match (match h.get (a as 0) with | .buf b p => if b.log.isEmpty && s < e then some p else none | _ => none) with
+    | some p => Props.changeBuffer h (a as 0) p s e f
+    | none =>
+    let l := Props.of h (a as 0)
     let l' := if s < e then Props.change l s e f else l
     let same := l.size == l'.size && (l.zip l').all fun (x, y) => x.s == y.s && x.e == y.e && Props.samePl x.pl y.pl
     Props.store (a as 0) l' (.ofBool !same) (h.safe_bool _), false⟩,

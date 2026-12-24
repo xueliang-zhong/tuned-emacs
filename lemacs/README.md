@@ -55,7 +55,7 @@ interprets the same scripts. Startup is included.
 
 | | lemacs | Emacs |
 |---|---|---|
-| Startup (`python3`: 125) | 205 | 889 |
+| Startup (`python3`: 125) | 217 | 889 |
 | `(fib 27)`, answered from the table | 229 | 4083 |
 | Build, reverse and sum lists of 100,000, 20 times | 8477 | 14428 |
 | 100,000 insertions into a hash table | 2187 | 1903 |
@@ -114,9 +114,9 @@ change. Without a trace nothing is recorded.
 * There is one frame of 80 by 25 with a tree of windows, but nothing is drawn: a line of text takes
   one row, and faces have no attributes. No threads. Functions
   for some of them exist and do nothing, so that libraries load.
-* Processes are connected by pipes, never by a terminal, and a signal that is ignored where lemacs
-  starts, as SIGPIPE always is, stays ignored in them. Idle timers never run, as in Emacs without
-  a keyboard.
+* Processes are connected by pipes, never by a terminal. Lean ignores SIGPIPE, and a process inherits
+  that; asynchronous processes and shells are therefore started through zsh or Perl, which undo it,
+  where one of them is installed. Idle timers never run, as in Emacs without a keyboard.
 * `process-environment` lists only what the program changed; `getenv` finds the rest.
 * `set` does not make a variable local by itself, as `setq` does after `defvar-local`.
 * Bignums with the same value are `eq`. Functions of the library print as `#<function ...>`;
@@ -125,20 +125,23 @@ change. Without a trace nothing is recorded.
   `max-lisp-eval-depth`.
 * Strings are characters, never bytes: `encode-coding-string` returns its argument, and functions
   that need bytes, such as `secure-hash`, encode by themselves.
-* Syntax tables, character tables and abbrev tables exist but have no effect.
+* Syntax tables can be made and asked, but searching and moving do not look at them. Abbrevs do not
+  expand. `\N{...}` knows code points, letters, ideographs and some punctuation, not every name.
 * After an error in batch mode only the message is printed, without a backtrace.
 
 ## Tests
 
 | | Compares with Emacs |
 |---|---|
-| `tests/diff.sh` | values of forms: data, `cl-lib`, buffers, local variables, text properties, recursion, keys, functions as data, classes, timers and processes, windows |
+| `tests/diff.sh` | values of forms: data, `cl-lib`, buffers, local variables, text properties, recursion, keys, functions as data, classes, timers and processes, windows, char-tables, hooks |
 | `tests/corpus.sh` | reading and printing every form of this repository |
 | `tests/cli.sh` | output and exit status of command lines |
 | `tests/ert.sh` | the ERT tests of this repository, one by one |
 | `lemacs tests/stress.el`, `stress-props.el` | the collector during mutation, with tiny slices |
 
-Of the 798 ERT tests that pass in Emacs, 612 pass here. 23 are in files that do not load. Six files, among them `tuned-pure-model-tests.el`, gave no result within the time limit in Emacs.
+Of the 934 ERT tests that pass in Emacs, 690 pass here; 100 of the others are in
+`tuned-pure-model-tests.el`. 23 are in files that do not load. Five files gave no result within the
+time limit in Emacs.
 
 ## Working on the Lean code
 

@@ -94,6 +94,7 @@ def prims : Array Prim := #[
     let f ← s h (a as 0); act "Renaming" f (IO.FS.rename f (← s h (a as 1))); return nil,
   i "%realpath" 1 (some 1) fun h as => do let f ← s h (a as 0); return .str (← act "Resolving" f (IO.FS.realPath f)).toString,
   i "%getenv" 1 (some 1) fun h as => do return match ← IO.getEnv (← s h (a as 0)) with | some v => .str v | none => nil,
+  i "%app-path" 0 (some 0) fun _ _ => do return .str (← act "Finding this program" "" IO.appPath).toString,
   i "%cwd" 0 (some 0) fun _ _ => do return .str (← IO.Process.getCurrentDir).toString,
   i "%chdir" 1 (some 1) fun h as => do let f ← s h (a as 0); act "Setting current directory" f (IO.Process.setCurrentDir f); return nil,
   i "%now" 0 (some 0) fun _ _ => do return .int (← Std.Time.Timestamp.now).toNanosecondsSinceUnixEpoch.val,
