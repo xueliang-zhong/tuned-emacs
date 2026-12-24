@@ -1,7 +1,7 @@
 ;;; compile.el --- Compile the forms of a file one by one  -*- lexical-binding: t -*-
 ;; emacs -Q --batch -l compile.el FILE prints one #[...] for every form, a function without arguments.
 (require 'cl-lib) (require 'subr-x) (require 'seq) (require 'map) (require 'json) (require 'bytecomp) (require 'url-util nil t)
-(setq byte-compile-warnings nil native-comp-jit-compilation nil)
+(setq coding-system-for-write (quote utf-8-emacs-unix) byte-compile-warnings nil native-comp-jit-compilation nil)
 (let ((file (car command-line-args-left)) (case-fold-search t) (form nil) (byte-compile-verbose nil))
   (setq command-line-args-left nil)
   (with-temp-buffer

@@ -342,20 +342,34 @@ def strToNum (as : Array Val) : Res := do
 
 /-! ## Strings -/
 
+/-- A string of bytes. -/
+def isBytes (v : Val) : Bool := match h.get v with | .str _ p => p == .t | _ => false
+
 def cat (as : Array Val) : Res := do
+  -- Bytes stay bytes if all the rest is ASCII.
+  let some_ := as.any (isBytes h)
+  let ascii (x : Tree) : Bool := match x with
+    | .int c => decide (c < 128)
+    | .v c => !c.isInt || decide (c.toNat < 128)
+    | _ => true
+  let bytes := some_ && as.all fun v => isBytes h v || (match h.get v with
+    | .str s _ => !s.any (· > 127)
+    | _ => match elems h v with
+      | .ok l => l.all ascii
+      | .error _ => true)
   let mut r : Array Nat := #[]
   let mut ps : Props.Ivs := #[]
   for v in as do
     match h.get v with
     | .str s p =>
       if !p.isNil then ps := ps ++ Props.slice (Props.read h p) 0 s.size r.size
-      r := r ++ s
+      r := r ++ (if some_ && !bytes && p == .t then Chars.widen s else s)
     | _ => for x in ← elems h v do
         match x with
         | .int c => r := r.push c.toNat
         | .v c => if c.isInt then r := r.push c.toNat else throw (.wrongType "characterp" c)
         | _ => pure ()
-  return if ps.isEmpty then .chars r else .pstr r (Props.tree ps)
+  return if bytes && ps.isEmpty then .pstr r (.v .t) else if ps.isEmpty then .chars r else .pstr r (Props.tree ps)
 
 /-- Resolve `from` and `to` of `substring` and friends. -/
 def range (n : Nat) (v i j : Val) : Except Err (Nat × Nat) := do
@@ -369,7 +383,7 @@ def substring (as : Array Val) : Res := do
   match h.get (a as 0) with
   | .str s p =>
     let (i, j) ← range h s.size (a as 0) (a as 1) (a as 2)
-    return if p.isNil then .chars (s.extract i j) else Props.text (s.extract i j) (Props.slice (Props.read h p) i j)
+    return if p.isNil then .chars (s.extract i j) else if p == .t then .pstr (s.extract i j) (.v .t) else Props.text (s.extract i j) (Props.slice (Props.read h p) i j)
   | .vec s => let (i, j) ← range h s.size (a as 0) (a as 1) (a as 2); return .vec ((s.extract i j).toList.map .v)
   | _ => .error (.wrongType "arrayp" (a as 0))
 
@@ -654,7 +668,7 @@ def prims : Array Prim := #[
   p "%has-value" 1 (some 1) fun h as => match h.get (a as 0) with
     | .sym _ v _ _ _ => .ok (bool (v != .unbound)) | _ => .error (.wrongType "symbolp" (a as 0)),
   ⟨"makunbound", 1, some 1, .f1 fun h s ss => match setSym h Heap.setValue setValue_ok (h.real s) .unbound h.safe_unbound with
-    | .ok h' _ l _ => (Out.poked (h := h') (h'.real s) (keepF 7) (keepF_ok 7) s (l _ ss)).after l
+    | .ok h' _ l _ => (Out.poked (h := h') (h'.real s) (keepF 39) (keepF_ok 39) s (l _ ss)).after l
     | e => e, false⟩,
   p "get" 2 (some 2) fun h as => match h.get (a as 0) with
     | .sym _ _ _ p _ => .ok (.v (M.hasCond.plistGet h (a as 1) (h.1.objs.size + 1) p)) | _ => .error (.wrongType "symbolp" (a as 0)),
@@ -663,6 +677,7 @@ def prims : Array Prim := #[
   ⟨"%alias", 2, some 2, .f2 fun h s v ss sv => match setSym h Heap.setValue setValue_ok s v sv with
     | .ok h' _ l _ => (Out.poked (h := h') s (flagF 17) (flagF_ok 17) s (l _ ss)).after l
     | e => e, false⟩,
+  ⟨"%auto-flag", 1, some 1, .f1 fun h s ss => .poked s (flagF 32) (flagF_ok 32) s ss, false⟩,
   ⟨"%special", 1, some 1, .f1 fun h s ss => .poked s (flagF 1) (flagF_ok 1) s ss, false⟩,
   p "special-variable-p" 1 (some 1) fun h as => match h.get (a as 0) with
     | .sym _ _ _ _ fl => .ok (bool (fl &&& 1 != 0)) | _ => .error (.wrongType "symbolp" (a as 0)),
@@ -747,7 +762,7 @@ def prims : Array Prim := #[
     let s ← str h (a as 0); let k := (a as 1).toNat
     let r := if k = 0 then trimL (trimR s) else if k = 1 then trimL s else trimR s
     let i := if k = 2 || r.isEmpty then 0 else s.size - (trimL s).size
-    return Props.text r (Props.part h (a as 0) i (i + r.size)),
+    return if isBytes h (a as 0) then .pstr r (.v .t) else Props.text r (Props.part h (a as 0) i (i + r.size)),
   p "string-to-list" 1 (some 1) fun h as => do return .list (((← str h (a as 0)).map fun c : Nat => Tree.int c).toList),
   p "string-to-char" 1 (some 1) fun h as => do return .int ((← str h (a as 0)).getD 0 0),
   p "char-to-string" 1 (some 1) fun h as => do return .chars #[← nat h (a as 0)],
@@ -755,8 +770,20 @@ def prims : Array Prim := #[
   p "make-string" 2 (some 3) fun h as => do return .chars (Array.replicate (← nat h (a as 0)) (← nat h (a as 1))),
   p "string-width" 1 (some 3) fun h as => do return .int ((← str h (a as 0)).foldl (fun n c => n + Chars.width c) 0),
   p "char-width" 1 (some 1) fun h as => do return .int (Chars.width (← nat h (a as 0))),
-  p "string-bytes" 1 (some 1) fun h as => do return .int (Read.toStr (← str h (a as 0))).utf8ByteSize,
-  p "multibyte-string-p" 1 (some 1) fun h as => match h.get (a as 0) with | .str s _ => .ok (bool (s.any (· > 127))) | _ => .ok nil,
+  p "string-bytes" 1 (some 1) fun h as => do 
+    let s ← str h (a as 0)
+    -- A byte among characters takes two.
+    return .int ((Chars.encode s (isBytes h (a as 0))).size + (if isBytes h (a as 0) then 0 else (s.filter (· ≥ Chars.rawByte)).size)),
+  p "multibyte-string-p" 1 (some 1) fun h as => match h.get (a as 0) with | .str s q => .ok (bool (q != .t && s.any (· > 127))) | _ => .ok nil,
+  -- The bytes of a string in UTF-8; and the characters of a string of bytes, or with a second argument
+  -- each byte as it is.
+  p "%to-bytes" 1 (some 2) fun h as => do
+    let s ← str h (a as 0)
+    if !s.any (· > 127) || isBytes h (a as 0) then return .v (a as 0)
+    return .pstr ((Chars.encode s (!(a as 1).isNil)).data.map (·.toNat)) (.v .t),
+  p "%from-bytes" 1 (some 2) fun h as => do
+    let s ← str h (a as 0)
+    return if !(a as 1).isNil then .chars (if isBytes h (a as 0) then Chars.widen s else s) else .chars (Chars.decode (Chars.encode s (isBytes h (a as 0)))),
   p "upcase" 1 (some 1) (caseWith · (·.map Chars.upcase) Chars.upcase),
   p "downcase" 1 (some 1) (caseWith · (·.map Chars.downcase) Chars.downcase),
   p "capitalize" 1 (some 1) (caseWith · (capitalize · true) Chars.upcase),

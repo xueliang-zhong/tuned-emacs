@@ -38,11 +38,11 @@ def lift (x : Except Err α) : ExceptT Err IO α := match x with | .ok r => pure
 def i (name : String) (min : Nat) (max : Option Nat) (f : Heap → Array Val → ExceptT Err IO Tree) : Prim :=
   ⟨name, min, max, io f, false⟩
 
-/-- Bytes that are not UTF-8 are taken as Latin-1, so that no file fails to load. -/
-def decode (b : ByteArray) : Array Nat :=
-  match String.fromUTF8? b with
-  | some _ => Chars.codes b
-  | none => b.foldl (fun r c => r.push c.toNat) (Array.mkEmpty b.size)
+def decode := Chars.decode
+
+/-- The bytes to write for a string. -/
+def raw (h : Heap) (v : Val) : ExceptT Err IO ByteArray := do
+  match str h v with | .ok t => return Chars.encode t (PD.isBytes h v) | .error e => throw e
 
 def strings (h : Heap) (v : Val) : ExceptT Err IO (Array String) := do
   (h.walk v).elems.mapM (s h)
@@ -152,8 +152,8 @@ def prims : Array Prim := #[
     .ok (h.tune h.1.mdata (k x h.1.slice) (max 2 (k y h.1.effort)) (k z h.1.threshold)) .nil
       (h.tune_ext ..).le (safe_nil _), false⟩,
   i "%write" 2 (some 2) fun h as => do
-    let t ← s h (a as 0)
-    if (a as 1).toNat = 2 then (← IO.getStdout).flush; IO.eprint t else IO.print t
+    let t ← raw h (a as 0)
+    if (a as 1).toNat = 2 then do (← IO.getStdout).flush; (← IO.getStderr).write t else (← IO.getStdout).write t
     return nil,
   i "%trace-start" 2 (some 2) fun h as => do Trace.start (← s h (a as 0)) (← lift (nat h (a as 1))); return .v (a as 0),
   i "%trace-stop" 0 (some 0) fun _ _ => do
@@ -173,9 +173,9 @@ def prims : Array Prim := #[
     if f == "/dev/stdin" then return .chars (decode (← (← IO.getStdin).readBinToEnd)) else
     return .chars (decode (← act "Opening input file" f (IO.FS.readBinFile f))),
   i "%spit" 3 (some 3) fun h as => do
-    let f ← s h (a as 0); let t ← s h (a as 1)
+    let f ← s h (a as 0); let t ← raw h (a as 1)
     act "Opening output file" f do
-      let hd ← IO.FS.Handle.mk f (if (a as 2).isNil then .write else .append); hd.write t.toUTF8
+      let hd ← IO.FS.Handle.mk f (if (a as 2).isNil then .write else .append); hd.write t
     return nil,
   i "%file-type" 1 (some 1) fun h as => do
     match ← ((System.FilePath.metadata (← s h (a as 0))).toBaseIO : BaseIO _) with
@@ -208,11 +208,11 @@ def prims : Array Prim := #[
   i "%process" 5 (some 5) fun h as => do
     let cmd ← s h (a as 0)
     let env ← environment h (a as 4)
-    let inp ← if (a as 2).isNil then pure "" else s h (a as 2)
+    let inp ← if (a as 2).isNil then pure ByteArray.empty else raw h (a as 2)
     let dir ← s h (a as 3)
-    let r ← act "Searching for program" cmd (IO.Process.output
-      { cmd, args := ← strings h (a as 1), cwd := some dir, env } (some inp))
-    return .list [.int r.exitCode.toNat, .str r.stdout, .str r.stderr],
+    let args ← strings h (a as 1)
+    let (code, out, err) ← act "Searching for program" cmd (Proc.output cmd args dir env inp)
+    return .list [.int code.toNat, .chars (decode out), .chars (decode err)],
   -- The text in a file that gzip made.
   i "%gunzip" 1 (some 1) fun h as => do
     let f ← s h (a as 0)
@@ -236,7 +236,7 @@ def prims : Array Prim := #[
     return if ended then .v .t else if b.isEmpty then nil else .chars (decode b),
   i "%proc-code" 1 (some 1) fun h as => do
     return match ← act "Waiting for process" "" (Proc.poll (← lift (nat h (a as 0)))) with | some c => .int c.toNat | none => nil,
-  i "%proc-send" 2 (some 2) fun h as => do return bool (← Proc.send (← lift (nat h (a as 0))) (← s h (a as 1))),
+  i "%proc-send" 2 (some 2) fun h as => do return bool (← Proc.send (← lift (nat h (a as 0))) (← raw h (a as 1))),
   i "%proc-close" 1 (some 1) fun h as => do Proc.close (← lift (nat h (a as 0))); return nil,
   i "%proc-forget" 1 (some 1) fun h as => do Proc.set (← lift (nat h (a as 0))) none; return nil
 ]

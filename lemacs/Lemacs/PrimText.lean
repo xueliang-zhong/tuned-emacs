@@ -210,7 +210,7 @@ def undoAfter {h : Heap} (u : Undo) (p n : Nat) (gone : Nat) (r : Out h) : Out h
 def insert (as : Array Val) (advance : Bool := false) : Out h :=
   let text : Except Err (Array Nat) := as.foldlM (init := #[]) fun r v =>
     if v.isInt then .ok (r.push v.toNat) else match h.get v with
-    | .str s _ => .ok (if r.isEmpty then s else r ++ s) | _ => .error (.wrongType "char-or-string-p" v)
+    | .str s q => let s := if q == .t then Chars.widen s else s; .ok (if r.isEmpty then s else r ++ s) | _ => .error (.wrongType "char-or-string-p" v)
   with_ text fun s =>
     let u := undoBefore h 0 0
     undoAfter u u.pt s.size 0 <|
@@ -226,6 +226,12 @@ def insert (as : Array Val) (advance : Bool := false) : Out h :=
     match (edit fun b => (b.insert s advance).1 : Out h) with
     | .ok h1 _ l _ => (Props.store (h := h1) (cur h) all .nil h1.safe_nil).after l
     | e => e
+
+/-- Text of a buffer; it is bytes where `set-buffer-multibyte` said so. -/
+def part (b : Buf) (i j : Nat) : Tree :=
+  let s := b.slice i j
+  if s.any (· > 127) && (match (h.lookup "enable-multibyte-characters").map h.get with | some (.sym _ v ..) => v.isNil | _ => false)
+  then .pstr (s.map (· % 256)) (.v .t) else .chars s
 
 def region (f : Buf → Nat → Nat → Except Err Tree) : Impl := pure_ fun h as => do
   let b ← buf h
@@ -701,12 +707,13 @@ def prims : Array Prim := #[
     let track := as.any fun v => match h.get v with | .str _ p => !p.isNil | _ => false
     let r ← format h f (as.extract 1 as.size) track
     if !track then return .chars r.o
+    if r.ps.isEmpty && (Props.of h (a as 0)).isEmpty then return Read.text r.o
     -- Properties of the format cover what became of it; those of arguments come on top.
     let to (i : Nat) := r.places.getD i r.o.size
     let base := Props.norm ((Props.of h (a as 0)).map fun x => { x with s := to x.s, e := to x.e })
     return Props.text r.o (r.ps.foldl (fun l x => Props.change l x.s x.e (Props.putAll x.pl.reverse)) base),
-  p "prin1-to-string" 1 (some 3) fun h as => .ok (.chars (if (a as 1).isNil then Print.prin1 h (a as 0) else Print.princ h (a as 0))),
-  p "%princ-to-string" 1 (some 1) fun h as => .ok (.chars (Print.princ h (a as 0))),
+  p "prin1-to-string" 1 (some 3) fun h as => .ok (Read.text (if (a as 1).isNil then Print.prin1 h (a as 0) else Print.princ h (a as 0))),
+  p "%princ-to-string" 1 (some 1) fun h as => .ok (Read.text (Print.princ h (a as 0))),
   p "%read" 2 (some 2) fun h as => do
     let (t, j) ← readFrom h (← str h (a as 0)) (← nat h (a as 1)); return .cons t (.int j),
   p "%read-buffer" 0 (some 0) fun h _ => do
@@ -800,12 +807,15 @@ def prims : Array Prim := #[
   p "char-before" 0 (some 1) fun h as => do
     let b ← buf h; let i ← if (a as 0).isNil then pure (b.pt : Int) else do pure ((← int h (a as 0)) - 1)
     if i ≤ b.begv ∨ i > b.zv then return nil else return .int (b.at_ (i - 1).toNat),
-  ⟨"buffer-substring-no-properties", 2, some 2, region fun b i j => .ok (.chars (b.slice i j)), false⟩,
+  p "buffer-substring-no-properties" 2 (some 2) fun h as => do
+    let b ← buf h
+    let i ← posOr h b (a as 0) b.begv; let j ← posOr h b (a as 1) b.zv
+    return part h b (min i j) (max i j),
   p "buffer-substring" 2 (some 2) fun h as => do
     let b ← buf h
     let i ← posOr h b (a as 0) b.begv; let j ← posOr h b (a as 1) b.zv
     let (i, j) := (min i j, max i j)
-    return if b.track then Props.text (b.slice i j) (Props.part h (cur h) i j) else .chars (b.slice i j),
+    return if b.track then Props.text (b.slice i j) (Props.part h (cur h) i j) else part h b i j,
   -- Text properties.  Positions count from 0; Lisp takes care of buffers.
   p "%props" 1 (some 1) fun h as => .ok (Props.tree (Props.of h (a as 0))),
   ⟨"%props-at", 2, some 2, .fn fun h as _ =>

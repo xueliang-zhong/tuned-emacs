@@ -152,10 +152,24 @@ def poll (id : Nat) : IO (Option UInt32) := do
     if c.isSome then set id (some { p with code := c, input := none })
     return c
 
-def send (id : Nat) (t : String) : IO Bool := do
+/-- Run a program to its end with the input `inp`: its status, output and errors. -/
+def output (cmd : String) (args : Array String) (dir : String) (env : Array (String × Option String)) (inp : ByteArray) :
+    IO (UInt32 × ByteArray × ByteArray) := do
+  let child ← IO.Process.spawn { cmd, args, cwd := some dir, env, stdin := .piped, stdout := .piped, stderr := .piped }
+  let (stdin, child) ← child.takeStdin
+  let out ← IO.asTask child.stdout.readBinToEnd .dedicated
+  let err ← IO.asTask child.stderr.readBinToEnd .dedicated
+  -- A program need not read all of its input.
+  let _ ← (feed stdin inp).toBaseIO
+  let code ← child.wait
+  return (code, ← IO.ofExcept out.get, ← IO.ofExcept err.get)
+where
+  feed (h : IO.FS.Handle) (b : ByteArray) : IO Unit := do if b.size > 0 then h.write b; h.flush
+
+def send (id : Nat) (t : ByteArray) : IO Bool := do
   match (← get id).bind (·.input) with
   | none => return false
-  | some h => match ← (do h.write t.toUTF8; h.flush : IO Unit).toBaseIO with
+  | some h => match ← (do h.write t; h.flush : IO Unit).toBaseIO with
     | .ok _ => return true
     | .error _ => return false
 

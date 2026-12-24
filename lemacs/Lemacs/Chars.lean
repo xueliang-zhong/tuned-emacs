@@ -2,6 +2,21 @@
 
 namespace Chars
 
+/-- Codes from here on stand for single bytes, 128 to 255, that are no characters. -/
+def rawByte : Nat := 0x3FFF00
+
+/-- The bytes of a text: in UTF-8, or with `bytes` as they are. -/
+def encode (s : Array Nat) (bytes : Bool := false) : ByteArray :=
+  s.foldl (init := ByteArray.emptyWithCapacity s.size) fun o c =>
+    let p (o : ByteArray) (n : Nat) := o.push n.toUInt8
+    if c < 128 || bytes || c ≥ rawByte then p o (c % 256)
+    else if c < 0x800 then p (p o (192 + c / 64)) (128 + c % 64)
+    else if c < 0x10000 then p (p (p o (224 + c / 4096)) (128 + c / 64 % 64)) (128 + c % 64)
+    else p (p (p (p o (240 + c / 0x40000)) (128 + c / 4096 % 64)) (128 + c / 64 % 64)) (128 + c % 64)
+
+/-- Bytes among characters. -/
+def widen (s : Array Nat) : Array Nat := if s.any (· > 127) then s.map fun c => if c > 127 then rawByte + c else c else s
+
 /-- The characters of a text in UTF-8, byte by byte: most are ASCII. -/
 def codes (b : ByteArray) : Array Nat := go b.size 0 (Array.mkEmpty b.size)
 where
@@ -34,6 +49,9 @@ def upcase (c : Nat) : Nat :=
   else if 0x14B ≤ c ∧ c ≤ 0x177 ∧ c % 2 = 1 then c - 1
   else if 0x3B1 ≤ c ∧ c ≤ 0x3C9 ∧ c ≠ 0x3C2 then c - 32
   else if 0x430 ≤ c ∧ c ≤ 0x44F then c - 32 else if 0x450 ≤ c ∧ c ≤ 0x45F then c - 80 else c
+
+/-- Bytes that are not UTF-8 are taken as Latin-1, so that no file fails to load. -/
+def decode (b : ByteArray) : Array Nat := if b.validateUTF8 then codes b else b.data.map (·.toNat)
 
 def isUpper (c : Nat) : Bool := downcase c != c
 def isLower (c : Nat) : Bool := upcase c != c

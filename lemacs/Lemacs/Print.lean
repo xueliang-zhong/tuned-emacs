@@ -109,11 +109,13 @@ structure Opts where
 
 /-- The characters of a string literal.  After a hexadecimal escape a hexadecimal digit would be
 read as part of it, so an escape that stands for nothing goes between. -/
-def literal (p : Opts) (s : Array Nat) (o : Out) : Out :=
+def literal (p : Opts) (s : Array Nat) (o : Out) (bytes : Bool := false) : Out :=
   (s.foldl (fun (o, hex) c =>
     if c == 34 || c == 92 then ((o.push 92).push c, false)
     else if p.newlines && c == 10 then (puts o "\\n", false)
     else if p.newlines && c == 12 then (puts o "\\f", false)
+    else if c ≥ Chars.rawByte || (bytes && c > 127) then
+      let c := c % 256; (puts o ("\\" ++ String.ofList (Nat.toDigits 8 c)), false)
     else if p.multibyte && c > 127 then (puts o ("\\x" ++ FloatText.padL (String.ofList (Nat.toDigits 16 c)) 4), true)
     else if hex && Read.digit c < 16 then ((puts o "\\ ").push c, false)
     else (o.push c, false)) (o, false)).1
@@ -138,6 +140,7 @@ def value (h : Heap) (p : Opts) : (fuel : Nat) → Val → Out → Out
     | .sym n _ _ _ _ => if p.esc then symChars n o else puts o n
     | .flo x => puts o (FloatText.show_ x)
     | .str s q =>
+      if p.esc && q == .t then (literal p s (o.push 34) true).push 34 else
       if p.esc && !q.isNil then
         -- `#("text" 0 4 (face bold))`
         let o := (literal p s (puts o "#(\"")).push 34
@@ -148,7 +151,7 @@ def value (h : Heap) (p : Opts) : (fuel : Nat) → Val → Out → Out
           | _ => o) o).push 41
       else
       if p.esc then (literal p s (o.push 34)).push 34
-      else o ++ s
+      else o ++ (if q == .t then Chars.widen s else s)
     | .vec a => (elems fuel a (o.push 91)).push 93
     | .record a =>
       if a.size == 24 && (match h.get (a.getD 0 .nil) with | .sym n _ _ _ _ => n == "window" | _ => false) then

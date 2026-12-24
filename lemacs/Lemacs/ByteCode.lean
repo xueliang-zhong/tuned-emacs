@@ -113,7 +113,7 @@ structure Info where
   table : Nat → List (Val × Nat)
   /-- The function that compares its keys. -/
   test : Nat → String
-  /-- Variables that `setq` makes local to the buffer. -/
+  /-- Variables that `setq` makes local to the buffer: a binding of one is noted. -/
   auto_ : Nat → Bool
 
 variable (info : Info)
@@ -307,7 +307,7 @@ def emitUnbind : Nat → Lay → W Unit
 def Act.takes : Act → Nat
   | .drop n keep => if keep then n + 1 else n
   | .varset _ | .varbind _ | .op1 _ | .ifNil _ | .ifNot _ | .ifNilKeep _ | .ifNotKeep _ | .ret | .catch_ _ | .cond _ | .unwind | .set _ => 1
-  | .op2 _ | .switch => 2
+  | .op2 _ => 2
   | .fn _ n => n
   | .call n => n + 1
   | _ => 0
@@ -335,10 +335,7 @@ where
     | .drop n keep => if keep then (if n > 0 then emit (.slide n) else pure ()) else (List.range n).forM fun _ => emit .pop
     | .dup => if (apart np l 1).isSome then emit (.loc (at_ 0)) else emit .dup
     | .varref k => emit (.gref (1 + k))
-    | .varset k =>
-      if info.auto_ k then do
-        emit (.const (1 + k)); emit (.callK (← named nk "%set-auto") 2); emit .pop
-      else do emit (.gset (1 + k)); emit .pop
+    | .varset k => do emit (.gset (1 + k)); emit .pop
     | .varbind k =>
       let v := at_ 0
       if info.auto_ k then do
@@ -369,9 +366,12 @@ where
     | .save f => do emit (.callK (← named nk f) 0); emit .pushUnwind
     | .switch => do
       let k := if byte code (i - 1) ≥ 192 then byte code (i - 1) - 192 else two code (i - 2)
+      -- The table goes first; the value has to be on top, also when it stands below an entry.
       emit .pop
+      let l := (takeOps np l 1).getD l
+      if (apart np l 1).isSome then emit (.loc (let o := ops l; slot np l (o.getD (o.size - 1) 0)))
       for (key, t) in info.table k do
-        emit (.loc (at_ 1)); emit (.const (← extra nk (.inr key)))
+        emit .dup; emit (.const (← extra nk (.inr key)))
         if info.test k == "eq" then emit (.op2 .eq) else emit (.callK (← named nk (info.test k)) 2)
         emit (.jnil ((← get).is.size + 3)); emit .pop; jump t (.jmp 0)
       emit .pop
@@ -417,10 +417,12 @@ def plist (h : Heap) (key : Val) : (fuel : Nat) → Val → Val
 
 def info (h : Heap) (consts : Array Val) : Info :=
   let auto_ := (h.lookup "%auto").getD .nil
+  -- Code that makes variables local may bind them too.
+  let makes := consts.any fun v => match h.get v with | .sym n .. => n == "make-variable-buffer-local" | _ => false
   let tbl (k : Nat) := match h.get (consts.getD k .nil) with | .hash t => t | _ => { test := 0 }
   { table := fun k => ((tbl k).keys.zip (tbl k).vals).toList.filterMap fun (a, b) => if a == .unbound then none else some (a, b.toNat)
     test := fun k => match (tbl k).test with | 0 => "eq" | 1 => "eql" | _ => "equal"
-    auto_ := fun k => match h.get (h.real (consts.getD k .nil)) with
+    auto_ := fun k => makes || match h.get (h.real (consts.getD k .nil)) with
       | .sym _ _ _ p _ => !(plist h auto_ 1000 p).isNil | _ => false }
 
 /-- Arguments of a function: how many it needs, how many more it takes, whether a list for the rest;

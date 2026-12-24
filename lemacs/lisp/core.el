@@ -14,6 +14,9 @@
           (if (if (boundp new) (not (boundp old)) nil) (set old (symbol-value new)))
           (%special old) (%alias new old) old))
 
+;; `setq' makes S local to the buffer: the machine asks `%set-auto' because of the mark.
+(defalias '%mark-auto #'(lambda (s) (%auto-flag s) (put s '%auto t)))
+
 (defalias '%special-value #'(lambda (s v) (%special s) (if (boundp s) nil (set s v)) s))
 (%special-value 'macroexpand-all-environment nil)
 (%special-value 'case-fold-search t)
@@ -157,18 +160,6 @@
                             (if autos (list (list '%let-autos (list '%note-autos (list 'quote autos)))) nil))
                     (%mx-list (cdr (cdr f))))))))
 
-(defalias '%mx-setq
-  #'(lambda (f)
-      (let ((l (cdr f)) (auto nil) (r nil))
-        (while (consp l) (if (if (symbolp (car l)) (get (%real (car l)) '%auto) nil) (setq auto t)) (setq l (cdr (cdr l))))
-        (if (not auto) (cons 'setq (%mx-list (cdr f)))
-          (setq l (cdr f))
-          (while (consp l)
-            (if (get (%real (car l)) '%auto) (setq r (cons (list '%localize (list 'quote (car l))) r)))
-            (setq r (cons (list 'setq (car l) (%mx (car (cdr l)))) r))
-            (setq l (cdr (cdr l))))
-          (cons 'progn (nreverse r))))))
-
 (%special-value '%cm-table
                 (list 'quote #'(lambda (f) f)
                       'function #'(lambda (f)
@@ -178,7 +169,6 @@
                       'lambda #'(lambda (f) (list 'function (%mx-lambda f)))
                       'let '%mx-let
                       'let* '%mx-let
-                      'setq '%mx-setq
                       'cond #'(lambda (f) (cons 'cond (%mx-clauses (cdr f) nil)))
                       'condition-case
                       #'(lambda (f)
@@ -352,7 +342,7 @@
                 (cond ((null (cdr (cdr form))) (%special name))
                       ((eq (car form) 'defalias) (fset (car (cdr name)) (car (cdr v))))
                       ((if (eq (car form) 'defvar-local) (not (consp v)) nil)
-                       (%special-value name v) (put name '%auto t))
+                       (%special-value name v) (%mark-auto name))
                       ((not (eq (car form) 'defvar)) (%eval-top form t))
                       ;; What has to be computed waits until somebody wants it: see `%late-value'.
                       ((if (consp v) (not (eq (car v) 'quote)) nil)

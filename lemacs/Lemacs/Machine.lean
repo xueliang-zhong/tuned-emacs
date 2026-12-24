@@ -528,7 +528,11 @@ def exec (i : Instr) : M :=
         else m.fail ⟨"void-variable", [.v s]⟩
       else m.push v (child_safe (m.k_safe i) e (.inl rfl))
     | _ => m.fail (.wrongType "symbolp" s)
-  | .gset i => m.setSym (m.k i) (m.peek 0) (m.k_safe i) (m.peek_safe 0)
+  | .gset i =>
+    -- A variable that is local to every buffer where it is set (flag 32): Lisp does that.
+    if hs : (match m.h.get (m.k i) with | .sym _ _ _ _ fl => fl &&& 32 != 0 | _ => false) = true ∧ m.h.Safe S.setAuto ∧ hasOdd m = true then
+      call 100 2 (((m.top S.setAuto hs.2.1).push (m.peek 0) (m.peek_safe 0)).push (m.k i) (m.k_safe i))
+    else m.setSym (m.k i) (m.peek 0) (m.k_safe i) (m.peek_safe 0)
   | .dbind slot i =>
     let s := m.k i
     match e : m.h.get s with

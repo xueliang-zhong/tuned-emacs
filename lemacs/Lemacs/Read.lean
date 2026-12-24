@@ -177,9 +177,12 @@ def escape (inStr : Bool) : (fuel i : Nat) → Except Err (Option Nat × { j : N
       if at_ s k = 92 then
         let (r, ⟨j, hj⟩) ← escape inStr fuel (k + 1); .ok (r.map f, ⟨j, by omega⟩)
       else if k < s.size then .ok (some (f (at_ s k)), ⟨k + 1, by omega⟩) else .error eof
+    -- In a string a number like this can be a byte instead of a character.
+    let raw (r : Nat) : Nat := if inStr ∧ 128 ≤ r ∧ r < 256 then r + Chars.rawByte else r
     let hex (n : Nat) : Except Err (Option Nat × { j : Nat // i < j }) :=
       let (r, ⟨j, hj⟩) := digits s 16 n (i + 1) 0
-      .ok (some r, ⟨if at_ s j = 92 ∧ at_ s (j + 1) = 32 ∧ inStr then j else j, by split <;> omega⟩)
+      -- `\xE9` is a byte, `\x00E9` and `\u00E9` are characters.
+      .ok (some (if n = 16 ∧ j < i + 4 then raw r else r), ⟨if at_ s j = 92 ∧ at_ s (j + 1) = 32 ∧ inStr then j else j, by split <;> omega⟩)
     match Char.ofNat c with
     | 'n' => one 10 | 't' => one 9 | 'r' => one 13 | 'e' => one 27 | 'a' => one 7 | 'b' => one 8
     | 'f' => one 12 | 'v' => one 11 | 'd' => one 127
@@ -200,14 +203,14 @@ def escape (inStr : Bool) : (fuel i : Nat) → Except Err (Option Nat × { j : N
       else .error (bad "\\N{")
     | '^' => modified (i + 1) (by omega) (control · inStr)
     | 'C' => if at_ s (i + 1) = 45 then modified (i + 2) (by omega) (control · inStr) else one c
-    | 'M' => if at_ s (i + 1) = 45 then modified (i + 2) (by omega) (· + 0x8000000) else one c
+    | 'M' => if at_ s (i + 1) = 45 then modified (i + 2) (by omega) (fun k => if inStr ∧ k < 128 then k + 128 + Chars.rawByte else k + 0x8000000) else one c
     | 'S' => if at_ s (i + 1) = 45 then modified (i + 2) (by omega) (· + 0x2000000) else one c
     | 'H' => if at_ s (i + 1) = 45 then modified (i + 2) (by omega) (· + 0x1000000) else one c
     | 'A' => if at_ s (i + 1) = 45 then modified (i + 2) (by omega) (· + 0x400000) else one c
     | _ =>
       if 48 ≤ c ∧ c ≤ 55 then
         let (r, ⟨j, hj⟩) := digits s 8 3 i 0
-        .ok (some r, ⟨max j (i + 1), by omega⟩)
+        .ok (some (raw r), ⟨max j (i + 1), by omega⟩)
       else one c
 
 /-- The rest of a string literal. -/
@@ -267,6 +270,11 @@ def dotted (acc : List Tree) (t : Tree) : Tree := acc.foldl (fun d a => .cons a 
 def boolVec (n : Nat) (t : Text) : Tree :=
   .vec ((List.range n).map fun i => .sym (if (at_ t (i / 8)).testBit (i % 8) then "t" else "nil"))
 
+/-- A string with bytes and no other characters than ASCII is a string of bytes, marked by `t` in the
+place of properties. -/
+def text (s : Text) : Tree :=
+  if s.any (· ≥ Chars.rawByte) && s.all (fun c => c < 128 || c ≥ Chars.rawByte) then .pstr (s.map (· % 256)) (.v .t) else .chars s
+
 /-- `("text" START END PLIST ...)` as a string with properties. -/
 def match_ : Tree → Tree
   | .list (.chars s :: r) => .pstr s (.list (go r))
@@ -279,7 +287,10 @@ where
 /-- `#[ARGS BODY ...]`: a list that `read` replaces by the function. -/
 def toFn : Tree → Tree | .vec l => .list (.sym "%fn" :: l) | t => t
 
-def toRecord : Tree → Tree | .list l => .record l | t => t
+/-- A hash table is made by `read` too: it has to look at the keys. -/
+def toRecord : Tree → Tree
+  | .list (.sym "hash-table" :: l) => .list (.sym "%fn" :: .sym "%hash" :: l)
+  | .list l => .record l | t => t
 
 mutual
 /-- One form, starting at or after `i`. -/
@@ -303,7 +314,7 @@ def form (i : Nat) (fuel : Nat) : Except Err (After s i Tree) :=
     else if c = 44 then
       if at_ s (i' + 1) = 64 then wrap ",@" (i' + 2) (by omega) else wrap "," (i' + 1) (by omega)
     else if c = 34 then do
-      let ⟨(t, j), hj⟩ ← string s (i' + 1) (i' + 1) (Nat.le_refl _) #[]; .ok ⟨(.chars t, j), by simp at hj ⊢; omega⟩
+      let ⟨(t, j), hj⟩ ← string s (i' + 1) (i' + 1) (Nat.le_refl _) #[]; .ok ⟨(text t, j), by simp at hj ⊢; omega⟩
     else if c = 63 then
       if h2 : i' + 1 < s.size then
         if s[i' + 1] = 92 then do
