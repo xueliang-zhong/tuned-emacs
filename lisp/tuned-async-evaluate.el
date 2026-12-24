@@ -156,8 +156,9 @@ wrong number of arguments, and the depth of recursion, which Emacs limits
 with `max-lisp-eval-depth' where the fast program goes on.")
 
 (defconst tuned-async-evaluate--fast-reserved
-  (concat "\\`\\(?:%\\|ansi-\\|benchmark-\\|cl-\\|easy-mmode-\\|eieio-\\|ert-\\|gc-\\|hash-table-\\|json-\\|map-"
-          "\\|object-\\|perf-trace-\\|should\\|skip-\\|slot-\\|string-\\|thread-\\|with-"
+  (concat "\\`\\(?:%\\|ansi-\\|benchmark-\\|cl-\\|easy-mmode-\\|eieio-"
+          "\\|ert-\\|face-remap-\\|gc-\\|hash-table-\\|json-\\|map-"
+          "\\|object-\\|perf-trace-\\|should\\|skip-\\|slot-\\|string-\\|thread-\\|windmove-\\|with-"
           "\\|\\(?:\\(?:child-of-\\|same-\\)?class-p\\|clone\\|destructor\\|dired-mode-map"
           "\\|find-class\\|initialize-instance\\|o\\(?:ref\\|set\\)\\(?:-default\\)?"
           "\\|set-slot-value\\|shared-initialize\\|warning-minimum-level\\)\\'\\)")
