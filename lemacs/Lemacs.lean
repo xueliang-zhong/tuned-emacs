@@ -1,2 +1,1 @@
-import Lemacs.Val
-import Lemacs.Bits
+import Lemacs.Heap

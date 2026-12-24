@@ -1,0 +1,104 @@
+import Lemacs.Val
+/-! # Heap objects: what an object is, and which values it refers to -/
+
+inductive Op1 | car | cdr | not | consp | symbolp | stringp | integerp | listp | add1 | sub1 | carSafe | cdrSafe
+deriving DecidableEq, Repr
+inductive Op2 | cons | eq | add | sub | mul | lt | le | gt | ge | numEq | setcar | setcdr | nth | nthcdr | memq | assq | aref | elt
+deriving DecidableEq, Repr
+
+/-- Where a new closure takes a captured variable from. -/
+inductive Cap | slot (i : Nat) | cap (i : Nat)
+deriving DecidableEq, Repr
+
+inductive Instr
+  | const (k : Nat) | loc (i : Nat) | setLoc (i : Nat) | cap (i : Nat)
+  | locBox (i : Nat) | setLocBox (i : Nat) | capBox (i : Nat) | setCapBox (i : Nat) | box (i : Nat)
+  | gref (k : Nat) | gset (k : Nat) | dbind (slot k : Nat) | unbind (n : Nat)
+  | pop | dup | slide (n : Nat)
+  | jmp (t : Nat) | jnil (t : Nat) | jnn (t : Nat) | jnilKeep (t : Nat) | jnnKeep (t : Nat)
+  | clos (k : Nat) (caps : Array Cap)
+  | call (n : Nat) | ret
+  | op1 (o : Op1) | op2 (o : Op2)
+  | pushCatch (t : Nat) | pushCond (t : Nat) | pushUnwind | popHandler | popUnwind
+  | resume | halt
+  -- Fused instructions.  Each one is proved equal to the sequence it stands for.
+  | locOp1 (i : Nat) (o : Op1) | locConst2 (i k : Nat) (o : Op2) | jlocNil (i t : Nat)
+deriving Repr, Inhabited
+
+/-- Compiled code.  Constant 0 is the argument list, for `func-arity`, help and printing. -/
+structure Code where
+  is : Array Instr
+  ks : Array Val
+  req : Nat
+  opt : Nat
+  rest : Bool
+deriving Inhabited
+
+namespace Code
+def np (c : Code) : Nat := c.req + c.opt + (if c.rest then 1 else 0)
+end Code
+
+/-- A hash table that remembers insertion order: `idx` is an open-addressing index into the
+entries.  A removed entry keeps its place with the key `unbound`. -/
+structure Tbl where
+  test : Nat            -- 0 `eq`, 1 `eql`, 2 `equal`
+  keys : Array Val := #[]
+  vals : Array Val := #[]
+  hs : Array Nat := #[]
+  idx : Array Nat := #[]
+  live : Nat := 0
+  weak : Val := Val.nil
+deriving Inhabited
+
+/-- A gap buffer: the text is `pre` followed by `post` reversed, so typing at the gap is a push. -/
+structure Buf where
+  name : String
+  pre : Array Nat := #[]
+  post : Array Nat := #[]
+  begv : Nat := 0
+  /-- Characters hidden after the end of the narrowed part. -/
+  hid : Nat := 0
+  marks : Array Nat := #[]
+  modified : Bool := false
+  file : Option String := none
+  live : Bool := true
+deriving Inhabited
+
+inductive Obj
+  | free (next : Nat)
+  | cons (car cdr : Val)
+  | sym (name : String) (value func plist : Val) (flags : Nat)
+  | flo (f : Float)
+  | str (s : Array Nat)
+  | vec (a : Array Val)
+  | record (a : Array Val)
+  | clos (c : Code) (caps : Array Val)
+  | subr (id : Nat)
+  | hash (t : Tbl)
+  | buf (b : Buf)
+  | marker (buf : Val) (slot : Nat)
+deriving Inhabited
+
+namespace Obj
+
+@[inline] def isFree : Obj → Bool | free _ => true | _ => false
+
+/-- `o.child c`: the object `o` refers to the value `c`. -/
+def child (o : Obj) (c : Val) : Prop :=
+  match o with
+  | cons a d => c = a ∨ c = d
+  | sym _ v f p _ => c = v ∨ c = f ∨ c = p
+  | vec a | record a => c ∈ a
+  | clos k caps => c ∈ k.ks ∨ c ∈ caps
+  | hash t => c ∈ t.keys ∨ c ∈ t.vals ∨ c = t.weak
+  | marker b _ => c = b
+  | free _ | flo _ | str _ | subr _ | buf _ => False
+
+/-- Collector work for one object, about one unit per reference. -/
+def weight : Obj → Nat
+  | vec a | record a => a.size
+  | clos k caps => k.ks.size + caps.size
+  | hash t => 2 * t.keys.size
+  | _ => 1
+
+end Obj
