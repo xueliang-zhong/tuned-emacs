@@ -36,7 +36,7 @@ per line and compare the output with the real Lisp function.  Commands:
 * `helpprintable`— `<event>` → `<0/1>`
 * `helpitems`— `<n>\t<titles and specs>` → `<n>|` and the flattened items
 * `asyncprogram`— `<usable>\t<bare>\t<budget>\t<form>` → `fast` or `emacs`; a form is written in prefix order:
-  `d` data, `x` unprintable, `s` and five bits, `c` car cdr, `v<n>` elements
+  `d` data, `x` unprintable, `s` and six bits, `c` car cdr, `v<n>` elements
 * `workerseed`— `<known>\t<stamps>\t<cache>\t<rows>\t<names>` → `<added>|` and each name's doc
 * `helpcollect`— `<reserved>\t<maps>` → `<key>:<command>,...`
 * `fkeys`    — `<crowded 0/1>\t<tool>\t<windows>` → the windows after the press
@@ -1859,7 +1859,7 @@ def parseAsyncForm : Nat → List String → Option (Tuned.AsyncProgram.Form × 
   | n + 1, w :: ws => match w.toList with
     | ['d'] => some (.data, ws)
     | ['x'] => some (.other, ws)
-    | ['s', a, b, c, d, e] => some (.sym ⟨a == '1', b == '1', c == '1', d == '1', e == '1'⟩, ws)
+    | ['s', a, b, c, d, e, g] => some (.sym ⟨a == '1', b == '1', c == '1', d == '1', e == '1', g == '1'⟩, ws)
     | ['c'] => do
       let (car, ws) ← parseAsyncForm n ws
       let (cdr, ws) ← parseAsyncForm n ws

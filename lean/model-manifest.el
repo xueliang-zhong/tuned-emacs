@@ -1527,6 +1527,7 @@
 	"Tuned.AsyncProgram.choose" :theorem
 	"Tuned.AsyncProgram.fast_symbols" :spec
 	("Tuned.Spec.async_program_symbols"
+	 "Tuned.Spec.async_program_definitions"
 	 "Tuned.Spec.async_program_readable"
 	 "Tuned.Spec.async_program_emacs_unless_asked"
 	 "Tuned.Spec.async_program_fits_iff")
@@ -1534,6 +1535,8 @@
 	("tuned-async-evaluate--choose-program"
 	 "tuned-async-evaluate--fits-p"
 	 "tuned-async-evaluate--symbol-ok-p"
+	 "tuned-async-evaluate--new-name-p"
+	 "tuned-async-evaluate--fast-reserved"
 	 "tuned-async-evaluate--fast-names")
 	:fingerprint
-	"009ba6ce5394ef392ab124eb33d376f5486b72ed976266f87501f426377ff474"))
+	"ffab26dcc4fafaec9087ac9b99513d512326d92bb3892f647050c7aa821982c0"))

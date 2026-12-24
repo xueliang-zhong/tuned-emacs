@@ -2543,9 +2543,16 @@ theorem center_loader_row_on_screen (height : Nat) (h : 0 < height) :
 
 open Tuned.AsyncProgram in
 theorem async_program_symbols (usable bare : Bool) (budget : Nat) (f : Form)
-    (h : choose usable bare budget f = .fast) (s : Sym) (o : Occurs (.sym s) f)
-    (k : s.known = true) : s.interned = true ∧ (s.constant = true ∨ s.allowed = true) :=
-  fast_symbols usable bare budget f h s o k
+    (h : choose usable bare budget f = .fast) (s : Sym) (o : Occurs (.sym s) f) :
+    s.interned = true ∧ (s.known = true → s.constant = true ∨ s.allowed = true ∨ s.definer = true) ∧
+      (s.reserved = true → s.constant = true ∨ s.allowed = true ∨ s.definer = true) :=
+  fast_symbols usable bare budget f h s o
+
+open Tuned.AsyncProgram in
+theorem async_program_definitions (usable bare : Bool) (budget : Nat) (f : Form)
+    (h : choose usable bare budget f = .fast) (s : Sym) (d : Form) (hs : s.definer = true)
+    (o : Occurs (.cons (.sym s) d) f) : ∃ n rest, d = .cons (.sym n) rest ∧ isNew n = true :=
+  fast_definitions usable bare budget f h s d hs o
 
 open Tuned.AsyncProgram in
 theorem async_program_readable (usable bare : Bool) (budget : Nat) (f : Form)
@@ -2559,7 +2566,7 @@ theorem async_program_emacs_unless_asked (usable bare : Bool) (budget : Nat) (f 
 
 open Tuned.AsyncProgram in
 theorem async_program_fits_iff (budget : Nat) (f : Form) (h : f.size ≤ budget) :
-    fits budget f = true ↔ ∀ x, Occurs x f → Clean x :=
+    fits budget f = true ↔ Good f :=
   fits_iff budget f h
 
 end Tuned.Spec

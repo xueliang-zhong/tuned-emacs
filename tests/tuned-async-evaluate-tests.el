@@ -21,6 +21,18 @@
   '((let ((n 0) (l nil))
       (while (< n 4) (setq n (1+ n)) (push (* n n) l))
       (list n l (pop l) (reverse l) (nreverse l)))
+    (progn (defun zz-fib (n) "Doc." (if (< n 2) n (+ (zz-fib (1- n)) (zz-fib (- n 2)))))
+           (list (zz-fib 18) (mapcar #'zz-fib '(1 5)) (funcall 'zz-fib 7)))
+    (let ((k 3)) (list (defun zz-count (x) (setq k (+ k x))) (zz-count 1) (zz-count 1) k))
+    (let ((zz-x 1)) (defun zz-opt (a &optional b &rest c) (list a b c zz-x))
+         (list (zz-opt 1) (zz-opt 1 2 3 4) (condition-case nil (zz-opt) (wrong-number-of-arguments 'arity))))
+    (progn (defun zz-even (n) (or (= n 0) (zz-odd (1- n)))) (defun zz-odd (n) (and (/= n 0) (zz-even (1- n))))
+           (list (zz-even 40) (zz-odd 40)))
+    (progn (defun zz-twice (x) (* 2 x)) (defun zz-twice (x) (* 3 x)) (zz-twice 2))
+    (list (condition-case e (zz-nothing 1) (error e))
+          (progn (defun zz-free () zz-unbound) (condition-case e (let ((zz-unbound 1)) (zz-free)) (error e))))
+    (progn (defun zz-walk (tree) (cond ((null tree) 0) ((consp tree) (+ (zz-walk (car tree)) (zz-walk (cdr tree)))) (t 1)))
+           (zz-walk '(1 (2 3) ((4)))))
     (let* ((x 1) (y (1+ x))) (cond ((> x y) 'more) ((and x (not nil)) (or nil (list x y)))))
     (if (null nil) (progn 1 2) 3)
     (list (when t 1) (unless t 1) (prog1 1 2) (prog2 1 2 3) (identity 5) (ignore 1))
@@ -97,6 +109,9 @@
                         '(let ((load-path nil)) 1) '(mapcar 'load '("x"))
                         '(%process "sh") '(eval '(+ 1 2)) '(list "é")
                         (list 'list (propertize "a" 'face 'bold))
+                        '(defun car (x) x) '(defun cl-loop (x) x) '(funcall 'defun)
+                        '(defun delete-file (f) f) '(let ((argv 1)) argv)
+                        '(should 1) '(defun) '(defmacro zz-m () 1)
                         (list 'list (make-hash-table)) (list (make-symbol "car") nil)))
       (should-not (tuned-async-evaluate--choose-program form nil nil)))
     (should-not (tuned-async-evaluate--choose-program '(+ 1 2) "/profile" nil))
@@ -113,6 +128,22 @@
                tuned-async-evaluate--fast-names
                (tuned-async-evaluate-tests--symbols
                 tuned-async-evaluate-tests--forms))))
+
+(ert-deftest tuned-async-evaluate-lemacs-has-no-names-of-its-own ()
+  "What lemacs has and a bare Emacs does not is reserved.
+Otherwise a form could define or bind a name that means something there."
+  (skip-unless (file-executable-p tuned-async-evaluate-tests--lemacs))
+  (let* ((ours (with-temp-buffer
+                 (call-process tuned-async-evaluate-tests--lemacs nil t nil "--batch" "--eval"
+                               "(mapatoms (lambda (s) (when (or (fboundp s) (special-variable-p s)) (princ (format \"%s\\n\" s)))))")
+                 (split-string (buffer-string) "\n" t)))
+         (others (seq-remove (lambda (name) (string-match-p tuned-async-evaluate--fast-reserved name))
+                             ours))
+         (proc (tuned-async-evaluate
+                `(seq-remove (lambda (name) (let ((s (intern name))) (or (fboundp s) (boundp s))))
+                             ',others))))
+    (should (> (length ours) 1000))
+    (should (equal (tuned-async-evaluate-tests--wait proc) '(:ok nil)))))
 
 (ert-deftest tuned-async-evaluate-both-programs-agree ()
   "Each sample form has the same value in a bare Emacs and in lemacs."

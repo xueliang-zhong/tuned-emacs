@@ -148,26 +148,47 @@ a form only when every function and special variable in it is one of
     re-search-forward search-forward looking-at replace-match delete-region)
   "Functions and variables a form for the fast program may use.
 Each does the same there as in a bare Emacs, on ASCII text; the tests compare
-them.  None reads or writes anything outside the child.")
+them.  None reads or writes anything outside the child.  A form may also
+define functions of its own with `defun'.
+
+Two things differ still: the wording of some errors, such as the one for a
+wrong number of arguments, and the depth of recursion, which Emacs limits
+with `max-lisp-eval-depth' where the fast program goes on.")
+
+(defconst tuned-async-evaluate--fast-reserved
+  (concat "\\`\\(?:%\\|ansi-\\|benchmark-\\|cl-\\|ert-\\|gc-\\|hash-table-\\|json-\\|map-"
+          "\\|perf-trace-\\|should\\|skip-\\|string-\\|thread-\\|with-"
+          "\\|\\(?:dired-mode-map\\|slot-value\\|warning-minimum-level\\)\\'\\)")
+  "Matches the names that the fast program has and a bare Emacs may not.
+Such a name would mean something there and nothing here.")
+
+(defun tuned-async-evaluate--new-name-p (symbol)
+  "Return non-nil when SYMBOL means nothing yet, here or in the fast program.
+It is then a local variable, a tag, or a function the form itself defines."
+  (let ((name (symbol-name symbol))
+        (case-fold-search nil))
+    (and (eq symbol (intern-soft name))
+         (not (or (memq symbol '(nil t))
+                  (keywordp symbol)
+                  (memq symbol tuned-async-evaluate--fast-names)
+                  (fboundp symbol)
+                  (boundp symbol)
+                  (special-variable-p symbol)
+                  (string-match-p tuned-async-evaluate--fast-reserved name))))))
 
 (defun tuned-async-evaluate--symbol-ok-p (symbol)
-  "Return non-nil when the fast program may see SYMBOL.
-A symbol that means nothing to Emacs is a local variable or a tag.  Names
-with a percent sign in front are inner functions of the program."
-  (let ((name (symbol-name symbol)))
-    (and (eq symbol (intern-soft name))
-         (or (memq symbol '(nil t))
-             (keywordp symbol)
-             (memq symbol tuned-async-evaluate--fast-names)
-             (not (or (fboundp symbol)
-                      (special-variable-p symbol)
-                      (string-prefix-p "%" name))))
-         t)))
+  "Return non-nil when the fast program may see SYMBOL anywhere in a form."
+  (or (tuned-async-evaluate--new-name-p symbol)
+      (memq symbol '(nil t))
+      (keywordp symbol)
+      (memq symbol tuned-async-evaluate--fast-names)))
 
 (defun tuned-async-evaluate--fits-p (form)
   "Return non-nil when FORM has only parts the fast program may see.
 All symbols count, wherever they stand, because a quoted name can be called
-too.  The budget ends the search in a circular FORM."
+too.  `defun' may stand only before a new name: a definition of `car', say,
+would change what the list promises about `car'.  The budget ends the search
+in a circular FORM."
   (let ((stack (list form))
         (budget tuned-async-evaluate--fast-budget)
         (ok t))
@@ -178,6 +199,13 @@ too.  The budget ends the search in a circular FORM."
                       (cond
                        ((symbolp part)
                         (tuned-async-evaluate--symbol-ok-p part))
+                       ((eq (car-safe part) 'defun)
+                        (let ((definition (cdr part)))
+                          (and (consp definition)
+                               (symbolp (car definition))
+                               (tuned-async-evaluate--new-name-p
+                                (car definition))
+                               (progn (push (cdr definition) stack) t))))
                        ((consp part)
                         (push (cdr part) stack)
                         (push (car part) stack)

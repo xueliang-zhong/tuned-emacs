@@ -427,6 +427,7 @@ Tuned.Spec.center_loader_centred
 Tuned.Spec.center_loader_wide_starts_at_edge
 Tuned.Spec.center_loader_row_on_screen
 Tuned.Spec.async_program_symbols
+Tuned.Spec.async_program_definitions
 Tuned.Spec.async_program_readable
 Tuned.Spec.async_program_emacs_unless_asked
 Tuned.Spec.async_program_fits_iff

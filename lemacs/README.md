@@ -77,9 +77,15 @@ against 889), counting words (1855 against 2113), and searching all files of `li
 ```
 
 Then a form runs here only when every function and special variable in it, quoted or called, is on
-`tuned-async-evaluate--fast-names`. Files, processes, `defun`, text that is not ASCII, a profile or
+`tuned-async-evaluate--fast-names`; it may define functions with `defun` under new names. Files,
+processes, text that is not ASCII, a profile or
 a `:load-path` keep Emacs. `tests/tuned-async-evaluate-tests.el` uses each name on the list in both
 programs and compares the values.
+A request that defines `fib` and a tree walk took 239 against 1668.
+
+Two things differ still: the wording of some errors, such as a wrong number of arguments, and
+recursion deeper than `max-lisp-eval-depth`, where Emacs signals an error and lemacs goes on. A
+form whose value is itself a function gives an unreadable result here.
 
 ## The collector
 
