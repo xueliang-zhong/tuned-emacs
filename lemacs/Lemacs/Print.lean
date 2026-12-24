@@ -1,0 +1,155 @@
+import Lemacs.Read
+import Lemacs.Symbols
+/-! # Printing: numbers, strings and forms -/
+
+open Heap
+
+namespace FloatText
+
+/-- `m * 2^e` for a positive finite float. -/
+def parts (x : Float) : Nat × Int :=
+  let b := x.toBits.toNat
+  let e := (b >>> 52) &&& 0x7FF
+  let m := b &&& 0xFFFFFFFFFFFFF
+  if e = 0 then (m, -1074) else (m + 0x10000000000000, (e : Int) - 1075)
+
+/-- Digits of `num / den` rounded half to even at `10^-k`. -/
+def scaled (m : Nat) (e k : Int) : Nat :=
+  let num := m * (if e ≥ 0 then 2 ^ e.toNat else 1) * (if k ≥ 0 then 10 ^ k.toNat else 1)
+  let den := (if e < 0 then 2 ^ (-e).toNat else 1) * (if k < 0 then 10 ^ (-k).toNat else 1)
+  let q := num / den
+  let r := 2 * (num % den)
+  if r > den ∨ (r = den ∧ q % 2 = 1) then q + 1 else q
+
+/-- The decimal exponent of the first digit when `p` digits are kept, and the digits. -/
+def sci (x : Float) (p : Nat) : Nat × Int :=
+  let (m, e) := parts x
+  if m = 0 then (0, 0) else
+  -- An estimate that is at most one too low, corrected by looking at the digits.
+  let est : Int := ((m.log2 : Int) + e) * 30103 / 100000
+  let try_ (d : Int) : Nat × Int := (scaled m e ((p : Int) - 1 - d), d)
+  let rec go : Nat → Int → Nat × Int
+    | 0, d => try_ d
+    | f + 1, d => let r := try_ d
+      if r.1 ≥ 10 ^ p then (if scaled m e ((p : Int) - 1 - (d + 1)) ≥ 10 ^ (p - 1) then go f (d + 1) else (10 ^ (p - 1), d + 1))
+      else if r.1 < 10 ^ (p - 1) then go f (d - 1) else r
+  go 4 est
+
+def zeros (n : Nat) : String := String.ofList (List.replicate n '0')
+def padL (s : String) (n : Nat) (c : Char := '0') : String := String.ofList (List.replicate (n - s.length) c) ++ s
+
+def fixed (x : Float) (prec : Nat) : String :=
+  let (m, e) := parts x
+  let s := padL (toString (scaled m e prec)) (prec + 1)
+  let n := s.length - prec
+  let cs := s.toList
+  if prec = 0 then s else String.ofList (cs.take n) ++ "." ++ String.ofList (cs.drop n)
+
+def expo (d : Int) : String := (if d < 0 then "e-" else "e+") ++ padL (toString d.natAbs) 2
+
+def expForm (x : Float) (prec : Nat) (strip : Bool := false) : String :=
+  let (ds, d) := sci x (prec + 1)
+  let cs := (padL (toString ds) (prec + 1)).toList
+  let frac := cs.drop 1
+  let frac := if strip then (frac.reverse.dropWhile (· == '0')).reverse else frac
+  String.ofList (cs.take 1) ++ (if frac.isEmpty then "" else "." ++ String.ofList frac) ++ expo d
+
+/-- `%g` with `p` significant digits. -/
+def general (x : Float) (p : Nat) (alt : Bool := false) : String :=
+  let p := if p = 0 then 1 else p
+  let (ds, d) := sci x p
+  if d < -4 ∨ d ≥ p then expForm x (p - 1) (!alt) else
+  let cs := (padL (toString ds) p).toList
+  let (ip, fp) := if d ≥ 0 then (cs.take (d.toNat + 1), cs.drop (d.toNat + 1))
+    else (['0'], List.replicate ((-d).toNat - 1) '0' ++ cs)
+  let fp := if alt then fp else (fp.reverse.dropWhile (· == '0')).reverse
+  String.ofList ip ++ (if fp.isEmpty then "" else "." ++ String.ofList fp)
+
+/-- The fewest digits that read back as the same float, the way Emacs prints it. -/
+def show_ (x : Float) : String :=
+  if x.isNaN then (if x.toBits >>> 63 = 1 then "-0.0e+NaN" else "0.0e+NaN") else
+  let neg := x.toBits >>> 63 = 1
+  let a := x.abs
+  let body :=
+    if a.isInf then "1.0e+INF" else if a == 0.0 then "0.0" else
+    let same (p : Nat) : Bool :=
+      let (ds, d) := sci a p
+      let e : Int := d - ((p : Int) - 1)
+      Float.ofScientific ds (e < 0) e.natAbs == a
+    let rec find : Nat → Nat → Nat
+      | 0, _ => 17
+      | f + 1, p => if same p then p else find f (p + 1)
+    -- Most numbers are short, or need all digits.
+    let p := if same 15 then find 15 1 else if same 16 then 16 else 17
+    let s := general a p
+    if s.contains 'e' then s else if s.contains '.' then s else s ++ ".0"
+  if neg then "-" ++ body else body
+
+end FloatText
+
+namespace Print
+
+abbrev Out := Array Nat
+@[inline] def puts (o : Out) (s : String) : Out := s.foldl (fun o c => o.push c.toNat) o
+
+def symChars (s : String) (o : Out) : Out :=
+  let t := Read.ofString s
+  let looksNumber := (Read.number t).isSome
+  if s.isEmpty then puts o "##" else
+  let o := if looksNumber || Read.at_ t 0 == 63 && t.size > 0 || (s == ".") then o.push 92 else o
+  t.foldl (fun o c =>
+    if c == 34 || c == 92 || c == 39 || c == 59 || c == 35 || c == 40 || c == 41 || c == 44 || c == 96 || c == 91 || c == 93 || c <= 32 || c == 0xA0
+    then (o.push 92).push c else o.push c) o
+
+/-- Print `v`; `esc` for `prin1`, without for `princ`.  `fuel` bounds the depth. -/
+def value (h : Heap) (esc : Bool) : (fuel : Nat) → Val → Out → Out
+  | 0, _, o => puts o "..."
+  | fuel + 1, v, o =>
+    if v.isInt then puts o (toString v.toInt) else
+    match h.get v with
+    | .cons a d =>
+      let one := match h.get d with | .cons x r => if r.isNil then some x else none | _ => none
+      let pre (s : String) (x : Val) := value h esc fuel x (puts o s)
+      match one with
+      | some x =>
+        if a == S.quote then pre "'" x else if a == S.function then pre "#'" x
+        else if a == S.backquote then pre "`" x else if a == S.comma then pre "," x
+        else if a == S.commaAt then pre ",@" x
+        else ((value h esc fuel x ((value h esc fuel a (o.push 40)).push 32))).push 41
+      | none =>
+        let w := h.walk v
+        let o := (w.elems.foldl (fun (o, first) x =>
+          (value h esc fuel x (if first then o else o.push 32), false)) (o.push 40, true)).1
+        let o := if w.tail.isNil then o else value h esc fuel w.tail (puts o " . ")
+        o.push 41
+    | .sym n _ _ _ _ => if esc then symChars n o else puts o n
+    | .flo x => puts o (FloatText.show_ x)
+    | .str s =>
+      if esc then (s.foldl (fun o c => if c == 34 || c == 92 then (o.push 92).push c else o.push c) (o.push 34)).push 34
+      else o ++ s
+    | .vec a => (elems fuel a (o.push 91)).push 93
+    | .record a => (elems fuel a (puts o "#s(")).push 41
+    | .clos c _ => (value h esc fuel (c.ks.getD 0 .nil) (puts o "#<function ")).push 62
+    | .subr id => puts o s!"#<subr {id}>"
+    | .hash t =>
+      let o := puts o "#s(hash-table"
+      let o := if t.test = 1 then o else puts o (if t.test = 0 then " test eq" else " test equal")
+      let kv := t.keys.zip t.vals |>.filter fun (k, _) => k != .unbound
+      if kv.isEmpty then o.push 41 else
+      let o := puts o " data ("
+      let o := (kv.foldl (fun (o, first) (k, x) =>
+        (value h esc fuel x ((value h esc fuel k (if first then o else o.push 32)).push 32), false)) (o, true)).1
+      puts o "))"
+    | .buf b => if b.live then puts o s!"#<buffer {b.name}>" else puts o "#<killed buffer>"
+    | .marker b s => match h.get b with
+      | .buf b => puts o s!"#<marker at {b.marks.getD s 0 + 1} in {b.name}>"
+      | _ => puts o "#<marker in no buffer>"
+    | .free _ => puts o "#<free>"
+where
+  elems (fuel : Nat) (a : Array Val) (o : Out) : Out :=
+    (a.foldl (fun (o, first) x => (value h esc fuel x (if first then o else o.push 32), false)) (o, true)).1
+
+def depth : Nat := 5000
+def prin1 (h : Heap) (v : Val) : Out := value h true depth v #[]
+def princ (h : Heap) (v : Val) : Out := value h false depth v #[]
+end Print

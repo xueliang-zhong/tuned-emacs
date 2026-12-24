@@ -1,0 +1,250 @@
+import Lemacs.Api
+/-!
+# The reader
+
+Text is an array of characters, a form is a `Tree`.  Every parsing function returns the
+position after what it read together with the proof that it moved forward and stayed inside
+the text.  That proof is what makes the recursion well-founded: without it the reader would
+not be accepted as a function at all.
+-/
+
+open Heap (Tree)
+
+namespace Read
+
+abbrev Text := Array Nat
+
+def ofString (s : String) : Text := s.toList.toArray.map Char.toNat
+def toStr (s : Text) : String :=
+  s.foldl (fun r c => r.push (if c < 0xD800 ∨ (0xDFFF < c ∧ c < 0x110000) then Char.ofNat c else '\uFFFD')) ""
+
+variable (s : Text)
+
+@[inline] def at_ (i : Nat) : Nat := s.getD i 0
+
+def isSpace (c : Nat) : Bool := c == 32 || c == 10 || c == 9 || c == 13 || c == 12 || c == 0xA0
+/-- Characters that end a symbol or a number. -/
+def isDelim (c : Nat) : Bool :=
+  c <= 32 || c == 0xA0 || c == 34 || c == 39 || c == 59 || c == 40 || c == 41 || c == 91 || c == 93 || c == 96 || c == 44
+
+/-- A result with the position after it. -/
+abbrev After (i : Nat) (α : Type) := { r : α × Nat // i < r.2 ∧ r.2 ≤ s.size }
+
+/-- The rest of a line. -/
+def line (b i : Nat) (hb : b ≤ i) : { j : Nat // b ≤ j } :=
+  if h : i < s.size then
+    if s[i] = 10 then ⟨i + 1, by omega⟩ else line b (i + 1) (by omega)
+  else ⟨i, hb⟩
+termination_by s.size - i
+
+/-- Skip blanks and comments.  Loops carry the bound for their starting point `b`, so that
+every one of them is a tail call. -/
+def skipFrom (b i : Nat) (hb : b ≤ i) : { j : Nat // b ≤ j } :=
+  if h : i < s.size then
+    if isSpace s[i] then skipFrom b (i + 1) (by omega)
+    else if s[i] = 59 then
+      let ⟨k, hk⟩ := line s (i + 1) (i + 1) (Nat.le_refl _); skipFrom b k (by omega)
+    else ⟨i, hb⟩
+  else ⟨i, hb⟩
+termination_by s.size - i
+def skip (i : Nat) : { j : Nat // i ≤ j } := skipFrom s i i (Nat.le_refl _)
+
+def digit (c : Nat) : Nat :=
+  if 48 ≤ c ∧ c ≤ 57 then c - 48 else if 97 ≤ c ∧ c ≤ 122 then c - 87 else if 65 ≤ c ∧ c ≤ 90 then c - 55 else 99
+
+/-- Digits in base `b`, at most `n` of them. -/
+def digits (b : Nat) : Nat → (i acc : Nat) → Nat × { j : Nat // i ≤ j }
+  | 0, i, acc => (acc, ⟨i, Nat.le_refl _⟩)
+  | n + 1, i, acc =>
+    let d := digit (at_ s i)
+    if i < s.size ∧ d < b then
+      let (r, ⟨j, hj⟩) := digits b n (i + 1) (acc * b + d); (r, ⟨j, by omega⟩)
+    else (acc, ⟨i, Nat.le_refl _⟩)
+
+def eof : Err := ⟨"end-of-file", []⟩
+def bad (what : String) : Err := ⟨"invalid-read-syntax", [.str what]⟩
+
+def control (c : Nat) (inStr : Bool) : Nat :=
+  if c = 63 then 127
+  else if 64 ≤ c ∧ c ≤ 95 then c - 64 else if 97 ≤ c ∧ c ≤ 122 then c - 96
+  else if inStr then c % 32 else c + 0x4000000
+
+/-- The escape after a backslash at `i - 1`.  `none` for an escape that stands for nothing. -/
+def escape (inStr : Bool) : (fuel i : Nat) → Except Err (Option Nat × { j : Nat // i < j })
+  | 0, _ => .error (bad "?")
+  | fuel + 1, i =>
+    if ¬ i < s.size then .error eof else
+    let c := at_ s i
+    let one (r : Nat) : Except Err (Option Nat × { j : Nat // i < j }) := .ok (some r, ⟨i + 1, by omega⟩)
+    let modified (k : Nat) (hk : i < k) (f : Nat → Nat) : Except Err (Option Nat × { j : Nat // i < j }) := do
+      if at_ s k = 92 then
+        let (r, ⟨j, hj⟩) ← escape inStr fuel (k + 1); .ok (r.map f, ⟨j, by omega⟩)
+      else if k < s.size then .ok (some (f (at_ s k)), ⟨k + 1, by omega⟩) else .error eof
+    let hex (n : Nat) : Except Err (Option Nat × { j : Nat // i < j }) :=
+      let (r, ⟨j, hj⟩) := digits s 16 n (i + 1) 0
+      .ok (some r, ⟨if at_ s j = 92 ∧ at_ s (j + 1) = 32 ∧ inStr then j else j, by split <;> omega⟩)
+    match Char.ofNat c with
+    | 'n' => one 10 | 't' => one 9 | 'r' => one 13 | 'e' => one 27 | 'a' => one 7 | 'b' => one 8
+    | 'f' => one 12 | 'v' => one 11 | 'd' => one 127
+    | '\n' => if inStr then .ok (none, ⟨i + 1, by omega⟩) else one 10
+    | ' ' => if inStr then .ok (none, ⟨i + 1, by omega⟩) else one 32
+    | 's' => if at_ s (i + 1) = 45 ∧ !inStr then modified (i + 2) (by omega) (· + 0x800000) else one 32
+    | 'x' => hex 16
+    | 'u' => hex 4
+    | 'U' => hex 8
+    | 'N' =>
+      if at_ s (i + 1) = 123 ∧ at_ s (i + 2) = 85 ∧ at_ s (i + 3) = 43 then
+        let (r, ⟨j, hj⟩) := digits s 16 8 (i + 4) 0; .ok (some r, ⟨j + 1, by omega⟩)
+      else .error (bad "\\N{")
+    | '^' => modified (i + 1) (by omega) (control · inStr)
+    | 'C' => if at_ s (i + 1) = 45 then modified (i + 2) (by omega) (control · inStr) else one c
+    | 'M' => if at_ s (i + 1) = 45 then modified (i + 2) (by omega) (· + 0x8000000) else one c
+    | 'S' => if at_ s (i + 1) = 45 then modified (i + 2) (by omega) (· + 0x2000000) else one c
+    | 'H' => if at_ s (i + 1) = 45 then modified (i + 2) (by omega) (· + 0x1000000) else one c
+    | 'A' => if at_ s (i + 1) = 45 then modified (i + 2) (by omega) (· + 0x400000) else one c
+    | _ =>
+      if 48 ≤ c ∧ c ≤ 55 then
+        let (r, ⟨j, hj⟩) := digits s 8 3 i 0
+        .ok (some r, ⟨max j (i + 1), by omega⟩)
+      else one c
+
+/-- The rest of a string literal. -/
+def string (b i : Nat) (hb : b ≤ i) (acc : Text) : Except Err (After s b Text) :=
+  if h : i < s.size then
+    if s[i] = 34 then .ok ⟨(acc, i + 1), by simp; omega⟩
+    else if s[i] = 92 then
+      match escape s true 8 (i + 1) with
+      | .error e => .error e
+      | .ok (some c, ⟨j, hj⟩) => string b j (by omega) (acc.push c)
+      | .ok (none, ⟨j, hj⟩) => string b j (by omega) acc
+    else string b (i + 1) (by omega) (acc.push s[i])
+  else .error eof
+termination_by s.size - i
+
+/-- The characters of a symbol or number, and whether a backslash was among them. -/
+def token (b i : Nat) (hb : b ≤ i) (acc : Text) (q : Bool) : { r : (Text × Bool) × Nat // b ≤ r.2 } :=
+  if h : i < s.size then
+    if s[i] = 92 ∧ i + 1 < s.size then token b (i + 2) (by omega) (acc.push (at_ s (i + 1))) true
+    else if isDelim s[i] then ⟨((acc, q), i), hb⟩
+    else token b (i + 1) (by omega) (acc.push s[i]) q
+  else ⟨((acc, q), i), hb⟩
+termination_by s.size - i
+
+/-- The number a token spells, if it is one. -/
+def number (t : Text) : Option Tree :=
+  let neg := at_ t 0 == 45
+  let i0 := if neg || at_ t 0 == 43 then 1 else 0
+  let n := t.size
+  let (ip, ⟨i1, _⟩) := digits t 10 n i0 0
+  let sgn (m : Nat) : Int := if neg then -(m : Int) else m
+  let fl (x : Float) : Option Tree := some (.flo (if neg then -x else x))
+  if i1 > i0 ∧ (i1 = n ∨ (i1 + 1 = n ∧ at_ t i1 = 46)) then some (.int (sgn ip)) else
+  let more := digits t 10 n (i1 + 1) ip
+  let fp := if at_ t i1 = 46 then more.1 else ip
+  let i2 := if at_ t i1 = 46 then more.2.1 else i1
+  let frac := if at_ t i1 = 46 then i2 - (i1 + 1) else 0
+  if (i1 = i0 ∧ frac = 0) ∨ (at_ t i1 = 46 ∧ frac = 0) then none else
+  if i2 = n then (if frac = 0 then none else fl (Float.ofScientific fp true frac)) else
+  if at_ t i2 = 101 ∨ at_ t i2 = 69 then
+    let rest := toStr (t.extract (i2 + 1) n)
+    if rest == "+INF" then fl (1.0 / 0.0) else if rest == "+NaN" then fl (0.0 / 0.0) else
+    let eneg := at_ t (i2 + 1) == 45
+    let j := if eneg || at_ t (i2 + 1) == 43 then i2 + 2 else i2 + 1
+    let (e, ⟨k, _⟩) := digits t 10 n j 0
+    if k = n ∧ k > j then
+      let e : Int := (if eneg then -(e : Int) else e) - frac
+      fl (Float.ofScientific fp (e < 0) e.natAbs)
+    else none
+  else none
+
+def quoteLike (name : String) (t : Tree) : Tree := .list [.sym name, t]
+
+/-- Close a list of `acc` (last first) with the tail `t`. -/
+def dotted (acc : List Tree) (t : Tree) : Tree := acc.foldl (fun d a => .cons a d) t
+
+mutual
+/-- One form, starting at or after `i`. -/
+def form (i : Nat) (fuel : Nat) : Except Err (After s i Tree) :=
+  match fuel with
+  | 0 => .error ⟨"excessive-lisp-nesting", []⟩
+  | fuel + 1 =>
+  let ⟨i', hi'⟩ := skip s i
+  if h : i' < s.size then
+    let c := s[i']
+    let wrap (n : String) (k : Nat) (hk : i' < k) : Except Err (After s i Tree) := do
+      let ⟨(t, j), hj⟩ ← form k fuel; .ok ⟨(quoteLike n t, j), by simp at hj ⊢; omega⟩
+    if c = 40 then do
+      let ⟨(t, j), hj⟩ ← list (i' + 1) (i' + 1) (Nat.le_refl _) 41 [] fuel; .ok ⟨(t, j), by simp at hj ⊢; omega⟩
+    else if c = 91 then do
+      let ⟨(t, j), hj⟩ ← list (i' + 1) (i' + 1) (Nat.le_refl _) 93 [] fuel; .ok ⟨(t, j), by simp at hj ⊢; omega⟩
+    else if c = 41 then .error (bad ")")
+    else if c = 93 then .error (bad "]")
+    else if c = 39 then wrap "quote" (i' + 1) (by omega)
+    else if c = 96 then wrap "`" (i' + 1) (by omega)
+    else if c = 44 then
+      if at_ s (i' + 1) = 64 then wrap ",@" (i' + 2) (by omega) else wrap "," (i' + 1) (by omega)
+    else if c = 34 then do
+      let ⟨(t, j), hj⟩ ← string s (i' + 1) (i' + 1) (Nat.le_refl _) #[]; .ok ⟨(.chars t, j), by simp at hj ⊢; omega⟩
+    else if c = 63 then
+      if h2 : i' + 1 < s.size then
+        if s[i' + 1] = 92 then do
+          let (c, ⟨j, hj⟩) ← escape s false 8 (i' + 2)
+          if hs : j ≤ s.size then .ok ⟨(.int (c.getD 0), j), by simp; omega⟩ else .error eof
+        else .ok ⟨(.int s[i' + 1], i' + 2), by simp; omega⟩
+      else .error eof
+    else if c = 35 then
+      let d := at_ s (i' + 1)
+      let radix (b : Nat) : Except Err (After s i Tree) :=
+        let neg := at_ s (i' + 2) == 45
+        let k := if neg ∨ at_ s (i' + 2) = 43 then i' + 3 else i' + 2
+        let (n, ⟨j, hj⟩) := digits s b (s.size + 1) k 0
+        if hs : k < j ∧ j ≤ s.size then
+          .ok ⟨(.int (if neg then -(n : Int) else n), j), by
+            have : i' + 2 ≤ k := by simp only [k]; split <;> omega
+            simp; omega⟩
+        else .error (bad "integer, radix")
+      if d = 39 then wrap "function" (i' + 2) (by omega)
+      else if d = 120 ∨ d = 88 then radix 16
+      else if d = 111 ∨ d = 79 then radix 8
+      else if d = 98 ∨ d = 66 then radix 2
+      else if d = 58 then
+        let ⟨((t, _), j), hj⟩ := token s (i' + 2) (i' + 2) (Nat.le_refl _) #[] false
+        if hs : j ≤ s.size then .ok ⟨(.list [.sym "%uninterned", .sym (toStr t)], j), by simp at hj ⊢; omega⟩ else .error eof
+      else if hd : d = 35 ∧ i' + 2 ≤ s.size then .ok ⟨(.sym "", i' + 2), by simp; omega⟩
+      else if hd : d = 33 then
+        -- A line that starts with `#!` is a comment.
+        let ⟨k, hk⟩ := line s (i' + 2) (i' + 2) (Nat.le_refl _)
+        do let ⟨(t, j), hj⟩ ← form k fuel; .ok ⟨(t, j), by simp at hj ⊢; omega⟩
+      else if d = 115 ∧ at_ s (i' + 2) = 40 then do
+        let ⟨(t, j), hj⟩ ← list (i' + 3) (i' + 3) (Nat.le_refl _) 41 [] fuel
+        .ok ⟨(.cons (.sym "%record") t, j), by simp at hj ⊢; omega⟩
+      else .error (bad "#")
+    else
+      let ⟨((t, q), j), hj⟩ := token s i' i' (Nat.le_refl _) #[] false
+      if hs : i' < j ∧ j ≤ s.size then
+        let r := if q then .sym (toStr t) else (number t).getD (.sym (toStr t))
+        .ok ⟨(r, j), by simp at hj ⊢; omega⟩
+      else .error (bad (toStr #[c]))
+  else .error eof
+termination_by 2 * (s.size - i)
+
+/-- Elements up to the character `close`; `acc` holds those read so far, last first. -/
+def list (b i : Nat) (hb : b ≤ i) (close : Nat) (acc : List Tree) (fuel : Nat) : Except Err (After s b Tree) :=
+  let ⟨i', hi'⟩ := skip s i
+  if h : i' < s.size then
+    if s[i'] = close then
+      .ok ⟨(if close = 93 then .vec acc.reverse else .list acc.reverse, i' + 1), by simp; omega⟩
+    else if s[i'] = 46 ∧ close = 41 ∧ acc.isEmpty = false ∧ isDelim (at_ s (i' + 1)) then do
+      let ⟨(t, j), hj⟩ ← form (i' + 1) fuel
+      let ⟨k, hk⟩ := skip s j
+      if h2 : k < s.size then
+        if s[k] = 41 then .ok ⟨(dotted acc t, k + 1), by simp at hj ⊢; omega⟩ else .error (bad ". in wrong context")
+      else .error eof
+    else match form i' fuel with
+      | .error e => .error e
+      | .ok ⟨(t, j), hj⟩ => list b j (by simp at hj; omega) close (t :: acc) fuel
+  else .error eof
+termination_by 2 * (s.size - i) + 1
+end
+
+end Read
