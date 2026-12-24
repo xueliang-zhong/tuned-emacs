@@ -35,6 +35,8 @@ per line and compare the output with the real Lisp function.  Commands:
 * `workerrow`— `<n>\t<s:text and i:number fields>` → `<0/1>`
 * `helpprintable`— `<event>` → `<0/1>`
 * `helpitems`— `<n>\t<titles and specs>` → `<n>|` and the flattened items
+* `asyncprogram`— `<usable>\t<bare>\t<budget>\t<form>` → `fast` or `emacs`; a form is written in prefix order:
+  `d` data, `x` unprintable, `s` and five bits, `c` car cdr, `v<n>` elements
 * `workerseed`— `<known>\t<stamps>\t<cache>\t<rows>\t<names>` → `<added>|` and each name's doc
 * `helpcollect`— `<reserved>\t<maps>` → `<key>:<command>,...`
 * `fkeys`    — `<crowded 0/1>\t<tool>\t<windows>` → the windows after the press
@@ -1851,6 +1853,38 @@ def perLine (render : String → String) (text : String) : List String :=
 def renderParity (text : String) : List String :=
   (text.splitOn "===\n").flatMap fun block => parityReport block ++ ["end"]
 
+/-- One form in prefix order, and the words after it. -/
+def parseAsyncForm : Nat → List String → Option (Tuned.AsyncProgram.Form × List String)
+  | 0, _ | _, [] => none
+  | n + 1, w :: ws => match w.toList with
+    | ['d'] => some (.data, ws)
+    | ['x'] => some (.other, ws)
+    | ['s', a, b, c, d, e] => some (.sym ⟨a == '1', b == '1', c == '1', d == '1', e == '1'⟩, ws)
+    | ['c'] => do
+      let (car, ws) ← parseAsyncForm n ws
+      let (cdr, ws) ← parseAsyncForm n ws
+      return (.cons car cdr, ws)
+    | 'v' :: k => do
+      let k ← (String.ofList k).toNat?
+      let mut ws := ws
+      let mut l := []
+      for _ in [0:k] do
+        let (e, r) ← parseAsyncForm n ws
+        l := e :: l; ws := r
+      return (.vec l.reverse, ws)
+    | _ => none
+
+def renderAsyncProgram (line : String) : String :=
+  match line.splitOn "\t" with
+  | [usable, bare, budget, form] =>
+    match budget.toNat?, parseAsyncForm 10000 (form.splitOn " ") with
+    | some n, some (f, []) =>
+      match Tuned.AsyncProgram.choose (usable == "1") (bare == "1") n f with
+      | .fast => "fast"
+      | .emacs => "emacs"
+    | _, _ => "bad"
+  | _ => "bad"
+
 /-- The commands that read one case per line and print one line for each. -/
 def commands : List (String × (String → String)) := [
   ("fkeys", fkeyRun),
@@ -1874,6 +1908,7 @@ def commands : List (String × (String → String)) := [
   ("state", renderState),
   ("slot", renderSlot),
   ("workerseed", renderWorkerSeed),
+  ("asyncprogram", renderAsyncProgram),
   ("helpcollect", renderCollect),
   ("loader", renderLoader),
   ("columns", renderColumns),

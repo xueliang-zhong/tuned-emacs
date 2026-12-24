@@ -70,9 +70,16 @@ Byte-compiled code in Emacs calls functions about twice as fast as this machine.
 The child there is `emacs -Q --batch` and evaluates a form it reads, so that form is interpreted.
 lemacs speaks the same protocol, and gave the same bytes for three requests: small forms (239
 against 889), counting words (1855 against 2113), and searching all files of `lisp/`
-(1592 against 1063: reading files is slower here). `tuned-async-evaluate-program` selects the
-program. A form that needs a real Emacs, such as `native-compile` or one that loads the profile,
-must stay with Emacs.
+(1592 against 1063: reading files is slower here). It is off by default; to use it, set
+
+```elisp
+(setq tuned-async-evaluate-fast-program "/path/to/lemacs/.lake/build/bin/lemacs")
+```
+
+Then a form runs here only when every function and special variable in it, quoted or called, is on
+`tuned-async-evaluate--fast-names`. Files, processes, `defun`, text that is not ASCII, a profile or
+a `:load-path` keep Emacs. `tests/tuned-async-evaluate-tests.el` uses each name on the list in both
+programs and compares the values.
 
 ## The collector
 

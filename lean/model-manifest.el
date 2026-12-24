@@ -1522,4 +1522,18 @@
 	 "Tuned.Spec.center_loader_wide_starts_at_edge"
 	 "Tuned.Spec.center_loader_row_on_screen")
 	:level "diff" :deps ("tuned-spinner-draw-center") :fingerprint
-	"b386d7f5870a15c0db69ed7bd72f030d5d3c43a105a5e5ab9fde0e5af8970f3d"))
+	"b386d7f5870a15c0db69ed7bd72f030d5d3c43a105a5e5ab9fde0e5af8970f3d")
+ (:lisp "tuned-async-evaluate--choose-program" :lean
+	"Tuned.AsyncProgram.choose" :theorem
+	"Tuned.AsyncProgram.fast_symbols" :spec
+	("Tuned.Spec.async_program_symbols"
+	 "Tuned.Spec.async_program_readable"
+	 "Tuned.Spec.async_program_emacs_unless_asked"
+	 "Tuned.Spec.async_program_fits_iff")
+	:level "diff" :deps
+	("tuned-async-evaluate--choose-program"
+	 "tuned-async-evaluate--fits-p"
+	 "tuned-async-evaluate--symbol-ok-p"
+	 "tuned-async-evaluate--fast-names")
+	:fingerprint
+	"009ba6ce5394ef392ab124eb33d376f5486b72ed976266f87501f426377ff474"))

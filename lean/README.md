@@ -105,6 +105,7 @@ equivalent -- the differential tests are for that.
 | `tuned-gblame--parse` | `Tuned.Gblame.parse` | `parse_round_trip` | diff |
 | `tuned-org-babel--tail` | `Tuned.OrgBabelOutput.tail` | `tail_printed` | diff |
 | `tuned-org-babel--format-lines` | `Tuned.OrgBabelOutput.formatLines` | `parseFormat_formatLines` | diff |
+| `tuned-async-evaluate--choose-program` (which program a child runs) | `Tuned.AsyncProgram.choose` | `fast_symbols` | diff |
 | `tuned-worker--valid-row-p` | `Tuned.WorkerSeed.validRow` | `validRow_length` | diff |
 | `tuned-worker-seed` | `Tuned.WorkerSeed.seed` | `find_seed` | diff |
 | `tuned-help--printable-p` | `Tuned.HelpEntries.printable` | `printable_iff` | diff |
@@ -298,6 +299,7 @@ mutation check.
 | `Tuned.TmuxSync` | `tuned-tmux--foreign-text`, `tuned-tmux--stale-p` | A paste is never empty, our own copy or a failed command's output, and is unaltered; a buffer with unsaved edits is never read again from disk. |
 | `Tuned.Gblame` | `tuned-gblame--pad`, `tuned-gblame--parse` | For every character width table, padding gives exactly the wider of the text and the requested columns, by adding spaces only.  Any porcelain output of any number of records, whatever the lines of the file say, reads back to exactly those records, newest first. |
 | `Tuned.OrgBabelOutput` | `tuned-org-babel--tail`, `--format-lines` | For finished output and for output with a half-written last line, the tail is exactly the last `count` lines printed.  A fixed-width block made by `--format-lines` parses back to exactly the lines it was written from. |
+| `Tuned.AsyncProgram` | `tuned-async-evaluate--choose-program` and what it calls | A form goes to the other program only when the option names one, no profile or `load-path` is asked for, and every symbol Emacs knows, quoted or called, is on the list; within its budget the search refuses nothing else. |
 | `Tuned.WorkerSeed` | `tuned-worker--valid-row-p`, `tuned-worker-seed` | After seeding, every name looks up to the entry it had, or else to the doc of the first valid, current row for it; the count returned is the growth of the cache, and seeding twice adds nothing. |
 | `Tuned.HelpEntries` | `tuned-help--printable-p`, `--written-items`, `--collect` | The automatic list shows each key once, in order, and shows a command for a key exactly when pressing it runs that command and the key may be shown. |
 | `Tuned.GitStatusFlow` | status loads, write queue, buffers | A render is never of an older load; once writes and loads are over the screen has seen every write; a busy queue keeps its label; each repository has its own status buffer. |

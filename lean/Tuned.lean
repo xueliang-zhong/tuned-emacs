@@ -59,6 +59,7 @@ import Tuned.Quickfix
 import Tuned.Gblame
 import Tuned.OrgBabelOutput
 import Tuned.WorkerSeed
+import Tuned.AsyncProgram
 import Tuned.HelpEntries
 
 import Tuned.Spec

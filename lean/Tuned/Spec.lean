@@ -39,6 +39,7 @@ import Tuned.LoadPathFilter
 import Tuned.GitStatusLazy
 import Tuned.OrgBabelOutput
 import Tuned.WorkerSeed
+import Tuned.AsyncProgram
 import Tuned.HelpEntries
 import Tuned.JobsAge
 import Tuned.GitDiffPath
@@ -2537,5 +2538,28 @@ theorem center_loader_wide_starts_at_edge (width text : Nat) (h : width ≤ text
 theorem center_loader_row_on_screen (height : Nat) (h : 0 < height) :
     Tuned.CenterLoader.row height < height :=
   Tuned.CenterLoader.row_on_screen height h
+
+/-! ## Which program evaluates a form -/
+
+open Tuned.AsyncProgram in
+theorem async_program_symbols (usable bare : Bool) (budget : Nat) (f : Form)
+    (h : choose usable bare budget f = .fast) (s : Sym) (o : Occurs (.sym s) f)
+    (k : s.known = true) : s.interned = true ∧ (s.constant = true ∨ s.allowed = true) :=
+  fast_symbols usable bare budget f h s o k
+
+open Tuned.AsyncProgram in
+theorem async_program_readable (usable bare : Bool) (budget : Nat) (f : Form)
+    (h : choose usable bare budget f = .fast) : ¬ Occurs .other f :=
+  fast_readable usable bare budget f h
+
+open Tuned.AsyncProgram in
+theorem async_program_emacs_unless_asked (usable bare : Bool) (budget : Nat) (f : Form)
+    (h : usable = false ∨ bare = false) : choose usable bare budget f = .emacs :=
+  emacs_unless_asked usable bare budget f h
+
+open Tuned.AsyncProgram in
+theorem async_program_fits_iff (budget : Nat) (f : Form) (h : f.size ≤ budget) :
+    fits budget f = true ↔ ∀ x, Occurs x f → Clean x :=
+  fits_iff budget f h
 
 end Tuned.Spec

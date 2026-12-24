@@ -22,6 +22,11 @@
 ;; this config uses; native compilation (tuned-native-compile.el) is
 ;; `(native-compile FILE)' sent to a fresh child.
 ;;
+;; With `tuned-async-evaluate-fast-program' set, a form that uses only
+;; functions on a list may run in that program instead of Emacs: lemacs/
+;; interprets such forms and starts in a fraction of the instructions.  Off
+;; by default.  A request with a profile or a load-path always gets Emacs.
+;;
 ;; The output buffer is *async-buffer <pid>*, kept after the task ends.
 ;; Only the ten most recent such buffers are kept; older finished ones
 ;; are deleted, never a buffer whose child still runs.
@@ -96,6 +101,110 @@ command line, so output that merely mentions the marker is ignored."
   "Number assigned to the next *async-buffer*.")
 
 ;;; ============================================================
+;;; Which program evaluates a form
+;;; ============================================================
+
+(defcustom tuned-async-evaluate-fast-program nil
+  "A program that evaluates simple forms in place of a child Emacs, or nil.
+It is the lemacs of this repository, lemacs/.lake/build/bin/lemacs.  It gets
+a form only when every function and special variable in it is one of
+`tuned-async-evaluate--fast-names'; Emacs gets all others."
+  :type '(choice (const :tag "Always Emacs" nil) (file :must-match t))
+  :group 'processes)
+
+(defconst tuned-async-evaluate--fast-budget 20000
+  "Parts of a form that are looked at before Emacs is chosen for it.")
+
+(defconst tuned-async-evaluate--fast-names
+  '(;; Control
+    quote function lambda progn prog1 prog2 if cond and or when unless while
+    let let* setq dolist dotimes catch throw condition-case unwind-protect
+    error signal ignore-errors identity ignore funcall apply not
+    ;; Predicates
+    null eq eql equal consp atom listp symbolp stringp integerp floatp numberp
+    vectorp zerop natnump
+    ;; Numbers
+    + - * / % mod 1+ 1- = /= < > <= >= max min abs floor ceiling round truncate
+    float sqrt logand logior logxor lognot ash number-to-string
+    string-to-number
+    ;; Lists and vectors
+    cons car cdr caar cadr cdar cddr nth nthcdr last butlast list append
+    reverse nreverse nconc length push pop setcar setcdr memq member assq assoc
+    rassq rassoc alist-get plist-get delq delete remove remq delete-dups take
+    number-sequence make-list copy-sequence mapcar mapc mapconcat mapcan sort
+    vector vconcat make-vector aref aset elt
+    seq-filter seq-remove seq-reduce seq-find seq-some seq-every-p seq-uniq
+    ;; Strings
+    concat substring format string= string< string-equal string-lessp
+    string-prefix-p string-suffix-p string-search string-replace string-join
+    string-trim split-string string-empty-p string-match string-match-p
+    match-string match-beginning match-end regexp-quote
+    replace-regexp-in-string upcase downcase
+    ;; Hash tables
+    make-hash-table gethash puthash remhash clrhash maphash hash-table-count
+    ;; Buffers
+    with-temp-buffer insert point point-min point-max goto-char forward-line
+    forward-char bobp eobp bolp eolp buffer-string buffer-substring
+    re-search-forward search-forward looking-at replace-match delete-region)
+  "Functions and variables a form for the fast program may use.
+Each does the same there as in a bare Emacs, on ASCII text; the tests compare
+them.  None reads or writes anything outside the child.")
+
+(defun tuned-async-evaluate--symbol-ok-p (symbol)
+  "Return non-nil when the fast program may see SYMBOL.
+A symbol that means nothing to Emacs is a local variable or a tag.  Names
+with a percent sign in front are inner functions of the program."
+  (let ((name (symbol-name symbol)))
+    (and (eq symbol (intern-soft name))
+         (or (memq symbol '(nil t))
+             (keywordp symbol)
+             (memq symbol tuned-async-evaluate--fast-names)
+             (not (or (fboundp symbol)
+                      (special-variable-p symbol)
+                      (string-prefix-p "%" name))))
+         t)))
+
+(defun tuned-async-evaluate--fits-p (form)
+  "Return non-nil when FORM has only parts the fast program may see.
+All symbols count, wherever they stand, because a quoted name can be called
+too.  The budget ends the search in a circular FORM."
+  (let ((stack (list form))
+        (budget tuned-async-evaluate--fast-budget)
+        (ok t))
+    (while (and ok stack)
+      (let ((part (pop stack)))
+        (setq budget (1- budget)
+              ok (and (>= budget 0)
+                      (cond
+                       ((symbolp part)
+                        (tuned-async-evaluate--symbol-ok-p part))
+                       ((consp part)
+                        (push (cdr part) stack)
+                        (push (car part) stack)
+                        t)
+                       ((vectorp part)
+                        (setq stack (append part stack))
+                        t)
+                       ((stringp part)
+                        (and (string-match-p "\\`[[:ascii:]]*\\'" part)
+                             (equal-including-properties
+                              part (substring-no-properties part))))
+                       (t (numberp part)))))))
+    ok))
+
+(defun tuned-async-evaluate--choose-program (form init-directory directories)
+  "Return the fast program when it may evaluate FORM, or nil for Emacs.
+INIT-DIRECTORY and DIRECTORIES, for its load-path, are those of the request."
+  (and tuned-async-evaluate-fast-program
+       (not init-directory)
+       (not directories)
+       (let ((program (expand-file-name tuned-async-evaluate-fast-program)))
+         (and (file-regular-p program)
+              (file-executable-p program)
+              (tuned-async-evaluate--fits-p form)
+              program))))
+
+;;; ============================================================
 ;;; Starting children and pruning their buffers
 ;;; ============================================================
 
@@ -138,13 +247,14 @@ order of its parts exist once."
                     "--eval" "(setq native-comp-jit-compilation nil native-comp-enable-subr-trampolines nil)")
               tail))))
 
-(defun tuned-async-evaluate--command (nonce &optional init-directory)
+(defun tuned-async-evaluate--command (nonce &optional init-directory program)
   "The command line of a child with NONCE that serves requests on stdin.
 Without INIT-DIRECTORY the child is bare (`-Q').  With it, the child starts
 the way this Emacs does, with that profile's init, and then serves: the
 profile's startup code needs the state a normal start sets up, which a bare
-`-Q' load does not have."
+`-Q' load does not have.  PROGRAM, when given, takes the place of Emacs."
   (tuned-async-child-command
+   :program program
    :init-directory init-directory
    :form (tuned-async-evaluate--bootstrap nonce)))
 
@@ -409,7 +519,10 @@ given, is called once with the process; read the result with
   (let* ((nonce (tuned-async-evaluate--make-nonce))
          (proc (tuned-async-start
                 (tuned-async-evaluate--command
-                 nonce (plist-get args :init-directory))
+                 nonce (plist-get args :init-directory)
+                 (tuned-async-evaluate--choose-program
+                  form (plist-get args :init-directory)
+                  (plist-get args :load-path)))
                 :keep-input t
                 :buffer-name "*async-buffer %d*"
                 :name "tuned-async-evaluate")))

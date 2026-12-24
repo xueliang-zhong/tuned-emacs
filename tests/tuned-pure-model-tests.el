@@ -2466,6 +2466,66 @@ or a kill, which supersede the task that exited."
 
 ;;; Seeding the worker cache
 
+;;; Which program evaluates a form
+
+(defun tuned-pure-model--async-form (depth)
+  "Return a random (FORM . WORDS), WORDS being FORM as the checker reads it."
+  (pcase (random (if (> depth 0) 9 5))
+    (0 (cons (seq-random-elt '(5 -1.5 "abc" "")) "d"))
+    ((or 1 2) (let ((entry (seq-random-elt
+                            '((car . "s10110") (funcall . "s10110")
+                              (nil . "s11010") (t . "s11010") (:key . "s11010")
+                              (zz-tuned-local . "s10000") (zz-tuned-tag . "s10000")))))
+                (cons (car entry) (cdr entry))))
+    ;; Rare, or no form would ever fit.
+    (3 (if (zerop (random 6))
+           (seq-random-elt
+            (list (cons 'delete-file "s10010") (cons 'load-path "s10010")
+                  (cons '%tuned-inner "s10001") (cons (make-symbol "car") "s00000")
+                  (cons (make-symbol "zz-tuned-local") "s00000")
+                  (cons "é" "x") (cons (propertize "a" 'face 'bold) "x")
+                  (cons (make-hash-table) "x")))
+         (cons 1 "d")))
+    ((or 5 6 7) (let ((car (tuned-pure-model--async-form (1- depth)))
+                      (cdr (tuned-pure-model--async-form (1- depth))))
+                  (cons (cons (car car) (car cdr))
+                        (concat "c " (cdr car) " " (cdr cdr)))))
+    (8 (let ((parts (cl-loop repeat (random 4)
+                             collect (tuned-pure-model--async-form (1- depth)))))
+         (cons (vconcat (mapcar #'car parts))
+               (mapconcat #'identity
+                          (cons (format "v%d" (length parts)) (mapcar #'cdr parts))
+                          " "))))
+    (_ (cons "text" "d"))))
+
+(ert-deftest tuned-pure-model-async-program-agrees ()
+  "A child runs the program the model chooses for its form."
+  (require 'tuned-async-evaluate)
+  (tuned-pure-model--assert-source 'tuned-async-evaluate)
+  (random "async-program")
+  (intern "%tuned-inner")
+  (let ((program (expand-file-name invocation-name invocation-directory))
+        (cases nil) (expected nil))
+    (dotimes (_ 3000)
+      (let* ((form (tuned-pure-model--async-form 6))
+             (option (seq-random-elt (list nil "/nonexistent/lemacs"
+                                           program program program program)))
+             (init (and (zerop (random 8)) "/profile"))
+             (path (and (zerop (random 8)) '("/lib")))
+             (budget (seq-random-elt '(1 3 8 1000 1000 1000))))
+        (push (format "%d\t%d\t%d\t%s" (if (equal option program) 1 0)
+                      (if (or init path) 0 1) budget (cdr form))
+              cases)
+        (push (if (let ((tuned-async-evaluate-fast-program option))
+                    (cl-letf (((symbol-value 'tuned-async-evaluate--fast-budget) budget))
+                      (tuned-async-evaluate--choose-program (car form) init path)))
+                  "fast" "emacs")
+              expected)))
+    ;; Both answers have to be common, or the comparison says little.
+    (should (> (cl-count "fast" expected :test #'equal) 300))
+    (should (> (cl-count "emacs" expected :test #'equal) 300))
+    (tuned-pure-model--compare "asyncprogram" (nreverse cases) (nreverse expected))))
+
 (ert-deftest tuned-pure-model-worker-seed-agrees ()
   "`tuned-worker-seed' leaves the same cache as the model, on real files."
   (tuned-pure-model--assert-source 'tuned-worker)
