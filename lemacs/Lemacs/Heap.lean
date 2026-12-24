@@ -414,8 +414,11 @@ theorem scan_spec (h : HD) (o : Obj) (ho : ∀ c, o.child c → c.isInt = false 
 /-- Take one grey object and mark its children. -/
 def markStep (h : HD) (hg : h.grays.size ≠ 0) : HD :=
   let g := h.grays[h.grays.size - 1]'(by omega)
-  let h' := { h with grays := h.grays.pop }
-  if hi : g < h.objs.size then h'.scan h.objs[g] else h'
+  if hi : g < h.objs.size then
+    -- Read the object first: afterwards `h` is used up and `grays` can change in place.
+    let o := h.objs[g]
+    { h with grays := h.grays.pop }.scan o
+  else { h with grays := h.grays.pop }
 
 theorem markStep_spec (h : HD) (w : h.WF) (m : h.marking = true) (hg : h.grays.size ≠ 0) :
     (h.markStep hg).WF ∧ h.Le (h.markStep hg) := by
