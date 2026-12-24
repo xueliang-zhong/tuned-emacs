@@ -92,6 +92,33 @@
         (if (if (stringp (car b)) (cdr b) nil) (progn (setq doc (list (car b))) (setq b (cdr b))))
         (cons 'lambda (cons (car (cdr f)) (append doc (%mx-list b)))))))
 
+(%special-value '%let-autos nil)
+
+(defalias '%mx-let
+  #'(lambda (f)
+      ;; Note a binding of a variable that `setq' would make local to the buffer:
+      ;; within it, `setq' changes the binding.
+      (let ((l (car (cdr f))) (autos nil))
+        (while (consp l)
+          (let ((s (if (consp (car l)) (car (car l)) (car l)))) (if (get s '%auto) (setq autos (cons s autos))))
+          (setq l (cdr l)))
+        (cons (car f)
+              (cons (append (%mx-bindings (car (cdr f)))
+                            (if autos (list (list '%let-autos (list '%note-autos (list 'quote autos)))) nil))
+                    (%mx-list (cdr (cdr f))))))))
+
+(defalias '%mx-setq
+  #'(lambda (f)
+      (let ((l (cdr f)) (auto nil) (r nil))
+        (while (consp l) (if (if (symbolp (car l)) (get (car l) '%auto) nil) (setq auto t)) (setq l (cdr (cdr l))))
+        (if (not auto) (cons 'setq (%mx-list (cdr f)))
+          (setq l (cdr f))
+          (while (consp l)
+            (if (get (car l) '%auto) (setq r (cons (list '%localize (list 'quote (car l))) r)))
+            (setq r (cons (list 'setq (car l) (%mx (car (cdr l)))) r))
+            (setq l (cdr (cdr l))))
+          (cons 'progn (nreverse r))))))
+
 (%special-value '%cm-table
                 (list 'quote #'(lambda (f) f)
                       'function #'(lambda (f)
@@ -99,8 +126,9 @@
                                         (list 'function (%mx-lambda (car (cdr f))))
                                       (if (assq (car (cdr f)) %locals) (cdr (assq (car (cdr f)) %locals)) f)))
                       'lambda #'(lambda (f) (list 'function (%mx-lambda f)))
-                      'let #'(lambda (f) (cons (car f) (cons (%mx-bindings (car (cdr f))) (%mx-list (cdr (cdr f))))))
-                      'let* #'(lambda (f) (cons (car f) (cons (%mx-bindings (car (cdr f))) (%mx-list (cdr (cdr f))))))
+                      'let '%mx-let
+                      'let* '%mx-let
+                      'setq '%mx-setq
                       'cond #'(lambda (f) (cons 'cond (%mx-clauses (cdr f) nil)))
                       'condition-case
                       #'(lambda (f)

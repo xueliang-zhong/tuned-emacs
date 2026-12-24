@@ -113,7 +113,7 @@ change. Without a trace nothing is recorded.
 
 * No windows, frames, faces, text properties, timers, threads or asynchronous processes. Functions
   for some of them exist and do nothing, so that libraries load.
-* Variables are never buffer-local: `setq-local` sets the variable everywhere.
+* `set` does not make a variable local by itself, as `setq` does after `defvar-local`.
 * Bignums with the same value are `eq`. Functions print as `#<function ...>`.
 * The limit for recursion is the size of the stack, about a million calls, not
   `max-lisp-eval-depth`.
