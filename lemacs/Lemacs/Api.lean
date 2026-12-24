@@ -324,6 +324,32 @@ def buildAll (h : Heap) : List Tree → (acc : Array Val) → h.AllSafe acc →
     ⟨h2, a, l1.trans l2, s2⟩
 end
 
+/-- What a function that keeps its source shows as elements: arguments, body, captured variables
+with their values, nothing, documentation, and the interactive form.  The compiler leaves
+`[ARGS BODY DOC INTERACTIVE FLAGS SYMBOL PLACE ...]` as constant 0 of such a function; a place is
+twice the index of the captured value, plus one if the value is in a box.  `FLAGS` has 1 for
+lexical binding and 2 for a function with an interactive form. -/
+def parts (h : Heap) (c : Code) (caps : Array Val) : Option (List Tree) :=
+  match h.get (c.ks.getD 0 .nil) with
+  | .vec a =>
+    let v (i : Nat) := a.getD i .nil
+    let flags := (v 4).toNat
+    let vars := (List.range ((a.size - 5) / 2)).map fun i =>
+      let k := (v (2 * i + 6)).toNat
+      let x := caps.getD (k / 2) .nil
+      let x := if k % 2 = 1 then (match h.get x with | .cons y _ => y | _ => .nil) else x
+      Tree.cons (.v (v (2 * i + 5))) (.v x)
+    let env := if flags % 2 = 0 then .v .nil else if vars.isEmpty then .list [.v .t] else .list vars
+    let more := if flags / 2 % 2 = 1 then [.v .nil, .v (v 2), .v (v 3)]
+      else if (v 2).isNil then [] else [.v .nil, .v (v 2)]
+    some (.v (v 0) :: .v (v 1) :: env :: more)
+  | _ => none
+
+/-- The argument list of a function. -/
+def arglist (h : Heap) (c : Code) : Val :=
+  let k := c.ks.getD 0 .nil
+  match h.get k with | .vec a => a.getD 0 .nil | _ => k
+
 def initialData : HD where
   objs := #[.sym "nil" .nil .nil .nil 3, .sym "t" .t .nil .nil 3, .sym "unbound" .unbound .nil .nil 3]
   marks := .mk #[0, 0, 0]

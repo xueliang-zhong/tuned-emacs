@@ -35,6 +35,7 @@ def num (h : Heap) (v : Val) : Except Err Num :=
 
 def isSym (h : Heap) (v : Val) : Bool := match h.get v with | .sym .. => true | _ => false
 def isCons (h : Heap) (v : Val) : Bool := match h.get v with | .cons .. => true | _ => false
+def isVec (h : Heap) (v : Val) : Bool := match h.get v with | .vec _ => true | _ => false
 def isStr (h : Heap) (v : Val) : Bool := match h.get v with | .str .. => true | _ => false
 def name (h : Heap) (v : Val) : String := match h.get v with | .sym n .. => n | _ => ""
 end Heap
@@ -118,7 +119,9 @@ def aref (v i : Val) (s : h.Safe v) : Out h :=
   | .vec a => if hi : n < a.size then .val a[n] (child_safe s e (Array.getElem_mem hi)) else bad ()
   | .record a => if hi : n < a.size then .val a[n] (child_safe s e (Array.getElem_mem hi)) else bad ()
   | .str a _ => if hi : n < a.size then .int a[n] else bad ()
-  | .clos .. => bad ()
+  | .clos c caps => match h.parts c caps with
+    | some l => if hi : n < l.length then .ofAfter (h.build l[n]) else bad ()
+    | none => bad ()
   | _ => (Err.wrongType "arrayp" v).raise
 
 def elt (v i : Val) (s : h.Safe v) : Out h :=

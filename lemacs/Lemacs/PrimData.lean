@@ -42,7 +42,7 @@ def length (v : Val) : Except Err Nat :=
   | .cons .. => let w := h.walk v; if w.tail.isNil then .ok w.elems.size else .error (.wrongType "listp" v)
   | .vec a | .record a => .ok a.size
   | .str s _ => .ok s.size
-  | .clos .. => .ok 4
+  | .clos c caps => .ok (((h.parts c caps).map List.length).getD 4)
   | _ => .error (.wrongType "sequencep" v)
 
 /-! ## Lists -/
@@ -620,7 +620,10 @@ def prims : Array Prim := #[
     | .sym _ _ _ _ fl => .ok (bool (fl &&& 1 != 0)) | _ => .error (.wrongType "symbolp" (a as 0)),
   p "%all-symbols" 0 (some 0) fun h _ => .ok (.list (h.1.syms.toList.map .v)),
   p "%arglist" 1 (some 1) fun h as => match h.get (a as 0) with
-    | .clos c _ => .ok (.v (c.ks.getD 0 .nil)) | _ => .ok nil,
+    | .clos c _ => .ok (.v (h.arglist c)) | _ => .ok nil,
+  -- The elements of a function that keeps its source.
+  p "%parts" 1 (some 1) fun h as => match h.get (a as 0) with
+    | .clos c caps => .ok (match h.parts c caps with | some l => .list l | none => nil) | _ => .ok nil,
   p "%code" 1 (some 1) fun h as => match h.get (a as 0) with
     | .clos c _ => .ok (.list (c.is.toList.map fun i => .str (((toString (repr i)).replace "Instr." "").replace "\n" "")))
     | _ => .ok nil,

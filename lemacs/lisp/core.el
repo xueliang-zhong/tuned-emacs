@@ -15,6 +15,9 @@
 (%special-value 'lexical-binding t)
 (%special-value '%lib nil)
 (%special-value '%locals nil)
+;; Whether functions keep their source: nil in the library, `load' in a file, whose forms
+;; are expanded before they run, and t in what `eval' gets.
+(%special-value '%source nil)
 
 ;; Quoted lambdas, autoloads and definitions of lib.el that nobody used yet.
 (defalias '%odd-call
@@ -31,7 +34,7 @@
   #'(lambda (f)
       (while (if (symbolp (symbol-function f)) (symbol-function f) nil) (setq f (symbol-function f)))
       (let ((def (symbol-function f)))
-        (funcall (%compile (%mx (car (%read %lib (nth 1 def)))) t)))))
+        (let ((%source nil)) (funcall (%compile (%mx (car (%read %lib (nth 1 def)))) t))))))
 
 (defalias '%macro
   #'(lambda (s)
@@ -87,10 +90,20 @@
 
 (defalias '%mx-lambda
   #'(lambda (f)
-      (let ((b (cdr (cdr f))) (doc nil))
-        ;; Keep a documentation string apart, and `interactive' as it is.
-        (if (if (stringp (car b)) (cdr b) nil) (progn (setq doc (list (car b))) (setq b (cdr b))))
-        (cons 'lambda (cons (car (cdr f)) (append doc (%mx-list b)))))))
+      (let ((b (cdr (cdr f))) (doc nil) (inter nil) (e nil))
+        (if (eq (car-safe (car b)) '%src) f
+          ;; Keep a documentation string apart, and `interactive' as it is.
+          (if (if (stringp (car b)) (cdr b) nil) (progn (setq doc (list (car b))) (setq b (cdr b))))
+          (if (eq (car-safe (car b)) 'interactive) (progn (setq inter (list (car b))) (setq b (cdr b))))
+          (setq e (%mx-list b))
+          (cons 'lambda
+                (cons (car (cdr f))
+                      (append
+                       ;; For the compiler: (%src BODY DOC INTERACTIVE EXPANDED-BODY).
+                       (if %source
+                           (list (list '%src (if (eq %source t) (if b b '(nil)) t) (car doc) (car inter) (if e e '(nil))))
+                         nil)
+                       doc inter e)))))))
 
 (%special-value '%let-autos nil)
 
@@ -156,7 +169,7 @@
 
 (defalias 'macroexpand-all
   #'(lambda (form &optional env)
-      (let ((macroexpand-all-environment (append env macroexpand-all-environment))) (%mx form))))
+      (let ((macroexpand-all-environment (append env macroexpand-all-environment)) (%source nil)) (%mx form))))
 
 (defalias 'eval
   #'(lambda (form &optional lexical)
@@ -169,19 +182,19 @@
                  (if (consp (car l))
                      (setq bs (cons (list (car (car l)) (list 'quote (cdr (car l)))) bs)))
                  (setq l (cdr l)))
-               (funcall (%compile (%mx (list 'let* bs form)) t))))
-            (t (%eval-top form lexical)))))
+               (funcall (let ((%source t)) (%compile (%mx (list 'let* bs form)) t)))))
+            (t (%eval-top form lexical t)))))
 
 ;; Forms at top level: a `progn' is evaluated piece by piece, so that a macro defined in it
 ;; can be used by what follows.
 (defalias '%eval-top
-  #'(lambda (form lexical)
+  #'(lambda (form lexical &optional source)
       (let ((form (if (if (consp form) (symbolp (car form)) nil) (macroexpand form) form)))
         (if (eq (car-safe form) 'progn)
             (let ((l (cdr form)) (v nil))
-              (while l (setq v (%eval-top (car l) lexical)) (setq l (cdr l)))
+              (while l (setq v (%eval-top (car l) lexical source)) (setq l (cdr l)))
               v)
-          (if (consp form) (funcall (%compile (%mx form) lexical)) (eval form lexical))))))
+          (if (consp form) (funcall (let ((%source source)) (%compile (%mx form) lexical))) (eval form lexical))))))
 
 ;;; Backquote
 

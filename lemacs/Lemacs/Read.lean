@@ -177,6 +177,9 @@ where
     | a :: b :: pl :: r => .cons a (.cons b pl) :: go r
     | _ => []
 
+/-- `#[ARGS BODY ...]`: a list that `read` replaces by the function. -/
+def toFn : Tree → Tree | .vec l => .list (.sym "%fn" :: l) | t => t
+
 def toRecord : Tree → Tree | .list l => .record l | t => t
 
 mutual
@@ -243,6 +246,9 @@ def form (i : Nat) (fuel : Nat) : Except Err (After s i Tree) :=
         -- A string with text properties.
         let ⟨(t, j), hj⟩ ← list (i' + 2) (i' + 2) (Nat.le_refl _) 41 [] fuel
         .ok ⟨(match_ t, j), by simp at hj ⊢; omega⟩
+      else if d = 91 then do
+        let ⟨(t, j), hj⟩ ← list (i' + 2) (i' + 2) (Nat.le_refl _) 93 [] fuel
+        .ok ⟨(toFn t, j), by simp at hj ⊢; omega⟩
       else if d = 115 ∧ at_ s (i' + 2) = 40 then do
         let ⟨(t, j), hj⟩ ← list (i' + 3) (i' + 3) (Nat.le_refl _) 41 [] fuel
         .ok ⟨(toRecord t, j), by simp at hj ⊢; omega⟩

@@ -134,11 +134,7 @@ def value (h : Heap) (p : Opts) : (fuel : Nat) → Val → Out → Out
         else if a == S.commaAt then pre ",@" x
         else ((value h p fuel x ((value h p fuel a (o.push 40)).push 32))).push 41
       | none =>
-        let w := h.walk v
-        let o := (w.elems.foldl (fun (o, first) x =>
-          (value h p fuel x (if first then o else o.push 32), false)) (o.push 40, true)).1
-        let o := if w.tail.isNil then o else value h p fuel w.tail (puts o " . ")
-        o.push 41
+        (cells fuel a d (o.push 40)).push 41
     | .sym n _ _ _ _ => if p.esc then symChars n o else puts o n
     | .flo x => puts o (FloatText.show_ x)
     | .str s q =>
@@ -155,7 +151,11 @@ def value (h : Heap) (p : Opts) : (fuel : Nat) → Val → Out → Out
       else o ++ s
     | .vec a => (elems fuel a (o.push 91)).push 93
     | .record a => (elems fuel a (puts o "#s(")).push 41
-    | .clos c _ => (value h p fuel (c.ks.getD 0 .nil) (puts o "#<function ")).push 62
+    | .clos c caps => match h.parts c caps with
+      | some l =>
+        let o := (l.foldl (fun (o, first) x => (tree fuel x (if first then o else o.push 32), false)) (puts o "#[", true)).1
+        o.push 93
+      | none => (value h p fuel (h.arglist c) (puts o "#<function ")).push 62
     | .subr id => puts o s!"#<subr {id}>"
     | .hash t =>
       let o := puts o "#s(hash-table"
@@ -172,6 +172,28 @@ def value (h : Heap) (p : Opts) : (fuel : Nat) → Val → Out → Out
       | _ => puts o "#<marker in no buffer>"
     | .free _ => puts o "#<free>"
 where
+  /-- The elements and the tail of the list `(a . d)`. -/
+  cells (fuel : Nat) (a d : Val) (o : Out) : Out :=
+    let o := value h p fuel a o
+    let w := h.walk d
+    -- What the compiler wants to know about a function is not shown.
+    let elems := if a == S.lambda then w.elems.filter fun x => match h.get x with
+        | .cons s _ => (match h.get s with | .sym n _ _ _ _ => n != "%src" | _ => true)
+        | _ => true
+      else w.elems
+    let o := elems.foldl (fun o x => value h p fuel x (o.push 32)) o
+    if w.tail.isNil then o else value h p fuel w.tail (puts o " . ")
+  /-- An element of a function: a value, or a list of them, or of pairs. -/
+  tree (fuel : Nat) : Tree → Out → Out
+    | .v v, o => value h p fuel v o
+    | .list l, o =>
+      ((l.foldl (fun (o, first) x =>
+        let o := if first then o else o.push 32
+        (match x with
+          | .cons (.v a) (.v d) => (cells fuel a d (o.push 40)).push 41
+          | .v v => value h p fuel v o
+          | _ => o, false)) (o.push 40, true)).1).push 41
+    | _, o => o
   elems (fuel : Nat) (a : Array Val) (o : Out) : Out :=
     (a.foldl (fun (o, first) x => (value h p fuel x (if first then o else o.push 32), false)) (o, true)).1
 

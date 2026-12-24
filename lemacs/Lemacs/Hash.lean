@@ -16,6 +16,11 @@ def eqv (h : Heap) : (fuel : Nat) → Val → Val → Bool
     | .flo x, .flo y => x.toBits == y.toBits
     | .vec s, .vec t => all fuel s t
     | .record s, .record t => all fuel s t
+    -- Functions that keep their source: the same source, and equal captured values.
+    | .clos c s, .clos d t =>
+      let x := c.ks.getD 0 .nil
+      let y := d.ks.getD 0 .nil
+      h.isVec x && h.isVec y && eqv h fuel x y && all fuel s t
     | .marker b s, .marker c t => b == c && (match h.get b with | .buf b _ => b.marks.getD s 0 == b.marks.getD t 0 | _ => true)
     | _, _ => false
 where
@@ -42,6 +47,7 @@ def hashV (h : Heap) : (depth : Nat) → Val → UInt64
     | .flo x => mix 5 x.toBits
     | .vec a => a.foldl (init := (11, 0)) (fun (r, k) x => if k < 8 then (mix r (hashV h n x), k + 1) else (r, k + 1)) |>.1
     | .record a => a.foldl (init := (13, 0)) (fun (r, k) x => if k < 8 then (mix r (hashV h n x), k + 1) else (r, k + 1)) |>.1
+    | .clos c _ => let x := c.ks.getD 0 .nil; if h.isVec x then mix 17 (hashV h n x) else mix 1 v.bits.toUInt64
     | _ => mix 1 v.bits.toUInt64
 
 def hash (h : Heap) (t : Nat) (v : Val) : Nat :=

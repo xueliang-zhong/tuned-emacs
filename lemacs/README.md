@@ -55,7 +55,7 @@ interprets the same scripts. Startup is included.
 
 | | lemacs | Emacs |
 |---|---|---|
-| Startup (`python3`: 125) | 223 | 889 |
+| Startup (`python3`: 125) | 238 | 889 |
 | `(fib 27)`, answered from the table | 229 | 4083 |
 | Build, reverse and sum lists of 100,000, 20 times | 8477 | 14428 |
 | 100,000 insertions into a hash table | 2187 | 1903 |
@@ -83,9 +83,9 @@ a `:load-path` keep Emacs. `tests/tuned-async-evaluate-tests.el` uses each name 
 programs and compares the values.
 A request that defines `fib` and a tree walk took 239 against 1668.
 
-Two things differ still: the wording of some errors, such as a wrong number of arguments, and
-recursion deeper than `max-lisp-eval-depth`, where Emacs signals an error and lemacs goes on. A
-form whose value is itself a function gives an unreadable result here.
+One thing differs still: recursion deeper than `max-lisp-eval-depth`, where Emacs signals an error
+and lemacs goes on. A form whose value is itself a function gives the same text as in Emacs, which
+can be read back.
 
 ## The collector
 
@@ -114,7 +114,8 @@ change. Without a trace nothing is recorded.
 * No windows, frames, faces, timers, threads or asynchronous processes. Functions
   for some of them exist and do nothing, so that libraries load.
 * `set` does not make a variable local by itself, as `setq` does after `defvar-local`.
-* Bignums with the same value are `eq`. Functions print as `#<function ...>`.
+* Bignums with the same value are `eq`. Functions of the library print as `#<function ...>`;
+  those of the program keep their source and print as in Emacs.
 * The limit for recursion is the size of the stack, about a million calls, not
   `max-lisp-eval-depth`.
 * After an error in batch mode only the message is printed, without a backtrace.
@@ -123,15 +124,15 @@ change. Without a trace nothing is recorded.
 
 | | Compares with Emacs |
 |---|---|
-| `tests/diff.sh` | values of forms: data, `cl-lib`, buffers, local variables, text properties, recursion, keys |
+| `tests/diff.sh` | values of forms: data, `cl-lib`, buffers, local variables, text properties, recursion, keys, functions as data |
 | `tests/corpus.sh` | reading and printing every form of this repository |
 | `tests/cli.sh` | output and exit status of command lines |
 | `tests/ert.sh` | the ERT tests of this repository, one by one |
 | `lemacs tests/stress.el`, `stress-props.el` | the collector during mutation, with tiny slices |
 
-Of the 755 ERT tests that were compared and pass in Emacs, 165 pass here. 355 are in files that do
+Of the 799 ERT tests that pass in Emacs, 183 pass here. 393 are in files that do
 not load without packages such as `evil`, `ivy` and `org`; most of the others need windows, timers or
-processes. `tuned-pure-model-tests.el` and two more files were left out.
+processes. Six files, among them `tuned-pure-model-tests.el`, gave no result within the time limit in Emacs.
 
 ## Working on the Lean code
 

@@ -25,7 +25,9 @@ inductive Exp
   | or_ (es : List Exp)
   /-- Bind in parallel; `inr s` binds the special variable `s`. -/
   | let_ (bs : List ((Nat ⊕ Val) × Exp)) (body : List Exp)
-  | lam (arglist : Val) (req opt : Nat) (rest : Bool) (params : List (Nat ⊕ Val)) (body : List Exp)
+  /-- `src`, unless empty, is what the function keeps of its source; `vars` are the lexical
+  variables around it, the innermost first. -/
+  | lam (arglist : Val) (src : List Val) (vars : List (Val × Nat)) (req opt : Nat) (rest : Bool) (params : List (Nat ⊕ Val)) (body : List Exp)
   | call (f : Exp) (args : List Exp)
   | op1 (o : Op1) (a : Exp)
   | op2 (o : Op2) (a b : Exp)
@@ -145,7 +147,7 @@ def analyze : (fuel : Nat) → (env : Env) → (f : Val) → A Exp
       else if hd == S.unwindProtect then
         let b ← analyze fuel env first
         let c ← body { env with depth := env.depth + 1 } rest
-        return .unwind b (.lam .nil 0 0 false [] c)
+        return .unwind b (.lam .nil [] [] 0 0 false [] c)
       else if hd == S.conditionCase then
         let b ← analyze fuel env (rest.headD .nil)
         let (x, env') ← if first.isNil then pure (none, env) else do
@@ -216,6 +218,8 @@ def conds (fuel : Nat) (env : Env) : List Val → A Exp
 def lambda (fuel : Nat) (env : Env) (f : Val) : A Exp := do
   match h.get f with
   | .cons args b =>
+    let around := env.vars.map fun v => (v.sym, v.id)
+    let lexical := env.lexical
     let mut env := { env with depth := env.depth + 1 }
     let mut req := 0
     let mut opt := 0
@@ -233,11 +237,24 @@ def lambda (fuel : Nat) (env : Env) (f : Val) : A Exp := do
         if mode = 0 then req := req + 1 else if mode = 1 then opt := opt + 1 else rest := true
     -- A documentation string and declarations are not code.
     let forms := list h b
+    -- `(%src BODY DOC INTERACTIVE EXPANDED)`.  Within lexical variables a function shows its
+    -- expanded body.
+    let mark := match h.get (forms.headD .nil) with
+      | .cons a l => if h.isSym a && h.name a == "%src" then list h l else []
+      | _ => []
+    let forms := if mark.isEmpty then forms else forms.drop 1
+    let src := match mark with
+      | [body, doc, inter, full] =>
+        let (spec, how) := match h.get inter with
+          | .cons _ l => ((list h l).headD .nil, 2)
+          | _ => (.nil, 0)
+        [args, if body == .t || !around.isEmpty then full else body, doc, spec, .ofNat (how + if lexical then 1 else 0)]
+      | _ => []
     let forms := if forms.length > 1 && h.isStr (forms.headD .nil) then forms.drop 1 else forms
     let forms := forms.filter fun x => match h.get x with
       | .cons a _ => !(a == S.interactive || a == S.declare)
       | _ => true
-    return .lam args req opt rest params.reverse (← forms.mapM (analyze fuel env))
+    return .lam args src (if src.isEmpty then [] else around) req opt rest params.reverse (← forms.mapM (analyze fuel env))
   | _ => throw ⟨"invalid-function", [.cons (.sym "lambda") (.v f)]⟩
 end
 
@@ -247,6 +264,7 @@ end
 inductive K
   | val (v : Val)
   | code (is : Array Instr) (ks : List K) (req opt : Nat) (rest hint : Bool)
+  | vec (vs : List K)
 deriving Inhabited
 
 /-- State of the function being emitted. -/
@@ -377,12 +395,12 @@ def gen (v : Bool) (d : Nat) : Exp → GenM Unit
       if !v then emit .pop
     else if v && k > 0 then emit (.slide k)
     else if !v then (List.range k).forM fun _ => emit .pop
-  | .lam args req opt rest params body => do
+  | .lam args src vars req opt rest params body => do
     if v then
       let outer ← get
       let np := req + opt + (if rest then 1 else 0)
       let inner : GenM Unit := do
-        let _ ← kval args
+        let _ ← if src.isEmpty then kval args else kcode (.vec [])
         let m ← bindAll boxed 0 params
         genSeq true (np + 2 + 5 * m) body
         if m > 0 then emit (.unbind m)
@@ -390,7 +408,11 @@ def gen (v : Bool) (d : Nat) : Exp → GenM Unit
       let ((), g) := inner.run {}
       set outer
       let caps ← g.caps.mapM fun x => place x
-      let k ← kcode (.code g.is g.ks.toList req opt rest (hint g.is g.ks req (opt == 0 && !rest && params.all (·.isLeft))))
+      let ks := if src.isEmpty then g.ks else
+        let seen := vars.filterMap fun (s, x) => (g.caps.findIdx? (· == x)).map fun i =>
+          [K.val s, K.val (.ofNat (2 * i + if boxed x then 1 else 0))]
+        g.ks.setIfInBounds 0 (.vec (src.map .val ++ seen.flatten))
+      let k ← kcode (.code g.is ks.toList req opt rest (hint g.is g.ks req (opt == 0 && !rest && params.all (·.isLeft))))
       if caps.isEmpty then emit (.const k) else emit (.clos k caps)
   | .call f args => do
     gen true d f
@@ -524,6 +546,10 @@ def install (h : Heap) : K → After h
     let r := h1.mk (.clos { is, ks := a, req, opt, rest, hint } #[]) (by
       rintro c (hc | hc); exacts [s1 c hc, by simp at hc]) rfl
     ⟨r.1, l1.trans r.2.1.le, r.2.2.1⟩
+  | .vec vs =>
+    let ⟨h1, a, l1, s1⟩ := all h vs #[] (AllSafe.empty h)
+    let r := h1.mk (.vec a) s1 rfl
+    ⟨r.1, l1.trans r.2.1.le, r.2.2.1⟩
 where
   all (h : Heap) : List K → (acc : Array Val) → h.AllSafe acc →
       (h' : Heap) ×' (a : Array Val) ×' (_ : Le h h') ×' h'.AllSafe a
@@ -539,7 +565,7 @@ def compile (h : Heap) (form : Val) (lexical : Bool) : Out h :=
   | .error e => e.raise
   | .ok (e, st) =>
     let boxed (x : Nat) : Bool := st.captured.getD x false && st.assigned.getD x false
-    let ((), g) := (gen boxed true 0 (.lam .nil 0 0 false [] [e])).run {}
+    let ((), g) := (gen boxed true 0 (.lam .nil [] [] 0 0 false [] [e])).run {}
     match g.ks.back? with
     | some k => .ofAfter (install h k)
     | none => (Err.msg "Nothing to compile").raise

@@ -239,7 +239,8 @@ where
   if n = c.req ∧ c.opt = 0 ∧ c.rest = false then frame m
   else if n < c.req ∨ (c.req + c.opt < n ∧ c.rest = false) then
     let f := m.peek n
-    m.fail ⟨"wrong-number-of-arguments", [.cons (.int c.req) (if c.rest then .sym "many" else .int (c.req + c.opt)), .int n] ++ (if f.isNil then [] else [])⟩
+    m.fail ⟨"wrong-number-of-arguments", [if m.h.isVec (c.ks.getD 0 .nil) then .v f
+      else .cons (.int c.req) (if c.rest then .sym "many" else .int (c.req + c.opt)), .int n]⟩
   else frame (m.fitArgs c n)
 where
   @[inline] frame (m : M) : M :=

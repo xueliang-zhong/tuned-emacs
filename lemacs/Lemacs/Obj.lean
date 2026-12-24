@@ -26,7 +26,8 @@ inductive Instr
   | locLoc2 (i j : Nat) (o : Op2) | storeLoc (i : Nat)
 deriving Repr, Inhabited, DecidableEq
 
-/-- Compiled code.  Constant 0 is the argument list, for `func-arity`, help and printing. -/
+/-- Compiled code.  Constant 0 is the argument list, for `func-arity`, help and printing,
+or a vector that holds it together with the source: see `Heap.parts`. -/
 structure Code where
   is : Array Instr
   ks : Array Val
