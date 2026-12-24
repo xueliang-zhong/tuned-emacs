@@ -463,6 +463,7 @@ def prims : Array Prim := #[
   ⟨"list", 0, none, .fn list, true⟩,
   -- Lists
   ⟨"funcall", 1, none, .funcall, true⟩, ⟨"apply", 1, none, .apply, false⟩, ⟨"throw", 2, some 2, .throw, false⟩,
+  ⟨"%signal", 2, some 2, .f2 fun h t d st sd => .err h t d (.refl h) ⟨st, sd⟩, true⟩,
   ⟨"%collect", 0, some 1, .collect, true⟩,
   ⟨"car-safe", 1, some 1, .f1 fun h v s => Prim.op1 h .carSafe v s, false⟩,
   ⟨"cdr-safe", 1, some 1, .f1 fun h v s => Prim.op1 h .cdrSafe v s, false⟩,

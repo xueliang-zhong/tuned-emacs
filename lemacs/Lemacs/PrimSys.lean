@@ -1,0 +1,110 @@
+import Lemacs.PrimText
+import Lemacs.Compile
+import Std.Time.DateTime.Timestamp
+/-! # Primitives that reach the outside: files, processes, time, streams
+
+Each one runs while the machine is stopped, and hands back a heap with the usual proofs. -/
+
+open Heap
+namespace PS
+open PD (a str int nat p bool nil)
+open PT (with_)
+
+def fileErr (what path : String) (e : IO.Error) : Err :=
+  let why := match e with
+    | .noFileOrDirectory .. => "No such file or directory" | .permissionDenied .. => "Permission denied"
+    | .alreadyExists .. => "File exists" | .inappropriateType .. => "Is a directory" | e => toString e
+  ⟨match e with
+    | .noFileOrDirectory .. => "file-missing" | .alreadyExists .. => "file-already-exists"
+    | .permissionDenied .. => "permission-denied" | _ => "file-error", [.str what, .str why, .str path]⟩
+
+def seconds (t : IO.FS.SystemTime) : Int := t.1
+
+/-- A primitive that does something and describes its result. -/
+def io (f : Heap → Array Val → ExceptT Err IO Tree) : Impl := .io fun h as _ => do
+  return Res.out (← (f h as).run)
+
+def act (what path : String) (x : IO α) : ExceptT Err IO α := do
+  match ← (x.toBaseIO : BaseIO _) with | .ok r => return r | .error e => throw (fileErr what path e)
+
+def s (h : Heap) (v : Val) : ExceptT Err IO String := do
+  match str h v with | .ok t => return Read.toStr t | .error e => throw e
+def lift (x : Except Err α) : ExceptT Err IO α := match x with | .ok r => pure r | .error e => throw e
+
+def i (name : String) (min : Nat) (max : Option Nat) (f : Heap → Array Val → ExceptT Err IO Tree) : Prim :=
+  ⟨name, min, max, io f, false⟩
+
+/-- Bytes that are not UTF-8 are taken as Latin-1, so that no file fails to load. -/
+def decode (b : ByteArray) : Array Nat :=
+  match String.fromUTF8? b with
+  | some s => s.foldl (fun r c => r.push c.toNat) (Array.mkEmpty b.size)
+  | none => b.foldl (fun r c => r.push c.toNat) (Array.mkEmpty b.size)
+
+def strings (h : Heap) (v : Val) : ExceptT Err IO (Array String) := do
+  (h.walk v).elems.mapM (s h)
+
+def prims : Array Prim := #[
+  ⟨"%compile", 2, some 2, .f2 fun h f l _ _ => Compile.compile h f !l.isNil, false⟩,
+  p "%gc-stats" 0 (some 0) fun h _ => .ok (.list [.int h.1.used, .int h.1.objs.size, .int h.1.cycles,
+    .sym (if h.1.marking then "mark" else if h.resting then "rest" else "sweep"),
+    .int h.1.slice, .int h.1.effort, .int h.1.threshold, .int h.1.fresh]),
+  ⟨"%gc-tune", 3, some 3, .f3 fun h x y z _ _ _ =>
+    let k (v : Val) (d : Nat) := if v.isInt && v.toNat > 0 then v.toNat else d
+    .ok (h.tune h.1.mdata (k x h.1.slice) (max 2 (k y h.1.effort)) (k z h.1.threshold)) .nil
+      (h.tune_ext ..).le (safe_nil _), false⟩,
+  i "%write" 2 (some 2) fun h as => do
+    let t ← s h (a as 0)
+    if (a as 1).toNat = 2 then (← IO.getStdout).flush; IO.eprint t else IO.print t
+    return nil,
+  i "%flush" 0 (some 0) fun _ _ => do (← IO.getStdout).flush; return nil,
+  i "%read-line" 0 (some 0) fun _ _ => do
+    (← IO.getStdout).flush
+    let l ← (← IO.getStdin).getLine; return if l.isEmpty then nil else .str l,
+  i "%tty-p" 0 (some 0) fun _ _ => do return bool (← (← IO.getStdin).isTty),
+  i "%slurp" 1 (some 1) fun h as => do
+    let f ← s h (a as 0)
+    if f == "/dev/stdin" then return .chars (decode (← (← IO.getStdin).readBinToEnd)) else
+    return .chars (decode (← act "Opening input file" f (IO.FS.readBinFile f))),
+  i "%spit" 3 (some 3) fun h as => do
+    let f ← s h (a as 0); let t ← s h (a as 1)
+    act "Opening output file" f do
+      let hd ← IO.FS.Handle.mk f (if (a as 2).isNil then .write else .append); hd.write t.toUTF8
+    return nil,
+  i "%file-type" 1 (some 1) fun h as => do
+    match ← ((System.FilePath.metadata (← s h (a as 0))).toBaseIO : BaseIO _) with
+    | .ok m => return .list [.sym (match m.type with | .dir => "dir" | .symlink => "link" | _ => "file"), .int m.byteSize.toNat, .int (PS.seconds m.modified)]
+    | .error _ => return nil,
+  i "%readdir" 1 (some 1) fun h as => do
+    let f ← s h (a as 0)
+    return .list ((← act "Opening directory" f (System.FilePath.readDir f)).toList.map fun e => .str e.fileName),
+  i "%unlink" 1 (some 1) fun h as => do let f ← s h (a as 0); act "Removing old name" f (IO.FS.removeFile f); return nil,
+  i "%rmdir" 1 (some 1) fun h as => do let f ← s h (a as 0); act "Removing directory" f (IO.FS.removeDir f); return nil,
+  i "%mkdir" 1 (some 1) fun h as => do let f ← s h (a as 0); act "Creating directory" f (IO.FS.createDir f); return nil,
+  i "%rename" 2 (some 2) fun h as => do
+    let f ← s h (a as 0); act "Renaming" f (IO.FS.rename f (← s h (a as 1))); return nil,
+  i "%realpath" 1 (some 1) fun h as => do let f ← s h (a as 0); return .str (← act "Resolving" f (IO.FS.realPath f)).toString,
+  i "%getenv" 1 (some 1) fun h as => do return match ← IO.getEnv (← s h (a as 0)) with | some v => .str v | none => nil,
+  i "%cwd" 0 (some 0) fun _ _ => do return .str (← IO.Process.getCurrentDir).toString,
+  i "%chdir" 1 (some 1) fun h as => do let f ← s h (a as 0); act "Setting current directory" f (IO.Process.setCurrentDir f); return nil,
+  i "%now" 0 (some 0) fun _ _ => do return .int (← Std.Time.Timestamp.now).toNanosecondsSinceUnixEpoch.val,
+  i "%mono" 0 (some 0) fun _ _ => do return .int (← IO.monoNanosNow),
+  i "%sleep" 1 (some 1) fun h as => do IO.sleep (← lift (nat h (a as 0))).toUInt32; return nil,
+  i "%rand" 1 (some 1) fun h as => do return .int (← IO.rand 0 ((← lift (nat h (a as 0))) - 1)),
+  i "%seed" 1 (some 1) fun h as => do IO.setRandSeed (← lift (nat h (a as 0))); return nil,
+  i "emacs-pid" 0 (some 0) fun _ _ => do return .int (← IO.Process.getPID).toNat,
+  i "%exit" 1 (some 1) fun h as => do
+    (← IO.getStdout).flush; IO.Process.exit (← lift (int h (a as 0))).toNat.toUInt8,
+  -- Program, arguments, input, directory, environment as (NAME . VALUE); result: (STATUS OUTPUT ERRORS)
+  i "%process" 5 (some 5) fun h as => do
+    let cmd ← s h (a as 0)
+    let env ← (h.walk (a as 4)).elems.mapM fun v => match h.get v with
+      | .cons k x => do pure (← s h k, ← if x.isNil then pure none else do pure (some (← s h x)))
+      | _ => throw (.wrongType "consp" v)
+    let inp ← if (a as 2).isNil then pure "" else s h (a as 2)
+    let dir ← s h (a as 3)
+    let r ← act "Searching for program" cmd (IO.Process.output
+      { cmd, args := ← strings h (a as 1), cwd := some dir, env } (some inp))
+    return .list [.int r.exitCode.toNat, .str r.stdout, .str r.stderr]
+]
+
+end PS

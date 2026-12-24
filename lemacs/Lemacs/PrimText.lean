@@ -1,0 +1,459 @@
+import Lemacs.PrimData
+import Lemacs.Regex
+import Lemacs.Buffer
+/-! # Primitives on text: searching, formatting, buffers -/
+
+open Heap
+namespace PT
+open PD (a pure_ str int nat p bool nil)
+
+variable (h : Heap)
+
+/-! ## Formatting -/
+
+structure Spec where
+  minus : Bool := false
+  plus : Bool := false
+  space : Bool := false
+  zero : Bool := false
+  sharp : Bool := false
+  width : Nat := 0
+  prec : Option Nat := none
+
+def textWidth (s : Array Nat) : Nat := s.foldl (fun n c => n + Chars.width c) 0
+
+def pad (sp : Spec) (s : Array Nat) (numeric : Bool := false) : Array Nat :=
+  let n := sp.width - textWidth s
+  if n = 0 then s else
+  if sp.minus then s ++ Array.replicate n 32
+  else if sp.zero && numeric then
+    -- Zeros go between the sign and the digits.
+    let k := if s.getD 0 0 == 45 || s.getD 0 0 == 43 || s.getD 0 0 == 32 then 1 else 0
+    s.extract 0 k ++ Array.replicate n 48 ++ s.extract k s.size
+  else Array.replicate n 32 ++ s
+
+def signed (sp : Spec) (neg : Bool) (body : String) : Array Nat :=
+  Read.ofString ((if neg then "-" else if sp.plus then "+" else if sp.space then " " else "") ++ body)
+
+def radix (b : Nat) (n : Nat) (upper : Bool) : String :=
+  let s := String.ofList (Nat.toDigits b n)
+  if upper then s.map Char.toUpper else s
+
+def directive (sp : Spec) (c : Nat) (v : Val) : Except Err (Array Nat) := do
+  let number : Except Err Num := match h.num v with
+    | .ok n => .ok n | .error _ => .error (.msg "Format specifier doesn’t match argument type")
+  match Char.ofNat c with
+  | 's' | 'S' =>
+    let s := if c = 115 then Print.princ h v else Print.prin1 h v
+    return pad sp (match sp.prec with | some k => s.extract 0 k | none => s)
+  | 'c' => match ← number with
+    | .i n => return pad sp #[n.toNat] | _ => throw (.msg "Format specifier doesn’t match argument type")
+  | 'd' | 'o' | 'x' | 'X' =>
+    let n ← match ← number with | .i n => pure n | .f x => PD.floatToInt PD.trunc x v
+    let b := if c = 100 then 10 else if c = 111 then 8 else 16
+    let ds := radix b n.natAbs (c = 88)
+    let ds := match sp.prec with | some k => FloatText.padL ds k | none => ds
+    let ds := if sp.sharp && n != 0 then (if c = 111 then "0" else if c = 120 then "0x" else if c = 88 then "0X" else "") ++ ds else ds
+    return pad { sp with zero := sp.zero && sp.prec.isNone } (signed sp (n < 0) ds) true
+  | 'f' | 'e' | 'g' =>
+    let x := (← number).toFloat
+    let y := x.abs
+    let k := sp.prec.getD 6
+    let body := if x.isNaN then "nan" else if x.isInf then "inf"
+      else if c = 102 then FloatText.fixed y k else if c = 101 then FloatText.expForm y k else FloatText.general y k sp.sharp
+    return pad { sp with zero := sp.zero && !x.isNaN && !x.isInf } (signed sp (x.toBits >>> 63 == 1) body) true
+  | _ => throw (.msg "Invalid format operation %" )
+
+def format (f : Array Nat) (args : Array Val) : Except Err (Array Nat) := go (f.size + 1) 0 0 #[]
+where
+  spec : Nat → Nat → Spec → Spec × Nat
+    | 0, i, sp => (sp, i)
+    | n + 1, i, sp => match Char.ofNat (f.getD i 0) with
+      | '-' => spec n (i + 1) { sp with minus := true }
+      | '+' => spec n (i + 1) { sp with plus := true }
+      | ' ' => spec n (i + 1) { sp with space := true }
+      | '0' => spec n (i + 1) { sp with zero := true }
+      | '#' => spec n (i + 1) { sp with sharp := true }
+      | _ => (sp, i)
+  go : Nat → (i k : Nat) → Array Nat → Except Err (Array Nat)
+    | 0, _, _, o => .ok o
+    | n + 1, i, k, o =>
+      if i ≥ f.size then .ok o else
+      let c := f.getD i 0
+      if c ≠ 37 then go n (i + 1) k (o.push c) else
+      if f.getD (i + 1) 0 = 37 then go n (i + 2) k (o.push 37) else do
+      -- `%3$s` picks an argument.
+      let (num, j) := Regex.nat f (i + 1) 9 0
+      let (k, i0) := if f.getD j 0 = 36 ∧ num > 0 then (num - 1, j + 1) else (k, i + 1)
+      let (sp, i1) := spec 8 i0 {}
+      let (w, i2) := Regex.nat f i1 9 0
+      let (prec, i3) := if f.getD i2 0 = 46 then let (q, z) := Regex.nat f (i2 + 1) 9 0; (some q, z) else (none, i2)
+      if i3 ≥ f.size then throw (.msg "Format string ends in middle of format specifier")
+      if k ≥ args.size then throw (.msg "Not enough arguments for format string")
+      let c := f.getD i3 0
+      if !(c = 115 ∨ c = 83 ∨ c = 99 ∨ c = 100 ∨ c = 111 ∨ c = 120 ∨ c = 88 ∨ c = 102 ∨ c = 101 ∨ c = 103) then
+        throw (.msg s!"Invalid format operation %{Char.ofNat c}")
+      let s ← directive h { sp with width := w, prec } c (args.getD k .nil)
+      go n (i3 + 1) (k + 1) (o ++ s)
+
+/-! ## The current buffer -/
+
+/-- `v`, or `nil` should it not be safe. -/
+def orNil (v : Val) : Val := if h.Safe v then v else .nil
+theorem orNil_safe (v) : h.Safe (orNil h v) := by
+  unfold orNil; split
+  · assumption
+  · exact h.safe_nil
+
+def cur : Val := orNil h (match h.get S.currentBuffer with | .sym _ v .. => v | _ => .nil)
+theorem cur_safe : h.Safe (cur h) := orNil_safe h _
+def fold : Bool := match h.get S.caseFold with | .sym _ v .. => !v.isNil | _ => true
+
+def buf : Except Err Buf := match h.get (cur h) with | .buf b => .ok b | _ => .error (.msg "No current buffer")
+
+@[inline] def bufF (f : Buf → Buf) : Obj → Obj | .buf b => .buf (f b) | o => o
+theorem bufF_ok (f) : HD.Changes (bufF f) (.ofNat 0) (.ofNat 0) :=
+  ⟨fun o => by cases o <;> rfl, fun o c => by cases o <;> simp only [bufF, Obj.child] <;> exact .inl⟩
+
+/-- Change the current buffer. -/
+@[inline] def edit {h : Heap} (f : Buf → Buf) (v : Val := .nil) (s : h.Safe v := by exact h.safe_nil) : Out h :=
+  .poked (cur h) (bufF f) (bufF_ok f) v s
+
+/-- A position argument, counted from 0 and inside the accessible part. -/
+def pos (b : Buf) (v : Val) : Except Err Nat := do
+  let n ← int h v
+  if n - 1 < b.begv ∨ n - 1 > b.zv then .error (.range [.v v, .v v]) else return (n - 1).toNat
+def posOr (b : Buf) (v : Val) (d : Nat) : Except Err Nat := if v.isNil then .ok d else pos h b v
+
+@[inline] def with_ {h : Heap} (r : Except Err α) (k : α → Out h) : Out h := match r with | .ok x => k x | .error e => e.raise
+
+def insert (as : Array Val) : Out h :=
+  let text : Except Err (Array Nat) := as.foldlM (init := #[]) fun r v =>
+    if v.isInt then .ok (r.push v.toNat) else match h.get v with
+    | .str s => .ok (if r.isEmpty then s else r ++ s) | _ => .error (.wrongType "char-or-string-p" v)
+  with_ text fun s => edit fun b => (b.insert s).1
+
+def region (f : Buf → Nat → Nat → Except Err Tree) : Impl := pure_ fun h as => do
+  let b ← buf h
+  let i ← posOr h b (a as 0) b.begv
+  let j ← posOr h b (a as 1) b.zv
+  f b (min i j) (max i j)
+
+def goto (n : Int) {h : Heap} (b : Buf) (v : Val := .nil) (s : h.Safe v := by exact h.safe_nil) : Out h :=
+  let k := (max (b.begv : Int) (min n b.zv)).toNat
+  edit (fun b => (b.moveTo k).1) v s
+
+def move (sign : Int) : Impl := .f1 fun h n _ =>
+  with_ (do return (← buf h, ← if n.isNil then pure 1 else int h n)) fun (b, n) =>
+    let k := (b.pt : Int) + sign * n
+    if k < b.begv then match (goto k b : Out h) with
+      | .ok h' _ l _ => (Err.mk "beginning-of-buffer" []).raise.after l | e => e
+    else if k > b.zv then match (goto k b : Out h) with
+      | .ok h' _ l _ => (Err.mk "end-of-buffer" []).raise.after l | e => e
+    else goto k b
+
+/-- The start of the line `n` lines on, and how many lines were missing. -/
+def lineFrom (b : Buf) (n : Int) (p : Nat) : Nat × Nat :=
+  if n ≤ 0 then
+    let rec back : Nat → Nat → Nat × Nat
+      | 0, i => (b.bol i, 0)
+      | k + 1, i => let s := b.bol i; if s ≤ b.begv then (s, k + 1) else back k (s - 1)
+    back n.natAbs p
+  else
+    let rec fwd : Nat → Nat → Nat × Nat
+      | 0, i => (i, 0)
+      | k + 1, i => let e := b.eol i; if e ≥ b.zv then (e, k + 1) else fwd k (e + 1)
+    fwd n.toNat p
+
+def forwardLine : Impl := .f1 fun h n _ =>
+  with_ (do return (← buf h, ← if n.isNil then pure 1 else int h n)) fun (b, n) =>
+    let (q, miss) := lineFrom b n b.pt
+    -- A last line without newline counts as a line passed.
+    let miss := if n > 0 ∧ miss > 0 ∧ b.pt < b.zv ∧ q > b.begv ∧ b.at_ (q - 1) ≠ 10 then miss - 1 + (if q = b.pt then 1 else 0) else miss
+    goto q b (.ofNat miss) (h.safe_ofNat _)
+
+def linePos (end_ : Bool) (v : Val) : Except Err (Buf × Nat) := do
+  let b ← buf h
+  let n ← if v.isNil then pure 1 else int h v
+  let (s, _) := if n = 1 then (b.bol b.pt, 0) else lineFrom b (n - 1) b.pt
+  return (b, if end_ then b.eol s else s)
+
+/-! ## Searching -/
+
+def src (b : Buf) (stop : Nat) : Regex.Src := { pre := b.pre, post := b.post, point := b.pt, start := b.begv, stop }
+
+def parseRe (v : Val) : Except Err Regex.Re := do
+  let t ← str h v
+  match Regex.parse t (fold h) with | .ok r => .ok r | .error e => .error ⟨"invalid-regexp", [.str e]⟩
+
+/-- Whole match and groups, as match data with positions moved by `base`. -/
+def mdata (i j : Nat) (c : Regex.Caps) (base : Nat) : Array Nat :=
+  let up (x : Nat) := if x = 0 then 0 else x + base
+  #[i + 1 + base, j + 1 + base] ++ ((c.extract 2 c.size).map up)
+
+/-- Record match data and return a safe value. -/
+def matched {h : Heap} (m : Array Nat) (v : Val) (s : h.Safe v) : Out h :=
+  .ok (h.setMatch m) v (h.tune_ext ..).le s
+
+def stringMatch (keep : Bool) : Impl := .fn fun h as _ =>
+  with_ (do
+    let r ← parseRe h (a as 0)
+    let s ← str h (a as 1)
+    let i ← if (a as 2).isNil then pure 0 else int h (a as 2)
+    let i := if i < 0 then i + s.size else i
+    if i < 0 ∨ i > s.size then throw (.range [.v (a as 1), .v (a as 2)])
+    return (r, s, i.toNat)) fun (r, s, i) =>
+    let src : Regex.Src := { pre := s }
+    match Regex.forward src r r.lead (s.size + 1 - i) i with
+    | some ⟨(i, j, c), _⟩ =>
+      if keep then .int i else matched (mdata i j c 0) (.ofNat i) (h.safe_ofNat _)
+    | none => .val .nil h.safe_nil
+
+def lookingAt (keep : Bool) : Impl := .fn fun h as _ =>
+  with_ (do return (← parseRe h (a as 0), ← buf h)) fun (r, b) =>
+    match Regex.matchAt (src b b.zv) r b.pt with
+    | some ⟨(i, j, c), _⟩ => if keep then .bool true else matched (mdata i j c 1) .t h.safe_t
+    | none => .bool false
+
+/-- `re-search-forward` and its relatives.  Arguments: pattern, bound, noerror, count. -/
+def searchBuf (back literal : Bool) : Impl := .fn fun h as _ =>
+  with_ (do
+    let b ← buf h
+    let r ← if literal then do
+        let t ← str h (a as 0); pure (Regex.seqs (t.toList.map (Regex.lit (fold h))))
+      else parseRe h (a as 0)
+    let n ← if (a as 3).isNil then pure 1 else int h (a as 3)
+    let (back, n) := if n < 0 then (!back, n.natAbs) else (back, n.toNat)
+    let bound ← if (a as 1).isNil then pure (if back then b.begv else b.zv) else do
+      let k ← int h (a as 1); pure (max (b.begv : Int) (min (k - 1) b.zv)).toNat
+    let rec go : Nat → Nat → Option (Nat × Nat × Regex.Caps) → Option (Nat × Nat × Regex.Caps)
+      | 0, _, m => m
+      | n + 1, p, _ =>
+        let m := if back then (Regex.backward (src b b.zv) r bound p).map (·.1)
+          else if p > bound then none else (Regex.forward (src b bound) r r.lead (bound + 1 - p) p).map (·.1)
+        match m with
+        | some m => go n (if back then m.1 else m.2.1) (some m)
+        | none => none
+    return (b, back, bound, go n b.pt none)) fun (b, back, bound, m) =>
+    match m with
+    | some (i, j, c) =>
+      let to := if back then i else j
+      let h1 := h.setMatch (mdata i j c 1)
+      (goto (h := h1) to b (.ofNat (to + 1)) (h1.safe_ofNat _)).after (h.tune_ext ..).le
+    | none =>
+      if (a as 2).isNil then (Err.mk "search-failed" [.v (a as 0)]).raise
+      else if a as 2 == .t then .val .nil h.safe_nil else goto bound b
+
+def matchPos (which : Nat) : Impl := pure_ fun h as => do
+  let k ← nat h (a as 0)
+  let x := h.1.mdata.getD (2 * k + which) 0
+  return if x = 0 then nil else .int (x - 1 : Nat)
+
+/-- `\1`, `\&` and `\\` in a replacement. -/
+def expand (t : Array Nat) (get : Nat → Array Nat) : Except Err (Array Nat) := go (t.size + 1) 0 #[]
+where
+  go : Nat → Nat → Array Nat → Except Err (Array Nat)
+    | 0, _, o => .ok o
+    | n + 1, i, o =>
+      if i ≥ t.size then .ok o else
+      let c := t.getD i 0
+      if c ≠ 92 then go n (i + 1) (o.push c) else
+      let d := t.getD (i + 1) 0
+      if d = 38 then go n (i + 2) (o ++ get 0) else
+      if 48 ≤ d ∧ d ≤ 57 then go n (i + 2) (o ++ get (d - 48)) else
+      if d = 92 then go n (i + 2) (o.push 92) else
+      if d = 63 then go n (i + 2) (o.push 63) else .error (.msg "Invalid use of `\\' in replacement text")
+
+/-- Give `new` the case of the text it replaces. -/
+def adaptCase (old new : Array Nat) : Array Nat :=
+  let letters := old.filter Chars.isAlpha
+  let someLower := letters.any Chars.isLower
+  let words := (old.foldl (fun (ws, inW) c => let w := Chars.isWord c; (if w && !inW then ws.push c else ws, w)) (#[], false)).1
+  let capitals := words.all Chars.isUpper
+  if letters.isEmpty then new
+  else if !someLower && letters.size > 1 then new.map Chars.upcase
+  else if capitals && !words.isEmpty then PD.capitalize new false else new
+
+/-- Arguments: new text, fixedcase, literal, string, group. -/
+def replaceMatch : Impl := .fn fun h as _ =>
+  let md := h.1.mdata
+  with_ (do
+    let new ← str h (a as 0)
+    let g ← if (a as 4).isNil then pure 0 else nat h (a as 4)
+    let i := md.getD (2 * g) 0
+    let j := md.getD (2 * g + 1) 0
+    if i = 0 then throw (.msg "replace-match subexpression does not exist")
+    let onStr := !(a as 3).isNil
+    let base := if onStr then 1 else 2
+    let get ← if onStr then do let s ← str h (a as 3); pure fun x y => s.extract x y
+      else do let b ← buf h; pure fun x y => b.slice x y
+    let grp (n : Nat) := let x := md.getD (2 * n) 0; if x = 0 then #[] else get (x - base) (md.getD (2 * n + 1) 0 - base)
+    let new ← if (a as 2).isNil then expand new grp else pure new
+    let new := if (a as 1).isNil && fold h then adaptCase (get (i - base) (j - base)) new else new
+    return (new, i - base, j - base, onStr, get)) fun (new, i, j, onStr, part) =>
+    if onStr then Res.out (.ok (.chars (part 0 i ++ new ++ part j (2 ^ 60))))
+    else
+      -- Later searches count from the new end.
+      let h1 := h.setMatch (md.map fun x => if x ≥ j + 2 then x - (j - i) + new.size else x)
+      (edit (h := h1) fun b => (((b.delete i j).insert new).1)).after (h.tune_ext ..).le
+
+def quote (s : Array Nat) : Array Nat := s.foldl (fun o c =>
+  if c == 91 || c == 42 || c == 46 || c == 92 || c == 63 || c == 43 || c == 94 || c == 36 then (o.push 92).push c else o.push c) #[]
+
+/-- The set of `skip-chars-forward`. -/
+def skipSet (t : Array Nat) : Regex.CharSet :=
+  let neg := t.getD 0 0 == 94
+  let t := (if neg then t.extract 1 t.size else t).push 93
+  match Regex.bracket t (t.size + 1) 0 false { neg } with | .ok (s, _) => s | _ => {}
+
+def skipChars (back : Bool) : Impl := .fn fun h as _ =>
+  with_ (do
+    let b ← buf h; let s := skipSet (← str h (a as 0))
+    let lim ← if (a as 1).isNil then pure (if back then b.begv else b.zv) else pos h b (a as 1)
+    let rec fwd : Nat → Nat → Nat
+      | 0, i => i
+      | n + 1, i => if i < lim && s.has (b.at_ i) then fwd n (i + 1) else i
+    let rec bwd : Nat → Nat → Nat
+      | 0, i => i
+      | n + 1, i => if i > lim && s.has (b.at_ (i - 1)) then bwd n (i - 1) else i
+    return (b, if back then bwd (b.size + 1) b.pt else fwd (b.size + 1) b.pt)) fun (b, q) =>
+    goto q b (.ofInt ((q : Int) - b.pt)) (h.safe_ofInt _)
+
+def column (b : Buf) (i : Nat) : Nat :=
+  (b.slice (b.bol i) i).foldl (fun n c => if c = 9 then (n / 8 + 1) * 8 else n + Chars.width c) 0
+
+def replaceMarks (f : Array Nat → Array Nat) (b : Buf) : Buf :=
+  match b with
+  | { name, pre, post, begv, hid, marks, modified, file, live } =>
+    { name, pre, post, begv, hid, marks := f marks, modified, file, live }
+
+/-- A marker needs a slot in its buffer's table; positions are kept there and move with the text. -/
+def newMarker (h : Heap) (bv : Val) (sb : h.Safe bv) (at_ : Nat) : Out h :=
+  match h.get bv with
+  | .buf b =>
+    let slot := b.marks.size
+    let h1 := h.poke bv (bufF (replaceMarks (·.push at_))) (bufF_ok _)
+    have l : Le h h1 := poke_le h bv _ (bufF_ok _)
+    (Out.ofNew (h1.mk (.marker bv slot) (by rintro c rfl; exact l _ sb) rfl)).after l
+  | _ => (Err.wrongType "bufferp" bv).raise
+
+
+def readFrom (_ : Heap) (t : Array Nat) (i : Nat) : Except Err (Tree × Nat) := do
+  let ⟨r, _⟩ ← Read.form t i 1500; return r
+
+def bufName (v : Val) : Except Err String := match h.get v with
+  | .buf b => .ok b.name | .str s => .ok (Read.toStr s) | _ => .error (.wrongType "stringp" v)
+
+def flagsF (f : Buf → Buf) (v : Val) (h : Heap) : Out h := .poked v (bufF f) (bufF_ok f) .nil h.safe_nil
+
+def setMarker (h : Heap) (m at_ bv : Val) (sm : h.Safe m) : Out h :=
+  -- Only within the marker's own buffer; `set-marker` of Lisp makes a new one otherwise.
+  with_ (do
+    let b ← if bv.isNil then buf h else (match h.get bv with | .buf b => .ok b | _ => .error (.wrongType "bufferp" bv))
+    let n ← int h at_; return (max 0 (min (n - 1) b.size)).toNat) fun k =>
+    match h.get m with
+    | .marker b s => .poked b (bufF (replaceMarks (·.setIfInBounds s k))) (bufF_ok _) m sm
+    | _ => (Err.wrongType "markerp" m).raise
+
+def caseRegion (f : Array Nat → Array Nat) : Impl := .f2 fun h x y _ _ =>
+  with_ (do let b ← buf h; let i ← pos h b x; let j ← pos h b y; return (b.pt, min i j, max i j)) fun (q, i, j) =>
+    edit fun b => let new := f (b.slice i j); (((b.delete i j).insert new).1.moveTo q).1
+
+def prims : Array Prim := #[
+  p "format" 1 none fun h as => do return .chars (← format h (← str h (a as 0)) (as.extract 1 as.size)),
+  p "prin1-to-string" 1 (some 3) fun h as => .ok (.chars (if (a as 1).isNil then Print.prin1 h (a as 0) else Print.princ h (a as 0))),
+  p "%princ-to-string" 1 (some 1) fun h as => .ok (.chars (Print.princ h (a as 0))),
+  p "%read" 2 (some 2) fun h as => do
+    let (t, j) ← readFrom h (← str h (a as 0)) (← nat h (a as 1)); return .cons t (.int j),
+  p "%read-buffer" 0 (some 0) fun h _ => do
+    let b ← buf h; let (t, j) ← readFrom h (b.slice b.pt b.zv) 0; return .cons t (.int (b.pt + j + 1 : Nat)),
+  p "%skip-blanks" 2 (some 2) fun h as => do
+    let s ← str h (a as 0); let ⟨j, _⟩ := Read.skip s (← nat h (a as 1)); return if j ≥ s.size then nil else .int j,
+  -- Regular expressions
+  ⟨"string-match", 2, some 4, stringMatch false, true⟩, ⟨"string-match-p", 2, some 3, stringMatch true, true⟩,
+  ⟨"looking-at", 1, some 2, lookingAt false, true⟩, ⟨"looking-at-p", 1, some 1, lookingAt true, true⟩,
+  ⟨"re-search-forward", 1, some 4, searchBuf false false, true⟩, ⟨"re-search-backward", 1, some 4, searchBuf true false, true⟩,
+  ⟨"search-forward", 1, some 4, searchBuf false true, true⟩, ⟨"search-backward", 1, some 4, searchBuf true true, true⟩,
+  ⟨"match-beginning", 1, some 1, matchPos 0, false⟩, ⟨"match-end", 1, some 1, matchPos 1, false⟩,
+  p "match-data" 0 (some 3) fun h _ => .ok (.list (h.1.mdata.toList.map fun x => if x = 0 then nil else .int (x - 1 : Nat))),
+  ⟨"set-match-data", 1, some 2, .fn fun h as _ =>
+    let l := (h.walk (a as 0)).elems.map fun v => if v.isNil then 0 else (match int h v with | .ok n => n.toNat + 1 | _ => 0)
+    matched l .nil h.safe_nil, false⟩,
+  ⟨"replace-match", 1, some 5, replaceMatch, false⟩,
+  p "regexp-quote" 1 (some 1) fun h as => do return .chars (quote (← str h (a as 0))),
+  -- Buffers
+  ⟨"current-buffer", 0, some 0, .f0 fun h => .val (cur h) (cur_safe h), false⟩,
+  ⟨"%set-buffer", 1, some 1, .f1 fun h v s => PD.setSym h setValue setValue_ok S.currentBuffer v s, false⟩,
+  p "%buffer-live-p" 1 (some 1) fun h as => match h.get (a as 0) with | .buf b => .ok (bool b.live) | _ => .ok nil,
+  ⟨"%make-buffer", 1, some 1, .f1 fun h n _ => with_ (str h n) fun s =>
+    .ofNew (h.mk (.buf { name := Read.toStr s }) (fun _ => False.elim) rfl), false⟩,
+  ⟨"%kill-buffer", 1, some 1, .f1 fun h v _ => flagsF (fun b => { name := b.name, live := false }) v h, false⟩,
+  p "%buffer-name" 1 (some 1) fun h as => do return .str (← bufName h (a as 0)),
+  ⟨"%rename-buffer", 1, some 1, .f1 fun h n _ => with_ (str h n) fun s => edit fun b => { b with name := Read.toStr s }, false⟩,
+  p "buffer-file-name" 0 (some 1) fun h as => match h.get (if (a as 0).isNil then cur h else a as 0) with
+    | .buf b => .ok (match b.file with | some f => .str f | none => nil) | _ => .ok nil,
+  ⟨"%set-file-name", 1, some 1, .f1 fun h n _ => with_ (str h n) fun s => edit fun b => { b with file := some (Read.toStr s) }, false⟩,
+  p "buffer-modified-p" 0 (some 1) fun h as => match h.get (if (a as 0).isNil then cur h else a as 0) with
+    | .buf b => .ok (bool b.modified) | _ => .ok nil,
+  ⟨"set-buffer-modified-p", 1, some 1, .f1 fun h v _ => edit fun b => { b with modified := !v.isNil }, false⟩,
+  ⟨"insert", 0, none, .fn fun h as _ => insert h as, true⟩,
+  ⟨"point", 0, some 0, pure_ fun h _ => do return .int ((← buf h).pt + 1 : Nat), false⟩,
+  p "point-min" 0 (some 0) fun h _ => do return .int ((← buf h).begv + 1 : Nat),
+  p "point-max" 0 (some 0) fun h _ => do return .int ((← buf h).zv + 1 : Nat),
+  p "buffer-size" 0 (some 1) fun h as => match h.get (if (a as 0).isNil then cur h else a as 0) with
+    | .buf b => .ok (.int b.size) | _ => .error (.wrongType "bufferp" (a as 0)),
+  ⟨"goto-char", 1, some 1, .f1 fun h v s => with_ (do return (← buf h, ← int h v)) fun (b, n) => goto (n - 1) b v s, true⟩,
+  ⟨"forward-char", 0, some 1, move 1, false⟩, ⟨"backward-char", 0, some 1, move (-1), false⟩,
+  ⟨"forward-line", 0, some 1, forwardLine, false⟩,
+  p "line-beginning-position" 0 (some 1) fun h as => do return .int ((← linePos h false (a as 0)).2 + 1 : Nat),
+  p "line-end-position" 0 (some 1) fun h as => do return .int ((← linePos h true (a as 0)).2 + 1 : Nat),
+  ⟨"beginning-of-line", 0, some 1, .f1 fun h v _ => with_ (linePos h false v) fun (b, k) => goto k b, false⟩,
+  ⟨"end-of-line", 0, some 1, .f1 fun h v _ => with_ (linePos h true v) fun (b, k) => goto k b, false⟩,
+  p "char-after" 0 (some 1) fun h as => do
+    let b ← buf h; let i ← if (a as 0).isNil then pure (b.pt : Int) else return (← char b (← int h (a as 0) >>= fun n => pure (n - 1)))
+    char b i,
+  p "char-before" 0 (some 1) fun h as => do
+    let b ← buf h; let i ← if (a as 0).isNil then pure (b.pt : Int) else do pure ((← int h (a as 0)) - 1)
+    if i ≤ b.begv ∨ i > b.zv then return nil else return .int (b.at_ (i - 1).toNat),
+  ⟨"buffer-substring", 2, some 2, region fun b i j => .ok (.chars (b.slice i j)), false⟩,
+  ⟨"%delete-region", 2, some 2, .f2 fun h x y _ _ =>
+    with_ (do let b ← buf h; return (b.pt, ← pos h b x, ← pos h b y)) fun (q, i, j) =>
+      let lo := min i j; let hi := max i j
+      let q := if q ≤ lo then q else if q ≤ hi then lo else q - (hi - lo)
+      edit fun b => ((b.delete i j).moveTo q).1, true⟩,
+  ⟨"narrow-to-region", 2, some 2, .f2 fun h x y _ _ =>
+    with_ (do
+      let b ← buf h; let i ← int h x; let j ← int h y
+      let (i, j) := (min i j - 1, max i j - 1)
+      if i < 0 ∨ j > b.size then throw (.range [.v x, .v y]) else return (b.pt, i.toNat, j.toNat, b.size)) fun (q, i, j, n) =>
+      edit fun b => { (b.moveTo (max i (min q j))).1 with begv := i, hid := n - j }, false⟩,
+  ⟨"widen", 0, some 0, .f0 fun h => edit (h := h) fun b => { b with begv := 0, hid := 0 }, false⟩,
+  ⟨"skip-chars-forward", 1, some 2, skipChars false, false⟩, ⟨"skip-chars-backward", 1, some 2, skipChars true, false⟩,
+  p "current-column" 0 (some 0) fun h _ => do let b ← buf h; return .int (column b b.pt),
+  p "line-number-at-pos" 0 (some 2) fun h as => do
+    let b ← buf h; let i ← posOr h b (a as 0) b.pt
+    return .int ((b.slice (if (a as 1).isNil then b.begv else 0) i).foldl (fun n c => if c = 10 then n + 1 else n) 1),
+  p "count-lines" 2 (some 3) fun h as => do
+    let b ← buf h; let i ← pos h b (a as 0); let j ← pos h b (a as 1)
+    let s := b.slice (min i j) (max i j)
+    let n := s.foldl (fun n c => if c = 10 then n + 1 else n) 0
+    return .int (if s.size > 0 ∧ s.back?.getD 0 ≠ 10 then n + 1 else n),
+  ⟨"upcase-region", 2, some 3, caseRegion (·.map Chars.upcase), false⟩,
+  ⟨"downcase-region", 2, some 3, caseRegion (·.map Chars.downcase), false⟩,
+  ⟨"capitalize-region", 2, some 3, caseRegion (PD.capitalize · true), false⟩,
+  p "char-syntax" 1 (some 1) fun h as => do
+    let c ← nat h (a as 0)
+    return .int (if Chars.isWord c then 119 else if Chars.isBlank c then 32 else if Chars.isSymbolPart c then 95
+      else if c = 40 ∨ c = 91 ∨ c = 123 then 40 else if c = 41 ∨ c = 93 ∨ c = 125 then 41 else if c = 34 then 34 else if c = 92 then 92 else 46 : Nat),
+  -- Markers
+  ⟨"%marker", 2, some 2, .f2 fun h n b _ sb => with_ (int h n) fun n => newMarker h b sb (n - 1).toNat, false⟩,
+  ⟨"%set-marker", 3, some 3, .f3 fun h m n b sm _ _ => setMarker h m n b sm, false⟩,
+  p "marker-position" 1 (some 1) fun h as => match h.get (a as 0) with
+    | .marker .. => .ok (match h.markerPos (a as 0) with | some n => .int n | none => nil) | _ => .error (.wrongType "markerp" (a as 0)),
+  p "marker-buffer" 1 (some 1) fun h as => match h.get (a as 0) with
+    | .marker b _ => .ok (.v b) | _ => .error (.wrongType "markerp" (a as 0))
+]
+where
+  char (b : Buf) (i : Int) : Except Err Tree := .ok (if i < b.begv ∨ i ≥ b.zv then nil else .int (b.at_ i.toNat))
+
+end PT

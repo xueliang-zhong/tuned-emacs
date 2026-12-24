@@ -1,0 +1,230 @@
+;;; core.el --- What is needed to expand and evaluate forms  -*- lexical-binding: t; no-byte-compile: t -*-
+
+;; Loaded at every start, before there are macros: only special forms and functions here.
+;; Everything else is in lib.el, where a definition is compiled when it is first used.
+
+;;; Code:
+
+(fset 'defalias #'(lambda (symbol definition &optional docstring) (fset symbol definition) symbol))
+
+(defalias '%special-value #'(lambda (s v) (%special s) (if (boundp s) nil (set s v)) s))
+(%special-value 'macroexpand-all-environment nil)
+(%special-value 'case-fold-search t)
+(%special-value 'load-in-progress nil)
+(%special-value 'load-file-name nil)
+(%special-value 'lexical-binding t)
+(%special-value '%lib nil)
+
+;; Quoted lambdas, autoloads and definitions of lib.el that nobody used yet.
+(defalias '%odd-call
+  #'(lambda (f args)
+      (let ((def (indirect-function f)))
+        (cond ((eq (car-safe def) '%lazy) (%force f) (apply f args))
+              ((eq (car-safe def) 'autoload) (load (nth 1 def) nil t) (apply f args))
+              ((eq (car-safe def) 'lambda) (apply (eval (list 'function def) t) args))
+              ((eq (car-safe def) 'closure)
+               (apply (eval (list 'function (cons 'lambda (cdr (cdr def)))) (nth 1 def)) args))
+              (t (signal 'invalid-function (list f)))))))
+
+(defalias '%force
+  #'(lambda (f)
+      (while (if (symbolp (symbol-function f)) (symbol-function f) nil) (setq f (symbol-function f)))
+      (let ((def (symbol-function f)))
+        (funcall (%compile (%mx (car (%read %lib (nth 1 def)))) t)))))
+
+(defalias '%macro
+  #'(lambda (s)
+      ;; The function of the macro S, or nil.
+      (if (symbolp s)
+          (let ((env (assq s macroexpand-all-environment)))
+            (if env (cdr env)
+              (let ((def (indirect-function s)))
+                (if (eq (car-safe def) '%lazy)
+                    (if (nth 2 def) (progn (%force s) (%macro s)) nil)
+                  (if (eq (car-safe def) 'autoload)
+                      (if (nth 4 def) (progn (load (nth 1 def) nil t) (%macro s)) nil)
+                    (if (eq (car-safe def) 'macro) (cdr def) nil)))))))))
+
+(defalias 'macroexpand-1
+  #'(lambda (form &optional env)
+      (if (consp form)
+          (let ((macroexpand-all-environment (if env (append env macroexpand-all-environment)
+                                               macroexpand-all-environment)))
+            (let ((m (%macro (car form))))
+              (if m (apply m (cdr form)) form)))
+        form)))
+
+(defalias 'macroexpand
+  #'(lambda (form &optional env)
+      (let ((new (macroexpand-1 form env)))
+        (while (not (eq new form)) (setq form new) (setq new (macroexpand-1 form env)))
+        new)))
+
+(defalias '%mx-list
+  #'(lambda (l)
+      (let ((r nil))
+        (while (consp l) (setq r (cons (%mx (car l)) r)) (setq l (cdr l)))
+        (nreverse r))))
+
+(defalias '%mx-bindings
+  #'(lambda (l)
+      (let ((r nil))
+        (while (consp l)
+          (setq r (cons (if (consp (car l)) (cons (car (car l)) (%mx-list (cdr (car l)))) (car l)) r))
+          (setq l (cdr l)))
+        (nreverse r))))
+
+(defalias '%mx-clauses
+  #'(lambda (l keep)
+      (let ((r nil))
+        (while (consp l)
+          (setq r (cons (if keep (if (consp (car l)) (cons (car (car l)) (%mx-list (cdr (car l)))) (car l))
+                          (%mx-list (car l)))
+                        r))
+          (setq l (cdr l)))
+        (nreverse r))))
+
+(defalias '%mx-lambda
+  #'(lambda (f)
+      (let ((b (cdr (cdr f))) (doc nil))
+        ;; Keep a documentation string apart, and `interactive' as it is.
+        (if (if (stringp (car b)) (cdr b) nil) (progn (setq doc (list (car b))) (setq b (cdr b))))
+        (cons 'lambda (cons (car (cdr f)) (append doc (%mx-list b)))))))
+
+(%special-value '%cm-table
+                (list 'quote #'(lambda (f) f)
+                      'function #'(lambda (f)
+                                    (if (eq (car-safe (car (cdr f))) 'lambda)
+                                        (list 'function (%mx-lambda (car (cdr f))))
+                                      f))
+                      'lambda #'(lambda (f) (list 'function (%mx-lambda f)))
+                      'let #'(lambda (f) (cons (car f) (cons (%mx-bindings (car (cdr f))) (%mx-list (cdr (cdr f))))))
+                      'let* #'(lambda (f) (cons (car f) (cons (%mx-bindings (car (cdr f))) (%mx-list (cdr (cdr f))))))
+                      'cond #'(lambda (f) (cons 'cond (%mx-clauses (cdr f) nil)))
+                      'condition-case
+                      #'(lambda (f)
+                          (cons 'condition-case
+                                (cons (nth 1 f) (cons (%mx (nth 2 f)) (%mx-clauses (nthcdr 3 f) t)))))
+                      'interactive #'(lambda (f) f)
+                      'declare #'(lambda (f) f)))
+
+(defalias '%mx
+  #'(lambda (form)
+      (if (consp form)
+          (let ((h (car form)))
+            (if (symbolp h)
+                (let ((s (plist-get %cm-table h)))
+                  (if s (funcall s form)
+                    (let ((m (%macro h)))
+                      (if m
+                          (let ((new (apply m (cdr form))))
+                            (if (eq new form) (cons h (%mx-list (cdr form))) (%mx new)))
+                        (cons h (%mx-list (cdr form)))))))
+              (if (eq (car-safe h) 'lambda)
+                  (cons (%mx-lambda h) (%mx-list (cdr form)))
+                (%mx-list form))))
+        form)))
+
+(defalias 'macroexpand-all
+  #'(lambda (form &optional env)
+      (let ((macroexpand-all-environment (append env macroexpand-all-environment))) (%mx form))))
+
+(defalias 'eval
+  #'(lambda (form &optional lexical)
+      (cond ((symbolp form)
+             (if (if (consp lexical) (assq form lexical) nil) (cdr (assq form lexical)) (symbol-value form)))
+            ((not (consp form)) form)
+            ((consp lexical)
+             (let ((bs nil) (l lexical))
+               (while l
+                 (if (consp (car l))
+                     (setq bs (cons (list (car (car l)) (list 'quote (cdr (car l)))) bs)))
+                 (setq l (cdr l)))
+               (funcall (%compile (%mx (list 'let* bs form)) t))))
+            (t (funcall (%compile (%mx form) lexical))))))
+
+;; Forms at top level: a `progn' is evaluated piece by piece, so that a macro defined in it
+;; can be used by what follows.
+(defalias '%eval-top
+  #'(lambda (form lexical)
+      (let ((form (if (if (consp form) (symbolp (car form)) nil) (macroexpand form) form)))
+        (if (eq (car-safe form) 'progn)
+            (let ((l (cdr form)) (v nil))
+              (while l (setq v (%eval-top (car l) lexical)) (setq l (cdr l)))
+              v)
+          (eval form lexical)))))
+
+;;; Backquote
+
+(defalias '%bq-const
+  #'(lambda (x)
+      (if (if (consp x) (eq (car x) 'quote) nil) t
+        (if (consp x) nil (if (symbolp x) (if (memq x '(nil t)) t (keywordp x)) t)))))
+(defalias '%bq-value #'(lambda (x) (if (consp x) (car (cdr x)) x)))
+(defalias '%bq-quote
+  #'(lambda (x) (if (if (consp x) t (if (symbolp x) (if (memq x '(nil t)) nil (not (keywordp x))) nil)) (list 'quote x) x)))
+
+(defalias '%bq
+  #'(lambda (x depth)
+      (cond
+       ((vectorp x)
+        (let ((l (%bq (append x nil) depth)))
+          (if (%bq-const l) (vconcat (%bq-value l)) (list 'vconcat l))))
+       ((not (consp x)) (%bq-quote x))
+       ((eq (car x) '\,)
+        (if (= depth 1) (car (cdr x))
+          (let ((e (%bq (cdr x) (- depth 1)))) (%bq-cons (list 'quote '\,) e))))
+       ((eq (car x) '\`) (%bq-cons (list 'quote '\`) (%bq (cdr x) (+ depth 1))))
+       ((if (eq (car-safe (car x)) '\,@) (= depth 1) nil)
+        (let ((rest (%bq (cdr x) depth)) (e (car (cdr (car x)))))
+          (if (null rest) e
+            (if (eq (car-safe rest) 'append) (cons 'append (cons e (cdr rest))) (list 'append e rest)))))
+       ((eq (car-safe (car x)) '\,@)
+        (%bq-cons (%bq-cons (list 'quote '\,@) (%bq (cdr (car x)) (- depth 1))) (%bq (cdr x) depth)))
+       (t (%bq-cons (%bq (car x) depth) (%bq (cdr x) depth))))))
+
+(defalias '%bq-cons
+  #'(lambda (a d)
+      (cond ((if (%bq-const a) (%bq-const d) nil) (%bq-quote (cons (%bq-value a) (%bq-value d))))
+            ((null d) (list 'list a))
+            ((eq (car-safe d) 'list) (cons 'list (cons a (cdr d))))
+            (t (list 'cons a d)))))
+
+(fset '\` (cons 'macro #'(lambda (x) (%bq x 1))))
+
+;;; Defining
+
+(fset 'defmacro
+      (cons 'macro
+            #'(lambda (name args &rest body)
+                (list 'defalias (list 'quote name)
+                      (list 'cons ''macro (list 'function (cons 'lambda (cons args body))))))))
+
+(fset 'defun
+      (cons 'macro
+            #'(lambda (name args &rest body)
+                (list 'defalias (list 'quote name) (list 'function (cons 'lambda (cons args body)))))))
+
+(defalias '%start
+  #'(lambda (args)
+      (let ((lib (car args)))
+        (setq %lib lib)
+        (%index lib)
+        (%startup (cdr args)))))
+
+;; Note where each definition of LIB is.  A definition starts in the first column.
+(defalias '%index
+  #'(lambda (lib)
+      (let ((i 0) (case-fold-search nil))
+        (while (setq i (string-search "\n(def" lib i))
+          (let ((start (1+ i)))
+            (let ((kind (aref lib (+ i 5))))
+              (cond
+               ((if (eq kind ?u) t (eq kind ?m))
+                (let* ((b (1+ (string-search " " lib start)))
+                       (name (intern (substring lib b (string-search " " lib b)))))
+                  (fset name (list '%lazy start (eq kind ?m)))))
+               (t (%eval-top (car (%read lib start)) t))))
+            (setq i start))))))
+
+;;; core.el ends here

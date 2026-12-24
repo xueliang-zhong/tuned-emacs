@@ -14,9 +14,12 @@ structure Src where
   pre : Array Nat
   post : Array Nat := #[]
   point : Nat := 0
+  /-- The accessible part: a narrowed buffer, or the bound of a search. -/
+  start : Nat := 0
+  stop : Nat := 2 ^ 60
 
 namespace Src
-@[inline] def size (s : Src) : Nat := s.pre.size + s.post.size
+@[inline] def size (s : Src) : Nat := min s.stop (s.pre.size + s.post.size)
 @[inline] def at_ (s : Src) (i : Nat) : Nat :=
   if h : i < s.pre.size then s.pre[i] else s.post.getD (s.post.size - 1 - (i - s.pre.size)) 0
 end Src
@@ -72,9 +75,9 @@ inductive Re
 deriving Repr
 
 def test (s : Src) (i : Nat) : Assert → Bool
-  | .bol => i == 0 || s.at_ (i - 1) == 10
+  | .bol => i == s.start || s.at_ (i - 1) == 10
   | .eol => i == s.size || s.at_ i == 10
-  | .bos => i == 0
+  | .bos => i == s.start
   | .eos => i == s.size
   | .point => i == s.point
   | .wordB => w (i - 1) (0 < i) != w i true

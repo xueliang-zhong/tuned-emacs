@@ -4,7 +4,13 @@ defaultTargets = ["lemacs"]
 [[lean_lib]]
 name = "Lemacs"
 
+# The Lisp library is compiled into the program: rebuild when it changes.
+[[input_dir]]
+name = "lisp"
+path = "lisp"
+text = true
+
 [[lean_exe]]
 name = "lemacs"
 root = "Main"
-moreLeancArgs = ["-O3"]
+needs = ["lisp"]
