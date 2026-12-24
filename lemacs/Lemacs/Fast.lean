@@ -37,6 +37,11 @@ theorem push_op (st : Array Val) (a v : Val) :
   simp only [Array.getElem?_setIfInBounds, Array.getElem?_push, Array.size_push]
   grind
 
+/-- A push does not disturb what is below. -/
+theorem push_getD (st : Array Val) (a : Val) (i : Nat) (h : i < st.size) :
+    (st.push a).getD i .nil = st.getD i .nil := by
+  simp [Array.getD_eq_getD_getElem?, Array.getElem?_push, Nat.ne_of_lt h]
+
 /-- The new frame finds its function below the arguments. -/
 theorem frame_fun (st : Array Val) (g a b : Val) (c : Nat) (hc : c < st.size) :
     (((st.setIfInBounds (st.size - 1 - c) g).push a).push b).getD (st.size - c - 1) .nil = g := by
@@ -201,7 +206,53 @@ theorem call_eq (k : Regs α) (h st is ks caps pc bp hp np prims inv) {c : Code}
         else cold .ret
       | _ => cold .ret
     | .op2 .cons =>
-      (consOp ⟨h, st, is, ks, caps, pc + 1, bp, hp, np, .run, prims, inv⟩).with_ k
+      let a := st.getD (st.size - 2) .nil
+      let b := st.getD (st.size - 1) .nil
+      let v := h.next
+      let i := st.size - 2
+      have hc : ∀ c, (Obj.cons a b).child c → h.Safe c := by
+        rintro c (rfl | rfl); exacts [inv.a.getD _, inv.a.getD _]
+      k (h.alloc (.cons a b) hc) (st.pop.setIfInBounds i v) is ks caps (pc + 1) bp hp np .run prims
+        (have i := inv.mono (alloc_ext h _ hc).le
+         ⟨i.a.pop.set _ (alloc_safe h _ hc rfl), i.b, i.c⟩)
+    | .slide n =>
+      let r := st.getD (st.size - 1 - 0) .nil
+      let j := st.size - 1 - n
+      k h ((st.shrink j).push r) is ks caps (pc + 1) bp hp np .run prims
+        ⟨(shrink_safe inv.a _).push (inv.a.getD _), inv.b, inv.c⟩
+    | .dup =>
+      let v := st.getD (st.size - 1 - 0) .nil
+      k h (st.push v) is ks caps (pc + 1) bp hp np .run prims ⟨inv.a.push (inv.a.getD _), inv.b, inv.c⟩
+    | .jnilKeep t =>
+      if (st.getD (st.size - 1 - 0) .nil).isNil then k h st is ks caps t bp hp np .run prims inv
+      else k h st.pop is ks caps (pc + 1) bp hp np .run prims ⟨inv.a.pop, inv.b, inv.c⟩
+    | .jnnKeep t =>
+      if (st.getD (st.size - 1 - 0) .nil).isNil then
+        k h st.pop is ks caps (pc + 1) bp hp np .run prims ⟨inv.a.pop, inv.b, inv.c⟩
+      else k h st is ks caps t bp hp np .run prims inv
+    | .locBox i =>
+      match e : h.get (st.getD (bp + i) .nil) with
+      | .cons x _ => k h (st.push x) is ks caps (pc + 1) bp hp np .run prims
+          ⟨inv.a.push (child_safe (inv.a.getD _) e (.inl rfl)), inv.b, inv.c⟩
+      | _ => cold (.locBox i)
+    | .capBox i =>
+      match e : h.get (caps.getD i .nil) with
+      | .cons x _ => k h (st.push x) is ks caps (pc + 1) bp hp np .run prims
+          ⟨inv.a.push (child_safe (inv.c.getD _) e (.inl rfl)), inv.b, inv.c⟩
+      | _ => cold (.capBox i)
+    | .storeLoc i =>
+      let v := st.getD (st.size - 1 - 0) .nil
+      k h (st.setIfInBounds (bp + i) v).pop is ks caps (pc + 1) bp hp np .run prims
+        ⟨(inv.a.set _ (inv.a.getD _)).pop, inv.b, inv.c⟩
+    | .locLoc2 i j o =>
+      let a := st.getD (bp + i) .nil
+      let b := st.getD (bp + j) .nil
+      if bp + j < st.size then
+        match e : val2 o a b with
+        | some v => k h (st.push v) is ks caps (pc + 1) bp hp np .run prims
+            ⟨inv.a.push (val2_safe e), inv.b, inv.c⟩
+        | none => cold (.locLoc2 i j o)
+      else cold (.locLoc2 i j o)
     | .op2 o =>
       let a := st.getD (st.size - 1 - 1) .nil
       let b := st.getD (st.size - 1 - 0) .nil
@@ -250,6 +301,47 @@ theorem dispatch_eq (k : Regs α) (h st is ks caps pc bp hp np prims inv i) :
         simp only [with_, top2, constI, locI, push, m, loc, M.k]
         congr 1; exact q.symm
       · rename_i e'; rw [p1, p0, e] at e'; cases e'
+    · rfl
+  | locLoc2 i j o =>
+    simp only [dispatch]
+    split
+    · rename_i q
+      split
+      · rename_i v e
+        let m : M := ⟨h, st, is, ks, caps, pc + 1, bp, hp, np, .run, prims, inv⟩
+        show _ = (((m.locI i).locI j).doOp2 o).with_ k
+        have r : (st.push (st.getD (bp + i) .nil)).getD (bp + j) .nil = st.getD (bp + j) .nil := push_getD st _ _ q
+        have p1 : ((m.locI i).locI j).peek 1 = st.getD (bp + i) .nil := peek1 st _ _
+        have p0 : ((m.locI i).locI j).peek 0 = st.getD (bp + j) .nil := (peek0 st _ _).trans r
+        unfold doOp2
+        split
+        · rename_i v' e'
+          rw [p1, p0, e] at e'; cases e'
+          have q := push_push_op st (st.getD (bp + i) .nil) ((st.push (st.getD (bp + i) .nil)).getD (bp + j) .nil) v
+          simp only [with_, top2, locI, push, m, loc]
+          congr 1; exact q.symm
+        · rename_i e'; rw [p1, p0, e] at e'; cases e'
+      · rfl
+    · rfl
+  | jnilKeep t => simp only [dispatch, exec, peek]; split <;> rename_i c <;> simp only [c, ↓reduceIte] <;> rfl
+  | jnnKeep t => simp only [dispatch, exec, peek]; split <;> rename_i c <;> simp only [c, ↓reduceIte] <;> rfl
+  | locBox i =>
+    simp only [dispatch]
+    split
+    · rename_i e
+      simp only [exec, readBox]
+      split
+      · rename_i e'; have e' := e.symm.trans e'; cases e'; rfl
+      · rename_i x; exact absurd e (x _ _)
+    · rfl
+  | capBox i =>
+    simp only [dispatch]
+    split
+    · rename_i e
+      simp only [exec, readBox]
+      split
+      · rename_i e'; have e' := e.symm.trans e'; cases e'; rfl
+      · rename_i x; exact absurd e (x _ _)
     · rfl
   | locOp1 i o =>
     simp only [dispatch]

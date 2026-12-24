@@ -323,9 +323,11 @@ def gen (v : Bool) (d : Nat) : Exp → GenM Unit
   | .set x e => do
     gen true d e
     match ← place x with
-    | .slot i => emit (if boxed x then .setLocBox i else .setLoc i)
-    | .cap i => emit (.setCapBox i)
-    if !v then emit .pop
+    | .slot i =>
+      if !v && !boxed x then emit (.storeLoc i) else
+      emit (if boxed x then .setLocBox i else .setLoc i)
+      if !v then emit .pop
+    | .cap i => emit (.setCapBox i); if !v then emit .pop
   | .gref s => do emit (.gref (← kval s)); if !v then emit .pop
   | .gset s e => do gen true d e; emit (.gset (← kval s)); if !v then emit .pop
   | .ite c t e => do
@@ -391,9 +393,13 @@ def gen (v : Bool) (d : Nat) : Exp → GenM Unit
     if !v then emit .pop
   | .op2 o a b => do
     let known := match b with | .const c => some c | _ => none
-    match ← operand boxed a, known with
-    | some i, some c => emit (.locConst2 i (← kval c) o)
-    | _, _ => gen true d a; gen true (d + 1) b; emit (.op2 o)
+    -- Only what the fused instructions do without the heap is worth fusing.
+    let fuse := match o with | .add | .sub | .mul | .lt | .le | .gt | .ge | .numEq | .eq => true | _ => false
+    let first ← if fuse then operand boxed a else pure none
+    match first, known, ← operand boxed b with
+    | some i, some c, _ => emit (.locConst2 i (← kval c) o)
+    | some i, none, some j => emit (.locLoc2 i j o)
+    | _, _, _ => gen true d a; gen true (d + 1) b; emit (.op2 o)
     if !v then emit .pop
   | .catch_ tag body => do
     gen true d tag

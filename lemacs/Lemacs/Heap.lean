@@ -83,7 +83,8 @@ theorem safe_int {h : HD} {v : Val} (e : v.isInt = true) : h.Safe v := .inl e
     if (h.objs[h.freeHd]).isFree then h.freeHd else h.objs.size
   else h.objs.size
 
-@[inline] def alloc (h : HD) (o : Obj) : HD :=
+/-- Out of line for the same reason as `modify` below: the caller must be done with `h`. -/
+@[noinline] def alloc (h : HD) (o : Obj) : HD :=
   if hi : h.freeHd < h.objs.size then
     match h.objs[h.freeHd] with
     | .free nx =>

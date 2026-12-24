@@ -23,6 +23,7 @@ inductive Instr
   | resume | halt
   -- Fused instructions.  Each one is proved equal to the sequence it stands for.
   | locOp1 (i : Nat) (o : Op1) | locConst2 (i k : Nat) (o : Op2) | jlocNil (i t : Nat)
+  | locLoc2 (i j : Nat) (o : Op2) | storeLoc (i : Nat)
 deriving Repr, Inhabited
 
 /-- Compiled code.  Constant 0 is the argument list, for `func-arity`, help and printing. -/

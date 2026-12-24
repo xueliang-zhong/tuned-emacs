@@ -136,6 +136,11 @@
         (cons min max)))))
 (defun subr-arity (_f) (cons 0 'many))
 (defun fmakunbound (s) (fset s nil) s)
+(defun disassemble (f &rest _)
+  "Print the instructions of the function F."
+  (let ((d (indirect-function f)) (i -1))
+    (when (eq (car-safe d) '%lazy) (%force f) (setq d (indirect-function f)))
+    (dolist (x (%code (if (eq (car-safe d) 'macro) (cdr d) d))) (princ (format "%4d  %s\n" (setq i (1+ i)) x)))))
 (defun symbol-file (&rest _) nil)
 (defun documentation (&rest _) nil)
 (defun byte-compile (f) (if (consp f) (eval (list 'function f) t) (if (symbolp f) (symbol-function f) f)))
@@ -264,6 +269,8 @@
          (key (and new (plist-get args :key)))
          (less (if new (or (plist-get args :lessp) #'value<) (if args (car args) #'value<)))
          (rev (and new (plist-get args :reverse)))
+         ;; A lambda around a primitive is an instruction instead of a call.
+         (less (cond ((eq less '<) (lambda (a b) (< a b))) ((eq less '>) (lambda (a b) (> a b))) (t less)))
          (l (append seq nil))
          (l (if key (mapcar (lambda (x) (cons (funcall key x) x)) l) l))
          (less (if key (lambda (a b) (funcall less (car a) (car b))) less))

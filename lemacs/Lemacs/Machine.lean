@@ -467,6 +467,8 @@ def exec (i : Instr) : M :=
   | .const i => m.constI i
   | .locOp1 i o => (m.locI i).doOp1 o
   | .locConst2 i k o => ((m.locI i).constI k).doOp2 o
+  | .locLoc2 i j o => ((m.locI i).locI j).doOp2 o
+  | .storeLoc i => (m.put (m.bp + i) (m.peek 0) (m.peek_safe 0)).pop
   | .jlocNil i t => if (m.loc i).isNil then m.jump t else m
   | .setLoc i => m.put (m.bp + i) (m.peek 0) (m.peek_safe 0)
   | .cap i => m.push (m.cap i) (m.cap_safe i)
@@ -576,5 +578,8 @@ def loop : Nat → M → M
 theorem locOp1_eq (i o) : m.exec (.locOp1 i o) = (m.exec (.loc i)).exec (.op1 o) := rfl
 theorem locConst2_eq (i k o) :
     m.exec (.locConst2 i k o) = ((m.exec (.loc i)).exec (.const k)).exec (.op2 o) := rfl
+theorem locLoc2_eq (i j o) :
+    m.exec (.locLoc2 i j o) = ((m.exec (.loc i)).exec (.loc j)).exec (.op2 o) := rfl
+theorem storeLoc_eq (i) : m.exec (.storeLoc i) = (m.exec (.setLoc i)).exec .pop := rfl
 
 end M

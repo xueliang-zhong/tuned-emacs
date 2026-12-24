@@ -582,6 +582,9 @@ def prims : Array Prim := #[
   p "%all-symbols" 0 (some 0) fun h _ => .ok (.list (h.1.syms.toList.map .v)),
   p "%arglist" 1 (some 1) fun h as => match h.get (a as 0) with
     | .clos c _ => .ok (.v (c.ks.getD 0 .nil)) | _ => .ok nil,
+  p "%code" 1 (some 1) fun h as => match h.get (a as 0) with
+    | .clos c _ => .ok (.list (c.is.toList.map fun i => .str (((toString (repr i)).replace "Instr." "").replace "\n" "")))
+    | _ => .ok nil,
   p "%subr-id" 1 (some 1) fun h as => match h.get (a as 0) with | .subr i => .ok (.int i) | _ => .ok nil,
   -- Numbers
   p "+" 0 none (nary · (· + ·) (· + ·) 0), p "*" 0 none (nary · (· * ·) (· * ·) 1),
