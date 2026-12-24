@@ -1,0 +1,158 @@
+# TEXT <tab> KEYS
+hello world foo\nsecond line here\n\nfourth (one two) end\n	x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d w
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d 2 w
+hello world foo\nsecond line here\n\nfourth (one two) end\n	2 d d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d d p
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d d P
+hello world foo\nsecond line here\n\nfourth (one two) end\n	y y p
+hello world foo\nsecond line here\n\nfourth (one two) end\n	y w P
+hello world foo\nsecond line here\n\nfourth (one two) end\n	i a b c ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	a X Y ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	A ! ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	I > ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	o n e w ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	O n e w ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	i a b ESC u
+hello world foo\nsecond line here\n\nfourth (one two) end\n	x x x u u C-r
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d d u
+hello world foo\nsecond line here\n\nfourth (one two) end\n	w w x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	b x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	w b x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	e x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	$ x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	0 x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	^ x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	G x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	G g g x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	j x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	j j k x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	l l h x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	f o x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	t o x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	f o ; x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	f o ; , x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	F o x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	$ F o x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	c w N E W ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	c c N E W ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C N E W ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	D
+hello world foo\nsecond line here\n\nfourth (one two) end\n	r Z
+hello world foo\nsecond line here\n\nfourth (one two) end\n	R Z Z ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	~ ~ ~
+hello world foo\nsecond line here\n\nfourth (one two) end\n	J
+hello world foo\nsecond line here\n\nfourth (one two) end\n	v l l d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	v e y P
+hello world foo\nsecond line here\n\nfourth (one two) end\n	v e c Q ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	V d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	V j d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	V j y G p
+hello world foo\nsecond line here\n\nfourth (one two) end\n	v i w d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d i w
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d a w
+hello world foo\nsecond line here\n\nfourth (one two) end\n	c i w Q ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	j j j f ( d i (
+hello world foo\nsecond line here\n\nfourth (one two) end\n	j j j f ( d %
+hello world foo\nsecond line here\n\nfourth (one two) end\n	j j j f o d i b
+hello world foo\nsecond line here\n\nfourth (one two) end\n	j j j f o d a b
+hello world foo\nsecond line here\n\nfourth (one two) end\n	j j j f o c i ( Z ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	/ l i n e RET x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	/ o RET n x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	/ o RET n N x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	? e RET x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	* x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: 2 RET x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: 2 d RET
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: % s / o / 0 / g RET
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: s / o / 0 / RET
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: 1 , 2 d RET
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: w RET
+hello world foo\nsecond line here\n\nfourth (one two) end\n	x .
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d w . .
+hello world foo\nsecond line here\n\nfourth (one two) end\n	i a ESC . .
+hello world foo\nsecond line here\n\nfourth (one two) end\n	A ! ESC j .
+hello world foo\nsecond line here\n\nfourth (one two) end\n	q a x j q @ a
+hello world foo\nsecond line here\n\nfourth (one two) end\n	q a x j q 2 @ a
+hello world foo\nsecond line here\n\nfourth (one two) end\n	m a j j ' a x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	m a w w ` a x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	" a y y j " a p
+hello world foo\nsecond line here\n\nfourth (one two) end\n	> >
+hello world foo\nsecond line here\n\nfourth (one two) end\n	> > < <
+hello world foo\nsecond line here\n\nfourth (one two) end\n	g U w
+hello world foo\nsecond line here\n\nfourth (one two) end\n	g u w
+hello world foo\nsecond line here\n\nfourth (one two) end\n	g U U
+hello world foo\nsecond line here\n\nfourth (one two) end\n	g ~ w
+hello world foo\nsecond line here\n\nfourth (one two) end\n	3 x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	3 i a ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	2 j x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-v j j x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-v j j I # ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-v l j d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d j
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d k
+hello world foo\nsecond line here\n\nfourth (one two) end\n	j d k
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d G
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d g g
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d $
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d 0
+hello world foo\nsecond line here\n\nfourth (one two) end\n	y $ P
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d f o
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d t o
+hello world foo\nsecond line here\n\nfourth (one two) end\n	c t SPC Q ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	g J
+hello world foo\nsecond line here\n\nfourth (one two) end\n	s Q ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	S Q ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	w X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	{ x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	} x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	( x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	) x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	% x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	H x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	L x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d i p
+hello world foo\nsecond line here\n\nfourth (one two) end\n	y i w P
+hello world foo\nsecond line here\n\nfourth (one two) end\n	v i ( d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	g g V G d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-d x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-f x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	z z x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: s p RET x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-w s C-w j x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-w v C-w l x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-w s C-w c x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	i a C-w ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	i a b C-h ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	i a RET b ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	g v d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	v l ESC g v d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	& x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	Y p
+hello world foo\nsecond line here\n\nfourth (one two) end\n	x p
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d l p
+hello world foo\nsecond line here\n\nfourth (one two) end\n	c l Q ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	g i a ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	y y 3 p
+hello world foo\nsecond line here\n\nfourth (one two) end\n	u x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: % s / o / 0 / RET
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: 2 , 3 s / e / E / g RET
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: g / o / d RET
+hello world foo\nsecond line here\n\nfourth (one two) end\n	& &
+hello world foo\nsecond line here\n\nfourth (one two) end\n	g u i w w .
+hello world foo\nsecond line here\n\nfourth (one two) end\n	c i ( n e w ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	v a w d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	y a p P
+hello world foo\nsecond line here\n\nfourth (one two) end\n	2 J
+hello world foo\nsecond line here\n\nfourth (one two) end\n	x 5 u
+hello world foo\nsecond line here\n\nfourth (one two) end\n	g v ESC x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-v $ A ! ESC
+hello world foo\nsecond line here\n\nfourth (one two) end\n	= =
+hello world foo\nsecond line here\n\nfourth (one two) end\n	d / o RET
+hello world foo\nsecond line here\n\nfourth (one two) end\n	: n o h RET x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	V >
+hello world foo\nsecond line here\n\nfourth (one two) end\n	o ESC k J
+hello world foo\nsecond line here\n\nfourth (one two) end\n	R a b c ESC u

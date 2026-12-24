@@ -1,5 +1,6 @@
 import Lemacs.PrimData
 import Lemacs.Regex
+import Lemacs.Screen
 import Lemacs.Buffer
 /-! # Primitives on text: searching, formatting, buffers -/
 
@@ -151,11 +152,67 @@ def posOr (b : Buf) (v : Val) (d : Nat) : Except Err Nat := if v.isNil then .ok 
 
 @[inline] def with_ {h : Heap} (r : Except Err α) (k : α → Out h) : Out h := match r with | .ok x => k x | .error e => e.raise
 
+/-! ## Undo
+
+An edit of the current buffer is noted in `buffer-undo-list` when that is a list, the way Emacs does:
+`(BEG . END)` for text that came in, `(TEXT . POS)` for text that went, with a negative position when
+point stood after it, and `(t . 0)` before the first change of a buffer that was saved. -/
+
+structure Undo where
+  on : Bool := false
+  gone : Option Tree := none
+  first : Bool := false
+  pt : Nat := 0
+
+/-- What there is to know before the text from `i` to `j` goes. -/
+def undoBefore (i j : Nat) : Undo :=
+  match h.get S.undoList with
+  | .sym _ v .. =>
+    if !(v.isNil || h.isCons v) then {} else
+    match buf h with
+    | .ok b => { on := true, first := !b.modified, pt := b.pt
+                 gone := if i < j then some (if b.track then Props.text (b.slice i j) (Props.slice (Props.of h (cur h)) i j) else .chars (b.slice i j)) else none }
+    | _ => {}
+  | _ => {}
+
+/-- Note the edit that `r` made at `p`: `n` characters came in. -/
+def undoAfter {h : Heap} (u : Undo) (p n : Nat) (gone : Nat) (r : Out h) : Out h :=
+  if !u.on || (u.gone.isNone && n == 0) then r else
+  match r with
+  | .ok h1 v l s =>
+    let old := match h1.get S.undoList with | .sym _ v .. => v | _ => .nil
+    let (head, joins) := match h1.get old with
+      | .cons a _ => (a, match h1.get a with | .cons x y => x.isInt && y.isInt && y.toNat == p + 1 | _ => false)
+      | _ => (.nil, false)
+    if joins && u.gone.isNone && !u.first then
+      (Out.wrote (h := h1) head (Prim.setCdrF (.ofNat (p + 1 + n))) (.ofNat (p + 1 + n)) (.ofNat (p + 1 + n))
+        (Prim.setCdrF_ok _) (h1.safe_ofNat _) (h1.safe_ofNat _) v s).after l
+    else
+      let t : Tree := .v old
+      -- Where point was at the last boundary, as `(POINT . BUFFER)`.
+      let point := match h1.lookup "%undo-point" with
+        | some q => match h1.get q with
+          | .sym _ v .. => match h1.get v with | .cons x b => if b == cur h1 then x else .nil | _ => .nil
+          | _ => .nil
+        | none => .nil
+      let t := if u.first then .cons (.cons (.v .t) (.int 0)) t else t
+      let t := if head.isNil && point.isInt && point.toNat != p + 1 then .cons (.v point) t else t
+      let t := match u.gone with
+        | some x =>
+          .cons (.cons x (.int (if u.pt == p + gone then -((p : Int) + 1) else (p : Int) + 1))) t
+        | none => t
+      let t := if n > 0 then .cons (.cons (.int (p + 1 : Nat)) (.int (p + 1 + n : Nat))) t else t
+      let ⟨(h2, x), l2, sx⟩ := h1.build t
+      (Out.wrote (h := h2) S.undoList (Heap.setValue x) x x (setValue_ok x) sx sx v (l2 _ s)).after (l.trans l2)
+  | e => e
+
 def insert (as : Array Val) (advance : Bool := false) : Out h :=
   let text : Except Err (Array Nat) := as.foldlM (init := #[]) fun r v =>
     if v.isInt then .ok (r.push v.toNat) else match h.get v with
     | .str s _ => .ok (if r.isEmpty then s else r ++ s) | _ => .error (.wrongType "char-or-string-p" v)
   with_ text fun s =>
+    let u := undoBefore h 0 0
+    undoAfter u u.pt s.size 0 <|
     let has := as.any fun v => match h.get v with | .str _ p => !p.isNil | _ => false
     if !has then edit fun b => (b.insert s advance).1 else
     -- Bring the properties of the buffer up to date, and add those of the new text.
@@ -206,7 +263,8 @@ def forwardLine : Impl := .f1 fun h n _ =>
     let (q, miss) := lineFrom b n b.pt
     -- A last line without newline counts as a line passed.
     let miss := if n > 0 ∧ miss > 0 ∧ b.pt < b.zv ∧ q > b.begv ∧ b.at_ (q - 1) ≠ 10 then miss - 1 + (if q = b.pt then 1 else 0) else miss
-    goto q b (.ofNat miss) (h.safe_ofNat _)
+    -- What is missing on the way back is negative.
+    goto q b (.ofInt (if n ≤ 0 then -(miss : Int) else miss)) (h.safe_ofInt _)
 
 def linePos (end_ : Bool) (v : Val) : Except Err (Buf × Nat) := do
   let b ← buf h
@@ -336,7 +394,8 @@ def replaceMatch : Impl := .fn fun h as _ =>
     else
       -- Later searches count from the new end.
       let h1 := h.setMatch (md.map fun x => if x ≥ j + 2 then x - (j - i) + new.size else x)
-      (edit (h := h1) fun b => (((b.delete i j).insert new).1)).after (h.tune_ext ..).le
+      let u := undoBefore h1 i j
+      (undoAfter u i new.size (j - i) (edit (h := h1) fun b => (((b.delete i j).insert new).1))).after (h.tune_ext ..).le
 
 def quote (s : Array Nat) : Array Nat := s.foldl (fun o c =>
   if c == 91 || c == 42 || c == 46 || c == 92 || c == 63 || c == 43 || c == 94 || c == 36 then (o.push 92).push c else o.push c) #[]
@@ -380,7 +439,7 @@ def newMarker (h : Heap) (bv : Val) (sb : h.Safe bv) (at_ : Nat) : Out h :=
 
 
 /-- A definition starts with `(def` in the first column. -/
-def definitions (s : Array Nat) : Array Tree := go (s.size + 1) 0 #[]
+def definitions (s : Array Nat) (start stop : Nat) : Array Tree := go (stop + 1) start #[]
 where
   at_ (i : Nat) : Nat := s.getD i 0
   find (c : Nat) : Nat → Nat → Nat
@@ -390,7 +449,7 @@ where
     | 0, _, r => r
     | f + 1, i, r =>
       let n := find 10 (s.size + 1) i
-      if n + 6 ≥ s.size then r else
+      if n + 6 ≥ s.size ∨ n ≥ stop then r else
       if at_ (n + 1) = 40 ∧ at_ (n + 2) = 100 ∧ at_ (n + 3) = 101 ∧ at_ (n + 4) = 102 then
         let k := at_ (n + 5)
         if k = 117 ∨ k = 109 then
@@ -456,7 +515,8 @@ def insertionType (h : Heap) (m t : Val) (st : h.Safe t) : Out h :=
 
 def caseRegion (f : Array Nat → Array Nat) : Impl := .f2 fun h x y _ _ =>
   with_ (do let b ← buf h; let i ← pos h b x; let j ← pos h b y; return (b.pt, min i j, max i j)) fun (q, i, j) =>
-    edit fun b => let new := f (b.slice i j); (((b.delete i j).insert new).1.moveTo q).1
+    let u := undoBefore h i j
+    undoAfter u i (j - i) (j - i) (edit fun b => let new := f (b.slice i j); (((b.delete i j).insert new).1.moveTo q).1)
 
 def prims : Array Prim := #[
   p "format" 1 none fun h as => do
@@ -476,7 +536,36 @@ def prims : Array Prim := #[
     let b ← buf h; let (t, j) ← readFrom h (b.slice b.pt b.zv) 0; return .cons t (.int (b.pt + j + 1 : Nat)),
   -- Where each definition of the library starts: (NAME %lazy START MACRO) for functions and macros,
   -- (nil . START) for everything else.
-  p "%definitions" 1 (some 1) fun h as => do return .list (definitions (← str h (a as 0))).toList,
+  p "%definitions" 3 (some 3) fun h as => do return .list (definitions (← str h (a as 0)) (← nat h (a as 1)) (← nat h (a as 2))).toList,
+  -- The distinct values of `face` and `font-lock-face` in a part of a buffer.
+  p "%tty-faces" 3 (some 3) fun h as =>
+    let l := Props.slice (Props.of h (a as 0)) ((a as 1).toNat - 1) ((a as 2).toNat - 1)
+    .ok (.list ((l.foldl (init := (#[] : Array Val)) fun r x => x.pl.foldl (init := r) fun r (k, v) =>
+      let n := h.name k
+      if (n == "face" || n == "font-lock-face") && !r.contains v then r.push v else r).toList.map .v)),
+  -- Buffer, start, width, height, columns cut off or nil, tab width, point, colors of faces as
+  -- (FACE . "1;31"), overlays as (START END "7"), hidden parts as (START . END), strings to put
+  -- before a position as (POSITION STRING "2"): (END (ROW . COLUMN) ROW-TEXT ...)
+  p "%tty-rows" 11 (some 11) fun h as => do
+    let b ← match h.get (a as 0) with | .buf b _ => pure b | _ => throw (.wrongType "bufferp" (a as 0))
+    let l (v : Val) := (h.walk v).elems
+    let at_ (v : Val) (k : Nat) := (l v).getD k .nil
+    let text (v : Val) : Array Nat := match h.get v with | .str s _ => s | _ => #[]
+    let colors := (l (a as 7)).filterMap fun x => match h.get x with | .cons f s => some (f, text s) | _ => none
+    let start := (a as 1).toNat - 1
+    let width := max 2 (a as 2).toNat; let height := (a as 3).toNat
+    let far := start + 4 * width * height + 1000
+    let spans := (Props.slice (Props.of h (a as 0)) start far start).filterMap fun x =>
+      let get (n : String) := (x.pl.find? fun (k, _) => h.name k == n).map (·.2)
+      match (get "face").or (get "font-lock-face") with
+      | some f => (colors.find? (·.1 == f)).map fun c => { s := x.s, e := x.e, sgr := c.2 : Screen.Span }
+      | none => none
+    let (e, cur, rows) := Screen.rows
+      { buf := b, start, width, height, cut := if (a as 4).isNil then none else some (a as 4).toNat, tab := max 1 (a as 5).toNat, point := (a as 6).toNat - 1
+        text := spans, over := (l (a as 8)).map fun x => { s := (at_ x 0).toNat - 1, e := (at_ x 1).toNat - 1, sgr := text (at_ x 2) }
+        hidden := (l (a as 9)).filterMap fun x => match h.get x with | .cons i j => some (i.toNat - 1, j.toNat - 1) | _ => none
+        extra := (l (a as 10)).map fun x => { pos := (at_ x 0).toNat - 1, text := text (at_ x 1), sgr := text (at_ x 2) } }
+    return .list (.int (e + 1 : Nat) :: (match cur with | some (r, c) => .cons (.int r) (.int c) | none => nil) :: rows.toList.map .chars),
   p "%skip-blanks" 2 (some 2) fun h as => do
     let s ← str h (a as 0); let ⟨j, _⟩ := Read.skip s (← nat h (a as 1)); return if j ≥ s.size then nil else .int j,
   -- Regular expressions
@@ -576,7 +665,8 @@ def prims : Array Prim := #[
     with_ (do let b ← buf h; return (b.pt, ← pos h b x, ← pos h b y)) fun (q, i, j) =>
       let lo := min i j; let hi := max i j
       let q := if q ≤ lo then q else if q ≤ hi then lo else q - (hi - lo)
-      edit fun b => ((b.delete i j).moveTo q).1, true⟩,
+      let u := undoBefore h lo hi
+      undoAfter u lo 0 (hi - lo) (edit fun b => ((b.delete i j).moveTo q).1), true⟩,
   ⟨"narrow-to-region", 2, some 2, .f2 fun h x y _ _ =>
     with_ (do
       let b ← buf h; let i ← int h x; let j ← int h y

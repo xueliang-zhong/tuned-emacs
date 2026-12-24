@@ -1,0 +1,57 @@
+# TEXT <tab> KEYS
+hello world foo\nsecond line here\n\nfourth (one two) end\n	a b c
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-f C-f X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-n Y
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-e ! RET z
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-n C-e C-n C-p Q
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-k
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-k C-k C-y
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-k C-n C-k C-y M-y
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-SPC C-f C-f C-f C-w C-e C-y
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-SPC C-f C-f M-w C-e C-y
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-f M-f X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-f M-b X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-d M-d C-y
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-f M-f M-DEL
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-d C-d C-d
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-e DEL DEL
+hello world foo\nsecond line here\n\nfourth (one two) end\n	a b C-/ c
+hello world foo\nsecond line here\n\nfourth (one two) end\n	a b c C-n X C-/ C-/
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-> X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-> M-< X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-u 3 x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-u C-f X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-5 C-f X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-x 2 C-x o X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-x 3 C-x o C-n X C-x 1
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-x 2 C-x 0 X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-x C-x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-n C-SPC C-n C-x C-x X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-e C-t
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-o X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-u M-l
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-f C-f C-x = X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-x ( a C-n C-x ) C-x e C-x e
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-s l i n RET X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-s o C-s C-s RET X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-s z z z C-g C-g X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-n C-r h e RET X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-q TAB C-q C-a
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-x f o r w a r d - c h a r RET X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-: ( i n s e r t SPC " q " ) RET
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-x b n e w RET a C-x b RET X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-x h C-w C-y C-y
+hello world foo\nsecond line here\n\nfourth (one two) end\n	<down> <right> X <up> Y <left> Z
+hello world foo\nsecond line here\n\nfourth (one two) end\n	<delete> <delete>
+hello world foo\nsecond line here\n\nfourth (one two) end\n	TAB x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-n C-a C-k C-k C-/ X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-v X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-v X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-x u X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-a M-m X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-c M-c
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-z o X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-% o RET 0 RET y n y q
+hello world foo\nsecond line here\n\nfourth (one two) end\n	C-c x
+hello world foo\nsecond line here\n\nfourth (one two) end\n	<f5> X
+hello world foo\nsecond line here\n\nfourth (one two) end\n	M-x n o n e RET C-g X

@@ -14,6 +14,7 @@
 (%special-value 'load-file-name nil)
 (%special-value 'lexical-binding t)
 (%special-value '%lib nil)
+(%special-value '%lib-end 0)
 (%special-value '%locals nil)
 ;; Whether functions keep their source: nil in the library, `load' in a file, whose forms
 ;; are expanded before they run, and t in what `eval' gets.
@@ -253,15 +254,14 @@
 
 (defalias '%start
   #'(lambda (args)
-      (let ((lib (car args)))
-        (setq %lib lib)
-        (%index lib)
-        (%startup (cdr args)))))
+      (setq %lib (car args) %lib-end (car (cdr args)))
+      (%index 0 %lib-end)
+      (%startup (cdr (cdr args)))))
 
 ;; Note where each definition of LIB is.  A definition starts in the first column.
 (defalias '%index
-  #'(lambda (lib)
-      (let ((l (%definitions lib)) (case-fold-search nil))
+  #'(lambda (from to)
+      (let* ((lib %lib) (l (%definitions lib from to)) (case-fold-search nil))
         (while l
           (if (car (car l)) (fset (car (car l)) (cdr (car l)))
             (let ((form (car (%read lib (cdr (car l))))))

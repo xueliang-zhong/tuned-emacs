@@ -70,6 +70,11 @@ def prims : Array Prim := #[
   i "%read-line" 0 (some 0) fun _ _ => do
     (← IO.getStdout).flush
     let l ← (← IO.getStdin).getLine; return if l.isEmpty then nil else .str l,
+  i "%tty-raw" 0 (some 0) fun _ _ => do let _ ← act "Setting up the terminal" "" (do Proc.raw; Proc.listen); return .v .t,
+  i "%tty-cooked" 0 (some 0) fun _ _ => do let _ ← act "Giving back the terminal" "" Proc.cooked; return nil,
+  i "%tty-size" 0 (some 0) fun _ _ => do return .str (← act "Asking for the size" "" (Proc.stty #["size"])),
+  -- The bytes typed since the last call, or t when the terminal is gone.
+  i "%tty-typed" 0 (some 0) fun _ _ => do return match ← act "Reading keys" "" Proc.typed with | some l => .list (l.map fun b => .int b.toNat) | none => .v .t,
   i "%tty-p" 0 (some 0) fun _ _ => do return bool (← (← IO.getStdin).isTty),
   i "%slurp" 1 (some 1) fun h as => do
     let f ← s h (a as 0)
@@ -105,6 +110,7 @@ def prims : Array Prim := #[
   i "emacs-pid" 0 (some 0) fun _ _ => do return .int (← IO.Process.getPID).toNat,
   i "%exit" 1 (some 1) fun h as => do
     let _ ← (Trace.stop.toBaseIO : BaseIO _)
+    let _ ← (Proc.cooked.toBaseIO : BaseIO _)
     (← IO.getStdout).flush; IO.Process.exit (← lift (int h (a as 0))).toNat.toUInt8,
   -- Program, arguments, input, directory, environment as (NAME . VALUE); result: (STATUS OUTPUT ERRORS)
   i "%process" 5 (some 5) fun h as => do

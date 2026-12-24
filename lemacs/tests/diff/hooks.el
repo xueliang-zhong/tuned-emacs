@@ -12,3 +12,4 @@
 (let ((r nil)) (defvar zc-log nil) (setq zc-log nil) (defcustom zc2 5 "D" :type 'integer :set (lambda (s v) (push (list s v) zc-log) (set-default s v))) (list zc2 zc-log (progn (setopt zc2 7) zc2) (length zc-log) (progn (customize-set-variable 'zc2 8) zc2)))
 (progn (setq zc3 'before) (defcustom zc3 'std "D" :type 'symbol) (list zc3 (eval (car (get 'zc3 'standard-value)) t)))
 (progn (defcustom zc4 1 "D" :type 'integer :local t) (with-temp-buffer (setq zc4 2)) zc4)
+(progn (define-minor-mode zmm "D" :lighter " z") (define-minor-mode zgm "D" :global t) (define-globalized-minor-mode zzm zmm zmm-on) (defun zmm-on () (zmm 1)) (with-temp-buffer (zmm 1) (zgm 1) (list zmm (default-value 'zmm) (local-variable-p 'zmm) zgm (with-temp-buffer (list zmm zgm)) (progn (zmm 'toggle) zmm) (progn (zmm -1) zmm))))

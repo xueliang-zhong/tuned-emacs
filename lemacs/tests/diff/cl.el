@@ -29,3 +29,4 @@
 (list (cl-loop for x in '(1 2 3 4) if (> x 2) thereis (* x 10)) (cl-loop for x in '(1 2) when (> x 5) thereis x) (cl-loop for x in '(1 2 3) thereis (and (> x 1) x)))
 (defmacro zl2 (x y) (macroexp-let2* nil ((a x) (b y)) `(list ,a ,a ,b ,b)))
 (let ((n 0)) (list (zl2 (setq n (1+ n)) (setq n (+ n 10))) n (zl2 1 2) (macroexpand-1 '(zl2 1 2))))
+(list (cl-destructuring-bind (a b &rest) '(1 2 3 4) (list a b)) (cl-destructuring-bind (a &rest) '(1) a))

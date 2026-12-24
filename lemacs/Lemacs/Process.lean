@@ -26,7 +26,7 @@ initialize table : IO.Ref (Array (Option P)) ← IO.mkRef #[]
 
 /-- Read until the end.  One byte at a time, because a longer read waits until it has them all;
 the library under it reads what is there in one piece. -/
-partial def pump (h : IO.FS.Handle) (s : Stream) : BaseIO Unit := do
+partial def pump (h : IO.FS.Stream) (s : Stream) : BaseIO Unit := do
   match ← (h.read 1).toBaseIO with
   | .ok b =>
     if b.isEmpty then s.ended.set true
@@ -42,7 +42,7 @@ input of a process whose number was asked for could then not be closed. -/
 opaque pid {c : @& IO.Process.StdioConfig} : @& IO.Process.Child c → UInt32
 
 /-- Read `h` in a thread of its own. -/
-def watch (h : IO.FS.Handle) (s : Stream) : BaseIO Unit := do
+def watch (h : IO.FS.Stream) (s : Stream) : BaseIO Unit := do
   let _ ← (pump h s).asTask .dedicated
 
 def start (cmd : String) (args : Array String) (cwd : String) (env : Array (String × Option String)) : IO (Nat × Nat) := do
@@ -51,10 +51,55 @@ def start (cmd : String) (args : Array String) (cwd : String) (env : Array (Stri
   let (stdin, child) ← child.takeStdin
   let out : Stream := { buf := ← IO.mkRef [], ended := ← IO.mkRef false }
   let err : Stream := { buf := ← IO.mkRef [], ended := ← IO.mkRef false }
-  watch child.stdout out
-  watch child.stderr err
+  watch (.ofHandle child.stdout) out
+  watch (.ofHandle child.stderr) err
   let id ← table.modifyGet fun t => (t.size, t.push (some { child, input := some stdin, out, err }))
   return (id, pid.toNat)
+
+/-! The terminal.  One thread reads what is typed, so waiting for a key can go together with waiting
+for processes and timers. -/
+
+initialize keys : IO.Ref (Option Stream) ← IO.mkRef none
+
+def listen : IO Unit := do
+  if (← keys.get).isNone then
+    let s : Stream := { buf := ← IO.mkRef [], ended := ← IO.mkRef false }
+    keys.set (some s)
+    -- Not standard input: with a thread that waited on that, what was drawn after a slow start stayed
+    -- invisible on macOS until a key was typed.  Why is not known.
+    watch (.ofHandle (← IO.FS.Handle.mk "/dev/tty" .read)) s
+
+/-- The bytes typed so far, or `none` when there will be no more. -/
+def typed : IO (Option (List UInt8)) := do
+  match ← keys.get with
+  | none => return none
+  | some s =>
+    let e ← s.ended.get
+    let l ← s.buf.modifyGet fun l => (l.reverse, [])
+    return if e && l.isEmpty then none else some l
+
+/-- Run `stty` on the terminal of this program. -/
+def stty (args : Array String) : IO String := do
+  let c ← IO.Process.spawn { cmd := "/bin/stty", args, stdin := .inherit, stdout := .piped, stderr := .null }
+  let o ← c.stdout.readToEnd
+  let _ ← c.wait
+  return o.trimAscii.toString
+
+/-- How the terminal was before `raw`. -/
+initialize before : IO.Ref (Option String) ← IO.mkRef none
+
+def raw : IO Unit := do
+  if (← before.get).isNone then
+    before.set (some (← stty #["-g"]))
+    let _ ← stty #["raw", "-echo", "-iexten"]
+
+/-- Give the terminal back as it was: colors, screen, cursor and keys. -/
+def cooked : IO Unit := do
+  if let some s ← before.get then
+    before.set none
+    let out ← IO.getStdout
+    out.putStr "\x1b[0m\x1b[?2004l\x1b[0 q\x1b[?25h\x1b[?1049l"; out.flush
+    let _ ← stty #[s]
 
 def get (id : Nat) : IO (Option P) := return ((← table.get)[id]?).join
 def set (id : Nat) (p : Option P) : IO Unit := table.modify (·.setIfInBounds id p)

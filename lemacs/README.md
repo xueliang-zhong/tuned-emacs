@@ -1,14 +1,29 @@
 # lemacs
 
 Emacs Lisp from the command line, written from scratch in Lean 4. It takes the options of
-Emacs, has no display, and starts with a quarter of the instructions Emacs needs.
+Emacs, starts with less than a third of the instructions Emacs needs, and with `-nw` it is an editor in
+the terminal.
 
 ```sh
 cd lemacs && lake build
 .lake/build/bin/lemacs                          # read, evaluate and print
 .lake/build/bin/lemacs script.el a b            # run a file; arguments in command-line-args-left
 .lake/build/bin/lemacs -Q --batch -L lisp -l foo.el -f main --eval '(princ 1)'
+.lake/build/bin/lemacs -nw file                 # edit in the terminal
 ```
+
+## The editor
+
+`lemacs -nw` has the keys of Emacs, the minibuffer with completion, incremental search,
+`query-replace`, undo, keyboard macros, prefix arguments, several windows and faces. evil works with
+its own source:
+
+```sh
+lemacs -nw -L ~/.emacs.d/elpa/evil-1.15.0 --eval "(progn (require 'evil) (evil-mode 1))" file
+```
+
+Not there yet: syntax highlighting, suspending with `C-z`, the mouse and menus. The commands are in
+`lisp/edit.el`, which a program without `-nw` does not index; `Lemacs/Screen.lean` lays out the lines.
 
 ## The implementation is the proof
 
@@ -55,7 +70,7 @@ interprets the same scripts. Startup is included.
 
 | | lemacs | Emacs |
 |---|---|---|
-| Startup (`python3`: 125) | 231 | 889 |
+| Startup (`python3`: 125) | 268 | 889 |
 | `(fib 27)`, answered from the table | 229 | 4083 |
 | Build, reverse and sum lists of 100,000, 20 times | 8477 | 14428 |
 | 100,000 insertions into a hash table | 2187 | 1903 |
@@ -111,9 +126,9 @@ change. Without a trace nothing is recorded.
 
 ## Differences from Emacs
 
-* There is one frame of 80 by 25 with a tree of windows, but nothing is drawn: a line of text takes
-  one row, and faces have no attributes. No threads. Functions
-  for some of them exist and do nothing, so that libraries load.
+* There is one frame with a tree of windows. Without `-nw` it is 80 by 25, nothing is drawn, a line of
+  text takes one row, and faces have no attributes. No threads. Functions for some of these exist and
+  do nothing, so that libraries load.
 * Processes are connected by pipes, never by a terminal. Lean ignores SIGPIPE, and a process inherits
   that; asynchronous processes and shells are therefore started through zsh or Perl, which undo it,
   where one of them is installed. Idle timers never run, as in Emacs without a keyboard.
@@ -133,14 +148,15 @@ change. Without a trace nothing is recorded.
 
 | | Compares with Emacs |
 |---|---|
-| `tests/diff.sh` | values of forms: data, `cl-lib`, buffers, local variables, text properties, recursion, keys, functions as data, classes, timers and processes, windows, char-tables, hooks, keymaps |
+| `tests/diff.sh` | values of forms: data, `cl-lib`, buffers, local variables, text properties, recursion, keys, functions as data, classes, timers and processes, windows, char-tables, hooks, keymaps, undo |
 | `tests/corpus.sh` | reading and printing every form of this repository |
 | `tests/cli.sh` | output and exit status of command lines |
+| `tests/keys.py` | the saved file, point, kill ring, windows and evil state after typing the same keys into `emacs -nw` and `lemacs -nw` |
 | `tests/ert.sh` | the ERT tests of this repository, one by one |
 | `lemacs tests/stress.el`, `stress-props.el` | the collector during mutation, with tiny slices |
 
 Of the 933 ERT tests that pass in Emacs, 734 pass here; 60 of the others are in
-`tuned-pure-model-tests.el`. 23 are in files that do not load. Five files gave no result within the
+`tuned-pure-model-tests.el`. 23 are in files that do not load. These numbers are from before the editor was added. Five files gave no result within the
 time limit in Emacs.
 
 ## Working on the Lean code
