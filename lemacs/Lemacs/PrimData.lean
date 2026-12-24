@@ -88,7 +88,8 @@ def nreverse (v : Val) (s : h.Safe v) : Out h :=
   | _ => if v.isNil then .val .nil h.safe_nil else (Err.wrongType "listp" v).raise
 where
   go : Nat → (h' : Heap) → (v prev : Val) → Le h h' → h'.Safe v → h'.Safe prev → Out h
-    | 0, _, _, _, _, _, _ => (Err.mk "circular-list" []).raise
+    -- Raise on `h'`: a use of `h` here would keep it, and the first write would copy it.
+    | 0, h', _, _, l, _, _ => (Err.mk "circular-list" [] |>.raise : Out h').after l
     | n + 1, h', v, prev, l, sv, sp =>
       match e : h'.get v with
       | .cons _ d =>
@@ -384,14 +385,14 @@ theorem strF_ok (f) : HD.Changes (strF f) (.ofNat 0) (.ofNat 0) :=
 def aset (v i x : Val) (sx : h.Safe x) : Out h :=
   if !i.isInt then (Err.wrongType "integerp" i).raise else
   let k := i.toNat
-  let bad : Out h := (Err.range [.v v, .v i]).raise
-  if i.toInt < 0 then bad else
-  let set (n : Nat) : Out h := if k < n then .wrote v (asetF k x) x x (asetF_ok k x) sx sx x sx else bad
+  let bad (_ : Unit) : Out h := (Err.range [.v v, .v i]).raise
+  if i.toInt < 0 then bad () else
+  let set (n : Nat) : Out h := if k < n then .wrote v (asetF k x) x x (asetF_ok k x) sx sx x sx else bad ()
   let kind := match h.get v with | .vec a => (1, a.size) | .record a => (1, a.size) | .str s => (2, s.size) | _ => (0, 0)
   if kind.1 = 1 then set kind.2
   else if kind.1 = 2 then
     if !x.isInt then (Err.wrongType "characterp" x).raise else
-    if k < kind.2 then .poked v (strF (·.setIfInBounds k x.toNat)) (strF_ok _) x sx else bad
+    if k < kind.2 then .poked v (strF (·.setIfInBounds k x.toNat)) (strF_ok _) x sx else bad ()
   else (Err.wrongType "arrayp" v).raise
 
 def vec (as : Array Val) (s : h.AllSafe as) : Out h := .ofNew (h.mk (.vec as) s rfl)

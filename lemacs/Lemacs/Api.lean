@@ -126,7 +126,9 @@ abbrev New (h : Heap) (P : Heap → Val → Prop := fun _ _ => True) :=
 
 @[inline] def mk (h : Heap) (o : Obj) (hc : ∀ c, o.child c → h.Safe c) (hf : o.isFree = false) :
     h.New fun h' v => h'.get v = o :=
-  ⟨(h.alloc o hc, h.next), alloc_ext h o hc, alloc_safe h o hc hf, alloc_get h o hc hf⟩
+  -- The order matters for speed: a heap still needed after `alloc` would be copied.
+  let v := h.next
+  ⟨(h.alloc o hc, v), alloc_ext h o hc, alloc_safe h o hc hf, alloc_get h o hc hf⟩
 
 /-! ## Changing objects -/
 
@@ -220,7 +222,8 @@ where
         rintro x (rfl | rfl)
         exacts [e.safe (ha _ (Array.getElem_mem _)), s]
       have e' := alloc_ext h' c hc
-      go i (h'.alloc c hc) h'.next (Nat.le_of_succ_le hi) (e.trans e') (alloc_safe h' c hc rfl) (by
+      let v := h'.next
+      go i (h'.alloc c hc) v (Nat.le_of_succ_le hi) (e.trans e') (alloc_safe h' c hc rfl) (by
         rw [List.drop_eq_getElem_cons (by simpa using Nat.lt_of_succ_le hi)]
         exact Seg.cons (alloc_get h' c hc rfl) (g.ext e' s))
 
@@ -228,7 +231,8 @@ where
 
 /-- Add an interned symbol; `v` is its object. -/
 def addSym (h : Heap) (name : String) (v : Val) (hv : h.Safe v) : Heap :=
-  ⟨{ h.1 with syms := h.1.syms.push v, ob := h.1.ob.insert name h.1.syms.size },
+  let n := h.1.syms.size
+  ⟨{ h.1 with syms := h.1.syms.push v, ob := h.1.ob.insert name n },
     ⟨h.2.size, h.2.closed, h.2.tri, h.2.clear, h.2.curs, AllSafe.push (h := h) h.2.syms hv, h.2.three⟩⟩
 
 def lookup (h : Heap) (name : String) : Option Val :=

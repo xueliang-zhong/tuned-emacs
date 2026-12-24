@@ -111,14 +111,14 @@ def assoc (p : Val → Bool) : Nat → (v : Val) → h.Safe v → Out h
 
 def aref (v i : Val) (s : h.Safe v) : Out h :=
   if !i.isInt then (Err.wrongType "integerp" i).raise else
-  let bad : Out h := (Err.range [.v v, .v i]).raise
-  if i.bits % 4 ≠ 0 then bad else
+  let bad (_ : Unit) : Out h := (Err.range [.v v, .v i]).raise
+  if i.bits % 4 ≠ 0 then bad () else
   let n := i.bits / 4
   match e : h.get v with
-  | .vec a => if hi : n < a.size then .val a[n] (child_safe s e (Array.getElem_mem hi)) else bad
-  | .record a => if hi : n < a.size then .val a[n] (child_safe s e (Array.getElem_mem hi)) else bad
-  | .str a => if hi : n < a.size then .int a[n] else bad
-  | .clos .. => bad
+  | .vec a => if hi : n < a.size then .val a[n] (child_safe s e (Array.getElem_mem hi)) else bad ()
+  | .record a => if hi : n < a.size then .val a[n] (child_safe s e (Array.getElem_mem hi)) else bad ()
+  | .str a => if hi : n < a.size then .int a[n] else bad ()
+  | .clos .. => bad ()
   | _ => (Err.wrongType "arrayp" v).raise
 
 def elt (v i : Val) (s : h.Safe v) : Out h :=
