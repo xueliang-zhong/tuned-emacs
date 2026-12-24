@@ -21,6 +21,10 @@ inductive Instr
   | op1 (o : Op1) | op2 (o : Op2)
   | pushCatch (t : Nat) | pushCond (t : Nat) | pushUnwind | popHandler | popUnwind
   | resume | halt
+  /-- Call the function that is constant `k`, which is not on the stack, with the `n` values on top. -/
+  | callK (k n : Nat)
+  /-- Undo `n` entries, cut the frame to `cut` slots, and push the values that were in the slots `keep`. -/
+  | leave (n cut : Nat) (keep : Array Nat)
   -- Fused instructions.  Each one is proved equal to the sequence it stands for.
   | locOp1 (i : Nat) (o : Op1) | locConst2 (i k : Nat) (o : Op2) | jlocNil (i t : Nat)
   | locLoc2 (i j : Nat) (o : Op2) | storeLoc (i : Nat)

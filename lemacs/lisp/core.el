@@ -63,6 +63,8 @@
       (let ((form (if (consp (nth 1 def)) (nth 1 def) (car (%read %lib (nth 1 def))))) (data (match-data))
             (macroexpand-all-environment nil) (%locals nil) (case-fold-search t) (%needs-for (nth 3 def)))
         (let ((name (car (cdr form))) (old nil) (new nil))
+          ;; In a compiled file it is (defalias 'NAME #[...]), still as the reader has it.
+          (if (consp name) (progn (setq name (car (cdr name))) (setq form (car (%functions-read (list form))))))
           (setq old (symbol-function name))
           (if (consp (nth 1 def)) (let ((load-file-name (nth 3 def))) (%eval-now form t 'load))
             (let ((%source nil)) (funcall (%compile (%mx form) t))))

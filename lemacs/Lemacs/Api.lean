@@ -352,6 +352,8 @@ def parts (h : Heap) (c : Code) (caps : Array Val) : Option (List Tree) :=
   match h.get (c.ks.getD 0 .nil) with
   | .vec a =>
     let v (i : Nat) := a.getD i .nil
+    -- A function of Emacs: `[%bc ARGS CODE CONSTANTS DEPTH DOC INTERACTIVE]`.
+    if (match h.get (v 0) with | .sym n _ _ _ _ => n == "%bc" | _ => false) then some ((a.toList.drop 1).map .v) else
     let flags := (v 4).toNat
     let vars := (List.range ((a.size - 5) / 2)).map fun i =>
       let k := (v (2 * i + 6)).toNat
@@ -367,7 +369,7 @@ def parts (h : Heap) (c : Code) (caps : Array Val) : Option (List Tree) :=
 /-- The argument list of a function. -/
 def arglist (h : Heap) (c : Code) : Val :=
   let k := c.ks.getD 0 .nil
-  match h.get k with | .vec a => a.getD 0 .nil | _ => k
+  match h.get k with | .vec a => if (match h.get (a.getD 0 .nil) with | .sym n _ _ _ _ => n == "%bc" | _ => false) then a.getD 1 .nil else a.getD 0 .nil | _ => k
 
 def initialData : HD where
   objs := #[.sym "nil" .nil .nil .nil 3, .sym "t" .t .nil .nil 3, .sym "unbound" .unbound .nil .nil 3]

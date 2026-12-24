@@ -526,7 +526,8 @@ def makeHash (as : Array Val) : Out h :=
 def typeOf (v : Val) : String :=
   if v.isInt then "integer" else match h.get v with
   | .cons .. => "cons" | .sym .. => "symbol" | .flo _ => "float" | .str .. => "string" | .vec _ => "vector"
-  | .record _ => "record" | .clos .. => "interpreted-function" | .subr _ => "primitive-function" | .hash _ => "hash-table"
+  | .record _ => "record" | .clos c _ => (match h.get (c.ks.getD 0 .nil) with
+    | .vec a => (match h.get (a.getD 2 .nil) with | .str .. => "byte-code-function" | _ => "interpreted-function") | _ => "interpreted-function") | .subr _ => "primitive-function" | .hash _ => "hash-table"
   | .buf .. => "buffer" | .marker .. => "marker" | .free _ => "free"
 
 def is (f : Obj → Bool) : Impl := .f1 fun h v _ => .bool (f (h.get v))

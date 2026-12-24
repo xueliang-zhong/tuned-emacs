@@ -1,5 +1,6 @@
 import Lemacs.PrimText
 import Lemacs.Compile
+import Lemacs.ByteCode
 import Lemacs.Trace
 import Lemacs.Process
 import Preloaded
@@ -140,6 +141,8 @@ def prims : Array Prim := #[
   ⟨"%mark-preloaded", 0, some 0, .fn fun h _ _ =>
     let ⟨h1, l⟩ := markAll preloaded.toUTF8 1000 0 h
     (Out.val (h := h1) .nil h1.safe_nil).after l, false⟩,
+  ⟨"%byte-code", 3, none, .fn fun h as _ => BC.function h as, false⟩,
+  ⟨"make-closure", 1, none, .fn fun h as _ => BC.closure h (as.getD 0 .nil) (as.extract 1 as.size), false⟩,
   ⟨"%compile", 2, some 2, .f2 fun h f l _ _ => Compile.compile h f !l.isNil, false⟩,
   p "%gc-stats" 0 (some 0) fun h _ => .ok (.list [.int h.1.used, .int h.1.objs.size, .int h.1.cycles,
     .sym (if h.1.marking then "mark" else if h.resting then "rest" else "sweep"),

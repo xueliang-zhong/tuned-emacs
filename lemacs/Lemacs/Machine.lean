@@ -473,6 +473,28 @@ def unbindN : Nat → M → M
     let prev := (m.ent hp 4).toNat
     unbindN n (((m.write (m.ent hp 0) (setValue old) old (setValue_ok old) (m.ent_safe hp 1)).cut (hp - 5)).withHp prev)
 
+/-- Undo `n` entries of any kind, without running cleanups. -/
+def dropEntries : Nat → M → M
+  | 0, m => m
+  | n + 1, m =>
+    let hp := m.hp
+    let old := m.ent hp 1
+    let prev := (m.ent hp 4).toNat
+    let m' := if (m.ent hp 3).toNat = kBind then m.write (m.ent hp 0) (setValue old) old (setValue_ok old) (m.ent_safe hp 1) else m
+    dropEntries n ((m'.cut (hp - 5)).withHp prev)
+
+def leave (n c : Nat) (keep : Array Nat) : M :=
+  let vals := keep.map (m.loc ·)
+  let m := dropEntries n m
+  let m := m.cut (m.bp + c)
+  if s : m.h.AllSafe vals then { m with st := m.st ++ vals, inv := ⟨m.inv.a.append s, m.inv.b, m.inv.c⟩ }
+  else { m with status := .fail }
+
+def callK (k n : Nat) : M :=
+  let args := m.st.extract (m.st.size - n) m.st.size
+  let m1 := (m.cut (m.st.size - n)).push (m.k k) (m.k_safe k)
+  call 100 n { m1 with st := m1.st ++ args, inv := ⟨m1.inv.a.append (m.inv.a.extract _ _), m1.inv.b, m1.inv.c⟩ }
+
 @[inline] def locI (i : Nat) : M := m.push (m.loc i) (m.loc_safe i)
 @[inline] def constI (i : Nat) : M := m.push (m.k i) (m.k_safe i)
 
@@ -573,6 +595,8 @@ def exec (i : Instr) : M :=
     let t := (m.loc 1).toNat
     unwind t (m.hp + 1) (m.cut (m.bp - 1)) v (m.loc_safe 0)
   | .halt => { m with status := .done }
+  | .callK k n => m.callK k n
+  | .leave n c keep => m.leave n c keep
 
 def step : M :=
   let i := m.is.getD m.pc .halt

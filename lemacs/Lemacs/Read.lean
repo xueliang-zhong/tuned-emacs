@@ -37,13 +37,20 @@ def line (b i : Nat) (hb : b ≤ i) : { j : Nat // b ≤ j } :=
   else ⟨i, hb⟩
 termination_by s.size - i
 
-/-- Skip blanks and comments.  Loops carry the bound for their starting point `b`, so that
+/-- After the next byte 31, which ends a documentation string in a compiled file. -/
+def past (b i : Nat) (hb : b ≤ i) : { j : Nat // b ≤ j } :=
+  if h : i < s.size then if s[i] = 31 then ⟨i + 1, by omega⟩ else past b (i + 1) (by omega) else ⟨i, hb⟩
+termination_by s.size - i
+
+/-- Skip blanks and comments, `#@N ...` too.  Loops carry the bound for their starting point `b`, so that
 every one of them is a tail call. -/
 def skipFrom (b i : Nat) (hb : b ≤ i) : { j : Nat // b ≤ j } :=
   if h : i < s.size then
     if isSpace s[i] then skipFrom b (i + 1) (by omega)
     else if s[i] = 59 then
       let ⟨k, hk⟩ := line s (i + 1) (i + 1) (Nat.le_refl _); skipFrom b k (by omega)
+    else if s[i] = 35 ∧ at_ s (i + 1) = 64 then
+      let ⟨k, hk⟩ := past s (i + 1) (i + 1) (Nat.le_refl _); skipFrom b k (by omega)
     else ⟨i, hb⟩
   else ⟨i, hb⟩
 termination_by s.size - i
@@ -319,6 +326,7 @@ def form (i : Nat) (fuel : Nat) : Except Err (After s i Tree) :=
       else if d = 120 ∨ d = 88 then radix 16
       else if d = 111 ∨ d = 79 then radix 8
       else if d = 98 ∨ d = 66 then radix 2
+      else if hd : d = 36 ∧ i' + 2 ≤ s.size then .ok ⟨(.sym "load-file-name", i' + 2), by simp; omega⟩
       else if d = 58 then
         let ⟨((t, _), j), hj⟩ := token s (i' + 2) (i' + 2) (Nat.le_refl _) #[] false
         if hs : j ≤ s.size then .ok ⟨(.sym (toStr t), j), by simp at hj ⊢; omega⟩ else .error eof
