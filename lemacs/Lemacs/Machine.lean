@@ -23,6 +23,8 @@ inductive Impl
   /-- Runs outside the machine, which stops for it. -/
   | io (f : (h : Heap) → (as : Array Val) → h.AllSafe as → IO (Out h))
   | funcall | apply | throw
+  /-- Collect garbage: a full cycle, or with an argument that much work. -/
+  | collect
 
 structure Prim where
   name : String
@@ -270,6 +272,20 @@ def callPrim (id n : Nat) (p : Prim) : M :=
     | some t => unwind t (m.hp + 1) m v (m.peek_safe 0)
     | none => m.fail ⟨"no-catch", [.v tag, .v v]⟩
   | .funcall | .apply => m   -- handled by `call`
+  | .collect =>
+    let work := if n = 0 || (m.peek 0).isNil then none else some (m.peek 0).toNat
+    match m.cut (m.st.size - n - 1) with
+    | ⟨h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv⟩ =>
+      let ⟨h', r⟩ := match work with
+        | some k =>
+          let ⟨h, l⟩ := h.begin
+          h.collect st ks caps (inv.mono l) k
+        | none =>
+          -- Finish the cycle under way, then run a whole one: it condemns all present garbage.
+          let ⟨h, r⟩ := h.collect st ks caps inv (2 ^ 60)
+          let ⟨h, l⟩ := h.begin
+          h.collect st ks caps (r.mono l) (2 ^ 60)
+      (⟨h', st, is, ks, caps, pc, bp, hp, np, status, prims, r⟩ : M).push .nil h'.safe_nil
 
 /-- Remove the value below the top `n`. -/
 def dropBelow (n : Nat) : M :=

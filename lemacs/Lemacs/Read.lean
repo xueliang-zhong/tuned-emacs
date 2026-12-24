@@ -162,6 +162,8 @@ def quoteLike (name : String) (t : Tree) : Tree := .list [.sym name, t]
 /-- Close a list of `acc` (last first) with the tail `t`. -/
 def dotted (acc : List Tree) (t : Tree) : Tree := acc.foldl (fun d a => .cons a d) t
 
+def toRecord : Tree → Tree | .list l => .record l | t => t
+
 mutual
 /-- One form, starting at or after `i`. -/
 def form (i : Nat) (fuel : Nat) : Except Err (After s i Tree) :=
@@ -209,7 +211,7 @@ def form (i : Nat) (fuel : Nat) : Except Err (After s i Tree) :=
       else if d = 98 ∨ d = 66 then radix 2
       else if d = 58 then
         let ⟨((t, _), j), hj⟩ := token s (i' + 2) (i' + 2) (Nat.le_refl _) #[] false
-        if hs : j ≤ s.size then .ok ⟨(.list [.sym "%uninterned", .sym (toStr t)], j), by simp at hj ⊢; omega⟩ else .error eof
+        if hs : j ≤ s.size then .ok ⟨(.sym (toStr t), j), by simp at hj ⊢; omega⟩ else .error eof
       else if hd : d = 35 ∧ i' + 2 ≤ s.size then .ok ⟨(.sym "", i' + 2), by simp; omega⟩
       else if hd : d = 33 then
         -- A line that starts with `#!` is a comment.
@@ -217,7 +219,7 @@ def form (i : Nat) (fuel : Nat) : Except Err (After s i Tree) :=
         do let ⟨(t, j), hj⟩ ← form k fuel; .ok ⟨(t, j), by simp at hj ⊢; omega⟩
       else if d = 115 ∧ at_ s (i' + 2) = 40 then do
         let ⟨(t, j), hj⟩ ← list (i' + 3) (i' + 3) (Nat.le_refl _) 41 [] fuel
-        .ok ⟨(.cons (.sym "%record") t, j), by simp at hj ⊢; omega⟩
+        .ok ⟨(toRecord t, j), by simp at hj ⊢; omega⟩
       else .error (bad "#")
     else
       let ⟨((t, q), j), hj⟩ := token s i' i' (Nat.le_refl _) #[] false

@@ -274,6 +274,7 @@ def intern (h : Heap) (name : String) : After h :=
 inductive Tree
   | v (v : Val) | int (n : Int) | flo (f : Float) | str (s : String) | chars (s : Array Nat)
   | sym (s : String) | cons (a d : Tree) | list (l : List Tree) | vec (l : List Tree)
+  | record (l : List Tree)
 deriving Inhabited
 
 mutual
@@ -298,6 +299,10 @@ def build (h : Heap) : Tree → After h
   | .vec l =>
     let ⟨h1, a, l1, s1⟩ := h.buildAll l #[] (AllSafe.empty h)
     let r := h1.mk (.vec a) s1 rfl
+    ⟨r.1, l1.trans r.2.1.le, r.2.2.1⟩
+  | .record l =>
+    let ⟨h1, a, l1, s1⟩ := h.buildAll l #[] (AllSafe.empty h)
+    let r := h1.mk (.record a) s1 rfl
     ⟨r.1, l1.trans r.2.1.le, r.2.2.1⟩
 
 def buildAll (h : Heap) : List Tree → (acc : Array Val) → h.AllSafe acc →
@@ -354,6 +359,12 @@ namespace Out
 @[inline] def ofNew {h : Heap} {P} (r : h.New P) : Out h := .ok r.1.1 r.1.2 r.2.1.le r.2.2.1
 @[inline] def bool {h : Heap} (b : Bool) : Out h := .val (.ofBool b) (h.safe_bool b)
 @[inline] def int {h : Heap} (n : Int) : Out h := .val (.ofInt n) (h.safe_ofInt n)
+/-- Change an object, and return a value that was safe before. -/
+@[inline] def wrote {h : Heap} (r : Val) (f : Obj → Obj) (v w : Val) (hf : HD.Changes f v w) (hv : h.Safe v)
+    (hw : h.Safe w) (x : Val) (hx : h.Safe x) : Out h :=
+  .ok (h.write r f v w hf hv hw) x (h.write_le r f v w hf hv hw) (h.write_le r f v w hf hv hw x hx)
+@[inline] def poked {h : Heap} (r : Val) (f : Obj → Obj) (hf : HD.Changes f (.ofNat 0) (.ofNat 0)) (x : Val)
+    (hx : h.Safe x) : Out h := .ok (h.poke r f hf) x (h.poke_le r f hf) (h.poke_le r f hf x hx)
 def after {h h' : Heap} (l : h.Le h') : Out h' → Out h
   | .ok h2 v le s => .ok h2 v (l.trans le) s
   | .err h2 t d le s => .err h2 t d (l.trans le) s
