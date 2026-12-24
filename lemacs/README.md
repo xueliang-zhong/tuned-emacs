@@ -33,7 +33,9 @@ given, and none of them with `-Q`. The terminal configuration of this repository
 its mode line, leader keys with which-key, ivy and swiper. The mouse sets point, drags a region and scrolls
 after `xterm-mouse-mode`.
 
-Not there yet: suspending with `C-z`, menus, and Magit, which needs more of EIEIO. The commands are in
+Magit's status buffer looks as in Emacs; commits have not been tried.
+
+Not there yet: suspending with `C-z`, menus, a server for `emacsclient`. The commands are in
 `lisp/edit.el`, which a program without `-nw` does not index; `Lemacs/Screen.lean` lays out the lines.
 
 ## Definitions borrowed from Emacs

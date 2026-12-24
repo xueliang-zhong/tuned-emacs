@@ -13,3 +13,23 @@
 (progn (setq zc3 'before) (defcustom zc3 'std "D" :type 'symbol) (list zc3 (eval (car (get 'zc3 'standard-value)) t)))
 (progn (defcustom zc4 1 "D" :type 'integer :local t) (with-temp-buffer (setq zc4 2)) zc4)
 (progn (define-minor-mode zmm "D" :lighter " z") (define-minor-mode zgm "D" :global t) (define-globalized-minor-mode zzm zmm zmm-on) (defun zmm-on () (zmm 1)) (with-temp-buffer (zmm 1) (zgm 1) (list zmm (default-value 'zmm) (local-variable-p 'zmm) zgm (with-temp-buffer (list zmm zgm)) (progn (zmm 'toggle) zmm) (progn (zmm -1) zmm))))
+;; Functions that are told of changes
+(with-temp-buffer
+  (let ((log nil))
+    (add-hook 'before-change-functions (lambda (a b) (push (list 'b a b) log)) nil t)
+    (add-hook 'after-change-functions (lambda (a b n) (push (list 'a a b n) log)) nil t)
+    (insert "hello") (goto-char 2) (insert-char ?x 3) (delete-region 1 3) (delete-char 1) (goto-char 1)
+    (re-search-forward "l+") (replace-match "LL!") (upcase-region 1 4) (let ((inhibit-modification-hooks t)) (insert "z")) (erase-buffer)
+    (list (nreverse log) (buffer-string))))
+(with-temp-buffer
+  (insert "abcdef")
+  (let ((log nil) (o (make-overlay 2 5)))
+    (overlay-put o 'modification-hooks (list (lambda (_o after a b &optional n) (push (list 'm after a b n) log))))
+    (overlay-put o 'insert-in-front-hooks (list (lambda (_o after a b &optional n) (push (list 'f after a b n) log))))
+    (overlay-put o 'insert-behind-hooks (list (lambda (_o after a b &optional n) (push (list 'e after a b n) log))))
+    (goto-char 2) (insert "1") (goto-char 4) (insert "2") (goto-char (overlay-end o)) (insert "3") (delete-region 1 3) (goto-char 1) (insert "9")
+    (nreverse log)))
+(with-temp-buffer
+  (insert "x") (add-hook 'after-change-functions (lambda (&rest _) (error "no")) nil t)
+  (list (condition-case e (insert "y") (error e)) (progn (insert "z") (buffer-string))))
+(with-temp-buffer (let ((n 0)) (set-buffer-modified-p nil) (add-hook 'first-change-hook (lambda () (setq n (1+ n))) nil t) (insert "a") (insert "b") (set-buffer-modified-p nil) (delete-char -1) n))

@@ -32,3 +32,6 @@
 (list (cl-destructuring-bind (a b &rest) '(1 2 3 4) (list a b)) (cl-destructuring-bind (a &rest) '(1) a))
 (list (cl-delete nil (list 1 2 3) :if-not #'cl-evenp) (cl-remove nil '(1 2 3) :if #'cl-evenp) (cl-find nil '(1 2 3) :if #'cl-evenp) (cl-position nil '(1 2 3) :if #'cl-evenp) (cl-count nil '(1 2 3) :if-not #'cl-evenp) (cl-substitute 9 nil '(1 2 3) :if #'cl-evenp))
 (list (cl-subst 'x "a" '("a" (b . "a")) :test #'equal) (cl-member 2 '((1) (2)) :key #'car) (time-equal-p nil nil) (time-equal-p nil 5) (time-equal-p 5 '(0 5)))
+;; Taken from Emacs when they are wanted
+(list (cl-mapcon #'copy-sequence (list 1 2 3)) (cl-nsubstitute 9 1 (list 1 2 1)) (cl-assoc-if-not #'cl-evenp '((2 . a) (3 . b))) (cl-rassoc-if #'symbolp '((1 . 2) (3 . b))) (cl-get '(1) 'x 5) (cl-tenth '(1 2 3 4 5 6 7 8 9 10)) (cl-revappend '(1 2) '(3)) (cl-nsublis '((a . 1)) (list 'a (list 'b 'a))) (cl-position-if-not #'cl-evenp '(2 4 5)) (cl-count-if-not #'cl-evenp '(1 2 3)))
+(let ((l (list 1 2 3)) (p (list :a 1 :b 2)) (x 5)) (cl-callf2 cons 0 l) (cl-remf p :a) (cl-psetf (car l) x x (nth 1 l)) (list l p x (cl-multiple-value-list (cl-values 1 2)) (cl-prog ((i 0)) again (setq i (1+ i)) (if (< i 3) (go again)) (cl-return i))))

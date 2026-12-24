@@ -21,11 +21,28 @@
           (push f preloaded--seen)
           (let ((cs (seq-filter (lambda (s) (and (commandp s) (not (string-match-p "[ ]\\|--" (symbol-name s))))) fs))) (if cs (push (cons f (reverse cs)) preloaded--commands)))
           (princ (format "%s\nF%s\nM%s\nV%s\n" f (names fs) (names ms) (names vs))))))))
+;; Libraries that lemacs has in its own way, marked by +: a public name that it lacks is taken from Emacs.
+(let ((bare (make-hash-table)))
+  (mapatoms (lambda (s) (if (and (fboundp s) (not (autoloadp (symbol-function s)))) (puthash s t bare))))
+  (dolist (lib '((cl-lib "emacs-lisp/cl-lib") (cl-seq "emacs-lisp/cl-seq") (cl-extra "emacs-lisp/cl-extra") (cl-macs "emacs-lisp/cl-macs") (subr-x "emacs-lisp/subr-x") (gv "emacs-lisp/gv") (easy-mmode "emacs-lisp/easy-mmode") (eieio "emacs-lisp/eieio")))
+    (require (car lib) nil t) (push (nth 1 lib) preloaded--seen)
+    (let ((fs nil) (ms nil) (vs nil))
+      (dolist (e load-history)
+        (when (and (stringp (car e)) (string-match-p (concat "/lisp/" (nth 1 lib) "\\.el") (car e)))
+          (dolist (x (cdr e))
+            (let ((s (if (consp x) (cdr x) x)))
+              (cond ((or (not (symbolp s)) (gethash s bare) (string-match-p "--anon\\|--cmacro\\|--inliner\\|\\`class-parent\\'" (symbol-name s))))
+                    ((and (eq (car-safe x) 'defun) (fboundp s)) (if (macrop s) (push s ms) (push s fs)))
+                    ((and (symbolp x) x (boundp x)) (push x vs)))))))
+      (when (or fs ms vs) (princ (format "+%s\nF%s\nM%s\nV%s\n" (nth 1 lib) (names fs) (names ms) (names vs)))))))
 ;; What Emacs loads when it is called.  Only macros have to be known before, in a file called loaddefs;
 ;; at the end of the table all have a line `:NAME (FILE INTERACTIVE TYPE)\='.
 (defvar preloaded--autoloads nil)
 (let ((ms nil))
   (mapatoms (lambda (s) (let ((d (symbol-function s)))
+                          ;; The files of autoloads also give functions other names.
+                          (when (and d (symbolp d) (not (string-match-p "--\\| \\|\\`\\(?:ns-\\|x-\\|w32\\)" (symbol-name s))) (let ((f (symbol-file s 'defun))) (or (null f) (string-search "loaddefs" f))))
+                            (push (list s 'alias d (and (commandp s) t)) preloaded--autoloads))
                           (when (and (autoloadp d) (not (string-match-p "\\`\\(?:ns-\\|x-\\|w32\\)" (symbol-name s))))
                             (push (list s (nth 1 d) (and (nth 3 d) t) (nth 4 d)) preloaded--autoloads)
                             (if (memq (nth 4 d) '(t macro)) (push s ms))))))
@@ -39,7 +56,7 @@
   (mapatoms
    (lambda (s)
      (when (and (boundp s) (special-variable-p s) (not (keywordp s)) (not (gethash s lisp))
-                (not (string-match-p "\\`\\(?:ns-\\|x-\\|w32\\|mac-\\|font\\|image\\|scroll-bar\\|tool-bar\\|treesit\\|xwidget\\|sqlite\\|cairo\\|profiler\\|dbus\\|haiku\\|comp-\\|native-comp\\|face-font\\|gc-\\|internal-\\|num\\|system-\\|user-\\|emacs-\\|load-\\|current-\\|build\\|print-\\|composition\\|charset\\)\\|--\\|-directory\\|-path\\|consed\\|copyright\\|suffixes\\|program-name\\|values\\'\\|this-\\|last-\\|real-" (symbol-name s))))
+                (not (string-match-p "\\`\\(?:ns-\\|x-\\|w32\\|mac-\\|font\\|image\\|scroll-bar\\|tool-bar\\|treesit\\|xwidget\\|sqlite\\|cairo\\|profiler\\|dbus\\|haiku\\|comp-\\|native-comp\\|face-font\\|gc-\\|internal-\\|num\\|system-\\|user-\\|emacs-\\|load-\\|current-\\|build\\|print-\\|composition\\|charset\\)\\|--\\|-directory\\|-path\\|consed\\|copyright\\|suffixes\\|program-name\\|values\\'\\|help-\\(?:xref\\|back\\|clean\\|mode\\|forward\\)\\|eieio-\\|this-\\|last-\\|\\(?:after\\|before\\)-init-time\\|real-" (symbol-name s))))
        (let* ((v (default-value s)) (text (prin1-to-string v)))
          (if (and (or (atom v) (listp v)) (not (vectorp v)) (< (length text) 2000) (not (string-match-p "[#\n[:nonascii:]]\\|\"[~/][A-Za-z]" text))) (push (cons s text) all))))))
   (setq all (sort all (lambda (a b) (string< (car a) (car b)))))

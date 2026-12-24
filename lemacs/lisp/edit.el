@@ -102,7 +102,7 @@
   "The string that the property D shows at column COL, or nil when the text stays."
   (cond ((stringp d) d)
         ((eq (car-safe d) 'space)
-         (let ((to (plist-get (cdr d) :align-to)) (w (plist-get (cdr d) :width)))
+         (let ((to (%plist-get (cdr d) :align-to)) (w (%plist-get (cdr d) :width)))
            (make-string (max 0 (min 1000 (round (cond (to (- (%columns to width) col)) (w (%columns w width)) (t 1))))) ?\s)))
         ((memq (car-safe d) '(left-fringe right-fringe)) "") ((eq (car-safe (car-safe d)) 'margin) "")
         ((or (consp (car-safe d)) (vectorp d)) (let ((r nil)) (mapc (lambda (e) (or r (setq r (%shown-as e col width)))) d) r))))
@@ -477,10 +477,12 @@
   (unless %library-forms
     (setq %library-forms (make-hash-table :test 'eq))
     (dolist (d (%definitions %lib 0 (length %lib))) (if (car d) (puthash (car d) (nth 2 d) %library-forms))))
-  (let ((start (gethash f %library-forms)))
-    (if start
-        (let* ((case-fold-search nil) (end (or (string-search "\n(" %lib start) (length %lib))) (at (string-search "(interactive" %lib start)))
-          (if (and at (< at end)) (let ((form (car (%read %lib start)))) (let ((b (nthcdr 3 form))) (while (and b (not (eq (car-safe (car b)) 'interactive))) (setq b (cdr b))) (car b))))))))
+  (let ((e (gethash f %library-forms)))
+    ;; Where the definition begins, and after the first time (FORM).
+    (if (not (integerp e)) (car e)
+      (let* ((case-fold-search nil) (text (substring %lib e (or (string-search "\n(" %lib e) (length %lib))))
+             (r (if (string-search "(interactive" text) (let ((b (nthcdr 3 (car (%read text 0))))) (while (and b (not (eq (car-safe (car b)) 'interactive))) (setq b (cdr b))) (car b)))))
+        (puthash f (list r) %library-forms) r))))
 (defvar %specs
   '((forward-char . "^p") (backward-char . "^p") (delete-char . "p\nP") (beginning-of-line . "^p") (end-of-line . "^p") (forward-word . "^p") (backward-word . "^p") (goto-char . "nGoto char: ") (forward-line . "p") (insert-char . "cInsert: \np")
     (ignore . nil) (undo-boundary . nil) (narrow-to-region . "r") (widen . nil) (upcase-region . "r") (downcase-region . "r") (capitalize-region . "r") (back-to-indentation . nil) (delete-window . nil) (delete-other-windows . nil) (balance-windows . nil) (other-window . "p") (enlarge-window . "p") (shrink-window . "p")
@@ -492,8 +494,8 @@
           ((and (symbolp f) (null p) (assq f %specs)) (let ((s (cdr (assq f %specs)))) (if s (list 'interactive s) '(interactive))))
           ((and (symbolp f) (null p) (not (memq (car-safe (symbol-function f)) '(autoload)))) (let ((d (symbol-function f))) (if (and (symbolp d) d) (interactive-form d) (%library-interactive f)))))))
 (defun commandp (f &optional _strict)
-  (let ((d (indirect-function f)))
-    (cond ((stringp f) t) ((vectorp f) t) ((eq (car-safe d) 'autoload) (and (nth 3 d) t)) ((and (eq (car-safe d) '%lazy) (consp (nth 1 d))) (%lazy-command-p d)) ((and %commands-known (eq (car-safe d) '%lazy) (stringp (nth 1 d))) t) ((and (symbolp f) (get f 'interactive-form)) t) ((not (functionp f)) nil) (t (and (interactive-form f) t)))))
+  (let ((d (if (symbolp f) (if (symbol-function f) (indirect-function f)) f)))
+    (cond ((null d) nil) ((stringp f) t) ((vectorp f) t) ((eq (car-safe d) 'autoload) (and (nth 3 d) t)) ((and (eq (car-safe d) '%lazy) (consp (nth 1 d))) (%lazy-command-p d)) ((and %commands-known (eq (car-safe d) '%lazy) (stringp (nth 1 d))) t) ((and (symbolp f) (get f 'interactive-form)) t) ((not (functionp f)) nil) (t (and (interactive-form f) t)))))
 (defun command-modes (_) nil)
 ;; A function was called interactively when it is the command itself, or one of its pieces of advice.
 (defun funcall-interactively (f &rest args) (let ((%interactive (%command-parts f))) (apply f args)))
@@ -738,7 +740,7 @@
 (defun indent-relative (&rest _) (let ((n (save-excursion (beginning-of-line) (if (re-search-backward "^[^\n]" nil t) (current-indentation) 0)))) (if (< (current-column) n) (indent-to n) (insert-tab))))
 (defun beginning-of-line (&optional n) (interactive "^p") (if (and n (/= n 1)) (forward-line (1- n))) (goto-char (line-beginning-position)) nil)
 (defun recenter-top-bottom (&optional _) (interactive "P") (setq %all-again t) (recenter))
-(defun goto-line (n &optional _b _r) (interactive (list (read-number "Goto line: "))) (push-mark nil t) (goto-char (point-min)) (forward-line (1- n)))
+(defun goto-line (n &optional _b _r _i) (interactive (list (read-number "Goto line: "))) (push-mark nil t) (goto-char (point-min)) (forward-line (1- n)))
 (defun what-line () (interactive) (message "Line %d" (line-number-at-pos)))
 (defun what-cursor-position (&optional _) (interactive) (message "Char: %s point=%d of %d column=%d" (if (eobp) "EOB" (string (char-after))) (point) (buffer-size) (current-column)))
 
@@ -854,7 +856,7 @@
 (define-key minibuffer-local-must-match-map "\C-j" 'minibuffer-complete-and-exit)
 (defun read-string (prompt &optional initial hist default _inherit) (let ((s (read-from-minibuffer prompt initial nil nil hist default))) (if (and default (equal s "")) (if (consp default) (car default) default) s)))
 (defun read-no-blanks-input (prompt &optional initial _) (read-from-minibuffer prompt initial))
-(defun read-number (prompt &optional default _) (let ((n nil)) (while (null n) (let ((s (read-string (if default (format "%s (default %s): " (string-remove-suffix ": " prompt) default) prompt)))) (setq n (if (equal s "") default (if (string-match-p "\\`[ \t]*[-+]?[0-9.]+\\(e[0-9]+\\)?[ \t]*\\'" s) (string-to-number s)))))) n))
+(defun read-number (prompt &optional default _hist) (let ((n nil)) (while (null n) (let ((s (read-string (if default (format "%s (default %s): " (string-remove-suffix ": " prompt) default) prompt)))) (setq n (if (equal s "") default (if (string-match-p "\\`[ \t]*[-+]?[0-9.]+\\(e[0-9]+\\)?[ \t]*\\'" s) (string-to-number s)))))) n))
 (defun y-or-n-p (prompt)
   (let ((r nil) (prompt (concat (string-trim-right prompt) (if (string-match-p "y or n" prompt) " " " (y or n) "))))
     (while (null r) (let ((c (read-char-exclusive prompt))) (cond ((memq c '(?y ?Y ?\s)) (setq r 'y)) ((memq c '(?n ?N 127)) (setq r 'n)) ((memq c '(7 27)) (message nil) (signal 'quit nil)))))
@@ -923,6 +925,10 @@
 (defun terminal-live-p (_) t)
 (defun frame-terminal (&rest _) 'terminal)
 (defun tty-type (&rest _) (getenv "TERM"))
+;; The first warning loads what Emacs shows warnings with.
+(defun display-warning (type message &rest more)
+  (if (and %emacs-lisp (load "emacs-lisp/warnings" t t)) (apply #'display-warning type message more) (message "Warning (%s): %s" type message)))
+;; There is no server for an emacsclient; with-editor has another way and need not say so.
 (defun terminal-name (&optional _) "/dev/tty")
 (defun %messages ()
   (or (get-buffer "*Messages*") (let ((b (get-buffer-create "*Messages*"))) (with-current-buffer b (buffer-disable-undo)) b)))
@@ -936,6 +942,7 @@
   ;; These have other values, or none, in a program.
   (setq-default mode-line-modes '("(" mode-name minor-mode-alist "%n" ")")
                 mode-line-misc-info '(global-mode-string ("" global-mode-string))
+                warning-suppress-types '((with-editor))
                 transient-mark-mode t)
   (setq-default cursor-type 'box)
   (setq-default mode-line-format '("%e" " " mode-line-mule-info mode-line-modified "  " mode-line-buffer-identification "   " mode-line-position (vc-mode vc-mode) "  " mode-line-modes mode-line-misc-info))

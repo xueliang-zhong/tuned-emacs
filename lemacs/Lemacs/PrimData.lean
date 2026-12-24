@@ -593,8 +593,8 @@ def prims : Array Prim := #[
   p "length" 1 (some 1) fun h as => do return .int (← length h (a as 0)),
   p "safe-length" 1 (some 1) fun h as => .ok (.int (h.walk (a as 0)).elems.size),
   p "proper-list-p" 1 (some 1) fun h as => let w := h.walk (a as 0); .ok (if w.tail.isNil then .int w.elems.size else nil),
-  ⟨"plist-get", 2, some 2, pure_ plistGet, false⟩,
-  ⟨"plist-put", 3, some 3, .f3 fun h p k v sp sk sv => plistPut h p k v sp sk sv, false⟩,
+  ⟨"%plist-get", 2, some 2, pure_ plistGet, false⟩,
+  ⟨"%plist-put", 3, some 3, .f3 fun h p k v sp sk sv => plistPut h p k v sp sk sv, false⟩,
   p "number-sequence" 1 (some 3) fun h as => do
     let i ← int h (a as 0)
     if (a as 1).isNil then return .list [.int i]

@@ -182,7 +182,7 @@
       (if (consp form)
           (let ((h (car form)))
             (if (symbolp h)
-                (let ((s (plist-get %cm-table h)))
+                (let ((s (%plist-get %cm-table h)))
                   (if s (funcall s form)
                     (let ((m (%macro h)))
                       (if m
@@ -322,13 +322,14 @@
 (defalias '%late-value
   #'(lambda (s)
       (let ((place (or (get s '%place) (if %emacs-lisp (%preloaded-file s t)))))
+        (if (if place nil (%struct-tags s)) (symbol-value s)
         (if place nil (signal 'void-variable (list s)))
         (if (stringp place) (%borrow s place t)
         (let ((form (car (%read %lib place))) (data (match-data)) (%source nil) (case-fold-search t))
           (put s '%place nil)
           (let ((v (funcall (%compile (%mx (car (cdr (cdr form)))) t))))
             (set-match-data data)
-            (set s v)))))))
+            (set s v))))))))
 
 ;; Note where each definition of LIB is.  A definition starts in the first column.
 (defalias '%index

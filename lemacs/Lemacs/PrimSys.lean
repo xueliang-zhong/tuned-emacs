@@ -98,7 +98,7 @@ def hasWord (b w : ByteArray) (stop : Nat) : (fuel i : Nat) → Bool
   | 0, _ => false
   | f + 1, i =>
     if i + w.size > stop then false else
-    if b.get! (i - 1) = 32 ∧ (i + w.size = stop ∨ b.get! (i + w.size) = 32) ∧ same i w.size then true
+    if b.get! (i - 1) = 32 ∧ (i + w.size = stop ∨ b.get! (i + w.size) = 32 ∨ b.get! (i + w.size) = 10) ∧ same i w.size then true
     else hasWord b w stop f (i + 1)
 where
   same (i : Nat) : Nat → Bool
@@ -111,7 +111,7 @@ def fileOf (b w : ByteArray) (variable_ : Bool) : (fuel i : Nat) → Option Stri
     if i ≥ b.size ∨ b.get! i = 61 then none else
     let line (i : Nat) := endOf b 10 b.size i
     let e0 := line i; let e1 := line (e0 + 1); let e2 := line (e1 + 1); let e3 := line (e2 + 1)
-    if (if variable_ then hasWord b w e3 (e3 - e2) (e2 + 3) else hasWord b w e2 (e2 - e0) (e0 + 3)) then some (piece b i e0)
+    if (if variable_ then hasWord b w e3 (e3 - e2) (e2 + 3) else hasWord b w e2 (e2 - e0) (e0 + 3)) then some (piece b (if b.get! i = 43 then i + 1 else i) e0)
     else fileOf b w variable_ f (e3 + 1)
 
 /-- Four lines for each file: its name, functions, macros and variables; values follow after `=`. -/
@@ -121,12 +121,15 @@ def markAll (b : ByteArray) : (fuel i : Nat) → (h : Heap) → Later h
     if i ≥ b.size ∨ b.get! i = 61 then ⟨h, fun _ s => s⟩ else
     let line (i : Nat) := endOf b 10 b.size i
     let e0 := line i; let e1 := line (e0 + 1); let e2 := line (e1 + 1); let e3 := line (e2 + 1)
-    let names (e e' : Nat) := words b e' (e' - e) (e + 2) []
+    -- After a + only the macros count now: a function that a bare Emacs lacks is not there until it is called.
+    let more := b.get! i = 43
+    let i := if more then i + 1 else i
+    let names (e e' : Nat) (all : Bool := false) := if more && !all then [] else words b e' (e' - e) (e + 2) []
     let lazy (m : Bool) : Tree := .list [.sym "%lazy", .str (piece b i e0), if m then .v .t else .v .nil]
     let ⟨(h1, d), l1, s1⟩ := h.build (lazy false)
     let ⟨h2, l2⟩ := markFuncs d (names e0 e1) h1 s1
     let ⟨(h3, d), l3, s3⟩ := h2.build (lazy true)
-    let ⟨h4, l4⟩ := markFuncs d (names e1 e2) h3 s3
+    let ⟨h4, l4⟩ := markFuncs d (names e1 e2 true) h3 s3
     let ⟨h5, l5⟩ := (names e2 e3).foldl (init := (⟨h4, fun _ s => s⟩ : Later h4)) fun ⟨h, l⟩ n =>
       let ⟨h', l'⟩ := markVar h n; ⟨h', l.trans l'⟩
     let ⟨h6, l6⟩ := markAll b fuel (e3 + 1) h5

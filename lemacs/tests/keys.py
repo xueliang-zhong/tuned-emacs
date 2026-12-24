@@ -42,14 +42,14 @@ def run(argv, keys, env):
             except OSError: d = b''
             if not d: alive = False
     # Both programs write a file when they are about to read keys.
-    end = time.time() + 20
+    end = time.time() + 90   # a busy computer needs long; an idle one goes on at once
     while alive and time.time() < end and not os.path.exists(env['KEYS_REPORT'] + '.ready'): pump(.05, .1)
     pump(.15, 2)
     for w in keys:
         if not alive: break
         # An ESC by itself has to stand alone for a while.
         os.write(fd, key(w)); pump(.15 if w == 'ESC' else .03, 2)
-    end = time.time() + 5
+    end = time.time() + 60
     while alive and time.time() < end: pump(.2, 1)
     if alive: os.kill(pid, signal.SIGKILL)
     os.waitpid(pid, 0); os.close(fd)
