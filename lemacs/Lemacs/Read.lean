@@ -168,7 +168,14 @@ def dotted (acc : List Tree) (t : Tree) : Tree := acc.foldl (fun d a => .cons a 
 def boolVec (n : Nat) (t : Text) : Tree :=
   .vec ((List.range n).map fun i => .sym (if (at_ t (i / 8)).testBit (i % 8) then "t" else "nil"))
 
-def match_ : Tree → Tree | .list (t :: _) => t | t => t
+/-- `("text" START END PLIST ...)` as a string with properties. -/
+def match_ : Tree → Tree
+  | .list (.chars s :: r) => .pstr s (.list (go r))
+  | t => t
+where
+  go : List Tree → List Tree
+    | a :: b :: pl :: r => .cons a (.cons b pl) :: go r
+    | _ => []
 
 def toRecord : Tree → Tree | .list l => .record l | t => t
 
@@ -233,7 +240,7 @@ def form (i : Nat) (fuel : Nat) : Except Err (After s i Tree) :=
           .ok ⟨(boolVec n t, k), by simp at hk ⊢; omega⟩
         else .error (bad "#&...")
       else if d = 40 then do
-        -- A string with text properties, which are not kept.
+        -- A string with text properties.
         let ⟨(t, j), hj⟩ ← list (i' + 2) (i' + 2) (Nat.le_refl _) 41 [] fuel
         .ok ⟨(match_ t, j), by simp at hj ⊢; omega⟩
       else if d = 115 ∧ at_ s (i' + 2) = 40 then do

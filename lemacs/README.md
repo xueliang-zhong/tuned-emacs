@@ -111,7 +111,7 @@ change. Without a trace nothing is recorded.
 
 ## Differences from Emacs
 
-* No windows, frames, faces, text properties, timers, threads or asynchronous processes. Functions
+* No windows, frames, faces, timers, threads or asynchronous processes. Functions
   for some of them exist and do nothing, so that libraries load.
 * `set` does not make a variable local by itself, as `setq` does after `defvar-local`.
 * Bignums with the same value are `eq`. Functions print as `#<function ...>`.
@@ -123,15 +123,15 @@ change. Without a trace nothing is recorded.
 
 | | Compares with Emacs |
 |---|---|
-| `tests/diff.sh` | values of forms: data, `cl-lib`, buffers, recursion, keys |
+| `tests/diff.sh` | values of forms: data, `cl-lib`, buffers, local variables, text properties, recursion, keys |
 | `tests/corpus.sh` | reading and printing every form of this repository |
 | `tests/cli.sh` | output and exit status of command lines |
 | `tests/ert.sh` | the ERT tests of this repository, one by one |
-| `lemacs tests/stress.el` | the collector during mutation, with tiny slices |
+| `lemacs tests/stress.el`, `stress-props.el` | the collector during mutation, with tiny slices |
 
 Of the 755 ERT tests that were compared and pass in Emacs, 165 pass here. 355 are in files that do
-not load without packages such as `evil`, `ivy` and `org`; most of the others need windows, timers,
-processes or text properties. `tuned-pure-model-tests.el` and two more files were left out.
+not load without packages such as `evil`, `ivy` and `org`; most of the others need windows, timers or
+processes. `tuned-pure-model-tests.el` and two more files were left out.
 
 ## Working on the Lean code
 

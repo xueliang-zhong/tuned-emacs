@@ -39,6 +39,9 @@ def radix (b : Nat) (n : Nat) (upper : Bool) : String :=
   let s := String.ofList (Nat.toDigits b n)
   if upper then s.map Char.toUpper else s
 
+/-- Where a padded text starts. -/
+def padAt (sp : Spec) (s : Array Nat) : Nat := if sp.minus then 0 else sp.width - textWidth s
+
 def directive (sp : Spec) (c : Nat) (v : Val) : Except Err (Array Nat) := do
   let number : Except Err Num := match h.num v with
     | .ok n => .ok n | .error _ => .error (.msg "Format specifier doesn’t match argument type")
@@ -64,7 +67,19 @@ def directive (sp : Spec) (c : Nat) (v : Val) : Except Err (Array Nat) := do
     return pad { sp with zero := sp.zero && !x.isNaN && !x.isInf } (signed sp (x.toBits >>> 63 == 1) body) true
   | _ => throw (.msg "Invalid format operation %" )
 
-def format (f : Array Nat) (args : Array Val) : Except Err (Array Nat) := go (f.size + 1) 0 0 #[]
+/-- The text, the place in it of every character of the format, and the properties of arguments. -/
+structure Fmt where
+  o : Array Nat := #[]
+  places : Array Nat := #[]
+  ps : Props.Ivs := #[]
+
+def Fmt.add (o : Fmt) (track : Bool) (n : Nat) (s : Array Nat) : Fmt :=
+  match o with
+  | ⟨o, places, ps⟩ =>
+    let places := if track then places ++ Array.replicate n o.size else places
+    ⟨o ++ s, places, ps⟩
+
+def format (f : Array Nat) (args : Array Val) (track : Bool := false) : Except Err Fmt := go (f.size + 1) 0 0 {}
 where
   spec : Nat → Nat → Spec → Spec × Nat
     | 0, i, sp => (sp, i)
@@ -75,13 +90,13 @@ where
       | '0' => spec n (i + 1) { sp with zero := true }
       | '#' => spec n (i + 1) { sp with sharp := true }
       | _ => (sp, i)
-  go : Nat → (i k : Nat) → Array Nat → Except Err (Array Nat)
+  go : Nat → (i k : Nat) → Fmt → Except Err Fmt
     | 0, _, _, o => .ok o
     | n + 1, i, k, o =>
       if i ≥ f.size then .ok o else
       let c := f.getD i 0
-      if c ≠ 37 then go n (i + 1) k (o.push c) else
-      if f.getD (i + 1) 0 = 37 then go n (i + 2) k (o.push 37) else do
+      if c ≠ 37 then go n (i + 1) k (o.add track 1 #[c]) else
+      if f.getD (i + 1) 0 = 37 then go n (i + 2) k (o.add track 2 #[37]) else do
       -- `%3$s` picks an argument.
       let (num, j) := Regex.nat f (i + 1) 9 0
       let (k, i0) := if f.getD j 0 = 36 ∧ num > 0 then (num - 1, j + 1) else (k, i + 1)
@@ -94,7 +109,16 @@ where
       if !(c = 115 ∨ c = 83 ∨ c = 99 ∨ c = 100 ∨ c = 111 ∨ c = 120 ∨ c = 88 ∨ c = 102 ∨ c = 101 ∨ c = 103) then
         throw (.msg s!"Invalid format operation %{Char.ofNat c}")
       let s ← directive h { sp with width := w, prec } c (args.getD k .nil)
-      go n (i3 + 1) (k + 1) (o ++ s)
+      let o := if track && c = 115 then
+          let v := args.getD k .nil
+          let l := Props.of h v
+          if l.isEmpty then o else
+          let t := (Print.princ h v).extract 0 (prec.getD (2 ^ 60))
+          -- Blanks added on the right continue the last interval.
+          let l := if sp.minus then l.map fun x => if x.e ≥ t.size then { x with e := s.size } else x else l
+          { o with ps := o.ps ++ Props.slice l 0 (if sp.minus then s.size else t.size) (o.o.size + padAt { sp with width := w } t) }
+        else o
+      go n (i3 + 1) (k + 1) (o.add track (i3 + 1 - i) s)
 
 /-! ## The current buffer -/
 
@@ -109,9 +133,9 @@ def cur : Val := orNil h (match h.get S.currentBuffer with | .sym _ v .. => v | 
 theorem cur_safe : h.Safe (cur h) := orNil_safe h _
 def fold : Bool := match h.get S.caseFold with | .sym _ v .. => !v.isNil | _ => true
 
-def buf : Except Err Buf := match h.get (cur h) with | .buf b => .ok b | _ => .error (.msg "No current buffer")
+def buf : Except Err Buf := match h.get (cur h) with | .buf b _ => .ok b | _ => .error (.msg "No current buffer")
 
-@[inline] def bufF (f : Buf → Buf) : Obj → Obj | .buf b => .buf (f b) | o => o
+@[inline] def bufF (f : Buf → Buf) : Obj → Obj | .buf b p => .buf (f b) p | o => o
 theorem bufF_ok (f) : HD.Changes (bufF f) (.ofNat 0) (.ofNat 0) :=
   ⟨fun o => by cases o <;> rfl, fun o c => by cases o <;> simp only [bufF, Obj.child] <;> exact .inl⟩
 
@@ -130,8 +154,20 @@ def posOr (b : Buf) (v : Val) (d : Nat) : Except Err Nat := if v.isNil then .ok 
 def insert (as : Array Val) : Out h :=
   let text : Except Err (Array Nat) := as.foldlM (init := #[]) fun r v =>
     if v.isInt then .ok (r.push v.toNat) else match h.get v with
-    | .str s => .ok (if r.isEmpty then s else r ++ s) | _ => .error (.wrongType "char-or-string-p" v)
-  with_ text fun s => edit fun b => (b.insert s).1
+    | .str s _ => .ok (if r.isEmpty then s else r ++ s) | _ => .error (.wrongType "char-or-string-p" v)
+  with_ text fun s =>
+    let has := as.any fun v => match h.get v with | .str _ p => !p.isNil | _ => false
+    if !has then edit fun b => (b.insert s).1 else
+    -- Bring the properties of the buffer up to date, and add those of the new text.
+    let p := match buf h with | .ok b => b.pt | _ => 0
+    let new := (as.foldl (init := ((#[] : Props.Ivs), p)) fun (l, q) v => match h.get v with
+      | .str t pr => (l ++ Props.slice (Props.read h pr) 0 t.size q, q + t.size)
+      | _ => (l, q + 1)).1
+    let old := Props.inserted (Props.of h (cur h)) p s.size
+    let all := Props.norm (old.filter (·.e ≤ p) ++ new ++ old.filter (·.s ≥ p + s.size))
+    match (edit fun b => (b.insert s).1 : Out h) with
+    | .ok h1 _ l _ => (Props.store (h := h1) (cur h) all .nil h1.safe_nil).after l
+    | e => e
 
 def region (f : Buf → Nat → Nat → Except Err Tree) : Impl := pure_ fun h as => do
   let b ← buf h
@@ -291,7 +327,12 @@ def replaceMatch : Impl := .fn fun h as _ =>
     let new ← if (a as 2).isNil then expand new grp else pure new
     let new := if (a as 1).isNil && fold h then adaptCase (get (i - base) (j - base)) new else new
     return (new, i - base, j - base, onStr, get)) fun (new, i, j, onStr, part) =>
-    if onStr then Res.out (.ok (.chars (part 0 i ++ new ++ part j (2 ^ 60))))
+    if onStr then
+      let l := Props.of h (a as 3)
+      let k := i + new.size
+      Res.out (.ok (Props.text (part 0 i ++ new ++ part j (2 ^ 60))
+        (Props.slice l 0 i ++ (if new.size = (match str h (a as 0) with | .ok t => t.size | _ => 0) then
+          Props.slice (Props.of h (a as 0)) 0 new.size i else #[]) ++ Props.slice l j (2 ^ 60) k)))
     else
       -- Later searches count from the new end.
       let h1 := h.setMatch (md.map fun x => if x ≥ j + 2 then x - (j - i) + new.size else x)
@@ -324,13 +365,13 @@ def column (b : Buf) (i : Nat) : Nat :=
 
 def replaceMarks (f : Array Nat → Array Nat) (b : Buf) : Buf :=
   match b with
-  | { name, pre, post, begv, hid, marks, modified, file, live } =>
-    { name, pre, post, begv, hid, marks := f marks, modified, file, live }
+  | { name, pre, post, begv, hid, marks, modified, file, live, track, log } =>
+    { name, pre, post, begv, hid, marks := f marks, modified, file, live, track, log }
 
 /-- A marker needs a slot in its buffer's table; positions are kept there and move with the text. -/
 def newMarker (h : Heap) (bv : Val) (sb : h.Safe bv) (at_ : Nat) : Out h :=
   match h.get bv with
-  | .buf b =>
+  | .buf b _ =>
     let slot := b.marks.size
     let h1 := h.poke bv (bufF (replaceMarks (·.push at_))) (bufF_ok _)
     have l : Le h h1 := poke_le h bv _ (bufF_ok _)
@@ -342,14 +383,14 @@ def readFrom (_ : Heap) (t : Array Nat) (i : Nat) : Except Err (Tree × Nat) := 
   let ⟨r, _⟩ ← Read.form t i 1500; return r
 
 def bufName (v : Val) : Except Err String := match h.get v with
-  | .buf b => .ok b.name | .str s => .ok (Read.toStr s) | _ => .error (.wrongType "stringp" v)
+  | .buf b _ => .ok b.name | .str s _ => .ok (Read.toStr s) | _ => .error (.wrongType "stringp" v)
 
 def flagsF (f : Buf → Buf) (v : Val) (h : Heap) : Out h := .poked v (bufF f) (bufF_ok f) .nil h.safe_nil
 
 def setMarker (h : Heap) (m at_ bv : Val) (sm : h.Safe m) : Out h :=
   -- Only within the marker's own buffer; `set-marker` of Lisp makes a new one otherwise.
   with_ (do
-    let b ← if bv.isNil then buf h else (match h.get bv with | .buf b => .ok b | _ => .error (.wrongType "bufferp" bv))
+    let b ← if bv.isNil then buf h else (match h.get bv with | .buf b _ => .ok b | _ => .error (.wrongType "bufferp" bv))
     let n ← int h at_; return (max 0 (min (n - 1) b.size)).toNat) fun k =>
     match h.get m with
     | .marker b s => .poked b (bufF (replaceMarks (·.setIfInBounds s k))) (bufF_ok _) m sm
@@ -360,7 +401,15 @@ def caseRegion (f : Array Nat → Array Nat) : Impl := .f2 fun h x y _ _ =>
     edit fun b => let new := f (b.slice i j); (((b.delete i j).insert new).1.moveTo q).1
 
 def prims : Array Prim := #[
-  p "format" 1 none fun h as => do return .chars (← format h (← str h (a as 0)) (as.extract 1 as.size)),
+  p "format" 1 none fun h as => do
+    let f ← str h (a as 0)
+    let track := as.any fun v => match h.get v with | .str _ p => !p.isNil | _ => false
+    let r ← format h f (as.extract 1 as.size) track
+    if !track then return .chars r.o
+    -- Properties of the format cover what became of it; those of arguments come on top.
+    let to (i : Nat) := r.places.getD i r.o.size
+    let base := Props.norm ((Props.of h (a as 0)).map fun x => { x with s := to x.s, e := to x.e })
+    return Props.text r.o (r.ps.foldl (fun l x => Props.change l x.s x.e (Props.putAll x.pl.reverse)) base),
   p "prin1-to-string" 1 (some 3) fun h as => .ok (.chars (if (a as 1).isNil then Print.prin1 h (a as 0) else Print.princ h (a as 0))),
   p "%princ-to-string" 1 (some 1) fun h as => .ok (.chars (Print.princ h (a as 0))),
   p "%read" 2 (some 2) fun h as => do
@@ -384,24 +433,24 @@ def prims : Array Prim := #[
   -- Buffers
   ⟨"current-buffer", 0, some 0, .f0 fun h => .val (cur h) (cur_safe h), false⟩,
   ⟨"%set-buffer", 1, some 1, .f1 fun h v s => PD.setSym h setValue setValue_ok S.currentBuffer v s, false⟩,
-  p "%buffer-live-p" 1 (some 1) fun h as => match h.get (a as 0) with | .buf b => .ok (bool b.live) | _ => .ok nil,
+  p "%buffer-live-p" 1 (some 1) fun h as => match h.get (a as 0) with | .buf b _ => .ok (bool b.live) | _ => .ok nil,
   ⟨"%make-buffer", 1, some 1, .f1 fun h n _ => with_ (str h n) fun s =>
-    .ofNew (h.mk (.buf { name := Read.toStr s }) (fun _ => False.elim) rfl), false⟩,
+    .ofNew (h.mk (.buf { name := Read.toStr s } .nil) (fun _ e => e ▸ h.safe_nil) rfl), false⟩,
   ⟨"%kill-buffer", 1, some 1, .f1 fun h v _ => flagsF (fun b => { name := b.name, live := false }) v h, false⟩,
   p "%buffer-name" 1 (some 1) fun h as => do return .str (← bufName h (a as 0)),
   ⟨"%rename-buffer", 1, some 1, .f1 fun h n _ => with_ (str h n) fun s => edit fun b => { b with name := Read.toStr s }, false⟩,
   p "buffer-file-name" 0 (some 1) fun h as => match h.get (if (a as 0).isNil then cur h else a as 0) with
-    | .buf b => .ok (match b.file with | some f => .str f | none => nil) | _ => .ok nil,
+    | .buf b _ => .ok (match b.file with | some f => .str f | none => nil) | _ => .ok nil,
   ⟨"%set-file-name", 1, some 1, .f1 fun h n _ => with_ (str h n) fun s => edit fun b => { b with file := some (Read.toStr s) }, false⟩,
   p "buffer-modified-p" 0 (some 1) fun h as => match h.get (if (a as 0).isNil then cur h else a as 0) with
-    | .buf b => .ok (bool b.modified) | _ => .ok nil,
+    | .buf b _ => .ok (bool b.modified) | _ => .ok nil,
   ⟨"set-buffer-modified-p", 1, some 1, .f1 fun h v _ => edit fun b => { b with modified := !v.isNil }, false⟩,
   ⟨"insert", 0, none, .fn fun h as _ => insert h as, true⟩,
   ⟨"point", 0, some 0, pure_ fun h _ => do return .int ((← buf h).pt + 1 : Nat), false⟩,
   p "point-min" 0 (some 0) fun h _ => do return .int ((← buf h).begv + 1 : Nat),
   p "point-max" 0 (some 0) fun h _ => do return .int ((← buf h).zv + 1 : Nat),
   p "buffer-size" 0 (some 1) fun h as => match h.get (if (a as 0).isNil then cur h else a as 0) with
-    | .buf b => .ok (.int b.size) | _ => .error (.wrongType "bufferp" (a as 0)),
+    | .buf b _ => .ok (.int b.size) | _ => .error (.wrongType "bufferp" (a as 0)),
   ⟨"goto-char", 1, some 1, .f1 fun h v s => with_ (do return (← buf h, ← int h v)) fun (b, n) => goto (n - 1) b v s, true⟩,
   ⟨"forward-char", 0, some 1, move 1, false⟩, ⟨"backward-char", 0, some 1, move (-1), false⟩,
   ⟨"forward-line", 0, some 1, forwardLine, false⟩,
@@ -415,7 +464,31 @@ def prims : Array Prim := #[
   p "char-before" 0 (some 1) fun h as => do
     let b ← buf h; let i ← if (a as 0).isNil then pure (b.pt : Int) else do pure ((← int h (a as 0)) - 1)
     if i ≤ b.begv ∨ i > b.zv then return nil else return .int (b.at_ (i - 1).toNat),
-  ⟨"buffer-substring", 2, some 2, region fun b i j => .ok (.chars (b.slice i j)), false⟩,
+  ⟨"buffer-substring-no-properties", 2, some 2, region fun b i j => .ok (.chars (b.slice i j)), false⟩,
+  p "buffer-substring" 2 (some 2) fun h as => do
+    let b ← buf h
+    let i ← posOr h b (a as 0) b.begv; let j ← posOr h b (a as 1) b.zv
+    let (i, j) := (min i j, max i j)
+    return if b.track then Props.text (b.slice i j) (Props.slice (Props.of h (cur h)) i j) else .chars (b.slice i j),
+  -- Text properties.  Positions count from 0; Lisp takes care of buffers.
+  p "%props" 1 (some 1) fun h as => .ok (Props.tree (Props.of h (a as 0))),
+  p "%props-at" 2 (some 2) fun h as =>
+    let i := (a as 1).toNat
+    match (Props.of h (a as 0)).find? fun x => x.s ≤ i && i < x.e with
+    | some x => .ok (.list (x.pl.toList.flatMap fun (k, v) => [.v k, .v v]))
+    | none => .ok nil,
+  -- Object, start, end, property list, and 0 to add, 1 to replace all, 2 to remove
+  ⟨"%props-change", 5, some 5, .fn fun h as _ =>
+    let l := Props.of h (a as 0)
+    let new := Props.readPlist h (a as 3)
+    let f : Array (Val × Val) → Array (Val × Val) := match (a as 4).toNat with
+      | 0 => Props.putAll new
+      | 1 => fun _ => new
+      | _ => fun pl => pl.filter fun (k, _) => !new.any (·.1 == k)
+    let s := (a as 1).toNat; let e := (a as 2).toNat
+    let l' := if s < e then Props.change l s e f else l
+    let same := l.size == l'.size && (l.zip l').all fun (x, y) => x.s == y.s && x.e == y.e && Props.samePl x.pl y.pl
+    Props.store (a as 0) l' (.ofBool !same) (h.safe_bool _), false⟩,
   ⟨"%delete-region", 2, some 2, .f2 fun h x y _ _ =>
     with_ (do let b ← buf h; return (b.pt, ← pos h b x, ← pos h b y)) fun (q, i, j) =>
       let lo := min i j; let hi := max i j

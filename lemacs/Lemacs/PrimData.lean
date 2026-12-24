@@ -2,6 +2,7 @@ import Lemacs.Machine
 import Lemacs.Hash
 import Lemacs.Print
 import Lemacs.Chars
+import Lemacs.Props
 /-! # Primitives on data: lists, symbols, numbers, strings, vectors, hash tables -/
 
 open Heap
@@ -14,10 +15,10 @@ namespace PD
 
 variable (h : Heap)
 
-def str (v : Val) : Except Err (Array Nat) := match h.get v with | .str s => .ok s | _ => .error (.wrongType "stringp" v)
+def str (v : Val) : Except Err (Array Nat) := match h.get v with | .str s _ => .ok s | _ => .error (.wrongType "stringp" v)
 /-- A string, or the name of a symbol. -/
 def strSym (v : Val) : Except Err (Array Nat) := match h.get v with
-  | .str s => .ok s | .sym n .. => .ok (Read.ofString n) | _ => .error (.wrongType "stringp" v)
+  | .str s _ => .ok s | .sym n .. => .ok (Read.ofString n) | _ => .error (.wrongType "stringp" v)
 def int (v : Val) : Except Err Int :=
   if v.isInt then .ok v.toInt else match h.markerPos v with | some p => .ok p | none => .error (.wrongType "integerp" v)
 def nat (v : Val) : Except Err Nat := do
@@ -32,7 +33,7 @@ def elems (v : Val) : Except Err (Array Tree) :=
   match h.get v with
   | .cons .. => let w := h.walk v; if w.tail.isNil then .ok (w.elems.map .v) else .error (.wrongType "listp" w.tail)
   | .vec a | .record a => .ok (a.map .v)
-  | .str s => .ok (s.map fun c : Nat => .int c)
+  | .str s _ => .ok (s.map fun c : Nat => .int c)
   | _ => .error (.wrongType "sequencep" v)
 
 def length (v : Val) : Except Err Nat :=
@@ -40,7 +41,7 @@ def length (v : Val) : Except Err Nat :=
   match h.get v with
   | .cons .. => let w := h.walk v; if w.tail.isNil then .ok w.elems.size else .error (.wrongType "listp" v)
   | .vec a | .record a => .ok a.size
-  | .str s => .ok s.size
+  | .str s _ => .ok s.size
   | .clos .. => .ok 4
   | _ => .error (.wrongType "sequencep" v)
 
@@ -73,7 +74,7 @@ where
       | .vec a =>
         let n := h'.mkList a r (fun _ hc => child_safe sx e hc) sr
         go fuel n.1.1 n.1.2 (l.trans n.2.1.le) n.2.2.1 (i - 1)
-      | .str a =>
+      | .str a _ =>
         let n := h'.mkList (a.map .ofNat) r (fun v hv => by
           obtain ⟨c, _, rfl⟩ := Array.mem_map.1 hv; exact h'.safe_ofNat c) sr
         go fuel n.1.1 n.1.2 (l.trans n.2.1.le) n.2.2.1 (i - 1)
@@ -84,7 +85,7 @@ def nreverse (v : Val) (s : h.Safe v) : Out h :=
   match h.get v with
   | .cons .. => go (h.1.objs.size + 1) h v .nil (.refl h) s h.safe_nil
   | .vec a => Res.out (.ok (.vec (a.reverse.toList.map .v)))
-  | .str a => Res.out (.ok (.chars a.reverse))
+  | .str a _ => Res.out (.ok (.chars a.reverse))
   | _ => if v.isNil then .val .nil h.safe_nil else (Err.wrongType "listp" v).raise
 where
   go : Nat → (h' : Heap) → (v prev : Val) → Le h h' → h'.Safe v → h'.Safe prev → Out h
@@ -100,7 +101,7 @@ where
 
 def reverse (as : Array Val) : Res := do
   match h.get (a as 0) with
-  | .str s => return .chars s.reverse
+  | .str s _ => return .chars s.reverse
   | .vec s => return .vec (s.reverse.toList.map .v)
   | _ => return .list (← elems h (a as 0)).reverse.toList
 
@@ -133,7 +134,7 @@ def sortKnown (v kind : Val) (s : h.Safe v) : Out h :=
   else if k < 2 && l.all (·.isInt) then
     mkL (l.mergeSort (intLe (k == 1))).toArray fun x hx => w.safe s x (by simpa [l] using hx)
   else if k = 2 && l.all h.isStr then
-    let text (v : Val) := match h.get v with | .str s => s | _ => #[]
+    let text (v : Val) := match h.get v with | .str s _ => s | _ => #[]
     mkL (l.mergeSort fun a b => cmpText (text a) (text b)).toArray fun x hx => w.safe s x (by simpa [l] using hx)
   else .val .t h.safe_t
 where
@@ -336,15 +337,18 @@ def strToNum (as : Array Val) : Res := do
 
 def cat (as : Array Val) : Res := do
   let mut r : Array Nat := #[]
+  let mut ps : Props.Ivs := #[]
   for v in as do
     match h.get v with
-    | .str s => r := r ++ s
+    | .str s p =>
+      if !p.isNil then ps := ps ++ Props.slice (Props.read h p) 0 s.size r.size
+      r := r ++ s
     | _ => for x in ← elems h v do
         match x with
         | .int c => r := r.push c.toNat
         | .v c => if c.isInt then r := r.push c.toNat else throw (.wrongType "characterp" c)
         | _ => pure ()
-  return .chars r
+  return if ps.isEmpty then .chars r else .pstr r (Props.tree ps)
 
 /-- Resolve `from` and `to` of `substring` and friends. -/
 def range (n : Nat) (v i j : Val) : Except Err (Nat × Nat) := do
@@ -356,7 +360,9 @@ def range (n : Nat) (v i j : Val) : Except Err (Nat × Nat) := do
 
 def substring (as : Array Val) : Res := do
   match h.get (a as 0) with
-  | .str s => let (i, j) ← range h s.size (a as 0) (a as 1) (a as 2); return .chars (s.extract i j)
+  | .str s p =>
+    let (i, j) ← range h s.size (a as 0) (a as 1) (a as 2)
+    return if p.isNil then .chars (s.extract i j) else Props.text (s.extract i j) (Props.slice (Props.read h p) i j)
   | .vec s => let (i, j) ← range h s.size (a as 0) (a as 1) (a as 2); return .vec ((s.extract i j).toList.map .v)
   | _ => .error (.wrongType "arrayp" (a as 0))
 
@@ -395,7 +401,10 @@ def capitalize (s : Array Nat) (rest : Bool) : Array Nat :=
     (r.push (if w then (if inWord then (if rest then Chars.downcase c else c) else Chars.upcase c) else c), w)) (#[], false)).1
 
 def caseWith (fs : Array Nat → Array Nat) (fc : Nat → Nat) (as : Array Val) : Res :=
-  if (a as 0).isInt then .ok (.int (fc (a as 0).toNat)) else do return .chars (fs (← str h (a as 0)))
+  if (a as 0).isInt then .ok (.int (fc (a as 0).toNat)) else
+  match h.get (a as 0) with
+  | .str s p => .ok (if p.isNil then .chars (fs s) else .pstr (fs s) (.v p))
+  | _ => .error (.wrongType "char-or-string-p" (a as 0))
 
 /-! ## Vectors and records -/
 
@@ -407,7 +416,7 @@ theorem asetF_ok (i v) : HD.Changes (asetF i v) v v :=
   ⟨fun o => by cases o <;> rfl, fun o c => by
     cases o <;> simp only [asetF, Obj.child] <;>
       first | exact fun h => (Array.mem_or_eq_of_mem_setIfInBounds h).imp id .inl | exact .inl⟩
-def strF (f : Array Nat → Array Nat) : Obj → Obj | .str s => .str (f s) | o => o
+def strF (f : Array Nat → Array Nat) : Obj → Obj | .str s p => .str (f s) p | o => o
 theorem strF_ok (f) : HD.Changes (strF f) (.ofNat 0) (.ofNat 0) :=
   ⟨fun o => by cases o <;> rfl, fun o c => by cases o <;> simp only [strF, Obj.child] <;> exact .inl⟩
 
@@ -417,7 +426,7 @@ def aset (v i x : Val) (sx : h.Safe x) : Out h :=
   let bad (_ : Unit) : Out h := (Err.range [.v v, .v i]).raise
   if i.toInt < 0 then bad () else
   let set (n : Nat) : Out h := if k < n then .wrote v (asetF k x) x x (asetF_ok k x) sx sx x sx else bad ()
-  let kind := match h.get v with | .vec a => (1, a.size) | .record a => (1, a.size) | .str s => (2, s.size) | _ => (0, 0)
+  let kind := match h.get v with | .vec a => (1, a.size) | .record a => (1, a.size) | .str s _ => (2, s.size) | _ => (0, 0)
   if kind.1 = 1 then set kind.2
   else if kind.1 = 2 then
     if !x.isInt then (Err.wrongType "characterp" x).raise else
@@ -477,9 +486,9 @@ def makeHash (as : Array Val) : Out h :=
 
 def typeOf (v : Val) : String :=
   if v.isInt then "integer" else match h.get v with
-  | .cons .. => "cons" | .sym .. => "symbol" | .flo _ => "float" | .str _ => "string" | .vec _ => "vector"
+  | .cons .. => "cons" | .sym .. => "symbol" | .flo _ => "float" | .str .. => "string" | .vec _ => "vector"
   | .record _ => "record" | .clos .. => "interpreted-function" | .subr _ => "primitive-function" | .hash _ => "hash-table"
-  | .buf _ => "buffer" | .marker .. => "marker" | .free _ => "free"
+  | .buf .. => "buffer" | .marker .. => "marker" | .free _ => "free"
 
 def is (f : Obj → Bool) : Impl := .f1 fun h v _ => .bool (f (h.get v))
 
@@ -548,7 +557,7 @@ def prims : Array Prim := #[
   ⟨"listp", 1, some 1, .f1 fun h v _ => .bool (v.isNil || h.isCons v), false⟩,
   ⟨"nlistp", 1, some 1, .f1 fun h v _ => .bool !(v.isNil || h.isCons v), false⟩,
   ⟨"symbolp", 1, some 1, is fun | .sym .. => true | _ => false, false⟩,
-  ⟨"stringp", 1, some 1, is fun | .str _ => true | _ => false, false⟩,
+  ⟨"stringp", 1, some 1, is fun | .str .. => true | _ => false, false⟩,
   ⟨"integerp", 1, some 1, .f1 fun _ v _ => .bool v.isInt, true⟩,
   ⟨"fixnump", 1, some 1, .f1 fun _ v _ => .bool (v.isInt && v.bits < 2 ^ 63), true⟩,
   ⟨"bignump", 1, some 1, .f1 fun _ v _ => .bool (v.isInt && v.bits ≥ 2 ^ 63), true⟩,
@@ -558,14 +567,14 @@ def prims : Array Prim := #[
   ⟨"number-or-marker-p", 1, some 1, .f1 fun h v _ => .bool (v.isInt || (match h.get v with | .flo _ | .marker .. => true | _ => false)), false⟩,
   ⟨"characterp", 1, some 1, .f1 fun _ v _ => .bool (v.isInt && 0 ≤ v.toInt && v.toInt ≤ 0x3FFFFF), false⟩,
   ⟨"vectorp", 1, some 1, is fun | .vec _ => true | _ => false, false⟩,
-  ⟨"arrayp", 1, some 1, is fun | .vec _ | .str _ => true | _ => false, false⟩,
+  ⟨"arrayp", 1, some 1, is fun | .vec _ | .str .. => true | _ => false, false⟩,
   ⟨"recordp", 1, some 1, is fun | .record _ => true | _ => false, false⟩,
-  ⟨"sequencep", 1, some 1, .f1 fun h v _ => .bool (v.isNil || (match h.get v with | .vec _ | .str _ | .cons .. => true | _ => false)), false⟩,
+  ⟨"sequencep", 1, some 1, .f1 fun h v _ => .bool (v.isNil || (match h.get v with | .vec _ | .str .. | .cons .. => true | _ => false)), false⟩,
   ⟨"%function-object-p", 1, some 1, is fun | .clos .. | .subr _ => true | _ => false, false⟩,
   ⟨"closurep", 1, some 1, is fun | .clos .. => true | _ => false, false⟩,
   ⟨"subrp", 1, some 1, is fun | .subr _ => true | _ => false, false⟩,
   ⟨"hash-table-p", 1, some 1, is fun | .hash _ => true | _ => false, false⟩,
-  ⟨"bufferp", 1, some 1, is fun | .buf _ => true | _ => false, false⟩,
+  ⟨"bufferp", 1, some 1, is fun | .buf .. => true | _ => false, false⟩,
   ⟨"markerp", 1, some 1, is fun | .marker .. => true | _ => false, false⟩,
   ⟨"keywordp", 1, some 1, .f1 fun h v _ => .bool (h.isSym v && (h.name v).startsWith ":"), false⟩,
   p "type-of" 1 (some 1) fun h as => match h.get (a as 0) with
@@ -668,7 +677,8 @@ def prims : Array Prim := #[
   p "number-to-string" 1 (some 1) fun h as => do return .str (← numToStr h (a as 0)),
   p "string-to-number" 1 (some 2) strToNum,
   -- Strings
-  p "concat" 0 none cat, p "substring" 1 (some 3) substring, p "substring-no-properties" 1 (some 3) substring,
+  p "concat" 0 none cat, p "substring" 1 (some 3) substring, p "substring-no-properties" 1 (some 3) fun h as => do
+    let s ← str h (a as 0); let (i, j) ← range h s.size (a as 0) (a as 1) (a as 2); return .chars (s.extract i j),
   p "string-equal" 2 (some 2) fun h as => do return bool ((← strSym h (a as 0)) == (← strSym h (a as 1))),
   p "string-lessp" 2 (some 2) fun h as => do return bool (cmpStr (← strSym h (a as 0)) (← strSym h (a as 1)) < 0),
   p "%string-compare" 3 (some 3) fun h as => do return .int (cmpStr (← strSym h (a as 0)) (← strSym h (a as 1)) (!(a as 2).isNil)),
@@ -684,7 +694,9 @@ def prims : Array Prim := #[
     return bool (p.size ≤ s.size && cmpStr p (s.extract (s.size - p.size) s.size) ((!(a as 2).isNil)) == 0),
   p "%string-trim" 2 (some 2) fun h as => do
     let s ← str h (a as 0); let k := (a as 1).toNat
-    return .chars (if k = 0 then trimL (trimR s) else if k = 1 then trimL s else trimR s),
+    let r := if k = 0 then trimL (trimR s) else if k = 1 then trimL s else trimR s
+    let i := if k = 2 || r.isEmpty then 0 else s.size - (trimL s).size
+    return Props.text r (Props.slice (Props.of h (a as 0)) i (i + r.size)),
   p "string-to-list" 1 (some 1) fun h as => do return .list (((← str h (a as 0)).map fun c : Nat => Tree.int c).toList),
   p "string-to-char" 1 (some 1) fun h as => do return .int ((← str h (a as 0)).getD 0 0),
   p "char-to-string" 1 (some 1) fun h as => do return .chars #[← nat h (a as 0)],
@@ -693,14 +705,14 @@ def prims : Array Prim := #[
   p "string-width" 1 (some 3) fun h as => do return .int ((← str h (a as 0)).foldl (fun n c => n + Chars.width c) 0),
   p "char-width" 1 (some 1) fun h as => do return .int (Chars.width (← nat h (a as 0))),
   p "string-bytes" 1 (some 1) fun h as => do return .int (Read.toStr (← str h (a as 0))).utf8ByteSize,
-  p "multibyte-string-p" 1 (some 1) fun h as => match h.get (a as 0) with | .str s => .ok (bool (s.any (· > 127))) | _ => .ok nil,
+  p "multibyte-string-p" 1 (some 1) fun h as => match h.get (a as 0) with | .str s _ => .ok (bool (s.any (· > 127))) | _ => .ok nil,
   p "upcase" 1 (some 1) (caseWith · (·.map Chars.upcase) Chars.upcase),
   p "downcase" 1 (some 1) (caseWith · (·.map Chars.downcase) Chars.downcase),
   p "capitalize" 1 (some 1) (caseWith · (capitalize · true) Chars.upcase),
   p "upcase-initials" 1 (some 1) (caseWith · (capitalize · false) Chars.upcase),
   p "copy-sequence" 1 (some 1) fun h as => do
     match h.get (a as 0) with
-    | .str s => return .chars s
+    | .str s p => return if p.isNil then .chars s else .pstr s (.v p)
     | .vec s => return .vec (s.toList.map .v)
     | .record s => return .record (s.toList.map .v)
     | _ => return .list (← elems h (a as 0)).toList,

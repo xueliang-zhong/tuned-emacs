@@ -69,6 +69,9 @@ structure Buf where
   modified : Bool := false
   file : Option String := none
   live : Bool := true
+  /-- With text properties, edits are noted: position, characters deleted and inserted. -/
+  track : Bool := false
+  log : Array (Nat × Nat × Nat) := #[]
 deriving Inhabited
 
 inductive Obj
@@ -76,13 +79,14 @@ inductive Obj
   | cons (car cdr : Val)
   | sym (name : String) (value func plist : Val) (flags : Nat)
   | flo (f : Float)
-  | str (s : Array Nat)
+  /-- `props`: text properties, see `Props.lean`. -/
+  | str (s : Array Nat) (props : Val)
   | vec (a : Array Val)
   | record (a : Array Val)
   | clos (c : Code) (caps : Array Val)
   | subr (id : Nat)
   | hash (t : Tbl)
-  | buf (b : Buf)
+  | buf (b : Buf) (props : Val)
   | marker (buf : Val) (slot : Nat)
 deriving Inhabited
 
@@ -99,7 +103,8 @@ def child (o : Obj) (c : Val) : Prop :=
   | clos k caps => c ∈ k.ks ∨ c ∈ caps
   | hash t => c ∈ t.keys ∨ c ∈ t.vals ∨ c = t.weak
   | marker b _ => c = b
-  | free _ | flo _ | str _ | subr _ | buf _ => False
+  | str _ p | buf _ p => c = p
+  | free _ | flo _ | subr _ => False
 
 /-- Collector work for one object, about one unit per reference. -/
 def weight : Obj → Nat
@@ -111,7 +116,7 @@ def weight : Obj → Nat
 /-- What an allocation is charged: no less than the collector will spend on the object, so that
 work done in proportion to the charges gets ahead of the program.  Text counts by its size. -/
 def charge : Obj → Nat
-  | str s => 1 + 1 + s.size / 4
+  | str s _ => 1 + 1 + s.size / 4
   | o => 1 + o.weight
 
 end Obj

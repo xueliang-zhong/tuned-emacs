@@ -12,11 +12,11 @@ def eqv (h : Heap) : (fuel : Nat) → Val → Val → Bool
     if a == b then true else if a.isInt || b.isInt then false else
     match h.get a, h.get b with
     | .cons x r, .cons y s => eqv h fuel x y && eqv h fuel r s
-    | .str s, .str t => s.size == t.size && s == t
+    | .str s _, .str t _ => s.size == t.size && s == t
     | .flo x, .flo y => x.toBits == y.toBits
     | .vec s, .vec t => all fuel s t
     | .record s, .record t => all fuel s t
-    | .marker b s, .marker c t => b == c && (match h.get b with | .buf b => b.marks.getD s 0 == b.marks.getD t 0 | _ => true)
+    | .marker b s, .marker c t => b == c && (match h.get b with | .buf b _ => b.marks.getD s 0 == b.marks.getD t 0 | _ => true)
     | _, _ => false
 where
   all (fuel : Nat) (s t : Array Val) : Bool :=
@@ -38,7 +38,7 @@ def hashV (h : Heap) : (depth : Nat) → Val → UInt64
     if v.isInt then mix 1 v.bits.toUInt64 else
     match h.get v with
     | .cons a d => mix (hashV h n a) (hashV h n d)
-    | .str s => s.foldl (fun r c => mix r c.toUInt64) 3
+    | .str s _ => s.foldl (fun r c => mix r c.toUInt64) 3
     | .flo x => mix 5 x.toBits
     | .vec a => a.foldl (init := (11, 0)) (fun (r, k) x => if k < 8 then (mix r (hashV h n x), k + 1) else (r, k + 1)) |>.1
     | .record a => a.foldl (init := (13, 0)) (fun (r, k) x => if k < 8 then (mix r (hashV h n x), k + 1) else (r, k + 1)) |>.1

@@ -141,7 +141,16 @@ def value (h : Heap) (p : Opts) : (fuel : Nat) → Val → Out → Out
         o.push 41
     | .sym n _ _ _ _ => if p.esc then symChars n o else puts o n
     | .flo x => puts o (FloatText.show_ x)
-    | .str s =>
+    | .str s q =>
+      if p.esc && !q.isNil then
+        -- `#("text" 0 4 (face bold))`
+        let o := (literal p s (puts o "#(\"")).push 34
+        ((h.walk q).elems.foldl (fun o x => match h.get x with
+          | .cons a r => match h.get r with
+            | .cons b pl => value h p fuel pl ((value h p fuel b ((value h p fuel a (o.push 32)).push 32)).push 32)
+            | _ => o
+          | _ => o) o).push 41
+      else
       if p.esc then (literal p s (o.push 34)).push 34
       else o ++ s
     | .vec a => (elems fuel a (o.push 91)).push 93
@@ -157,9 +166,9 @@ def value (h : Heap) (p : Opts) : (fuel : Nat) → Val → Out → Out
       let o := (kv.foldl (fun (o, first) (k, x) =>
         (value h p fuel x ((value h p fuel k (if first then o else o.push 32)).push 32), false)) (o, true)).1
       puts o "))"
-    | .buf b => if b.live then puts o s!"#<buffer {b.name}>" else puts o "#<killed buffer>"
+    | .buf b _ => if b.live then puts o s!"#<buffer {b.name}>" else puts o "#<killed buffer>"
     | .marker b s => match h.get b with
-      | .buf b => puts o s!"#<marker at {b.marks.getD s 0 + 1} in {b.name}>"
+      | .buf b _ => puts o s!"#<marker at {b.marks.getD s 0 + 1} in {b.name}>"
       | _ => puts o "#<marker in no buffer>"
     | .free _ => puts o "#<free>"
 where

@@ -374,6 +374,7 @@ def scan (h : HD) : Obj → HD
   | .clos k c => (h.shadeAll k.ks).shadeAll c
   | .hash t => ((h.shadeAll t.keys).shadeAll t.vals).shade t.weak
   | .marker b _ => h.shade b
+  | .str _ p | .buf _ p => h.shade p
   | _ => h
 
 theorem scan_spec (h : HD) (o : Obj) (ho : ∀ c, o.child c → c.isInt = false → c.idx < h.marks.size) :
@@ -414,6 +415,8 @@ theorem scan_spec (h : HD) (o : Obj) (ho : ∀ c, o.child c → c.isInt = false 
     · exact shade_marked _ _ (by rw [g2.size, g1.size]; exact ho _ (.inr (.inr rfl)))
   case marker b s =>
     exact ⟨shade_grows h b, fun c hc => by subst hc; exact shade_marked _ _ (ho _ rfl)⟩
+  case str s p => exact ⟨shade_grows h p, fun c hc => by subst hc; exact shade_marked _ _ (ho _ rfl)⟩
+  case buf b p => exact ⟨shade_grows h p, fun c hc => by subst hc; exact shade_marked _ _ (ho _ rfl)⟩
   all_goals exact ⟨.refl h, fun _ => False.elim⟩
 
 /-- Take one grey object and mark its children. -/

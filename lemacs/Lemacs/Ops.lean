@@ -21,7 +21,7 @@ namespace Heap
 def markerPos (h : Heap) (v : Val) : Option Nat :=
   match h.get v with
   | .marker b s => match h.get b with
-    | .buf b => (b.marks[s]?).map (· + 1)
+    | .buf b _ => (b.marks[s]?).map (· + 1)
     | _ => none
   | _ => none
 
@@ -117,7 +117,7 @@ def aref (v i : Val) (s : h.Safe v) : Out h :=
   match e : h.get v with
   | .vec a => if hi : n < a.size then .val a[n] (child_safe s e (Array.getElem_mem hi)) else bad ()
   | .record a => if hi : n < a.size then .val a[n] (child_safe s e (Array.getElem_mem hi)) else bad ()
-  | .str a => if hi : n < a.size then .int a[n] else bad ()
+  | .str a _ => if hi : n < a.size then .int a[n] else bad ()
   | .clos .. => bad ()
   | _ => (Err.wrongType "arrayp" v).raise
 

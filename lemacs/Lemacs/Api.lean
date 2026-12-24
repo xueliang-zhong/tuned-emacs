@@ -277,6 +277,8 @@ def intern (h : Heap) (name : String) : After h :=
 
 inductive Tree
   | v (v : Val) | int (n : Int) | flo (f : Float) | str (s : String) | chars (s : Array Nat)
+  /-- A string with text properties. -/
+  | pstr (s : Array Nat) (props : Tree)
   | sym (s : String) | cons (a d : Tree) | list (l : List Tree) | vec (l : List Tree)
   | record (l : List Tree)
 deriving Inhabited
@@ -287,9 +289,13 @@ def build (h : Heap) : Tree → After h
   | .v v => if s : h.Safe v then ⟨(h, v), .refl h, s⟩ else ⟨(h, .nil), .refl h, h.safe_nil⟩
   | .int n => ⟨(h, .ofInt n), .refl h, h.safe_ofInt n⟩
   | .flo f => let r := h.mk (.flo f) (fun _ => False.elim) rfl; ⟨r.1, r.2.1.le, r.2.2.1⟩
-  | .str s => let r := h.mk (.str (s.toList.toArray.map Char.toNat)) (fun _ => False.elim) rfl
+  | .str s => let r := h.mk (.str (s.toList.toArray.map Char.toNat) .nil) (fun _ e => e ▸ h.safe_nil) rfl
               ⟨r.1, r.2.1.le, r.2.2.1⟩
-  | .chars s => let r := h.mk (.str s) (fun _ => False.elim) rfl; ⟨r.1, r.2.1.le, r.2.2.1⟩
+  | .chars s => let r := h.mk (.str s .nil) (fun _ e => e ▸ h.safe_nil) rfl; ⟨r.1, r.2.1.le, r.2.2.1⟩
+  | .pstr s p =>
+    let ⟨(h1, x), l1, s1⟩ := h.build p
+    let r := h1.mk (.str s x) (fun _ e => e ▸ s1) rfl
+    ⟨r.1, l1.trans r.2.1.le, r.2.2.1⟩
   | .sym s => h.intern s
   | .cons a d =>
     let ⟨(h1, x), l1, s1⟩ := h.build a
