@@ -199,50 +199,96 @@ def next (l : Lay) (i : Nat) : Option (List (Nat × Lay)) := do
     return (j, l) :: (info.table k).map fun (_, t) => (t, l)
   | .bad _ => none
 
+/-- Where the values above all entries and arguments begin. -/
+def base (l : Lay) : Nat := go l.size
+where
+  go : Nat → Nat
+    | 0 => np
+    | i + 1 => if (l.getD i .op).isEntry then max np (i + 1) else go i
+
+/-- `l` when only the first `k` of the values below the last entry are still there, and the others
+have been copied to the top. -/
+def raised (l : Lay) (k : Nat) : Lay :=
+  let b := base np l
+  let low := l.extract 0 b
+  let n := (ops l).size
+  let (low, _) := low.foldl (init := ((#[] : Lay), 0)) fun (r, c) x => if x == .op then (r.push (if c < k then .op else .dead), c + 1) else (r.push x, c)
+  low ++ Array.replicate (n - min k (low.filter (· == .op)).size) .op
+
+def lowOps (l : Lay) : Array Nat := (ops l).filter (· < base np l)
+
+/-- The layout for a place that is reached with `a` and with `b`: values that do not stand in the same
+slot on both ways go to the top. -/
+def join (a b : Lay) : Option Lay :=
+  let x := lowOps np a; let y := lowOps np b
+  let k := ((List.range (min x.size y.size)).takeWhile fun i => x.getD i 0 == y.getD i 0).length
+  let c := raised np a k
+  if raised np b k == c then some c else none
+
+/-- Whether `l` can be made into `c`. -/
+def fits (l c : Lay) : Bool := l == c || raised np l (lowOps np c).size == c
+
 abbrev Map := Array (Option Lay)
 
-/-- Follow the code from the places in the list. -/
-def flow : (fuel : Nat) → List Nat → Map → Map
-  | 0, _, m => m
-  | _, [], m => m
-  | f + 1, i :: todo, m =>
+/-- Follow the code from the places in the list.  `meet` has layouts that places got because two ways
+met there.  When a new one is found, all that was found behind it may be wrong; the last part of the
+result tells. -/
+def flow : (fuel : Nat) → List Nat → (m meet : Map) → Bool → Map × Map × Bool
+  | 0, _, m, meet, b => (m, meet, b)
+  | _, [], m, meet, b => (m, meet, b)
+  | f + 1, i :: todo, m, meet, b =>
     match m.getD i none with
-    | none => flow f todo m
+    | none => flow f todo m meet b
     | some l => match next np code info l i with
-      | none => flow f todo m
+      | none => flow f todo m meet b
       | some ns =>
-        let (todo, m) := ns.foldl (init := (todo, m)) fun (todo, m) (t, l) =>
-          if (m.getD t none).isSome then (todo, m) else (t :: todo, m.setIfInBounds t (some l))
-        flow f todo m
+        let (todo, m, meet, b) := ns.foldl (init := (todo, m, meet, b)) fun (todo, m, meet, b) (t, l) =>
+          match (m.getD t none).or (meet.getD t none) with
+          | none => (t :: todo, m.setIfInBounds t (some l), meet, b)
+          | some l0 =>
+            let new := (m.getD t none).isNone
+            if fits np l l0 then (if new then t :: todo else todo, m.setIfInBounds t (some l0), meet, b)
+            else match join np l0 l with
+              | some c => (if new then t :: todo else todo, m.setIfInBounds t (some c), meet.setIfInBounds t (some c), true)
+              | none => (todo, if new then m.setIfInBounds t (some l) else m, if new then meet.setIfInBounds t none else meet, true)
+        flow f todo m meet b
 
-/-- Each instruction that can be reached can run with its layout, and leads to the layouts of the map. -/
+/-- Follow the code until no two ways meet with layouts that are not known yet. -/
+def layouts (l0 : Lay) : (fuel : Nat) → (meet : Map) → Map
+  | 0, _ => #[]
+  | f + 1, meet =>
+    let start : Map := (Array.replicate code.size none).setIfInBounds 0 (some ((meet.getD 0 none).getD l0))
+    let (m, meet, again) := flow np code info (2 * code.size + 8) [0] start meet false
+    if again then layouts l0 f meet else m
+
+/-- Each instruction that can be reached can run with its layout, and what it leads to can be made into
+the layout of the next place. -/
 def sound (m : Map) : Bool := (Array.range m.size).all fun i =>
   match m.getD i none with
   | none => true
   | some l => match next np code info l i with
     | none => false
-    | some ns => ns.all fun (t, l') => m.getD t none == some l'
+    | some ns => ns.all fun (t, l') => match m.getD t none with | some c => fits np l' c | none => false
 
-/-- What `sound` says: on every way through the code each instruction meets the layout it is given. -/
-inductive Way (m : Map) : Nat → Lay → Nat → Lay → Prop
-  | here {i l} : Way m i l i l
-  | step {i l j l' k l'' ns} : Way m i l j l' → next np code info l' j = some ns → (k, l'') ∈ ns → Way m i l k l''
-
-theorem sound_way {m : Map} (s : sound np code info m = true) {i l j l'}
-    (w : Way np code info m i l j l') (h : m.getD i none = some l) : m.getD j none = some l' := by
-  induction w with
-  | here => exact h
-  | step w e hk ih =>
-    rename_i j l' k l'' ns
-    have hj := ih
-    have lt : j < m.size := by
-      rcases Nat.lt_or_ge j m.size with q | q
-      · exact q
-      · simp [Array.getD, Nat.not_lt.2 q] at hj
-    have a := Array.all_eq_true'.1 s j (by simp [lt])
-    simp only [hj, e] at a
-    have := List.all_eq_true.1 a _ hk
-    simpa using this
+/-- What `sound` says: from a place with its layout the code goes on, and only to places whose layout
+is known and can be reached.  So by induction no way through the code meets a stack it was not
+translated for. -/
+theorem sound_step {m : Map} (s : sound np code info m = true) {i l} (h : m.getD i none = some l) :
+    ∃ ns, next np code info l i = some ns ∧ ∀ x ∈ ns, ∃ c, m.getD x.1 none = some c ∧ fits np x.2 c = true := by
+  have lt : i < m.size := by
+    rcases Nat.lt_or_ge i m.size with q | q
+    · exact q
+    · simp [Array.getD, Nat.not_lt.2 q] at h
+  have a := Array.all_eq_true'.1 s i (by simp [lt])
+  simp only [h] at a
+  split at a
+  · cases a
+  · rename_i ns e
+    refine ⟨ns, e, fun x hx => ?_⟩
+    have b := List.all_eq_true.1 a x hx
+    split at b
+    · rename_i c hc; exact ⟨c, hc, b⟩
+    · cases b
 
 /-! ## Emitting -/
 
@@ -250,6 +296,8 @@ structure Gen where
   is : Array Instr := #[]
   /-- Instructions that jump to a place in the byte code. -/
   jumps : Array (Nat × Nat) := #[]
+  /-- Jumps that have to move values first: which jump, how, and to where. -/
+  stubs : Array (Nat × List Instr × Nat) := #[]
   /-- Names and values that come after the constants. -/
   extra : Array (String ⊕ Val) := #[]
   /-- Nothing jumps to an instruction after this one: they can be joined. -/
@@ -381,8 +429,15 @@ def setTarget (t : Nat) : Instr → Instr
   | .jmp _ => .jmp t | .jnil _ => .jnil t | .jnn _ => .jnn t | .jnilKeep _ => .jnilKeep t | .jnnKeep _ => .jnnKeep t
   | .jlocNil i _ => .jlocNil i t | .pushCatch _ => .pushCatch t | .pushCond _ => .pushCond t | i => i
 
+/-- Make the layout `l` into `c`. -/
+def adapt (l c : Lay) : List Instr :=
+  if l == c then [] else
+    let k := (lowOps np c).size; let b := base np l
+    let low := lowOps np l
+    [.leave 0 (slot np l b) ((ops l).filter (fun j => b ≤ j || !(low.extract 0 k).contains j) |>.map (slot np l ·))]
+
 /-- All instructions, in the order of the byte code; `binds` are arguments with dynamic binding. -/
-def all (m : Map) (binds : Array Val) : Gen :=
+def all (l0 : Lay) (m : Map) (binds : Array Val) : Gen :=
   let targets := (Array.range m.size).foldl (init := Array.replicate m.size false) fun r i =>
     match m.getD i none with
     | none => r
@@ -394,13 +449,41 @@ def all (m : Map) (binds : Array Val) : Gen :=
     let mut n := 0
     for s in binds do
       emit (.dbind n (← extra nk (.inr s))); n := n + 1).run {}
+  -- The first place can have another layout than the function starts with, when a loop goes back to it.
+  let g := { g with is := g.is ++ (adapt np l0 ((m.getD 0 none).getD l0)).toArray }
   let (starts, g) := (Array.range m.size).foldl (init := (Array.replicate m.size 0, g)) fun (starts, g) i =>
     match m.getD i none with
     | none => (starts, g)
     | some l =>
       let g := if targets.getD i true then { g with block := g.is.size } else g
-      (starts.setIfInBounds i g.is.size, ((one np code info nk l i).run g).2)
-  { g with is := g.jumps.foldl (fun is (k, t) => is.setIfInBounds k (setTarget (starts.getD t 0) (is.getD k .halt))) g.is }
+      let starts := starts.setIfInBounds i g.is.size
+      let from_ := g.jumps.size
+      let g := ((one np code info nk l i).run g).2
+      let (_, j) := decode code i
+      let ns := (next np code info l i).getD []
+      -- Going on to the next instruction.
+      let g := match ns.find? (·.1 == j) with
+        | some (_, l') => match m.getD j none with
+          | some c => let a := adapt np l' c
+                      if a.isEmpty then g else { g with is := g.is ++ a.toArray, block := g.is.size + 1 }
+          | none => g
+        | none => g
+      -- Jumps to a place with another layout go through a piece of code of their own.
+      let g := (List.range (g.jumps.size - from_)).foldl (init := g) fun g n =>
+        let (_, t) := g.jumps.getD (from_ + n) (0, 0)
+        match ns.find? (·.1 == t), m.getD t none with
+        | some (_, l'), some c =>
+          let a := adapt np l' c
+          if a.isEmpty then g else { g with stubs := g.stubs.push (from_ + n, a, t) }
+        | _, _ => g
+      (starts, g)
+  let (g, own) := g.stubs.foldl (init := (g, (#[] : Array (Nat × Nat)))) fun (g, own) (n, a, t) =>
+    let here := g.is.size
+    ({ g with is := (g.is ++ a.toArray).push (.jmp (starts.getD t 0)) }, own.push (n, here))
+  { g with is := (Array.range g.jumps.size).foldl (init := g.is) fun is n =>
+      let (k, t) := g.jumps.getD n (0, 0)
+      let t := match own.find? (·.1 == n) with | some (_, a) => a | none => starts.getD t 0
+      is.setIfInBounds k (setTarget t (is.getD k .halt)) }
 
 end BC
 
@@ -445,14 +528,14 @@ def function (h : Heap) (parts : Array Val) : Out h :=
     let (req, opt, rest, binds) := params h desc
     let np := req + opt + (if rest then 1 else 0)
     let l0 : Lay := if binds.isEmpty then Array.replicate np .op else Array.replicate np .dead ++ Array.replicate np (.bind true)
-    let m := flow np code inf (2 * code.size + 8) [0] ((Array.replicate code.size none).setIfInBounds 0 (some l0))
-    if !sound np code inf m then
+    let m := layouts np code inf l0 60 (Array.replicate code.size none)
+    if m.isEmpty || !sound np code inf m || !(match m.getD 0 none with | some c => fits np l0 c | none => false) then
       let i := ((List.range m.size).find? fun i => match m.getD i none with
         | none => false
-        | some l => match next np code inf l i with | none => true | some ns => ns.any fun (t, l') => m.getD t none != some l').getD 0
+        | some l => match next np code inf l i with | none => true | some ns => ns.any fun (t, l') => match m.getD t none with | some c => !fits np l' c | none => true).getD 0
       let what := s!"{repr (decode code i).1} with {(ops ((m.getD i none).getD #[])).size} values, layout {repr ((m.getD i none).getD #[])}"
       (Err.msg s!"Byte code that cannot be translated, at {i}: {what}").raise else
-    let g := all np code inf consts.size m binds
+    let g := all np code inf consts.size l0 m binds
     let marks := Tree.vec (.sym "%bc" :: parts.toList.map .v)
     let ⟨(h1, v), l, s⟩ := h.build (.vec (marks :: consts.toList.map .v ++ g.extra.toList.map fun | .inl n => .sym n | .inr v => .v v))
     match e : h1.get v with

@@ -311,6 +311,14 @@ def snap : Impl := .f1 fun h v sv => match h.get v with
     (Out.val (h := h.setSyn v t) v ((h.setSyn_ext ..).le _ sv)).after (h.setSyn_ext ..).le
   | _ => .val v sv
 
+def plistOf (h : Heap) (key : Val) : (fuel : Nat) → Val → Val
+  | 0, _ => .nil
+  | n + 1, v => match h.get v with
+    | .cons k r => match h.get r with
+      | .cons x r => if k == key then x else plistOf h key n r
+      | _ => .nil
+    | _ => .nil
+
 /-- The last of the ranges that begins at `p` or before. -/
 def rangeAt (l : Array (Nat × Nat × Val)) (p : Nat) : (fuel lo hi : Nat) → Option Val
   | 0, _, _ => none
@@ -325,7 +333,13 @@ def env (b : Buf) (lo : Nat := 0) (hi : Nat := 2 ^ 60) : Syn.Env :=
   let d := descriptor h
   let plain (p : Nat) := d (b.at_ p)
   let l := if (value h S.syntaxProps).isNil then #[] else
-    (Props.part h (cur h) lo hi lo).filterMap fun i => (i.pl.find? (·.1 == S.syntaxTable)).map fun x => (i.s, i.e, x.2)
+    let cat := (h.lookup "category").getD .nil
+    (Props.part h (cur h) lo hi lo).filterMap fun i => match i.pl.find? (·.1 == S.syntaxTable) with
+      | some x => some (i.s, i.e, x.2)
+      -- The symbol that is the category has properties for the text too.
+      | none => (i.pl.find? (·.1 == cat)).bind fun x => match h.get x.2 with
+        | .sym _ _ _ p _ => let v := plistOf h S.syntaxTable 1000 p; if v.isNil then none else some (i.s, i.e, v)
+        | _ => none
   if l.isEmpty then { syn := plain, ch := b.at_ } else
   { ch := b.at_
     syn := fun p => match rangeAt l p 64 0 l.size with
