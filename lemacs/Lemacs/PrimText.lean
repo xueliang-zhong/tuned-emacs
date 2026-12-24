@@ -612,6 +612,31 @@ where
         else go f (n + 1) (r.push (.cons nil (.int (n + 1 : Nat))))
       else go f (n + 1) r
 
+/-- The macros and inline functions, and the variables, that a file defines at the start of a line. -/
+def defined (s : Array Nat) : Array Tree × Array Tree := go (s.size + 1) 0 (#[], #[])
+where
+  line : Nat → Nat → Nat
+    | 0, i => i
+    | f + 1, i => if i ≥ s.size ∨ s.getD i 0 = 10 then i + 1 else line f (i + 1)
+  word (p : Nat → Bool) : Nat → Nat → Nat
+    | 0, i => i
+    | f + 1, i => if i < s.size ∧ p (s.getD i 0) then word p f (i + 1) else i
+  isName (c : Nat) : Bool := 32 < c && c != 40 && c != 41
+  go : Nat → Nat → Array Tree × Array Tree → Array Tree × Array Tree
+    | 0, _, r => r
+    | f + 1, i, (ms, vs) =>
+      if i ≥ s.size then (ms, vs) else
+      let next := line (s.size + 1) i
+      if s.getD i 0 = 40 ∧ (s.getD (i + 1) 0 = 100 ∨ s.getD (i + 1) 0 = 99) then
+        let e := word isName 40 (i + 1)
+        let b := word (· == 32) 9 e
+        let n := s.extract b (word isName 200 b)
+        match Read.toStr (s.extract (i + 1) e) with
+        | "defmacro" | "defsubst" | "cl-defmacro" | "cl-defsubst" | "define-inline" => go f next (ms.push (.chars n), vs)
+        | "defvar" | "defcustom" | "defconst" | "defvar-local" => go f next (ms, vs.push (.chars n))
+        | _ => go f next (ms, vs)
+      else go f next (ms, vs)
+
 def readFrom (_ : Heap) (t : Array Nat) (i : Nat) : Except Err (Tree × Nat) := do
   let ⟨r, _⟩ ← Read.form t i 1500; return r
 
@@ -686,6 +711,8 @@ def prims : Array Prim := #[
     let (t, j) ← readFrom h (← str h (a as 0)) (← nat h (a as 1)); return .cons t (.int j),
   p "%read-buffer" 0 (some 0) fun h _ => do
     let b ← buf h; let (t, j) ← readFrom h (b.slice b.pt b.zv) 0; return .cons t (.int (b.pt + j + 1 : Nat)),
+  p "%defined-names" 1 (some 1) fun h as => do
+    let (ms, vs) := defined (← str h (a as 0)); return .cons (.list ms.toList) (.list vs.toList),
   -- Where each definition of the library starts: (NAME %lazy START MACRO) for functions and macros,
   -- (nil . START) for everything else.
   p "%definitions" 3 (some 3) fun h as => do return .list (definitions (← str h (a as 0)) (← nat h (a as 1)) (← nat h (a as 2))).toList,

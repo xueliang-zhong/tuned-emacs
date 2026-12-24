@@ -59,23 +59,41 @@ def start (cmd : String) (args : Array String) (cwd : String) (env : Array (Stri
 /-! The terminal.  One thread reads what is typed, so waiting for a key can go together with waiting
 for processes and timers. -/
 
-initialize keys : IO.Ref (Option Stream) ← IO.mkRef none
+/-- What was typed, last first.  256 stands for a pause: whether an ESC is a key by itself depends on
+when the next one was pressed, not on when the program came to look. -/
+structure Keys where
+  buf : IO.Ref (List Nat)
+  ended : IO.Ref Bool
+
+initialize keys : IO.Ref (Option Keys) ← IO.mkRef none
+
+partial def pumpKeys (h : IO.FS.Stream) (k : Keys) (last : Nat) : BaseIO Unit := do
+  match ← (h.read 1).toBaseIO with
+  | .ok b =>
+    if b.isEmpty then k.ended.set true
+    else
+      let now ← IO.monoMsNow
+      let c := (b.get! 0).toNat
+      k.buf.modify fun l => if now > last + 20 then c :: 256 :: l else c :: l
+      pumpKeys h k now
+  | .error _ => k.ended.set true
 
 def listen : IO Unit := do
   if (← keys.get).isNone then
-    let s : Stream := { buf := ← IO.mkRef [], ended := ← IO.mkRef false }
-    keys.set (some s)
+    let k : Keys := { buf := ← IO.mkRef [], ended := ← IO.mkRef false }
+    keys.set (some k)
     -- Not standard input: with a thread that waited on that, what was drawn after a slow start stayed
     -- invisible on macOS until a key was typed.  Why is not known.
-    watch (.ofHandle (← IO.FS.Handle.mk "/dev/tty" .read)) s
+    let h : IO.FS.Stream := .ofHandle (← IO.FS.Handle.mk "/dev/tty" .read)
+    let _ ← (pumpKeys h k 0).asTask .dedicated
 
-/-- The bytes typed so far, or `none` when there will be no more. -/
-def typed : IO (Option (List UInt8)) := do
+/-- The bytes typed so far with the pauses between them, or `none` when there will be no more. -/
+def typed : IO (Option (List Nat)) := do
   match ← keys.get with
   | none => return none
-  | some s =>
-    let e ← s.ended.get
-    let l ← s.buf.modifyGet fun l => (l.reverse, [])
+  | some k =>
+    let e ← k.ended.get
+    let l ← k.buf.modifyGet fun l => (l.reverse, [])
     return if e && l.isEmpty then none else some l
 
 /-- Run `stty` on the terminal of this program. -/

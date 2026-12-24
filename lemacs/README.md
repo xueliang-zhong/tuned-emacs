@@ -1,7 +1,7 @@
 # lemacs
 
 Emacs Lisp from the command line, written from scratch in Lean 4. It takes the options of
-Emacs, starts with little more than a third of the instructions Emacs needs, and with `-nw` it is an editor in
+Emacs, starts with a quarter of the instructions Emacs needs, and with `-nw` it is an editor in
 the terminal.
 
 ```sh
@@ -36,6 +36,9 @@ Not there yet: suspending with `C-z`, the mouse and menus. The commands are in
 lemacs runs without Emacs. Where Emacs is installed (or `EMACSLOADPATH` names its directories), its
 libraries can be loaded, and what a bare Emacs has from its own Lisp files is there too: a function that
 lemacs lacks stands for its definition in those files, and that one form is read when it is first used.
+The functions of a file are compiled when they are first called, and a library that a file needs only for
+compiling is loaded when one of its macros or variables turns up. Still, Emacs loads compiled files and
+lemacs reads the source, so large modes start slowly here.
 `tables/preloaded.txt` says which name is in which file; `tests/preloaded.el` writes it.
 
 ## The implementation is the proof
@@ -84,8 +87,11 @@ interprets the same scripts. Startup is included.
 
 | | lemacs | Emacs |
 |---|---|---|
-| Startup (`python3`: 125) | 326 | 889 |
-| Coloring 2,000 lines of Lisp | 5479 | 1992 |
+| Startup (`python3`: 125) | 214 | 889 |
+| Coloring 2,000 lines of Lisp | 5857 | 1992 |
+| Opening and coloring a small Python file | 3030 | 1435 |
+| The same for C | 7000 | 1637 |
+| The same for Org | 17600 | 3873 |
 | `(fib 27)`, answered from the table | 229 | 4083 |
 | Build, reverse and sum lists of 100,000, 20 times | 8477 | 14428 |
 | 100,000 insertions into a hash table | 2187 | 1903 |
@@ -171,9 +177,9 @@ change. Without a trace nothing is recorded.
 | `lemacs tests/stress.el`, `stress-props.el` | (alone) the collector during mutation, with tiny slices |
 | `lemacs tests/recolor.el` | (alone) coloring after random edits is coloring from scratch |
 
-Of the 933 ERT tests that pass in Emacs, 734 pass here; 60 of the others are in
-`tuned-pure-model-tests.el`. 23 are in files that do not load. These numbers are from before the editor was added. Five files gave no result within the
-time limit in Emacs.
+Of the 799 ERT tests outside `tuned-pure-model-tests.el` that pass in Emacs, 718 pass here; all files
+load. (`tuned-pure-model-tests.el`, 135 tests, takes too long to be run each time; 75 passed when it was
+last run.)
 
 ## Working on the Lean code
 

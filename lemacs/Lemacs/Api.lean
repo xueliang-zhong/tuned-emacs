@@ -1,4 +1,5 @@
 import Lemacs.Heap
+import Lemacs.Chars
 /-!
 # Working with the heap
 
@@ -307,7 +308,7 @@ def build (h : Heap) : Tree → After h
   | .v v => if s : h.Safe v then ⟨(h, v), .refl h, s⟩ else ⟨(h, .nil), .refl h, h.safe_nil⟩
   | .int n => ⟨(h, .ofInt n), .refl h, h.safe_ofInt n⟩
   | .flo f => let r := h.mk (.flo f) (fun _ => False.elim) rfl; ⟨r.1, r.2.1.le, r.2.2.1⟩
-  | .str s => let r := h.mk (.str (s.toList.toArray.map Char.toNat) .nil) (fun _ e => e ▸ h.safe_nil) rfl
+  | .str s => let r := h.mk (.str (Chars.codes s.toUTF8) .nil) (fun _ e => e ▸ h.safe_nil) rfl
               ⟨r.1, r.2.1.le, r.2.2.1⟩
   | .chars s => let r := h.mk (.str s .nil) (fun _ e => e ▸ h.safe_nil) rfl; ⟨r.1, r.2.1.le, r.2.2.1⟩
   | .pstr s p =>

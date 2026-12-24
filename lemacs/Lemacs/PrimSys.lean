@@ -40,7 +40,7 @@ def i (name : String) (min : Nat) (max : Option Nat) (f : Heap → Array Val →
 /-- Bytes that are not UTF-8 are taken as Latin-1, so that no file fails to load. -/
 def decode (b : ByteArray) : Array Nat :=
   match String.fromUTF8? b with
-  | some s => s.foldl (fun r c => r.push c.toNat) (Array.mkEmpty b.size)
+  | some _ => Chars.codes b
   | none => b.foldl (fun r c => r.push c.toNat) (Array.mkEmpty b.size)
 
 def strings (h : Heap) (v : Val) : ExceptT Err IO (Array String) := do
@@ -92,6 +92,27 @@ def markFuncs (d : Val) : List String → (h : Heap) → h.Safe d → Later h
     let ⟨h2, l2⟩ := markFuncs d ns h1 (l1 _ sd)
     ⟨h2, l1.trans l2⟩
 
+/-- Whether the word `w` stands in the line from `i` to `stop`. -/
+def hasWord (b w : ByteArray) (stop : Nat) : (fuel i : Nat) → Bool
+  | 0, _ => false
+  | f + 1, i =>
+    if i + w.size > stop then false else
+    if b.get! (i - 1) = 32 ∧ (i + w.size = stop ∨ b.get! (i + w.size) = 32) ∧ same i w.size then true
+    else hasWord b w stop f (i + 1)
+where
+  same (i : Nat) : Nat → Bool
+    | 0 => true
+    | k + 1 => if b.get! (i + k) = w.get! k then same i k else false
+
+def fileOf (b w : ByteArray) (variable_ : Bool) : (fuel i : Nat) → Option String
+  | 0, _ => none
+  | f + 1, i =>
+    if i ≥ b.size ∨ b.get! i = 61 then none else
+    let line (i : Nat) := endOf b 10 b.size i
+    let e0 := line i; let e1 := line (e0 + 1); let e2 := line (e1 + 1); let e3 := line (e2 + 1)
+    if (if variable_ then hasWord b w e3 (e3 - e2) (e2 + 3) else hasWord b w e2 (e2 - e0) (e0 + 3)) then some (piece b i e0)
+    else fileOf b w variable_ f (e3 + 1)
+
 /-- Four lines for each file: its name, functions, macros and variables; values follow after `=`. -/
 def markAll (b : ByteArray) : (fuel i : Nat) → (h : Heap) → Later h
   | 0, _, h => ⟨h, fun _ s => s⟩
@@ -112,6 +133,10 @@ def markAll (b : ByteArray) : (fuel i : Nat) → (h : Heap) → Later h
 
 def prims : Array Prim := #[
   p "%preloaded" 0 (some 0) fun _ _ => .ok (.str preloaded),
+  -- The file that has the function or, with a second argument, the variable of this name; or nil.
+  p "%preloaded-file" 2 (some 2) fun h as => do
+    let n ← PD.symName h (a as 0)
+    return match fileOf preloaded.toUTF8 n.toUTF8 (!(a as 1).isNil) 1000 0 with | some f => .str f | none => nil,
   ⟨"%mark-preloaded", 0, some 0, .fn fun h _ _ =>
     let ⟨h1, l⟩ := markAll preloaded.toUTF8 1000 0 h
     (Out.val (h := h1) .nil h1.safe_nil).after l, false⟩,
@@ -138,7 +163,7 @@ def prims : Array Prim := #[
   i "%tty-cooked" 0 (some 0) fun _ _ => do let _ ← act "Giving back the terminal" "" Proc.cooked; return nil,
   i "%tty-size" 0 (some 0) fun _ _ => do return .str (← act "Asking for the size" "" (Proc.stty #["size"])),
   -- The bytes typed since the last call, or t when the terminal is gone.
-  i "%tty-typed" 0 (some 0) fun _ _ => do return match ← act "Reading keys" "" Proc.typed with | some l => .list (l.map fun b => .int b.toNat) | none => .v .t,
+  i "%tty-typed" 0 (some 0) fun _ _ => do return match ← act "Reading keys" "" Proc.typed with | some l => .list (l.map fun b => .int (b : Nat)) | none => .v .t,
   i "%tty-p" 0 (some 0) fun _ _ => do return bool (← (← IO.getStdin).isTty),
   i "%slurp" 1 (some 1) fun h as => do
     let f ← s h (a as 0)
@@ -185,6 +210,14 @@ def prims : Array Prim := #[
     let r ← act "Searching for program" cmd (IO.Process.output
       { cmd, args := ← strings h (a as 1), cwd := some dir, env } (some inp))
     return .list [.int r.exitCode.toNat, .str r.stdout, .str r.stderr],
+  -- The text in a file that gzip made.
+  i "%gunzip" 1 (some 1) fun h as => do
+    let f ← s h (a as 0)
+    act "Opening input file" f do
+      let c ← IO.Process.spawn { cmd := "/usr/bin/gzip", args := #["-dc", f], stdin := .null, stdout := .piped, stderr := .null }
+      let b ← c.stdout.readBinToEnd
+      let _ ← c.wait
+      return .chars (decode b),
   -- Processes that go on beside the program; each has a number here.
   -- Program, arguments, directory, environment; result: (NUMBER . PID)
   i "%proc-start" 4 (some 4) fun h as => do

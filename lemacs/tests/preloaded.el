@@ -19,11 +19,16 @@
         (when (or fs ms vs)
           (push f preloaded--seen)
           (princ (format "%s\nF%s\nM%s\nV%s\n" f (names fs) (names ms) (names vs))))))))
-;; What Emacs loads when it is called, in a file called loaddefs.  Only macros have to be known before.
-(let ((fs nil) (ms nil))
-  (mapatoms (lambda (s) (let ((d (symbol-function s))) (when (and (autoloadp d) (not (string-match-p "\\`\\(?:ns-\\|x-\\|w32\\)" (symbol-name s)))) (if (memq (nth 4 d) '(t macro)) (push s ms) (push s fs))))))
-  (let ((join (lambda (l) (mapconcat (lambda (s) (concat " " (symbol-name s))) (sort l #'string<) ""))))
-    (princ (format "loaddefs\nF |%s\nM%s |\nV |\n" (funcall join fs) (funcall join ms)))))
+;; What Emacs loads when it is called.  Only macros have to be known before, in a file called loaddefs;
+;; at the end of the table all have a line `:NAME (FILE INTERACTIVE TYPE)\='.
+(defvar preloaded--autoloads nil)
+(let ((ms nil))
+  (mapatoms (lambda (s) (let ((d (symbol-function s)))
+                          (when (and (autoloadp d) (not (string-match-p "\\`\\(?:ns-\\|x-\\|w32\\)" (symbol-name s))))
+                            (push (list s (nth 1 d) (and (nth 3 d) t) (nth 4 d)) preloaded--autoloads)
+                            (if (memq (nth 4 d) '(t macro)) (push s ms))))))
+  (setq preloaded--autoloads (sort preloaded--autoloads (lambda (a b) (string< (car a) (car b)))))
+  (princ (format "loaddefs\nF |\nM%s |\nV |\n" (mapconcat (lambda (s) (concat " " (symbol-name s))) (sort ms #'string<) ""))))
 ;; Variables of the C part, in a file called C: names here, and after a line with = their values, where
 ;; those are plain and do not depend on the computer.
 (let ((lisp (make-hash-table)) (all nil))
@@ -38,3 +43,4 @@
   (setq all (sort all (lambda (a b) (string< (car a) (car b)))))
   (princ (format "C\nF |\nM |\nV%s |\n=\n" (mapconcat (lambda (x) (concat " " (symbol-name (car x)))) all "")))
   (dolist (x all) (princ (format "%s %s\n" (car x) (cdr x)))))
+(dolist (x preloaded--autoloads) (princ (format ":%s %S\n" (car x) (cdr x))))

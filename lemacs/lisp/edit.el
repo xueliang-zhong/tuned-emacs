@@ -224,13 +224,15 @@
     (if (eq l t) (progn (setq %events nil) (kill-emacs 0)) (if l (setq %typed (append %typed l))))
     l))
 (defun %decode ()
-  "Turn `%typed' into events.  Something that may go on, an ESC say, waits for a moment."
+  "Turn `%typed' into events.  Something that may go on, an ESC say, waits for a moment.
+256 is a pause: an ESC before it is a key by itself."
   (while %typed
     (let ((c (car %typed)))
       (cond
+       ((= c 256) (pop %typed))
        ((= c 27)
         (when (null (cdr %typed)) (%sleep 20) (%take-bytes))
-        (cond ((null (cdr %typed)) (setq %typed nil) (%add-event 'escape))
+        (cond ((or (null (cdr %typed)) (eq (nth 1 %typed) 256)) (setq %typed (cddr %typed)) (%add-event 'escape))
               ((memq (nth 1 %typed) '(?\[ ?O)) (%decode-escape))
               ((= (nth 1 %typed) 27) (setq %typed (cdr %typed)) (%add-event 'escape))
               (t (setq %typed (cdr %typed)) (%add-event (logior #x8000000 (%decode-char))))))
@@ -238,7 +240,7 @@
 (defun %add-event (e) (setq %events (nconc %events (list e))))
 (defun %decode-char ()
   (let* ((c (pop %typed)) (n (cond ((< c #xc0) 0) ((< c #xe0) 1) ((< c #xf0) 2) (t 3))) (r (cond ((= n 0) c) ((= n 1) (logand c 31)) ((= n 2) (logand c 15)) (t (logand c 7)))))
-    (while (> n 0) (if (null %typed) (progn (%sleep 5) (%take-bytes))) (setq r (logior (ash r 6) (logand (or (pop %typed) 0) 63)) n (1- n)))
+    (while (> n 0) (if (null %typed) (progn (%sleep 5) (%take-bytes))) (if (eq (car %typed) 256) (pop %typed)) (setq r (logior (ash r 6) (logand (or (pop %typed) 0) 63)) n (1- n)))
     r))
 (defvar %keypad '((?A . up) (?B . down) (?C . right) (?D . left) (?H . home) (?F . end) (?P . f1) (?Q . f2) (?R . f3) (?S . f4) (?M . kp-enter)))
 (defvar %numbered '((1 . home) (2 . insert) (3 . deletechar) (4 . end) (5 . prior) (6 . next) (7 . home) (8 . end) (11 . f1) (12 . f2) (13 . f3) (14 . f4) (15 . f5) (17 . f6) (18 . f7) (19 . f8) (20 . f9) (21 . f10) (23 . f11) (24 . f12)))
@@ -246,8 +248,8 @@
   "The symbol BASE with the modifiers that the number M of a terminal says."
   (let ((m (1- (or m 1)))) (if (<= m 0) base (event-convert-list (append (if (/= 0 (logand m 4)) '(control)) (if (/= 0 (logand m 2)) '(meta)) (if (/= 0 (logand m 1)) '(shift)) (list base))))))
 (defun %decode-escape ()
-  (let ((kind (nth 1 %typed)) (rest (nthcdr 2 %typed)) (args "") (tries 0))
-    (while (and (< tries 3) (not (seq-some (lambda (c) (>= c 64)) rest))) (%sleep 5) (%take-bytes) (setq rest (nthcdr 2 %typed) tries (1+ tries)))
+  (let ((kind (nth 1 %typed)) (rest (delq 256 (nthcdr 2 %typed))) (args "") (tries 0))
+    (while (and (< tries 3) (not (seq-some (lambda (c) (>= c 64)) rest))) (%sleep 5) (%take-bytes) (setq rest (delq 256 (nthcdr 2 %typed)) tries (1+ tries)))
     (if (null rest) (progn (setq %typed nil) (%add-event (logior #x8000000 kind)))
       (while (and rest (< (car rest) 64)) (setq args (concat args (string (pop rest)))))
       (let* ((last (pop rest)) (nums (mapcar #'string-to-number (split-string args "[;:]"))) (base nil))
@@ -262,6 +264,7 @@
   "Text that the terminal says was pasted: one event, however long it is."
   (let ((text nil) (end nil) (idle 0))
     (while (and (not end) (< idle 200))
+      (setq %typed (delq 256 %typed))
       (if (null %typed) (progn (%sleep 5) (if (%take-bytes) (setq idle 0) (setq idle (1+ idle))))
         (if (and (= (car %typed) 27) (progn (while (and (< (length %typed) 6) (< idle 20)) (%sleep 5) (%take-bytes) (setq idle (1+ idle))) (equal (seq-take %typed 6) '(27 91 50 48 49 126)))) (setq %typed (nthcdr 6 %typed) end t)
           (push (%decode-char) text))))
@@ -368,7 +371,7 @@
           ((and (symbolp f) (null p) (not (memq (car-safe (symbol-function f)) '(autoload)))) (let ((d (symbol-function f))) (if (and (symbolp d) d) (interactive-form d) (%library-interactive f)))))))
 (defun commandp (f &optional _strict)
   (let ((d (indirect-function f)))
-    (cond ((stringp f) t) ((vectorp f) t) ((eq (car-safe d) 'autoload) (and (nth 3 d) t)) ((and (symbolp f) (get f 'interactive-form)) t) ((not (functionp f)) nil) (t (and (interactive-form f) t)))))
+    (cond ((stringp f) t) ((vectorp f) t) ((eq (car-safe d) 'autoload) (and (nth 3 d) t)) ((and (eq (car-safe d) '%lazy) (consp (nth 1 d))) (%lazy-command-p d)) ((and (symbolp f) (get f 'interactive-form)) t) ((not (functionp f)) nil) (t (and (interactive-form f) t)))))
 (defun command-modes (_) nil)
 (defun funcall-interactively (f &rest args) (let ((%interactive t)) (apply f args)))
 (defvar %interactive nil)

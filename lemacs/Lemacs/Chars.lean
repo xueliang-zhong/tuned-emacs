@@ -2,6 +2,21 @@
 
 namespace Chars
 
+/-- The characters of a text in UTF-8, byte by byte: most are ASCII. -/
+def codes (b : ByteArray) : Array Nat := go b.size 0 (Array.mkEmpty b.size)
+where
+  low (i : Nat) : Nat := (b.get! i).toNat % 64
+  go : (fuel i : Nat) → Array Nat → Array Nat
+    | 0, _, r => r
+    | f + 1, i, r =>
+      if h : i < b.size then
+        let c := (b.get i h).toNat
+        if c < 128 then go f (i + 1) (r.push c)
+        else if c < 224 then go f (i + 2) (r.push (c % 32 * 64 + low (i + 1)))
+        else if c < 240 then go f (i + 3) (r.push ((c % 16 * 64 + low (i + 1)) * 64 + low (i + 2)))
+        else go f (i + 4) (r.push (((c % 8 * 64 + low (i + 1)) * 64 + low (i + 2)) * 64 + low (i + 3)))
+      else r
+
 def downcase (c : Nat) : Nat :=
   if 65 ≤ c ∧ c ≤ 90 then c + 32 else if c < 0xC0 then c else
   if 0xC0 ≤ c ∧ c ≤ 0xDE ∧ c ≠ 0xD7 then c + 32

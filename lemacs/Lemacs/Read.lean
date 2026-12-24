@@ -14,7 +14,7 @@ namespace Read
 
 abbrev Text := Array Nat
 
-def ofString (s : String) : Text := s.toList.toArray.map Char.toNat
+def ofString (s : String) : Text := Chars.codes s.toUTF8
 def toStr (s : Text) : String :=
   s.foldl (fun r c => r.push (if c < 0xD800 ∨ (0xDFFF < c ∧ c < 0x110000) then Char.ofNat c else '\uFFFD')) ""
 

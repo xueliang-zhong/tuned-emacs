@@ -23,6 +23,10 @@
 (%special-value '%lib nil)
 (%special-value '%lib-end 0)
 (%special-value '%locals nil)
+;; What files need to be compiled, by file: ((FILE FORM ...) ...), and the file whose code is
+;; expanded now, or nil for the library.
+(%special-value '%needs nil)
+(%special-value '%needs-for nil)
 (%special-value '%emacs-lisp nil)
 ;; Whether functions keep their source: nil in the library, `load' in a file, whose forms
 ;; are expanded before they run, and t in what `eval' gets.
@@ -32,7 +36,7 @@
 (defalias '%odd-call
   #'(lambda (f args)
       (let ((def (indirect-function f)))
-        (cond ((eq (car-safe def) '%lazy) (%force f) (apply f args))
+        (cond ((eq (car-safe def) '%lazy) (if (symbolp f) (progn (%force f) (apply f args)) (apply (%lazy-function def) args)))
               ((eq (car-safe def) 'autoload) (load (nth 1 def) nil t)
                (if (eq def (indirect-function f)) (signal 'error (list (format "Autoloading file %s failed to define function %s" (nth 1 def) f))))
                (apply f args))
@@ -40,15 +44,32 @@
               ((eq (car-safe def) 'closure)
                (apply (eval (list 'function (cons 'lambda (cdr (cdr def)))) (nth 1 def)) args))
               (def (signal 'invalid-function (list f)))
-              ;; A private function of a file of Emacs, wanted by another definition from there.
-              (t (let ((file (if %emacs-lisp (%preloaded-file f nil)))) (if file (%borrow f file nil) (signal 'void-function (list f))) (apply f args)))))))
+              ;; Perhaps a file of Emacs has it.
+              ((if %emacs-lisp (%missing f) nil) (apply f args))
+              (t (signal 'void-function (list f)))))))
 
 (defalias '%force
   #'(lambda (f)
       (while (if (symbolp (symbol-function f)) (symbol-function f) nil) (setq f (symbol-function f)))
       (let ((def (symbol-function f)))
         (if (stringp (nth 1 def)) (%borrow f (nth 1 def) nil)
-          (let ((%source nil)) (funcall (%compile (%mx (car (%read %lib (nth 1 def)))) t)))))))
+          (fset f (%lazy-function def))))))
+
+;; What the definition (%lazy PLACE MACRO FILE) stands for.  PLACE is where a form begins in the text
+;; of the library, or the form itself, from FILE.  The form gives its name a function; that name keeps
+;; what it has now, because DEF may be the definition of another name.
+(defalias '%lazy-function
+  #'(lambda (def)
+      (let ((form (if (consp (nth 1 def)) (nth 1 def) (car (%read %lib (nth 1 def))))) (data (match-data))
+            (macroexpand-all-environment nil) (%locals nil) (case-fold-search t) (%needs-for (nth 3 def)))
+        (let ((name (car (cdr form))) (old nil) (new nil))
+          (setq old (symbol-function name))
+          (if (consp (nth 1 def)) (let ((load-file-name (nth 3 def))) (%eval-now form t 'load))
+            (let ((%source nil)) (funcall (%compile (%mx form) t))))
+          (setq new (symbol-function name))
+          (fset name old)
+          (set-match-data data)
+          new))))
 
 (defalias '%macro
   #'(lambda (s)
@@ -127,7 +148,7 @@
       ;; within it, `setq' changes the binding.
       (let ((l (car (cdr f))) (autos nil))
         (while (consp l)
-          (let ((s (if (consp (car l)) (car (car l)) (car l)))) (setq s (%real s)) (if (get s '%auto) (setq autos (cons s autos))))
+          (let ((s (if (consp (car l)) (car (car l)) (car l)))) (if %needs-for (if %needs (if (special-variable-p s) nil (%need s t)) nil) nil) (setq s (%real s)) (if (get s '%auto) (setq autos (cons s autos))))
           (setq l (cdr l)))
         (cons (car f)
               (cons (append (%mx-bindings (car (cdr f)))
@@ -175,7 +196,8 @@
                       (if m
                           (let ((new (apply m (cdr form))))
                             (if (eq new form) (cons h (%mx-list (cdr form))) (%mx new)))
-                        (cons h (%mx-list (cdr form)))))))
+                        (if (if %needs-for (if %needs (if (symbol-function h) nil (%need h nil)) nil) nil) (%mx form)
+                          (cons h (%mx-list (cdr form))))))))
               (if (eq (car-safe h) 'lambda)
                   (cons (%mx-lambda h) (%mx-list (cdr form)))
                 (%mx-list form))))
@@ -202,6 +224,39 @@
 ;; Forms at top level: a `progn' is evaluated piece by piece, so that a macro defined in it
 ;; can be used by what follows.
 (defalias '%eval-top
+  #'(lambda (form lexical &optional source)
+      (if (if (eq source 'load) (if lexical (if (%later form) t (%need-later form)) nil) nil) (car (cdr form)) (%eval-now form lexical source))))
+
+;; A function in a file is only noted when the file is loaded, and compiled when it is first wanted:
+;; most never are.  Whether FORM is one that can wait, which is then done.
+(defalias '%later
+  #'(lambda (form)
+      (if (if (memq (car-safe form) '(defun defmacro defsubst cl-defun cl-defsubst cl-defmacro define-inline)) (symbolp (car (cdr form))) nil)
+          (let ((name (car (cdr form))) (d (nthcdr 3 form)))
+            (setq d (car-safe (if (stringp (car-safe d)) (cdr d) d)))
+            (setq d (if (eq (car-safe d) 'declare) (cdr d) nil))
+            (if (if (get name '%generic) t (if (get name '%advice) t (if (consp d) (if (assq 'gv-setter d) t (if (assq 'gv-expander d) t (assq 'compiler-macro d))) nil))) nil
+              (fset name (list '%lazy form (if (memq (car form) '(defmacro cl-defmacro)) t nil) load-file-name))
+              t))
+        nil)))
+
+;; (eval-when-compile (require 'LIBRARY)) is for macros and variables, and compiled files do not even do
+;; it.  Here it waits until the file calls a macro or binds a variable that LIBRARY defines.
+(defalias '%need-later
+  #'(lambda (form)
+      (if (if (eq (car-safe form) 'eval-when-compile) (if load-file-name (cdr form) nil) nil)
+          (let ((l (cdr form)) (ok t))
+            (while l
+              (if (if (eq (car-safe (car l)) 'require) (eq (car-safe (car (cdr (car l)))) 'quote) nil) nil (setq ok nil))
+              (setq l (cdr l)))
+            (if ok
+                (let ((e (assoc load-file-name %needs)))
+                  (if e (setcdr e (append (cdr e) (cdr form))) (setq %needs (cons (cons load-file-name (cdr form)) %needs)))
+                  t)
+              nil))
+        nil)))
+
+(defalias '%eval-now
   #'(lambda (form lexical &optional source)
       (let ((form (if (if (consp form) (symbolp (car form)) nil) (macroexpand form) form)))
         (if (eq (car-safe form) 'progn)
