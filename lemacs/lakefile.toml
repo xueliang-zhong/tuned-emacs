@@ -1,0 +1,10 @@
+name = "lemacs"
+defaultTargets = ["lemacs"]
+
+[[lean_lib]]
+name = "Lemacs"
+
+[[lean_exe]]
+name = "lemacs"
+root = "Main"
+moreLeancArgs = ["-O3"]
