@@ -5,7 +5,7 @@ bin=../../.lake/build/bin/lemacs
 emacs=${EMACS:-emacs}
 out=$(mktemp -d)
 bad=0
-suites=${*:-data cl buffer recursion keys width locals props closures classes processes}
+suites=${*:-data cl buffer recursion keys width locals props closures classes processes windows}
 for f in $suites; do
   LC_ALL=en_US.UTF-8 "$emacs" -Q --batch -l run.el "$f.el" >"$out/$f.emacs" 2>"$out/$f.err1" &
   LC_ALL=en_US.UTF-8 "$bin" -Q --batch -l run.el "$f.el" >"$out/$f.lemacs" 2>"$out/$f.err2" &

@@ -21,7 +21,7 @@ def eqv (h : Heap) : (fuel : Nat) → Val → Val → Bool
       let x := c.ks.getD 0 .nil
       let y := d.ks.getD 0 .nil
       h.isVec x && h.isVec y && eqv h fuel x y && all fuel s t
-    | .marker b s, .marker c t => b == c && (match h.get b with | .buf b _ => b.marks.getD s 0 == b.marks.getD t 0 | _ => true)
+    | .marker b s, .marker c t => b == c && (match h.get b with | .buf b _ => b.marks.getD s 0 / 2 == b.marks.getD t 0 / 2 | _ => true)
     | _, _ => false
 where
   all (fuel : Nat) (s t : Array Val) : Bool :=

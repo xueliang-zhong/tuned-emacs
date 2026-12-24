@@ -21,9 +21,15 @@ namespace Heap
 def markerPos (h : Heap) (v : Val) : Option Nat :=
   match h.get v with
   | .marker b s => match h.get b with
-    | .buf b _ => (b.marks[s]?).map (· + 1)
+    | .buf b _ => (b.marks[s]?).map (· / 2 + 1)
     | _ => none
   | _ => none
+
+/-- The error for a value that is neither a number nor a marker with a position. -/
+def notNumber (h : Heap) (type : String) (v : Val) : Err :=
+  match h.get v with
+  | .marker .. => ⟨"error", [.str "Marker does not point anywhere"]⟩
+  | _ => .wrongType type v
 
 def num (h : Heap) (v : Val) : Except Err Num :=
   if v.isInt then .ok (.i v.toInt) else
@@ -31,7 +37,7 @@ def num (h : Heap) (v : Val) : Except Err Num :=
   | .flo x => .ok (.f x)
   | _ => match h.markerPos v with
     | some p => .ok (.i p)
-    | none => .error (.wrongType "number-or-marker-p" v)
+    | none => .error (h.notNumber "number-or-marker-p" v)
 
 def isSym (h : Heap) (v : Val) : Bool := match h.get v with | .sym .. => true | _ => false
 def isCons (h : Heap) (v : Val) : Bool := match h.get v with | .cons .. => true | _ => false

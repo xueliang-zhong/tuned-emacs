@@ -70,7 +70,7 @@ def insert (b : Buf) (s : Array Nat) (advance : Bool := false) :
     let p := pre.size
     let n := s.size
     ⟨{ name, pre := pre ++ s, post, begv, hid
-       marks := marks.map fun m => if p < m ∨ (advance ∧ m = p) then m + n else m
+       marks := marks.map fun m => if m < hole ∧ (2 * p < m ∨ (advance ∧ m = 2 * p)) then m + 2 * n else m
        modified := true, file, live, track, log := if track then log.push (p, 0, n) else log }, by simp [text, pt], by simp [pt]⟩
 
 /-- Delete the `n` characters after point. -/
@@ -81,7 +81,7 @@ def deleteAfter (b : Buf) (n : Nat) :
     let p := pre.size
     let k := post.size - n
     ⟨{ name, pre, post := post.shrink k, begv, hid
-       marks := marks.map fun m => if m ≤ p then m else if m ≤ p + n then p else m - n
+       marks := marks.map fun m => if m ≤ 2 * p + 1 ∨ hole ≤ m then m else if m ≤ 2 * (p + n) + 1 then 2 * p + m % 2 else m - 2 * n
        modified := true, file, live, track, log := if track then log.push (p, min n post.size, 0) else log }, by
       simp only [text, pt, List.take_left', Array.length_toList, List.drop_append, List.drop_of_length_le,
         Nat.le_add_right, List.nil_append, k]

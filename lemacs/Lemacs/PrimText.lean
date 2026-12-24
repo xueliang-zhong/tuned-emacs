@@ -151,13 +151,13 @@ def posOr (b : Buf) (v : Val) (d : Nat) : Except Err Nat := if v.isNil then .ok 
 
 @[inline] def with_ {h : Heap} (r : Except Err α) (k : α → Out h) : Out h := match r with | .ok x => k x | .error e => e.raise
 
-def insert (as : Array Val) : Out h :=
+def insert (as : Array Val) (advance : Bool := false) : Out h :=
   let text : Except Err (Array Nat) := as.foldlM (init := #[]) fun r v =>
     if v.isInt then .ok (r.push v.toNat) else match h.get v with
     | .str s _ => .ok (if r.isEmpty then s else r ++ s) | _ => .error (.wrongType "char-or-string-p" v)
   with_ text fun s =>
     let has := as.any fun v => match h.get v with | .str _ p => !p.isNil | _ => false
-    if !has then edit fun b => (b.insert s).1 else
+    if !has then edit fun b => (b.insert s advance).1 else
     -- Bring the properties of the buffer up to date, and add those of the new text.
     let p := match buf h with | .ok b => b.pt | _ => 0
     let new := (as.foldl (init := ((#[] : Props.Ivs), p)) fun (l, q) v => match h.get v with
@@ -165,7 +165,7 @@ def insert (as : Array Val) : Out h :=
       | _ => (l, q + 1)).1
     let old := Props.inserted (Props.of h (cur h)) p s.size
     let all := Props.norm (old.filter (·.e ≤ p) ++ new ++ old.filter (·.s ≥ p + s.size))
-    match (edit fun b => (b.insert s).1 : Out h) with
+    match (edit fun b => (b.insert s advance).1 : Out h) with
     | .ok h1 _ l _ => (Props.store (h := h1) (cur h) all .nil h1.safe_nil).after l
     | e => e
 
@@ -373,11 +373,33 @@ def newMarker (h : Heap) (bv : Val) (sb : h.Safe bv) (at_ : Nat) : Out h :=
   match h.get bv with
   | .buf b _ =>
     let slot := b.marks.size
-    let h1 := h.poke bv (bufF (replaceMarks (·.push at_))) (bufF_ok _)
+    let h1 := h.poke bv (bufF (replaceMarks (·.push (2 * at_)))) (bufF_ok _)
     have l : Le h h1 := poke_le h bv _ (bufF_ok _)
     (Out.ofNew (h1.mk (.marker bv slot) (by rintro c rfl; exact l _ sb) rfl)).after l
   | _ => (Err.wrongType "bufferp" bv).raise
 
+
+/-- A definition starts with `(def` in the first column. -/
+def definitions (s : Array Nat) : Array Tree := go (s.size + 1) 0 #[]
+where
+  at_ (i : Nat) : Nat := s.getD i 0
+  find (c : Nat) : Nat → Nat → Nat
+    | 0, i => i
+    | f + 1, i => if i ≥ s.size ∨ at_ i = c then i else find c f (i + 1)
+  go : Nat → Nat → Array Tree → Array Tree
+    | 0, _, r => r
+    | f + 1, i, r =>
+      let n := find 10 (s.size + 1) i
+      if n + 6 ≥ s.size then r else
+      if at_ (n + 1) = 40 ∧ at_ (n + 2) = 100 ∧ at_ (n + 3) = 101 ∧ at_ (n + 4) = 102 then
+        let k := at_ (n + 5)
+        if k = 117 ∨ k = 109 then
+          let b := find 32 (s.size + 1) (n + 1) + 1
+          let e := find 32 (s.size + 1) b
+          go f (n + 1) (r.push (.cons (.sym (Read.toStr (s.extract b e)))
+            (.list [.sym "%lazy", .int (n + 1 : Nat), bool (k = 109)])))
+        else go f (n + 1) (r.push (.cons nil (.int (n + 1 : Nat))))
+      else go f (n + 1) r
 
 def readFrom (_ : Heap) (t : Array Nat) (i : Nat) : Except Err (Tree × Nat) := do
   let ⟨r, _⟩ ← Read.form t i 1500; return r
@@ -387,14 +409,50 @@ def bufName (v : Val) : Except Err String := match h.get v with
 
 def flagsF (f : Buf → Buf) (v : Val) (h : Heap) : Out h := .poked v (bufF f) (bufF_ok f) .nil h.safe_nil
 
+def setMarkF (b : Val) (s : Nat) : Obj → Obj | .marker _ _ => .marker b s | o => o
+theorem setMarkF_ok (b s) : HD.Changes (setMarkF b s) b b :=
+  ⟨fun o => by cases o <;> rfl, fun o c => by cases o <;> simp only [setMarkF, Obj.child] <;> grind⟩
+
 def setMarker (h : Heap) (m at_ bv : Val) (sm : h.Safe m) : Out h :=
-  -- Only within the marker's own buffer; `set-marker` of Lisp makes a new one otherwise.
+  let tv := if bv.isNil then cur h else bv
   with_ (do
-    let b ← if bv.isNil then buf h else (match h.get bv with | .buf b _ => .ok b | _ => .error (.wrongType "bufferp" bv))
-    let n ← int h at_; return (max 0 (min (n - 1) b.size)).toNat) fun k =>
+    match h.get m with | .marker .. => pure () | _ => throw (.wrongType "markerp" m)
+    if at_.isNil then return none
+    match h.get tv with
+    | .buf b _ => let n ← int h at_; return if b.live then some (max 0 (min (n - 1) b.size)).toNat else none
+    | _ => throw (.wrongType "bufferp" bv)) fun k =>
+    match k with
+    | none =>
+      let ⟨h1, l⟩ := release h m
+      (point_ h1 m .nil 0 (l _ sm) h1.safe_nil).after l
+    | some k =>
+      if (match h.get m with | .marker b _ => b == tv | _ => false) then
+        .poked tv (bufF (replaceMarks fun a => match h.get m with
+          | .marker _ s => let i := a.getD s 0 % 2; a.setIfInBounds s (2 * k + i)
+          | _ => a)) (bufF_ok _) m sm
+      else
+        let ⟨h1, l⟩ := release h m
+        if st : h1.Safe tv then
+          let slot := match h1.get tv with | .buf b _ => b.marks.size | _ => 0
+          let h2 := h1.poke tv (bufF (replaceMarks (·.push (2 * k)))) (bufF_ok _)
+          have l2 : Le h1 h2 := poke_le h1 tv _ (bufF_ok _)
+          (point_ h2 m tv slot (l2 _ (l _ sm)) (l2 _ st)).after (l.trans l2)
+        else (Err.wrongType "bufferp" bv).raise
+where
+  /-- Give back the slot of the marker `m`.  Free slots at the end of the table go, so that the
+  markers of nested `save-excursion`s cost nothing once they are done. -/
+  release (h : Heap) (m : Val) : (h' : Heap) ×' Le h h' :=
     match h.get m with
-    | .marker b s => .poked b (bufF (replaceMarks (·.setIfInBounds s k))) (bufF_ok _) m sm
-    | _ => (Err.wrongType "markerp" m).raise
+    | .marker b s => ⟨h.poke b (bufF (replaceMarks fun a => trim (a.setIfInBounds s hole))) (bufF_ok _), poke_le h b _ (bufF_ok _)⟩
+    | _ => ⟨h, .refl h⟩
+  trim (a : Array Nat) : Array Nat := a.popWhile (hole ≤ ·)
+  point_ (h : Heap) (m b : Val) (s : Nat) (sm : h.Safe m) (sb : h.Safe b) : Out h :=
+    .ok (h.write m (setMarkF b s) b b (setMarkF_ok b s) sb sb) m (write_le h m _ b b _ sb sb) (write_le h m _ b b _ sb sb _ sm)
+
+def insertionType (h : Heap) (m t : Val) (st : h.Safe t) : Out h :=
+  match h.get m with
+  | .marker b s => .poked b (bufF (replaceMarks fun a => let k := a.getD s 0; if k < hole then a.setIfInBounds s (k / 2 * 2 + if t.isNil then 0 else 1) else a)) (bufF_ok _) t st
+  | _ => (Err.wrongType "markerp" m).raise
 
 def caseRegion (f : Array Nat → Array Nat) : Impl := .f2 fun h x y _ _ =>
   with_ (do let b ← buf h; let i ← pos h b x; let j ← pos h b y; return (b.pt, min i j, max i j)) fun (q, i, j) =>
@@ -416,6 +474,9 @@ def prims : Array Prim := #[
     let (t, j) ← readFrom h (← str h (a as 0)) (← nat h (a as 1)); return .cons t (.int j),
   p "%read-buffer" 0 (some 0) fun h _ => do
     let b ← buf h; let (t, j) ← readFrom h (b.slice b.pt b.zv) 0; return .cons t (.int (b.pt + j + 1 : Nat)),
+  -- Where each definition of the library starts: (NAME %lazy START MACRO) for functions and macros,
+  -- (nil . START) for everything else.
+  p "%definitions" 1 (some 1) fun h as => do return .list (definitions (← str h (a as 0))).toList,
   p "%skip-blanks" 2 (some 2) fun h as => do
     let s ← str h (a as 0); let ⟨j, _⟩ := Read.skip s (← nat h (a as 1)); return if j ≥ s.size then nil else .int j,
   -- Regular expressions
@@ -446,6 +507,7 @@ def prims : Array Prim := #[
     | .buf b _ => .ok (bool b.modified) | _ => .ok nil,
   ⟨"set-buffer-modified-p", 1, some 1, .f1 fun h v _ => edit fun b => { b with modified := !v.isNil }, false⟩,
   ⟨"insert", 0, none, .fn fun h as _ => insert h as, true⟩,
+  ⟨"insert-before-markers", 0, none, .fn fun h as _ => insert h as true, true⟩,
   ⟨"point", 0, some 0, pure_ fun h _ => do return .int ((← buf h).pt + 1 : Nat), false⟩,
   p "point-min" 0 (some 0) fun h _ => do return .int ((← buf h).begv + 1 : Nat),
   p "point-max" 0 (some 0) fun h _ => do return .int ((← buf h).zv + 1 : Nat),
@@ -524,7 +586,11 @@ def prims : Array Prim := #[
   p "marker-position" 1 (some 1) fun h as => match h.get (a as 0) with
     | .marker .. => .ok (match h.markerPos (a as 0) with | some n => .int n | none => nil) | _ => .error (.wrongType "markerp" (a as 0)),
   p "marker-buffer" 1 (some 1) fun h as => match h.get (a as 0) with
-    | .marker b _ => .ok (.v b) | _ => .error (.wrongType "markerp" (a as 0))
+    | .marker b _ => .ok (if (h.markerPos (a as 0)).isSome then .v b else nil) | _ => .error (.wrongType "markerp" (a as 0)),
+  ⟨"make-marker", 0, some 0, .f0 fun h => .ofNew (h.mk (.marker .nil 0) (by rintro c rfl; exact h.safe_nil) rfl), false⟩,
+  p "marker-insertion-type" 1 (some 1) fun h as => match h.get (a as 0) with
+    | .marker b s => .ok (match h.get b with | .buf b _ => bool (b.marks.getD s 0 % 2 = 1) | _ => nil) | _ => .error (.wrongType "markerp" (a as 0)),
+  ⟨"set-marker-insertion-type", 2, some 2, .f2 fun h m t _ st => insertionType h m t st, false⟩
 ]
 where
   char (b : Buf) (i : Int) : Except Err Tree := .ok (if i < b.begv ∨ i ≥ b.zv then nil else .int (b.at_ i.toNat))

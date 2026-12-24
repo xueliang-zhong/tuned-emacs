@@ -151,7 +151,12 @@ def value (h : Heap) (p : Opts) : (fuel : Nat) → Val → Out → Out
       else o ++ s
     | .vec a => (elems fuel a (o.push 91)).push 93
     | .record a =>
-      if a.size == 20 && (match h.get (a.getD 0 .nil) with | .sym n _ _ _ _ => n == "process" | _ => false) then
+      if a.size == 24 && (match h.get (a.getD 0 .nil) with | .sym n _ _ _ _ => n == "window" | _ => false) then
+        let o := value h { esc := false } fuel (a.getD 1 .nil) (puts o "#<window ")
+        match h.get (a.getD 9 .nil) with
+        | .buf b _ => (puts o s!" on {b.name}").push 62
+        | _ => o.push 62
+      else if a.size == 20 && (match h.get (a.getD 0 .nil) with | .sym n _ _ _ _ => n == "process" | _ => false) then
         let name := value h { esc := false } fuel (a.getD 1 .nil)
         if p.esc then (name (puts o "#<process ")).push 62 else name o
       else (elems fuel a (puts o "#s(")).push 41
@@ -172,7 +177,9 @@ def value (h : Heap) (p : Opts) : (fuel : Nat) → Val → Out → Out
       puts o "))"
     | .buf b _ => if b.live then puts o (if p.esc then s!"#<buffer {b.name}>" else b.name) else puts o "#<killed buffer>"
     | .marker b s => match h.get b with
-      | .buf b _ => puts o s!"#<marker at {b.marks.getD s 0 + 1} in {b.name}>"
+      | .buf b _ => match b.marks[s]? with
+        | some k => puts o s!"#<marker {if k % 2 = 1 then "(moves after insertion) " else ""}at {k / 2 + 1} in {b.name}>"
+        | none => puts o "#<marker in no buffer>"
       | _ => puts o "#<marker in no buffer>"
     | .free _ => puts o "#<free>"
 where

@@ -15,3 +15,4 @@
 (with-temp-buffer (make-local-variable 'l-k) (list (boundp 'l-k) (local-variable-p 'l-k) (progn (setq l-k 2) l-k) (default-boundp 'l-k)))
 (when t (defvar l-dyn 1) (defun l-get () l-dyn) (list (let ((l-dyn 2)) (l-get)) (l-get)))
 (let ((n 1)) (defvar l-dyn2 n) (list (let ((l-dyn2 5)) (symbol-value 'l-dyn2)) l-dyn2))
+(let ((d default-directory)) (with-temp-buffer (setq default-directory "/tmp/") (list (equal d "/tmp/") (with-temp-buffer (list default-directory (progn (setq default-directory "/usr/") nil) (progn (fundamental-mode) default-directory))) default-directory (let ((default-directory "/bin/")) (with-temp-buffer default-directory)) default-directory (with-current-buffer "*scratch*" (equal default-directory "/tmp/")))))

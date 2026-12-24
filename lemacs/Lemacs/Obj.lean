@@ -58,6 +58,8 @@ structure Tbl where
   weak : Val := Val.nil
 deriving Inhabited
 
+def hole : Nat := 2 ^ 62
+
 /-- A gap buffer: the text is `pre` followed by `post` reversed, so typing at the gap is a push. -/
 structure Buf where
   name : String
@@ -66,6 +68,8 @@ structure Buf where
   begv : Nat := 0
   /-- Characters hidden after the end of the narrowed part. -/
   hid : Nat := 0
+  /-- Markers: twice the position, plus one if text inserted there goes before the marker.  A slot
+  that no marker uses holds `hole` or more. -/
   marks : Array Nat := #[]
   modified : Bool := false
   file : Option String := none

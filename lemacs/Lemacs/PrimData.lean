@@ -20,7 +20,7 @@ def str (v : Val) : Except Err (Array Nat) := match h.get v with | .str s _ => .
 def strSym (v : Val) : Except Err (Array Nat) := match h.get v with
   | .str s _ => .ok s | .sym n .. => .ok (Read.ofString n) | _ => .error (.wrongType "stringp" v)
 def int (v : Val) : Except Err Int :=
-  if v.isInt then .ok v.toInt else match h.markerPos v with | some p => .ok p | none => .error (.wrongType "integerp" v)
+  if v.isInt then .ok v.toInt else match h.markerPos v with | some p => .ok p | none => .error (h.notNumber "integerp" v)
 def nat (v : Val) : Except Err Nat := do
   let n ← int h v; if n < 0 then .error (.wrongType "wholenump" v) else return n.toNat
 def symName (v : Val) : Except Err String := match h.get v with | .sym n .. => .ok n | _ => .error (.wrongType "symbolp" v)
@@ -171,21 +171,23 @@ def nthCell (n : Int) (v : Val) (s : h.Safe v) : Out h :=
 def plistGet (as : Array Val) : Res :=
   .ok (.v (M.hasCond.plistGet h (a as 1) (h.1.objs.size + 1) (a as 0)))
 
-/-- Replace the value of `prop`, or add the pair at the end. -/
+/-- Replace the value of `prop`, or add the pair at the end; either way the list itself changes. -/
 def plistPut (p k v : Val) (sp : h.Safe p) (sk : h.Safe k) (sv : h.Safe v) : Out h :=
-  let w := h.walk p
-  let cell := find (h.1.objs.size + 1) p
-  match cell with
-  | some c => .wrote c (Prim.setCarF v) v v (Prim.setCarF_ok v) sv sv p sp
-  | none => mkL ((w.elems.push k).push v) (((w.safe sp).push sk).push sv)
+  match find (h.1.objs.size + 1) p .nil with
+  | .inl c => .wrote c (Prim.setCarF v) v v (Prim.setCarF_ok v) sv sv p sp
+  | .inr last =>
+    let r := h.mkList #[k, v] .nil (((AllSafe.empty h).push sk).push sv) h.safe_nil
+    if last.isNil then .ofAfter ⟨r.1, r.2.1.le, r.2.2.1⟩
+    else (Out.wrote (h := r.1.1) last (Prim.setCdrF r.1.2) r.1.2 r.1.2 (Prim.setCdrF_ok _) r.2.2.1 r.2.2.1 p (r.2.1.le _ sp)).after r.2.1.le
 where
-  find : Nat → Val → Option Val
-    | 0, _ => none
-    | n + 1, x => match h.get x with
+  /-- The cell with the value, or the last cell of the list. -/
+  find : Nat → Val → Val → Val ⊕ Val
+    | 0, _, l => .inr l
+    | n + 1, x, l => match h.get x with
       | .cons a r => match h.get r with
-        | .cons _ rest => if a == k then some r else find n rest
-        | _ => none
-      | _ => none
+        | .cons _ rest => if a == k then .inl r else find n rest r
+        | _ => .inr x
+      | _ => .inr l
 
 /-! ## Symbols -/
 

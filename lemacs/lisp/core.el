@@ -261,23 +261,19 @@
 ;; Note where each definition of LIB is.  A definition starts in the first column.
 (defalias '%index
   #'(lambda (lib)
-      (let ((i 0) (case-fold-search nil))
-        (while (setq i (string-search "\n(def" lib i))
-          (let ((start (1+ i)))
-            (let ((kind (aref lib (+ i 5))))
-              (cond
-               ((if (eq kind ?u) t (eq kind ?m))
-                (let* ((b (1+ (string-search " " lib start)))
-                       (name (%intern (substring lib b (string-search " " lib b)))))
-                  (fset name (list '%lazy start (eq kind ?m)))))
-               (t
-                (let ((form (car (%read lib start))))
-                  (let ((v (car (cdr (cdr form)))))
-                    ;; Most variables start with a constant, for which there is nothing to compile.
-                    (cond ((not (eq (car form) 'defvar)) (%eval-top form t))
-                          ((eq (car-safe v) 'quote) (%special-value (car (cdr form)) (car (cdr v))))
-                          ((if (consp v) t (if (symbolp v) (not (memq v '(nil t))) nil)) (%eval-top form t))
-                          (t (%special-value (car (cdr form)) v))))))))
-            (setq i start))))))
+      (let ((l (%definitions lib)) (case-fold-search nil))
+        (while l
+          (if (car (car l)) (fset (car (car l)) (cdr (car l)))
+            (let ((form (car (%read lib (cdr (car l))))))
+              (let ((v (car (cdr (cdr form)))) (name (car (cdr form))))
+                ;; Most variables start with a constant, for which there is nothing to compile.
+                (cond ((eq (car form) 'defalias) (fset (car (cdr name)) (car (cdr v))))
+                      ((if (eq (car form) 'defvar-local) (not (consp v)) nil)
+                       (%special-value name v) (put name '%auto t))
+                      ((not (eq (car form) 'defvar)) (%eval-top form t))
+                      ((eq (car-safe v) 'quote) (%special-value name (car (cdr v))))
+                      ((if (consp v) t (if (symbolp v) (not (memq v '(nil t))) nil)) (%eval-top form t))
+                      (t (%special-value name v))))))
+          (setq l (cdr l))))))
 
 ;;; core.el ends here
