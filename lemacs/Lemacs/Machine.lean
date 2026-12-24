@@ -81,7 +81,9 @@ theorem cap_safe (i) : m.h.Safe (m.cap i) := m.inv.c.getD _
 @[inline] def top (v : Val) (hv : m.h.Safe v) : M := m.put (m.st.size - 1) v hv
 /-- Replace the two values on top by one. -/
 @[inline] def top2 (v : Val) (hv : m.h.Safe v) : M :=
-  { m with st := m.st.pop.setIfInBounds (m.st.size - 2) v, inv := ⟨m.inv.a.pop.set _ hv, m.inv.b, m.inv.c⟩ }
+  -- Read the size first: were `st` still needed after `pop`, the whole stack would be copied.
+  let i := m.st.size - 2
+  { m with st := m.st.pop.setIfInBounds i v, inv := ⟨m.inv.a.pop.set _ hv, m.inv.b, m.inv.c⟩ }
 
 @[inline] def write (r : Val) (f : Obj → Obj) (v : Val) (hf : HD.Changes f v v) (hv : m.h.Safe v) : M :=
   match m with
@@ -116,9 +118,10 @@ abbrev kCond := 3
 abbrev kUnwind := 4
 
 @[inline] def entry (a b c : Val) (kind : Nat) (ha : m.h.Safe a) (hb : m.h.Safe b) (hc : m.h.Safe c) : M :=
+  let top := m.st.size + 5
   { m with
     st := ((((m.st.push a).push b).push c).push (.ofNat kind)).push (.ofNat m.hp)
-    hp := m.st.size + 5
+    hp := top
     inv := ⟨((((m.inv.a.push ha).push hb).push hc).push (m.h.safe_ofNat _)).push (m.h.safe_ofNat _),
       m.inv.b, m.inv.c⟩ }
 
@@ -344,48 +347,75 @@ def slowOp1 (o : Op1) : M := m.run1 1 fun h st s => Prim.op1 h o (st.getD (st.si
 def slowOp2 (o : Op2) : M := m.run1 2 fun h st s =>
   Prim.op2 h o (st.getD (st.size - 2) .nil) (st.getD (st.size - 1) .nil) (s.getD _) (s.getD _)
 
-/-- Apply `o` to the value `a`, and leave the result in place of the top. -/
-@[inline] def doOp1 (o : Op1) : M :=
-  let a := m.peek 0
-  have ha := m.peek_safe 0
+/-- The value of a one-argument operation in its common case, which needs no allocation. -/
+@[inline] def val1 (h : Heap) (o : Op1) (a : Val) : Option Val :=
   match o with
-  | .car => match e : m.h.get a with
-    | .cons x _ => m.top x (child_safe ha e (.inl rfl))
-    | _ => if a.isNil then m else m.slowOp1 o
-  | .cdr => match e : m.h.get a with
-    | .cons _ x => m.top x (child_safe ha e (.inr rfl))
-    | _ => if a.isNil then m else m.slowOp1 o
-  | .not => m.top (.ofBool a.isNil) (m.h.safe_bool _)
-  | .consp => m.top (.ofBool (m.h.isCons a)) (m.h.safe_bool _)
-  | .add1 => if a.isInt then m.top (a.add (.ofNat 1)).1 (.inl (a.add (.ofNat 1)).2.1) else m.slowOp1 o
-  | .sub1 => if a.isInt then m.top (a.sub (.ofNat 1)).1 (.inl (a.sub (.ofNat 1)).2.1) else m.slowOp1 o
-  | _ => m.slowOp1 o
+  | .car => match h.get a with | .cons x _ => some x | _ => if a.isNil then some .nil else none
+  | .cdr => match h.get a with | .cons _ x => some x | _ => if a.isNil then some .nil else none
+  | .not => some (.ofBool a.isNil)
+  | .consp => some (.ofBool (h.isCons a))
+  | .add1 => if a.isInt then some (a.add (.ofNat 1)).1 else none
+  | .sub1 => if a.isInt then some (a.sub (.ofNat 1)).1 else none
+  | _ => none
 
-@[inline] def doOp2 (o : Op2) : M :=
-  let a := m.peek 1
-  let b := m.peek 0
+theorem val1_safe {h : Heap} {o a v} (ha : h.Safe a) (e : val1 h o a = some v) : h.Safe v := by
+  cases o <;> simp only [val1] at e <;> (try cases e; done)
+  case car =>
+    split at e
+    · rename_i g; cases e; exact child_safe ha g (.inl rfl)
+    · split at e <;> cases e; exact h.safe_nil
+  case cdr =>
+    split at e
+    · rename_i g; cases e; exact child_safe ha g (.inr rfl)
+    · split at e <;> cases e; exact h.safe_nil
+  case not => cases e; exact h.safe_bool _
+  case consp => cases e; exact h.safe_bool _
+  case add1 => split at e <;> cases e; exact .inl (Val.add a _).2.1
+  case sub1 => split at e <;> cases e; exact .inl (Val.sub a _).2.1
+
+/-- The same for two arguments: integers and `eq`. -/
+@[inline] def val2 (o : Op2) (a b : Val) : Option Val :=
   match o with
-  | .add => if a.isInt && b.isInt then m.top2 (a.add b).1 (.inl (a.add b).2.1) else m.slowOp2 o
-  | .sub => if a.isInt && b.isInt then m.top2 (a.sub b).1 (.inl (a.sub b).2.1) else m.slowOp2 o
-  | .mul => if a.isInt && b.isInt then m.top2 (a.mul b).1 (.inl (a.mul b).2.1) else m.slowOp2 o
-  | .lt => if a.isInt && b.isInt then m.top2 (.ofBool (a.lt b).1) (m.h.safe_bool _) else m.slowOp2 o
-  | .gt => if a.isInt && b.isInt then m.top2 (.ofBool (b.lt a).1) (m.h.safe_bool _) else m.slowOp2 o
-  | .le => if a.isInt && b.isInt then m.top2 (.ofBool (!(b.lt a).1)) (m.h.safe_bool _) else m.slowOp2 o
-  | .ge => if a.isInt && b.isInt then m.top2 (.ofBool (!(a.lt b).1)) (m.h.safe_bool _) else m.slowOp2 o
-  | .numEq => if a.isInt && b.isInt then m.top2 (.ofBool (a == b)) (m.h.safe_bool _) else m.slowOp2 o
-  | .eq => m.top2 (.ofBool (a == b)) (m.h.safe_bool _)
-  | .cons =>
-    match m with
-    | ⟨h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv⟩ =>
-      let a := st.getD (st.size - 2) .nil
-      let b := st.getD (st.size - 1) .nil
-      let v := h.next
-      have hc : ∀ c, (Obj.cons a b).child c → h.Safe c := by
-        rintro c (rfl | rfl); exacts [inv.a.getD _, inv.a.getD _]
-      ⟨h.alloc (.cons a b) hc, st.pop.setIfInBounds (st.size - 2) v, is, ks, caps, pc, bp, hp, np, status, prims,
-        have i := inv.mono (alloc_ext h _ hc).le
-        ⟨i.a.pop.set _ (alloc_safe h _ hc rfl), i.b, i.c⟩⟩
-  | _ => m.slowOp2 o
+  | .add => if a.isInt && b.isInt then some (a.add b).1 else none
+  | .sub => if a.isInt && b.isInt then some (a.sub b).1 else none
+  | .mul => if a.isInt && b.isInt then some (a.mul b).1 else none
+  | .lt => if a.isInt && b.isInt then some (.ofBool (a.lt b).1) else none
+  | .gt => if a.isInt && b.isInt then some (.ofBool (b.lt a).1) else none
+  | .le => if a.isInt && b.isInt then some (.ofBool (!(b.lt a).1)) else none
+  | .ge => if a.isInt && b.isInt then some (.ofBool (!(a.lt b).1)) else none
+  | .numEq => if a.isInt && b.isInt then some (.ofBool (a == b)) else none
+  | .eq => some (.ofBool (a == b))
+  | _ => none
+
+theorem val2_safe {h : Heap} {o a b v} (e : val2 o a b = some v) : h.Safe v := by
+  cases o <;> simp only [val2] at e <;> (try split at e) <;> cases e <;>
+    first | exact h.safe_bool _ | exact .inl (Val.add a b).2.1 | exact .inl (Val.sub a b).2.1
+          | exact .inl (Val.mul a b).2.1
+
+/-- Apply `o` to the top of the stack. -/
+def doOp1 (o : Op1) : M :=
+  match e : val1 m.h o (m.peek 0) with
+  | some v => m.top v (val1_safe (m.peek_safe 0) e)
+  | none => m.slowOp1 o
+
+def consOp : M :=
+  match m with
+  | ⟨h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv⟩ =>
+    let a := st.getD (st.size - 2) .nil
+    let b := st.getD (st.size - 1) .nil
+    let v := h.next
+    let i := st.size - 2
+    have hc : ∀ c, (Obj.cons a b).child c → h.Safe c := by
+      rintro c (rfl | rfl); exacts [inv.a.getD _, inv.a.getD _]
+    ⟨h.alloc (.cons a b) hc, st.pop.setIfInBounds i v, is, ks, caps, pc, bp, hp, np, status, prims,
+      have i := inv.mono (alloc_ext h _ hc).le
+      ⟨i.a.pop.set _ (alloc_safe h _ hc rfl), i.b, i.c⟩⟩
+
+/-- Apply `o` to the two values on top. -/
+def doOp2 (o : Op2) : M :=
+  match e : val2 o (m.peek 1) (m.peek 0) with
+  | some v => m.top2 v (val2_safe e)
+  | none => if o = .cons then m.consOp else m.slowOp2 o
 
 @[inline] def readBox (b : Val) (hb : m.h.Safe b) : M :=
   match e : m.h.get b with
@@ -415,7 +445,7 @@ def unbindN : Nat → M → M
 @[inline] def constI (i : Nat) : M := m.push (m.k i) (m.k_safe i)
 
 /-- One instruction.  `pc` already points at the next one. -/
-@[inline] def exec (i : Instr) : M :=
+def exec (i : Instr) : M :=
   match i with
   | .loc i => m.locI i
   | .const i => m.constI i
@@ -507,7 +537,7 @@ def unbindN : Nat → M → M
     unwind t (m.hp + 1) (m.cut (m.bp - 1)) v (m.loc_safe 0)
   | .halt => { m with status := .done }
 
-@[inline] def step : M :=
+def step : M :=
   let i := m.is.getD m.pc .halt
   ({ m with pc := m.pc + 1 } : M).exec i
 

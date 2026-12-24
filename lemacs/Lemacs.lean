@@ -1,1 +1,1 @@
-import Lemacs.Machine
+import Lemacs.Fast
