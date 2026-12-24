@@ -467,11 +467,14 @@ def noDebt (h : Heap) : { h' : Heap // Le h h' } :=
 
 /-- The slice run between two instructions once `slice` objects have been allocated. -/
 def tick (h : Heap) (a b c : Array Val) (r : Roots h a b c) : { h' : Heap // Roots h' a b c } :=
+  -- New objects are grey and cost at most their charge; with `effort` 2 or more the slice
+  -- does that and as much again, so marking ends however fast the program allocates.
+  let work := h.1.debt * max 2 h.1.effort
   let ⟨h, l⟩ := h.noDebt
   have r := r.mono l
   if h.resting then
-    if h.1.fresh < max h.1.threshold (h.1.used / 2) then ⟨h, r⟩
-    else let ⟨h, l⟩ := h.begin; h.collect a b c (r.mono l) (h.1.slice * h.1.effort)
-  else h.collect a b c r (h.1.slice * h.1.effort)
+    if h.1.fresh < max h.1.threshold h.1.used then ⟨h, r⟩
+    else let ⟨h, l⟩ := h.begin; h.collect a b c (r.mono l) work
+  else h.collect a b c r work
 
 end Heap

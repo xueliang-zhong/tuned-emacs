@@ -106,4 +106,10 @@ def weight : Obj → Nat
   | hash t => 2 * t.keys.size
   | _ => 1
 
+/-- What an allocation is charged: no less than the collector will spend on the object, so that
+work done in proportion to the charges gets ahead of the program.  Text counts by its size. -/
+def charge : Obj → Nat
+  | str s => 1 + 1 + s.size / 4
+  | o => 1 + o.weight
+
 end Obj

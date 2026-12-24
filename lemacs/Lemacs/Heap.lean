@@ -26,15 +26,15 @@ structure HD where
   freeHd : Nat := 0
   syms : Array Val := #[]
   ob : Std.HashMap String Nat := {}
-  /-- Allocations since the collector last worked, and since the last cycle ended. -/
+  /-- Charges for allocations since the collector last worked, and since the last cycle began. -/
   debt : Nat := 0
   fresh : Nat := 0
   used : Nat := 0
   cycles : Nat := 0
-  /-- Knobs: allocations per slice, work per allocation, and garbage allowed before a cycle. -/
-  slice : Nat := 4096
+  /-- Knobs: charges per slice, work per charge, and charges allowed before a cycle. -/
+  slice : Nat := 8192
   effort : Nat := 4
-  threshold : Nat := 200000
+  threshold : Nat := 400000
   /-- Match data of the last search: `2n` positions, encoded plus one so that 0 is none. -/
   mdata : Array Nat := #[]
 
@@ -92,7 +92,7 @@ theorem safe_int {h : HD} {v : Val} (e : v.isInt = true) : h.Safe v := .inl e
         objs := h.objs.set h.freeHd o
         marks := Bits.set h.marks h.freeHd (h.marking || decide (h.cursor ≤ h.freeHd))
         grays := if h.marking then h.grays.push h.freeHd else h.grays
-        freeHd := nx, debt := h.debt + 1, fresh := h.fresh + 1, used := h.used + 1 }
+        freeHd := nx, debt := h.debt + o.charge, fresh := h.fresh + o.charge, used := h.used + 1 }
     | _ => grow h o
   else grow h o
 where
@@ -100,11 +100,11 @@ where
     let n := h.objs.size
     if h.marking then
       { h with objs := h.objs.push o, marks := Bits.push h.marks true, grays := h.grays.push n
-               debt := h.debt + 1, fresh := h.fresh + 1, used := h.used + 1 }
+               debt := h.debt + o.charge, fresh := h.fresh + o.charge, used := h.used + 1 }
     else
       { h with objs := h.objs.push o, marks := Bits.push h.marks (decide (h.cursor ≠ n))
                cursor := if h.cursor = n then n + 1 else h.cursor
-               debt := h.debt + 1, fresh := h.fresh + 1, used := h.used + 1 }
+               debt := h.debt + o.charge, fresh := h.fresh + o.charge, used := h.used + 1 }
 
 /-- What allocation does, whichever way it finds its slot. -/
 structure AllocSpec (h : HD) (o : Obj) (h' : HD) : Prop where

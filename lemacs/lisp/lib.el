@@ -1314,7 +1314,7 @@
 (defmacro with-restriction (a b &rest body) `(save-restriction (narrow-to-region ,a ,b) ,@body))
 (defmacro without-restriction (&rest body) `(save-restriction (widen) ,@body))
 (defmacro with-temp-buffer (&rest body)
-  (let ((b (make-symbol "b"))) `(let ((,b (generate-new-buffer " *temp*"))) (with-current-buffer ,b (unwind-protect (progn ,@body) (kill-buffer ,b))))))
+  (let ((b (make-symbol "b"))) `(let ((,b (generate-new-buffer " *temp*")) (major-mode 'fundamental-mode)) (with-current-buffer ,b (unwind-protect (progn ,@body) (kill-buffer ,b))))))
 (defmacro with-temp-file (file &rest body) `(with-temp-buffer (prog1 (progn ,@body) (write-region (point-min) (point-max) ,file nil 0))))
 (defmacro with-output-to-string (&rest body)
   (let ((b (make-symbol "b"))) `(let ((,b (generate-new-buffer " *string-output*"))) (unwind-protect (progn (let ((standard-output ,b)) ,@body) (with-current-buffer ,b (buffer-string))) (kill-buffer ,b)))))
@@ -1685,7 +1685,7 @@
   (let ((s (%gc-stats)))
     (list :phase (nth 3 s) :live (car s) :slots (nth 1 s) :cycles (nth 2 s) :slice (nth 4 s) :effort (nth 5 s) :threshold (nth 6 s) :fresh (nth 7 s))))
 (defun gc-tune (&rest args)
-  "Set :slice (allocations between slices), :effort (work per allocation) or :threshold."
+  "Set :slice (charges between slices), :effort (work per charge, at least 2) or :threshold."
   (%gc-tune (plist-get args :slice) (plist-get args :effort) (plist-get args :threshold)) (gc-status))
 (defun memory-use-counts () (list (car (%gc-stats)) 0 0 0 0 0 0))
 (defun memory-limit () 0)
@@ -1806,7 +1806,7 @@
 (defvar tab-width 8)
 (defvar fill-column 70)
 (defvar indent-tabs-mode t)
-(defvar major-mode 'fundamental-mode)
+(defvar major-mode 'lisp-interaction-mode)
 (defvar buffer-file-name nil)
 (defvar buffer-read-only nil)
 (defvar obarray nil)
@@ -1826,9 +1826,9 @@
                   ("-nbc" . "--no-blinking-cursor") ("-r" . "--reverse-video") ("-rv" . "--reverse-video") ("-vb" . "--vertical-scroll-bars"))))
     (cond ((cdr (assoc arg short)))
           ((not (string-prefix-p "-" arg)) nil)
-          ((string-equal arg "-") nil)
+          ((member arg '("-" "--")) nil)
           (t (let* ((a (if (string-prefix-p "--" arg) arg (concat "-" arg))) (exact (member a names)) (l (seq-filter (lambda (n) (string-prefix-p a n)) names)))
-               (cond (exact (car exact)) ((null l) nil) ((cdr l) (error "Option `%s' is ambiguous" arg)) (t (car l))))))))
+               (cond (exact (car exact)) ((null l) nil) ((cdr l) (%write (format "lemacs: option '%s' is ambiguous\n" arg) 2) (%exit 1)) (t (car l))))))))
 
 (defun %startup (args)
   (%setup-errors)
@@ -1883,7 +1883,7 @@
   (let ((line nil) (files nil))
     (while command-line-args-left
       (let* ((arg (pop command-line-args-left)) (eq (and (string-prefix-p "--" arg) (string-search "=" arg))) (val (and eq (substring arg (1+ eq)))) (o (and (not files) (%option (if eq (substring arg 0 eq) arg))))
-             (next (lambda () (or val (pop command-line-args-left) (error "Option `%s' requires an argument" arg)))))
+             (next (lambda () (or val (prog1 (pop command-line-args-left) (setq argv command-line-args-left)) (error "Option `%s' requires an argument" arg)))))
         (setq argv command-line-args-left)
         (cond
          ((equal o "--load") (let* ((f (funcall next)) (p (expand-file-name f))) (load (if (%plain-file-p p) p f) nil t)))
@@ -1891,7 +1891,7 @@
          ((equal o "--funcall") (let ((f (intern (funcall next)))) (funcall f)))
          ((equal o "--directory") (let* ((d (funcall next)) (end (string-prefix-p ":" d)) (d (expand-file-name (if end (substring d 1) d)))) (setq load-path (if end (append load-path (list d)) (cons d load-path)))))
          ((equal o "--insert") (insert-file-contents (funcall next)))
-         ((equal o "--kill") (kill-emacs 0))
+         ((equal o "--kill") nil)
          ((member o '("--file" "--find-file" "--visit")) (find-file (funcall next)))
          ((string-equal arg "--") (setq files t))
          ((string-match "\\`\\+\\([0-9]+\\)\\(?::\\([0-9]+\\)\\)?\\'" arg) (setq line (cons (string-to-number (match-string 1 arg)) (string-to-number (or (match-string 2 arg) "1")))))
@@ -1901,8 +1901,8 @@
          (t (find-file arg) (when line (goto-line (car line)) (forward-char (1- (cdr line))) (setq line nil))))))))
 (defun %eval-arg (s)
   (let ((r (%read s 0)))
-    (if (%skip-blanks s (cdr r)) (error "Trailing garbage following expression: %s" (string-trim-left (substring s (cdr r)))))
-    (%eval-top (car r) t)))
+    (%eval-top (car r) t)
+    (while (%skip-blanks s (cdr r)) (setq r (%read s (cdr r))) (%eval-top (car r) t))))
 
 (defun %repl ()
   (%write (format "lemacs %s, Emacs Lisp in Lean 4.  C-d leaves; (gc-status) shows the collector.\n" emacs-version) 1)
