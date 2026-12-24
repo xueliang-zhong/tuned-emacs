@@ -1,6 +1,7 @@
 import Lemacs.PrimText
 import Lemacs.Compile
 import Lemacs.Trace
+import Lemacs.Process
 import Std.Time.DateTime.Timestamp
 /-! # Primitives that reach the outside: files, processes, time, streams
 
@@ -43,6 +44,11 @@ def decode (b : ByteArray) : Array Nat :=
 
 def strings (h : Heap) (v : Val) : ExceptT Err IO (Array String) := do
   (h.walk v).elems.mapM (s h)
+
+def environment (h : Heap) (v : Val) : ExceptT Err IO (Array (String × Option String)) :=
+  (h.walk v).elems.mapM fun v => match h.get v with
+    | .cons k x => do pure (← s h k, ← if x.isNil then pure none else do pure (some (← s h x)))
+    | _ => throw (.wrongType "consp" v)
 
 def prims : Array Prim := #[
   ⟨"%compile", 2, some 2, .f2 fun h f l _ _ => Compile.compile h f !l.isNil, false⟩,
@@ -102,14 +108,30 @@ def prims : Array Prim := #[
   -- Program, arguments, input, directory, environment as (NAME . VALUE); result: (STATUS OUTPUT ERRORS)
   i "%process" 5 (some 5) fun h as => do
     let cmd ← s h (a as 0)
-    let env ← (h.walk (a as 4)).elems.mapM fun v => match h.get v with
-      | .cons k x => do pure (← s h k, ← if x.isNil then pure none else do pure (some (← s h x)))
-      | _ => throw (.wrongType "consp" v)
+    let env ← environment h (a as 4)
     let inp ← if (a as 2).isNil then pure "" else s h (a as 2)
     let dir ← s h (a as 3)
     let r ← act "Searching for program" cmd (IO.Process.output
       { cmd, args := ← strings h (a as 1), cwd := some dir, env } (some inp))
-    return .list [.int r.exitCode.toNat, .str r.stdout, .str r.stderr]
+    return .list [.int r.exitCode.toNat, .str r.stdout, .str r.stderr],
+  -- Processes that go on beside the program; each has a number here.
+  -- Program, arguments, directory, environment; result: (NUMBER . PID)
+  i "%proc-start" 4 (some 4) fun h as => do
+    let cmd ← s h (a as 0)
+    let args ← strings h (a as 1); let dir ← s h (a as 2); let env ← environment h (a as 3)
+    let (id, pid) ← act "Searching for program" cmd
+      (Proc.start cmd args dir env)
+    return .cons (.int id) (.int pid),
+  -- What the output, or with 1 the errors, have brought: a string, t if they have ended, or nil.
+  i "%proc-read" 2 (some 2) fun h as => do
+    let some p ← Proc.get (← lift (nat h (a as 0))) | return .v .t
+    let (b, ended) ← Proc.take (if (a as 1).toNat = 1 then p.err else p.out)
+    return if ended then .v .t else if b.isEmpty then nil else .chars (decode b),
+  i "%proc-code" 1 (some 1) fun h as => do
+    return match ← act "Waiting for process" "" (Proc.poll (← lift (nat h (a as 0)))) with | some c => .int c.toNat | none => nil,
+  i "%proc-send" 2 (some 2) fun h as => do return bool (← Proc.send (← lift (nat h (a as 0))) (← s h (a as 1))),
+  i "%proc-close" 1 (some 1) fun h as => do Proc.close (← lift (nat h (a as 0))); return nil,
+  i "%proc-forget" 1 (some 1) fun h as => do Proc.set (← lift (nat h (a as 0))) none; return nil
 ]
 
 end PS

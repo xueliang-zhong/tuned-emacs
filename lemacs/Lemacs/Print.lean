@@ -150,7 +150,11 @@ def value (h : Heap) (p : Opts) : (fuel : Nat) → Val → Out → Out
       if p.esc then (literal p s (o.push 34)).push 34
       else o ++ s
     | .vec a => (elems fuel a (o.push 91)).push 93
-    | .record a => (elems fuel a (puts o "#s(")).push 41
+    | .record a =>
+      if a.size == 20 && (match h.get (a.getD 0 .nil) with | .sym n _ _ _ _ => n == "process" | _ => false) then
+        let name := value h { esc := false } fuel (a.getD 1 .nil)
+        if p.esc then (name (puts o "#<process ")).push 62 else name o
+      else (elems fuel a (puts o "#s(")).push 41
     | .clos c caps => match h.parts c caps with
       | some l =>
         let o := (l.foldl (fun (o, first) x => (tree fuel x (if first then o else o.push 32), false)) (puts o "#[", true)).1
@@ -166,7 +170,7 @@ def value (h : Heap) (p : Opts) : (fuel : Nat) → Val → Out → Out
       let o := (kv.foldl (fun (o, first) (k, x) =>
         (value h p fuel x ((value h p fuel k (if first then o else o.push 32)).push 32), false)) (o, true)).1
       puts o "))"
-    | .buf b _ => if b.live then puts o s!"#<buffer {b.name}>" else puts o "#<killed buffer>"
+    | .buf b _ => if b.live then puts o (if p.esc then s!"#<buffer {b.name}>" else b.name) else puts o "#<killed buffer>"
     | .marker b s => match h.get b with
       | .buf b _ => puts o s!"#<marker at {b.marks.getD s 0 + 1} in {b.name}>"
       | _ => puts o "#<marker in no buffer>"

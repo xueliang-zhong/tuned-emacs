@@ -24,3 +24,7 @@
 (let ((f (make-temp-file "lemacs"))) (unwind-protect (progn (with-temp-file f (insert "one\ntwo\n")) (write-region "three\n" nil f t 0) (with-temp-buffer (insert-file-contents f) (list (buffer-string) (point) (file-exists-p f) (nth 7 (file-attributes f))))) (delete-file f)))
 (list (string-trim (shell-command-to-string "echo hi")) (with-temp-buffer (list (call-process "printf" nil t nil "a%s" "b") (buffer-string))) (with-temp-buffer (insert "b\na\n") (call-process-region (point-min) (point-max) "sort" t t) (buffer-string)))
 (let ((process-environment (cons "FOO=bar" process-environment))) (stringp (getenv "HOME")))
+(with-temp-buffer (add-to-invisibility-spec 'a) (add-to-invisibility-spec '(b . t)) (insert (propertize "x" 'invisible 'a) "y") (list buffer-invisibility-spec (invisible-p 'a) (invisible-p 'b) (invisible-p 'c) (invisible-p nil) (invisible-p 1) (invisible-p 2) (invisible-p '(c a)) (progn (remove-from-invisibility-spec 'a) buffer-invisibility-spec)))
+(let ((buffer-invisibility-spec t)) (list (invisible-p 'q) (invisible-p nil) (invisible-p t)))
+(let ((old (default-file-modes))) (list (with-file-modes #o700 (default-file-modes)) (= old (default-file-modes)) (int-to-string 5) enable-multibyte-characters))
+(let ((f (make-temp-name (expand-file-name "zzq" temporary-file-directory)))) (with-file-modes #o600 (write-region "a" nil f nil 'silent)) (prog1 (file-modes f) (delete-file f)))

@@ -1,0 +1,102 @@
+/-! # Processes that run beside the program
+
+One thread for each stream reads what the process writes and keeps it until Lisp asks for it, so
+a process never waits for a slow reader, and Lisp never waits for a process unless it wants to.
+Nothing here touches the heap. -/
+
+namespace Proc
+
+abbrev cfg : IO.Process.StdioConfig := { stdin := .piped, stdout := .piped, stderr := .piped }
+
+structure Stream where
+  /-- What the stream has given and nobody took, the last byte first.  A list, because an array that
+  two threads can see is copied by every push. -/
+  buf : IO.Ref (List UInt8)
+  /-- Whether it has ended.  Set after the last byte is in `buf`. -/
+  ended : IO.Ref Bool
+
+structure P where
+  child : IO.Process.Child { cfg with stdin := .null }
+  input : Option IO.FS.Handle
+  out : Stream
+  err : Stream
+  code : Option UInt32 := none
+
+initialize table : IO.Ref (Array (Option P)) ← IO.mkRef #[]
+
+/-- Read until the end.  One byte at a time, because a longer read waits until it has them all;
+the library under it reads what is there in one piece. -/
+partial def pump (h : IO.FS.Handle) (s : Stream) : BaseIO Unit := do
+  match ← (h.read 1).toBaseIO with
+  | .ok b =>
+    if b.isEmpty then s.ended.set true
+    else
+      let c := b.get! 0
+      s.buf.modify (c :: ·)
+      pump h s
+  | .error _ => s.ended.set true
+
+/-- `IO.Process.Child.pid`, which in Lean 4.36 takes over its argument and never releases it.  The
+input of a process whose number was asked for could then not be closed. -/
+@[extern "lean_io_process_child_pid"]
+opaque pid {c : @& IO.Process.StdioConfig} : @& IO.Process.Child c → UInt32
+
+/-- Read `h` in a thread of its own. -/
+def watch (h : IO.FS.Handle) (s : Stream) : BaseIO Unit := do
+  let _ ← (pump h s).asTask .dedicated
+
+def start (cmd : String) (args : Array String) (cwd : String) (env : Array (String × Option String)) : IO (Nat × Nat) := do
+  let child : IO.Process.Child cfg ← IO.Process.spawn { cfg with cmd, args, cwd := some cwd, env, setsid := true }
+  let pid := pid child
+  let (stdin, child) ← child.takeStdin
+  let out : Stream := { buf := ← IO.mkRef [], ended := ← IO.mkRef false }
+  let err : Stream := { buf := ← IO.mkRef [], ended := ← IO.mkRef false }
+  watch child.stdout out
+  watch child.stderr err
+  let id ← table.modifyGet fun t => (t.size, t.push (some { child, input := some stdin, out, err }))
+  return (id, pid.toNat)
+
+def get (id : Nat) : IO (Option P) := return ((← table.get)[id]?).join
+def set (id : Nat) (p : Option P) : IO Unit := table.modify (·.setIfInBounds id p)
+
+/-- The number of bytes, the last first, that begin a character without finishing it. -/
+def unfinished (b : List UInt8) : Nat :=
+  let at_ (k : Nat) : Nat := (b.getD (k - 1) 0).toNat
+  if at_ 1 ≥ 0xC0 then 1
+  else if at_ 1 ≥ 0x80 ∧ at_ 2 ≥ 0xE0 then 2
+  else if at_ 1 ≥ 0x80 ∧ at_ 2 ≥ 0x80 ∧ at_ 3 ≥ 0xF0 then 3
+  else 0
+
+/-- Take what is there, except a character of which only a part has come: the bytes, and whether
+the stream has ended and nothing is left. -/
+def take (s : Stream) : IO (ByteArray × Bool) := do
+  let e ← s.ended.get
+  -- A writer that has just begun gets a moment, so that long output does not come in crumbs.
+  if !e && !(← s.buf.get).isEmpty then IO.sleep 1
+  let l ← s.buf.modifyGet fun l => (l, [])
+  let k := if e then 0 else unfinished l
+  -- Only this thread takes, and what has come since stands before the bytes put back.
+  if k > 0 then s.buf.modify (· ++ l.take k)
+  return (⟨(l.drop k).toArray.reverse⟩, e && l.isEmpty)
+
+/-- The exit code, once there is one. -/
+def poll (id : Nat) : IO (Option UInt32) := do
+  match ← get id with
+  | none => return none
+  | some p =>
+    if p.code.isSome then return p.code
+    let c ← p.child.tryWait
+    if c.isSome then set id (some { p with code := c, input := none })
+    return c
+
+def send (id : Nat) (t : String) : IO Bool := do
+  match (← get id).bind (·.input) with
+  | none => return false
+  | some h => match ← (do h.write t.toUTF8; h.flush : IO Unit).toBaseIO with
+    | .ok _ => return true
+    | .error _ => return false
+
+def close (id : Nat) : IO Unit := do
+  if let some p ← get id then set id (some { p with input := none })
+
+end Proc
