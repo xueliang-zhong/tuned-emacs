@@ -77,6 +77,11 @@ structure Buf where
   /-- With text properties, edits are noted: position, characters deleted and inserted. -/
   track : Bool := false
   log : Array (Nat × Nat × Nat) := #[]
+  /-- How many times the text changed; and since `%changed` was asked last, the first position that
+  changed and the number of characters at the end that did not. -/
+  tick : Nat := 1
+  low : Nat := hole
+  tail : Nat := hole
 deriving Inhabited
 
 inductive Obj

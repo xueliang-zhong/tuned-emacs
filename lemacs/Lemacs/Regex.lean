@@ -17,6 +17,8 @@ structure Src where
   /-- The accessible part: a narrowed buffer, or the bound of a search. -/
   start : Nat := 0
   stop : Nat := 2 ^ 60
+  /-- The syntax class of a character. -/
+  cls : Nat → Nat := Chars.cls
 
 namespace Src
 @[inline] def size (s : Src) : Nat := min s.stop (s.pre.size + s.post.size)
@@ -24,14 +26,13 @@ namespace Src
   if h : i < s.pre.size then s.pre[i] else s.post.getD (s.post.size - 1 - (i - s.pre.size)) 0
 end Src
 
-inductive Class | word | space | symbol | punct | alpha | alnum | digit | xdigit | upper | lower | cntrl | graph | nonascii | opn | cls | strq
+/-- `stx k`: the class `k` of the syntax table; the others do not depend on it. -/
+inductive Class | stx (k : Nat) | punct | alpha | alnum | digit | xdigit | upper | lower | cntrl | graph | nonascii | blank
 deriving Repr, DecidableEq
 
-def Class.has : Class → Nat → Bool
-  | word, c => Chars.isWord c
-  | space, c => Chars.isBlank c
-  | symbol, c => Chars.isSymbolPart c && !Chars.isWord c
-  | punct, c => Chars.isPunct c
+def Class.has (t : Nat → Nat) : Class → Nat → Bool
+  | stx k, c => t c == k
+  | punct, c => if c < 128 then 32 < c && c != 127 && !Chars.isAlnum c else t c != 2
   | alpha, c => Chars.isAlpha c
   | alnum, c => Chars.isAlnum c
   | digit, c => Chars.isDigit c
@@ -41,9 +42,7 @@ def Class.has : Class → Nat → Bool
   | cntrl, c => c < 32 || c == 127
   | graph, c => 32 < c && c != 127
   | nonascii, c => 127 < c
-  | opn, c => c == 40 || c == 91 || c == 123
-  | cls, c => c == 41 || c == 93 || c == 125
-  | strq, c => c == 34
+  | blank, c => c == 32 || c == 9 || c == 0xA0 || c == 0x1680 || (0x2000 ≤ c && c ≤ 0x200A) || c == 0x202F || c == 0x205F || c == 0x3000
 
 structure CharSet where
   neg : Bool := false
@@ -52,9 +51,9 @@ structure CharSet where
   fold : Bool := false
 deriving Repr
 
-def CharSet.has (s : CharSet) (c : Nat) : Bool :=
+def CharSet.has (t : Nat → Nat) (s : CharSet) (c : Nat) : Bool :=
   let one (c : Nat) := s.ranges.any fun (a, b) => a ≤ c && c ≤ b
-  let r := one c || s.classes.any (fun (k, yes) => k.has c == yes) ||
+  let r := one c || s.classes.any (fun (k, yes) => k.has t c == yes) ||
     (s.fold && (one (Chars.downcase c) || one (Chars.upcase c) ||
       s.classes.any fun (k, yes) => yes && (k == .upper || k == .lower) && (Chars.isUpper c || Chars.isLower c)))
   r != s.neg
@@ -80,15 +79,17 @@ def test (s : Src) (i : Nat) : Assert → Bool
   | .bos => i == s.start
   | .eos => i == s.size
   | .point => i == s.point
-  | .wordB => w (i - 1) (0 < i) != w i true
-  | .notWordB => w (i - 1) (0 < i) == w i true
+  | .wordB => edge
+  | .notWordB => !edge
   | .wordStart => !w (i - 1) (0 < i) && w i true
   | .wordEnd => w (i - 1) (0 < i) && !w i true
   | .symStart => !y (i - 1) (0 < i) && y i true
   | .symEnd => y (i - 1) (0 < i) && !y i true
 where
-  w (i : Nat) (ok : Bool) : Bool := ok && i < s.size && Chars.isWord (s.at_ i)
-  y (i : Nat) (ok : Bool) : Bool := ok && i < s.size && Chars.isSymbolPart (s.at_ i)
+  /-- The ends of the text count as such. -/
+  edge : Bool := i == s.start || i == s.size || w (i - 1) true != w i true
+  w (i : Nat) (ok : Bool) : Bool := ok && i < s.size && s.cls (s.at_ i) == 2
+  y (i : Nat) (ok : Bool) : Bool := ok && i < s.size && (let k := s.cls (s.at_ i); k == 2 || k == 3)
 
 /-- Groups: start and end, plus one, two for each; 0 is a group that did not take part. -/
 abbrev Caps := Array Nat
@@ -106,7 +107,7 @@ def again (s : Src) (fold : Bool) (a i : Nat) : Nat → Bool
 inductive Match (s : Src) : Re → Nat → Caps → Nat → Caps → Prop
   | eps {i c} : Match s .eps i c i c
   | chr {x i c} : i < s.size → s.at_ i = x → Match s (.chr x) i c (i + 1) c
-  | set {p i c} : i < s.size → p.has (s.at_ i) = true → Match s (.set p) i c (i + 1) c
+  | set {p i c} : i < s.size → p.has s.cls (s.at_ i) = true → Match s (.set p) i c (i + 1) c
   | assert {a i c} : test s i a = true → Match s (.assert a) i c i c
   | seq {a b i c j c' k c''} : Match s a i c j c' → Match s b j c' k c'' → Match s (.seq a b) i c k c''
   | altL {a b i c j c'} : Match s a i c j c' → Match s (.alt a b) i c j c'
@@ -118,12 +119,12 @@ inductive Match (s : Src) : Re → Nat → Caps → Nat → Caps → Prop
       again s f a i (b - a) = true → Match s (.back n f) i c (i + (b - a)) c
 
 /-- A single character test, for the loops that need no stack. -/
-def Re.single : Re → Option (Nat → Bool)
+def Re.single (t : Nat → Nat) : Re → Option (Nat → Bool)
   | .chr x => some (· == x)
-  | .set p => some p.has
+  | .set p => some (p.has t)
   | _ => none
 
-theorem single_match {s : Src} {r : Re} {p : Nat → Bool} (e : r.single = some p) {i c}
+theorem single_match {s : Src} {r : Re} {p : Nat → Bool} (e : r.single s.cls = some p) {i c}
     (h : i < s.size) (hp : p (s.at_ i) = true) : Match s r i c (i + 1) c := by
   cases r <;> simp only [Re.single] at e <;> cases e
   · exact .chr h (by simpa using hp)
@@ -141,7 +142,7 @@ def giveBack {r : Re} {g : Bool} {i : Nat} {c : Caps} (k : ∀ j c', Match s (.s
     | none => giveBack k n fun m hm => h m (by omega)
 
 /-- Take as many characters as `p` allows. -/
-def takeAll {r : Re} {g : Bool} {i : Nat} {c : Caps} {p : Nat → Bool} (e : r.single = some p) :
+def takeAll {r : Re} {g : Bool} {i : Nat} {c : Caps} {p : Nat → Bool} (e : r.single s.cls = some p) :
     (fuel n : Nat) → (∀ m, m ≤ n → Match s (.star g r) i c (i + m) c) →
     { n : Nat // ∀ m, m ≤ n → Match s (.star g r) i c (i + m) c }
   | 0, n, h => ⟨n, h⟩
@@ -157,7 +158,7 @@ def takeAll {r : Re} {g : Bool} {i : Nat} {c : Caps} {p : Nat → Bool} (e : r.s
 def run : (r : Re) → (i : Nat) → (c : Caps) → (∀ j c', Match s r i c j c' → Option α) → Option α
   | .eps, i, c, k => k i c .eps
   | .chr x, i, c, k => if h : i < s.size ∧ s.at_ i = x then k _ _ (.chr h.1 h.2) else none
-  | .set p, i, c, k => if h : i < s.size ∧ p.has (s.at_ i) = true then k _ _ (.set h.1 h.2) else none
+  | .set p, i, c, k => if h : i < s.size ∧ p.has s.cls (s.at_ i) = true then k _ _ (.set h.1 h.2) else none
   | .assert a, i, c, k => if h : test s i a = true then k _ _ (.assert h) else none
   | .seq a b, i, c, k => run a i c fun j c' h => run b j c' fun l c'' h' => k l c'' (.seq h h')
   | .alt a b, i, c, k => match run a i c fun j c' h => k j c' (.altL h) with
@@ -173,7 +174,7 @@ def run : (r : Re) → (i : Nat) → (c : Caps) → (∀ j c', Match s r i c j c
           else match k j c' h with | some r => some r | none => more ()
       go (s.size + 1 - i) i c .star0
     if g then
-      match e : a.single with
+      match e : a.single s.cls with
       | some _ =>
         let ⟨n, h⟩ := takeAll s (r := a) (g := g) (i := i) (c := c) e (s.size - i) 0
           (fun m hm => by have : m = 0 := by omega
@@ -251,8 +252,8 @@ def lit (c : Nat) : Re :=
 
 def className (s : String) : Option Class := match s with
   | "alpha" => some .alpha | "alnum" => some .alnum | "digit" => some .digit | "xdigit" => some .xdigit
-  | "upper" => some .upper | "lower" => some .lower | "space" => some .space | "blank" => some .space
-  | "word" => some .word | "punct" => some .punct | "cntrl" => some .cntrl | "graph" => some .graph
+  | "upper" => some .upper | "lower" => some .lower | "space" => some (.stx 0) | "blank" => some .blank
+  | "word" => some (.stx 2) | "punct" => some .punct | "cntrl" => some .cntrl | "graph" => some .graph
   | "print" => some .graph | "nonascii" => some .nonascii | "multibyte" => some .nonascii
   | "ascii" => some .nonascii | "unibyte" => some .nonascii | _ => none
 
@@ -276,8 +277,9 @@ def bracket : (fuel i : Nat) → (first : Bool) → CharSet → Except String (C
       bracket fuel (i + 3) false { acc with ranges := (c, t.getD (i + 2) 0) :: acc.ranges }
     else bracket fuel (i + 1) false { acc with ranges := (c, c) :: acc.ranges }
 
-def syntaxClass (c : Nat) : Class := match Char.ofNat c with
-  | '-' | ' ' => .space | 'w' => .word | '_' => .symbol | '.' => .punct | '(' => .opn | ')' => .cls | '"' => .strq | _ => .nonascii
+def syntaxClass (c : Nat) : Class := .stx (match Char.ofNat c with
+  | '-' | ' ' => 0 | '.' => 1 | 'w' => 2 | '_' => 3 | '(' => 4 | ')' => 5 | '\'' => 6 | '"' => 7 | '$' => 8 | '\\' => 9
+  | '/' => 10 | '<' => 11 | '>' => 12 | '@' => 13 | '!' => 14 | '|' => 15 | _ => 99)
 
 def nat (i : Nat) : (fuel : Nat) → Nat → Nat × Nat
   | 0, acc => (acc, i)
@@ -327,8 +329,8 @@ def alts : (fuel i grp : Nat) → (done : List Re) → (cur : List Re) → Excep
       | '<' => next (.assert .wordStart) (i + 2)
       | '>' => next (.assert .wordEnd) (i + 2)
       | '_' => if t.getD (i + 2) 0 = 60 then next (.assert .symStart) (i + 3) else next (.assert .symEnd) (i + 3)
-      | 'w' => next (.set { classes := [(.word, true)] }) (i + 2)
-      | 'W' => next (.set { classes := [(.word, true)], neg := true }) (i + 2)
+      | 'w' => next (.set { classes := [(.stx 2, true)] }) (i + 2)
+      | 'W' => next (.set { classes := [(.stx 2, true)], neg := true }) (i + 2)
       | 's' => next (.set { classes := [(syntaxClass (t.getD (i + 2) 0), true)] }) (i + 3)
       | 'S' => next (.set { classes := [(syntaxClass (t.getD (i + 2) 0), true)], neg := true }) (i + 3)
       | _ => if 49 ≤ d ∧ d ≤ 57 then next (.back (d - 48) fold) (i + 2) else next (lit fold d) (i + 2)

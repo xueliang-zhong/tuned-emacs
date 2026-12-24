@@ -1,5 +1,6 @@
 import Lemacs.PrimData
 import Lemacs.Regex
+import Lemacs.Syntax
 import Lemacs.Screen
 import Lemacs.Buffer
 /-! # Primitives on text: searching, formatting, buffers -/
@@ -272,9 +273,153 @@ def linePos (end_ : Bool) (v : Val) : Except Err (Buf × Nat) := do
   let (s, _) := if n = 1 then (b.bol b.pt, 0) else lineFrom b (n - 1) b.pt
   return (b, if end_ then b.eol s else s)
 
+/-! ## Syntax tables -/
+
+def value (s : Val) : Val := match h.get s with | .sym _ v .. => v | _ => .nil
+
+/-- What a syntax table says of a character, packed as `Syntax.lean` wants it. -/
+def packed (v : Val) (c : Nat) : Nat := match h.get v with
+  | .cons a d => a.toNat % 2 ^ 24 + (if d.isInt then (d.toNat + 1) <<< 24 else 0)
+  | _ => if c < 128 then 0 else Chars.cls c
+
+def ofTable (a : Array Val) (c : Nat) : Nat := packed h (Prim.charTableGet h c 100 a) c
+
+/-- The current syntax table.  Without one the standard classes hold. -/
+def descriptor : Nat → Nat :=
+  let v := value h S.curSyntax
+  match h.get v with
+  | .record a =>
+    if h.1.synKey == v then
+      let t := h.1.syn
+      fun c => if hc : c < t.size then t[c] else ofTable h a c
+    else ofTable h a
+  | _ => Chars.cls
+
+def classes : Nat → Nat := let d := descriptor h; fun c => Syn.cls (d c)
+
+/-- Keep the first characters of a table at hand. -/
+def snap : Impl := .f1 fun h v sv => match h.get v with
+  | .record a =>
+    if h.1.synKey == v && h.1.syn.size == 128 then .val v sv else
+    let t := (Array.range 128).map (ofTable h a)
+    (Out.val (h := h.setSyn v t) v ((h.setSyn_ext ..).le _ sv)).after (h.setSyn_ext ..).le
+  | _ => .val v sv
+
+/-- The last of the ranges that begins at `p` or before. -/
+def rangeAt (l : Array (Nat × Nat × Val)) (p : Nat) : (fuel lo hi : Nat) → Option Val
+  | 0, _, _ => none
+  | f + 1, lo, hi =>
+    if hi ≤ lo + 1 then (match l[lo]? with | some (s, e, v) => if s ≤ p && p < e then some v else none | none => none) else
+    let m := (lo + hi) / 2
+    if (l.getD m (0, 0, .nil)).1 ≤ p then rangeAt l p f m hi else rangeAt l p f lo m
+
+/-- The syntax of the text: the table, and the property `syntax-table` where it counts. -/
+def env (b : Buf) : Syn.Env :=
+  let d := descriptor h
+  let plain (p : Nat) := d (b.at_ p)
+  let l := if (value h S.syntaxProps).isNil then #[] else
+    (Props.of h (cur h)).filterMap fun i => (i.pl.find? (·.1 == S.syntaxTable)).map fun x => (i.s, i.e, x.2)
+  if l.isEmpty then { syn := plain, ch := b.at_ } else
+  { ch := b.at_
+    syn := fun p => match rangeAt l p 64 0 l.size with
+      | some v => (match h.get v with
+        | .cons .. => packed h v 0
+        | .record a => ofTable h a (b.at_ p)
+        | _ => plain p)
+      | none => plain p }
+
+def scanTree (st : Syn.St) : Tree :=
+  let opt (x : Option Nat) : Tree := match x with | some p => .int (p + 1 : Nat) | none => nil
+  let com := st.mode == .com
+  let str := match st.mode with | .str _ => true | _ => false
+  let quoted := st.mode == .quote || st.mode == .str true || (com && Syn.quoting (Syn.cls st.prev))
+  let prev := if com then quoted || Syn.end1 st.prev || (st.nest > 0 && Syn.start1 st.prev) else quoted || Syn.start1 st.prev || Syn.end1 st.prev
+  .list [.int st.depth, opt st.opens.head?, opt (if st.mode == .sym then st.last else st.whole),
+    if str then (match st.term with | some c => .int c | none => .v .t) else nil,
+    if com then (if st.nest > 0 then .int st.nest else .v .t) else nil,
+    bool quoted, .int st.low,
+    if !com || st.style = 0 then nil else if st.style = Syn.fence then .v S.syntaxTable else .int st.style,
+    if com || str then .int (st.start + 1 : Nat) else nil,
+    .list (st.opens.reverse.map fun p => .int (p + 1 : Nat)),
+    if prev then .int (st.prev % 2 ^ 24) else nil]
+
+/-- The state a program passes to continue from. -/
+def scanState (v : Val) : Syn.St :=
+  let l := (h.walk v).elems
+  let g (i : Nat) := l.getD i .nil
+  let int (v : Val) (d : Int) := if v.isInt then v.toInt else d
+  let quoted := !(g 5).isNil
+  let depth := int (g 0) 0
+  let mode : Syn.Mode := if !(g 4).isNil then .com else if !(g 3).isNil then .str quoted else if quoted then .quote else .code
+  { depth, low := depth, mode, term := if (g 3).isInt then some (g 3).toNat else none
+    nest := int (g 4) (-1), style := if (g 7).isNil then 0 else if (g 7).isInt then (g 7).toNat else Syn.fence
+    start := ((g 8).toNat - 1), prev := if (g 10).isInt then (g 10).toNat else Syn.used
+    opens := ((h.walk (g 9)).elems.toList.map fun x => x.toNat - 1).reverse }
+
+/-- Arguments: from, to, depth to stop at, whether to stop before an expression, state, comment-stop. -/
+def parseSexp : Impl := .fn fun h as _ =>
+  with_ (do
+    let b ← buf h
+    let i ← pos h b (a as 0); let j ← pos h b (a as 1)
+    if j < i then throw (.msg "End position is smaller than start position")
+    let depth ← if (a as 2).isNil then pure none else (int h (a as 2)).map some
+    let k := a as 5
+    let w : Syn.Stops := { depth, before := !(a as 3).isNil, comment := !k.isNil && k != S.syntaxTable, bounds := k == S.syntaxTable }
+    let (st, q) := Syn.run (env h b) w j (scanState h (a as 4)) i
+    return (b, scanTree st, q)) fun (b, t, q) =>
+    match h.build t with
+    | ⟨(h1, v), l, s⟩ => (goto (h := h1) q b v s).after l
+
+/-- Arguments: from, count, depth, whether symbols and strings count. -/
+def scan : Impl := pure_ fun h as => do
+  let b ← buf h
+  let from_ ← int h (a as 0); let count ← int h (a as 1); let depth ← int h (a as 2)
+  let o : Syn.Opts := { beg := b.begv, stop := b.zv, sexp := !(a as 3).isNil, comments := !(value h S.skipComments).isNil }
+  match Syn.scan (env h b) o (from_ - 1).toNat count depth with
+  | .at_ p => return .int (p + 1 : Nat)
+  | .none => return nil
+  | .bad early x y => throw ⟨"scan-error", [.str (if early then "Containing expression ends prematurely" else "Unbalanced parentheses"),
+      .int (x + 1 : Nat), .int (y + 1 : Nat)]⟩
+
+def forwardComment : Impl := .fn fun h as _ =>
+  with_ (do
+    let b ← buf h; let n ← int h (a as 0)
+    return (b, Syn.comments (env h b) b.begv b.zv b.pt n)) fun (b, q, ok) =>
+    goto q b (if ok then .t else .nil) (by split; exact h.safe_t; exact h.safe_nil)
+
+/-- The letters for the classes. -/
+def letters : Array Nat := " .w_()'\"$\\/<>@!|".toList.toArray.map Char.toNat
+
+def skipSyntax (back : Bool) : Impl := .fn fun h as _ =>
+  with_ (do
+    let b ← buf h; let t ← str h (a as 0)
+    let neg := t.getD 0 0 == 94
+    let ks := (if neg then t.extract 1 t.size else t).map fun c => (letters.idxOf? (if c == 45 then 32 else c)).getD 99
+    let lim ← if (a as 1).isNil then pure (if back then b.begv else b.zv) else do
+      let k ← int h (a as 1); pure (max (b.begv : Int) (min (k - 1) b.zv)).toNat
+    let e := env h b
+    let has (i : Nat) := ks.contains (Syn.cls (e.syn i)) != neg
+    let rec fwd : Nat → Nat → Nat
+      | 0, i => i
+      | n + 1, i => if i < lim && has i then fwd n (i + 1) else i
+    let rec bwd : Nat → Nat → Nat
+      | 0, i => i
+      | n + 1, i => if i > lim && has (i - 1) then bwd n (i - 1) else i
+    return (b, if back then bwd (b.size + 1) b.pt else fwd (b.size + 1) b.pt)) fun (b, q) =>
+    goto q b (.ofInt ((q : Int) - b.pt)) (h.safe_ofInt _)
+
+def prefixChars : Impl := .fn fun h _ _ =>
+  with_ (do
+    let b ← buf h
+    let e := env h b
+    let rec go : Nat → Nat → Nat
+      | 0, i => i
+      | n + 1, i => if i > b.begv && !Syn.quoted e b.begv (i - 1) && (Syn.cls (e.syn (i - 1)) == 6 || Syn.isPrefix (e.syn (i - 1))) then go n (i - 1) else i
+    return (b, go (b.size + 1) b.pt)) fun (b, q) => goto q b
+
 /-! ## Searching -/
 
-def src (b : Buf) (stop : Nat) : Regex.Src := { pre := b.pre, post := b.post, point := b.pt, start := b.begv, stop }
+def src (b : Buf) (stop : Nat) : Regex.Src := { pre := b.pre, post := b.post, point := b.pt, start := b.begv, stop, cls := classes h }
 
 def parseRe (v : Val) : Except Err Regex.Re := do
   let t ← str h v
@@ -297,7 +442,7 @@ def stringMatch (keep : Bool) : Impl := .fn fun h as _ =>
     let i := if i < 0 then i + s.size else i
     if i < 0 ∨ i > s.size then throw (.range [.v (a as 1), .v (a as 2)])
     return (r, s, i.toNat)) fun (r, s, i) =>
-    let src : Regex.Src := { pre := s }
+    let src : Regex.Src := { pre := s, cls := classes h }
     match Regex.forward src r r.lead (s.size + 1 - i) i with
     | some ⟨(i, j, c), _⟩ =>
       if keep then .int i else matched (mdata i j c 0) (.ofNat i) (h.safe_ofNat _)
@@ -305,7 +450,7 @@ def stringMatch (keep : Bool) : Impl := .fn fun h as _ =>
 
 def lookingAt (keep : Bool) : Impl := .fn fun h as _ =>
   with_ (do return (← parseRe h (a as 0), ← buf h)) fun (r, b) =>
-    match Regex.matchAt (src b b.zv) r b.pt with
+    match Regex.matchAt (src h b b.zv) r b.pt with
     | some ⟨(i, j, c), _⟩ => if keep then .bool true else matched (mdata i j c 1) .t h.safe_t
     | none => .bool false
 
@@ -323,8 +468,8 @@ def searchBuf (back literal : Bool) : Impl := .fn fun h as _ =>
     let rec go : Nat → Nat → Option (Nat × Nat × Regex.Caps) → Option (Nat × Nat × Regex.Caps)
       | 0, _, m => m
       | n + 1, p, _ =>
-        let m := if back then (Regex.backward (src b (max p b.pt)) r bound p).map (·.1)
-          else if p > bound then none else (Regex.forward (src b bound) r r.lead (bound + 1 - p) p).map (·.1)
+        let m := if back then (Regex.backward (src h b (max p b.pt)) r bound p).map (·.1)
+          else if p > bound then none else (Regex.forward (src h b bound) r r.lead (bound + 1 - p) p).map (·.1)
         match m with
         | some m => go n (if back then m.1 else m.2.1) (some m)
         | none => none
@@ -408,14 +553,14 @@ def skipSet (t : Array Nat) : Regex.CharSet :=
 
 def skipChars (back : Bool) : Impl := .fn fun h as _ =>
   with_ (do
-    let b ← buf h; let s := skipSet (← str h (a as 0))
+    let b ← buf h; let set := skipSet (← str h (a as 0)); let t := classes h
     let lim ← if (a as 1).isNil then pure (if back then b.begv else b.zv) else pos h b (a as 1)
     let rec fwd : Nat → Nat → Nat
       | 0, i => i
-      | n + 1, i => if i < lim && s.has (b.at_ i) then fwd n (i + 1) else i
+      | n + 1, i => if i < lim && set.has t (b.at_ i) then fwd n (i + 1) else i
     let rec bwd : Nat → Nat → Nat
       | 0, i => i
-      | n + 1, i => if i > lim && s.has (b.at_ (i - 1)) then bwd n (i - 1) else i
+      | n + 1, i => if i > lim && set.has t (b.at_ (i - 1)) then bwd n (i - 1) else i
     return (b, if back then bwd (b.size + 1) b.pt else fwd (b.size + 1) b.pt)) fun (b, q) =>
     goto q b (.ofInt ((q : Int) - b.pt)) (h.safe_ofInt _)
 
@@ -424,8 +569,8 @@ def column (b : Buf) (i : Nat) : Nat :=
 
 def replaceMarks (f : Array Nat → Array Nat) (b : Buf) : Buf :=
   match b with
-  | { name, pre, post, begv, hid, marks, modified, file, live, track, log } =>
-    { name, pre, post, begv, hid, marks := f marks, modified, file, live, track, log }
+  | { name, pre, post, begv, hid, marks, modified, file, live, track, log, tick, low, tail } =>
+    { name, pre, post, begv, hid, marks := f marks, modified, file, live, track, log, tick, low, tail }
 
 /-- A marker needs a slot in its buffer's table; positions are kept there and move with the text. -/
 def newMarker (h : Heap) (bv : Val) (sb : h.Safe bv) (at_ : Nat) : Out h :=
@@ -594,6 +739,12 @@ def prims : Array Prim := #[
   ⟨"%set-file-name", 1, some 1, .f1 fun h n _ => with_ (str h n) fun s => edit fun b => { b with file := some (Read.toStr s) }, false⟩,
   p "buffer-modified-p" 0 (some 1) fun h as => match h.get (if (a as 0).isNil then cur h else a as 0) with
     | .buf b _ => .ok (bool b.modified) | _ => .ok nil,
+  p "buffer-chars-modified-tick" 0 (some 1) ticks,
+  p "buffer-modified-tick" 0 (some 1) ticks,
+  ⟨"%changed", 0, some 0, .fn fun h _ _ => with_ (buf h) fun b =>
+    if b.low ≥ hole then .val .nil h.safe_nil else
+    match h.build (.cons (.int (b.low + 1 : Nat)) (.int (max b.low (b.size - b.tail) + 1 : Nat))) with
+    | ⟨(h1, v), l, s⟩ => (edit (h := h1) (fun b => { b with low := hole, tail := hole }) v s).after l, false⟩,
   ⟨"set-buffer-modified-p", 1, some 1, .f1 fun h v _ => edit fun b => { b with modified := !v.isNil }, false⟩,
   ⟨"insert", 0, none, .fn fun h as _ => insert h as, true⟩,
   ⟨"insert-before-markers", 0, none, .fn fun h as _ => insert h as true, true⟩,
@@ -689,8 +840,14 @@ def prims : Array Prim := #[
   ⟨"capitalize-region", 2, some 3, caseRegion (PD.capitalize · true), false⟩,
   p "char-syntax" 1 (some 1) fun h as => do
     let c ← nat h (a as 0)
-    return .int (if Chars.isWord c then 119 else if Chars.isBlank c then 32 else if Chars.isSymbolPart c then 95
-      else if c = 40 ∨ c = 91 ∨ c = 123 then 40 else if c = 41 ∨ c = 93 ∨ c = 125 then 41 else if c = 34 then 34 else if c = 92 then 92 else 46 : Nat),
+    return .int (letters.getD (classes h c) 32),
+  ⟨"%syntax-snap", 1, some 1, snap, false⟩,
+  ⟨"%parse-sexp", 6, some 6, parseSexp, false⟩,
+  ⟨"%scan", 4, some 4, scan, false⟩,
+  ⟨"forward-comment", 1, some 1, forwardComment, false⟩,
+  ⟨"skip-syntax-forward", 1, some 2, skipSyntax false, false⟩,
+  ⟨"skip-syntax-backward", 1, some 2, skipSyntax true, false⟩,
+  ⟨"backward-prefix-chars", 0, some 0, prefixChars, false⟩,
   -- Markers
   ⟨"%marker", 2, some 2, .f2 fun h n b _ sb => with_ (int h n) fun n => newMarker h b sb (n - 1).toNat, false⟩,
   ⟨"%set-marker", 3, some 3, .f3 fun h m n b sm _ _ => setMarker h m n b sm, false⟩,
@@ -704,6 +861,8 @@ def prims : Array Prim := #[
   ⟨"set-marker-insertion-type", 2, some 2, .f2 fun h m t _ st => insertionType h m t st, false⟩
 ]
 where
+  ticks (h : Heap) (as : Array Val) : Res := match h.get (if (a as 0).isNil then cur h else a as 0) with
+    | .buf b _ => .ok (.int b.tick) | _ => .error (.wrongType "bufferp" (a as 0))
   char (b : Buf) (i : Int) : Except Err Tree := .ok (if i < b.begv ∨ i ≥ b.zv then nil else .int (b.at_ i.toNat))
 
 end PT

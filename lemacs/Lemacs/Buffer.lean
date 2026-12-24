@@ -21,10 +21,10 @@ theorem size_eq (b : Buf) : b.size = b.text.length := by simp [size, text]
 /-- Move the gap one character to the right or to the left. -/
 def right (b : Buf) (h : b.post.size ≠ 0) : { b' : Buf // b'.text = b.text ∧ b'.pre.size = b.pre.size + 1 } :=
   match b, h with
-  | { name, pre, post, begv, hid, marks, modified, file, live, track, log }, h =>
+  | { name, pre, post, begv, hid, marks, modified, file, live, track, log, tick, low, tail }, h =>
   have h : post.size ≠ 0 := h
   let c := post[post.size - 1]
-  ⟨{ name, pre := pre.push c, post := post.pop, begv, hid, marks, modified, file, live, track, log }, by
+  ⟨{ name, pre := pre.push c, post := post.pop, begv, hid, marks, modified, file, live, track, log, tick, low, tail }, by
     refine ⟨?_, by simp⟩
     obtain ⟨p⟩ := post
     simp only [text]
@@ -33,10 +33,10 @@ def right (b : Buf) (h : b.post.size ≠ 0) : { b' : Buf // b'.text = b.text ∧
     · simp [c]⟩
 def left (b : Buf) (h : b.pre.size ≠ 0) : { b' : Buf // b'.text = b.text ∧ b'.pre.size = b.pre.size - 1 } :=
   match b, h with
-  | { name, pre, post, begv, hid, marks, modified, file, live, track, log }, h =>
+  | { name, pre, post, begv, hid, marks, modified, file, live, track, log, tick, low, tail }, h =>
   have h : pre.size ≠ 0 := h
   let c := pre[pre.size - 1]
-  ⟨{ name, pre := pre.pop, post := post.push c, begv, hid, marks, modified, file, live, track, log }, by
+  ⟨{ name, pre := pre.pop, post := post.push c, begv, hid, marks, modified, file, live, track, log, tick, low, tail }, by
     refine ⟨?_, by simp⟩
     obtain ⟨p⟩ := pre
     simp only [text]
@@ -66,23 +66,25 @@ termination_by (p - b.pre.size) + (b.pre.size - p)
 def insert (b : Buf) (s : Array Nat) (advance : Bool := false) :
     { b' : Buf // b'.text = b.text.take b.pt ++ s.toList ++ b.text.drop b.pt ∧ b'.pt = b.pt + s.size } :=
   match b with
-  | { name, pre, post, begv, hid, marks, modified := _, file, live, track, log } =>
+  | { name, pre, post, begv, hid, marks, modified := _, file, live, track, log, tick, low, tail } =>
     let p := pre.size
     let n := s.size
     ⟨{ name, pre := pre ++ s, post, begv, hid
        marks := marks.map fun m => if m < hole ∧ (2 * p < m ∨ (advance ∧ m = 2 * p)) then m + 2 * n else m
-       modified := true, file, live, track, log := if track then log.push (p, 0, n) else log }, by simp [text, pt], by simp [pt]⟩
+       modified := true, file, live, track, log := if track then log.push (p, 0, n) else log
+       tick := tick + 1, low := min low p, tail := min tail post.size }, by simp [text, pt], by simp [pt]⟩
 
 /-- Delete the `n` characters after point. -/
 def deleteAfter (b : Buf) (n : Nat) :
     { b' : Buf // b'.text = b.text.take b.pt ++ b.text.drop (b.pt + n) ∧ b'.pt = b.pt } :=
   match b with
-  | { name, pre, post, begv, hid, marks, modified := _, file, live, track, log } =>
+  | { name, pre, post, begv, hid, marks, modified := _, file, live, track, log, tick, low, tail } =>
     let p := pre.size
     let k := post.size - n
     ⟨{ name, pre, post := post.shrink k, begv, hid
        marks := marks.map fun m => if m ≤ 2 * p + 1 ∨ hole ≤ m then m else if m ≤ 2 * (p + n) + 1 then 2 * p + m % 2 else m - 2 * n
-       modified := true, file, live, track, log := if track then log.push (p, min n post.size, 0) else log }, by
+       modified := true, file, live, track, log := if track then log.push (p, min n post.size, 0) else log
+       tick := tick + 1, low := min low p, tail := min tail k }, by
       simp only [text, pt, List.take_left', Array.length_toList, List.drop_append, List.drop_of_length_le,
         Nat.le_add_right, List.nil_append, k]
       simp [List.drop_reverse], rfl⟩

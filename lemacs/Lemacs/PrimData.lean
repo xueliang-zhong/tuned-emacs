@@ -422,8 +422,12 @@ def strF (f : Array Nat → Array Nat) : Obj → Obj | .str s p => .str (f s) p 
 theorem strF_ok (f) : HD.Changes (strF f) (.ofNat 0) (.ofNat 0) :=
   ⟨fun o => by cases o <;> rfl, fun o c => by cases o <;> simp only [strF, Obj.child] <;> exact .inl⟩
 
+/-- What was kept of the current syntax table is no longer true. -/
+@[inline] def forgetSyntax (k : (h : Heap) → (∀ x, h0.Safe x → h.Safe x) → Out h) : Out h0 :=
+  (k (h0.setSyn .nil #[]) (h0.setSyn_ext ..).le).after (h0.setSyn_ext ..).le
+
 /-- Give the characters from `lo` to `hi` of a char-table the value `x`. -/
-def charTableSet (v : Val) (lo hi : Nat) (x : Val) (sx : h.Safe x) : Out h :=
+def charTableSet' (v : Val) (lo hi : Nat) (x : Val) (sx : h.Safe x) : Out h :=
   match h.get v with
   | .record a =>
     if !Prim.isCharTable h a then (Err.wrongType "char-table-p" v).raise else
@@ -445,6 +449,9 @@ def charTableSet (v : Val) (lo hi : Nat) (x : Val) (sx : h.Safe x) : Out h :=
       ((Out.wrote (h := h3) v (asetF 2 v2v) v2v v2v (asetF_ok _ _) (l3 _ s2) (l3 _ s2) x (l3 _ (l _ sx))).after l3).after l
     | _, _ => (Err.wrongType "char-table-p" v).raise
   | _ => (Err.wrongType "char-table-p" v).raise
+
+def charTableSet (v : Val) (lo hi : Nat) (x : Val) (sx : h.Safe x) : Out h :=
+  forgetSyntax fun h' le => charTableSet' h' v lo hi x (le _ sx)
 
 def aset (v i x : Val) (sx : h.Safe x) : Out h :=
   if !i.isInt then (Err.wrongType "integerp" i).raise else
@@ -759,7 +766,7 @@ def prims : Array Prim := #[
     | .record r => if Prim.isCharTable h r then .ok (.v (r.getD (a as 1).toNat .nil)) else .error (.wrongType "char-table-p" (a as 0))
     | _ => .error (.wrongType "char-table-p" (a as 0)),
   ⟨"%ct-put", 3, some 3, .f3 fun h v i x _ _ sx => match h.get v with
-    | .record r => if Prim.isCharTable h r then .wrote v (asetF i.toNat x) x x (asetF_ok _ _) sx sx x sx else (Err.wrongType "char-table-p" v).raise
+    | .record r => if Prim.isCharTable h r then forgetSyntax fun _ le => .wrote v (asetF i.toNat x) x x (asetF_ok _ _) (le _ sx) (le _ sx) x (le _ sx) else (Err.wrongType "char-table-p" v).raise
     | _ => (Err.wrongType "char-table-p" v).raise, false⟩,
   ⟨"%ct-set", 4, some 4, .fn fun h as sa => charTableSet h (as.getD 0 .nil) (as.getD 1 .nil).toNat (as.getD 2 .nil).toNat (as.getD 3 .nil) (sa.getD _), false⟩,
   -- Hash tables

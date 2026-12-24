@@ -40,6 +40,7 @@ written down. What the types and theorems state:
 | Skipped calls | the plain interpreter arrives at the same machine (`advance`) | `Pure.lean`, `Skip.lean`, `Table.lean` |
 | Regexps | a match that is reported comes with its derivation | `Regex.lean` |
 | Buffers | the text after an insertion, a deletion or a move of the gap | `Buffer.lean` |
+| Syntax | every step over a token moves ahead and stays within the bound; away from the bound it does not depend on it (`step_bound`) | `Syntax.lean` |
 | Reader | makes progress and stays in the text, which is why it terminates | `Read.lean` |
 | Sorting | by `<` or `>` on integers: the result is in order and has the same elements | `PrimData.lean` |
 | Hash tables | a value found belongs to a key equal to the one sought | `Hash.lean` |
@@ -140,7 +141,7 @@ change. Without a trace nothing is recorded.
   `max-lisp-eval-depth`.
 * Strings are characters, never bytes: `encode-coding-string` returns its argument, and functions
   that need bytes, such as `secure-hash`, encode by themselves.
-* Syntax tables can be made and asked, but searching and moving do not look at them. Abbrevs do not
+* Regexps look at the syntax table, but not yet at the property `syntax-table`. Abbrevs do not
   expand. `\N{...}` knows code points, letters, ideographs and some punctuation, not every name.
 * After an error in batch mode only the message is printed, without a backtrace.
 
@@ -148,7 +149,7 @@ change. Without a trace nothing is recorded.
 
 | | Compares with Emacs |
 |---|---|
-| `tests/diff.sh` | values of forms: data, `cl-lib`, buffers, local variables, text properties, recursion, keys, functions as data, classes, timers and processes, windows, char-tables, hooks, keymaps, undo |
+| `tests/diff.sh` | values of forms: data, `cl-lib`, buffers, local variables, text properties, recursion, keys, functions as data, classes, timers and processes, windows, char-tables, hooks, keymaps, undo, syntax (random texts under five tables) |
 | `tests/corpus.sh` | reading and printing every form of this repository |
 | `tests/cli.sh` | output and exit status of command lines |
 | `tests/keys.py` | the saved file, point, kill ring, windows and evil state after typing the same keys into `emacs -nw` and `lemacs -nw` |

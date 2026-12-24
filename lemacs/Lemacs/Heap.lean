@@ -37,6 +37,9 @@ structure HD where
   threshold : Nat := 400000
   /-- Match data of the last search: `2n` positions, encoded plus one so that 0 is none. -/
   mdata : Array Nat := #[]
+  /-- The syntax table whose first characters are in `syn`; only a program that keeps it may set it. -/
+  synKey : Val := .nil
+  syn : Array Nat := #[]
 
 namespace HD
 

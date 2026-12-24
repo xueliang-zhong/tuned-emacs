@@ -159,6 +159,10 @@ theorem poke_le (h : Heap) (r f hf) : Le h (h.poke r f hf) := by
 theorem tune_ext (h : Heap) (a b c d) : Ext h (h.tune a b c d) := ⟨id, fun _ => rfl⟩
 def setMatch (h : Heap) (m : Array Nat) : Heap := h.tune m h.1.slice h.1.effort h.1.threshold
 
+@[inline] def setSyn (h : Heap) (synKey : Val) (syn : Array Nat) : Heap :=
+  ⟨{ h.1 with synKey, syn }, ⟨h.2.size, h.2.closed, h.2.tri, h.2.clear, h.2.curs, h.2.syms, h.2.three⟩⟩
+theorem setSyn_ext (h : Heap) (a b) : Ext h (h.setSyn a b) := ⟨id, fun _ => rfl⟩
+
 /-! ## Lists
 
 `Seg h v l t`: starting at `v` the heap holds the elements `l`, and then `t`. -/
