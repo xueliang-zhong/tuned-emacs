@@ -88,10 +88,15 @@ def setF (v : Val) : Obj → Obj
 theorem setF_ok (v) : HD.Changes (setF v) v v :=
   ⟨fun o => by cases o <;> rfl, fun o c => by cases o <;> simp only [setF, Obj.child] <;> grind⟩
 
+/-- Remember where the list was changed. -/
+def hinting {h : Heap} (key cell : Val) : Out h → Out h
+  | .ok h1 v l s => (Out.val (h := h1.setHint key cell) v ((h1.setHint_ext ..).le _ s)).after ((h1.setHint_ext ..).le) |>.after l
+  | r => r
+
 /-- Store intervals in a string or buffer. -/
 def store {h : Heap} (x : Val) (l : Ivs) (r : Val) (sr : h.Safe r) : Out h :=
   let ⟨(h1, p), l1, sp⟩ := h.build (if l.isEmpty then .v .nil else tree l)
-  (Out.wrote (h := h1) x (setF p) p p (setF_ok p) sp sp r (l1 _ sr)).after l1
+  hinting .nil .nil (Out.wrote (h := h1) x (setF p) p p (setF_ok p) sp sp r (l1 _ sr)) |>.after l1
 
 /-! The list itself, read only as far as the question goes. -/
 
@@ -105,6 +110,23 @@ def next? (h : Heap) (v : Val) : Option (Nat × Nat × Val × Val) :=
     | _ => none
   | _ => none
 
+/-- Where to start in the list `p` to look for `i`: at the cell of the hint if that is not too far on.
+The hint is made by the only function that links cells (`changeBuffer`) and dropped with the list. -/
+def near (h : Heap) (p : Val) (i : Nat) : Val :=
+  if p.isNil || h.1.hintKey != p then p else
+  match next? h h.1.hintCell with | some (s, _) => if s ≤ i then h.1.hintCell else p | none => p
+
+/-- The last cell that begins at `i` or before, from the cell `v` on, and how far it was. -/
+def seek (h : Heap) (i : Nat) : (fuel : Nat) → (v : Val) → (n : Nat) → Val × Nat
+  | 0, v, n => (v, n)
+  | f + 1, v, n => match h.get v with
+    | .cons _ r => (match h.get r with
+      | .cons x _ => (match h.get x with
+        | .cons s _ => if s.toNat ≤ i then seek h i f r (n + 1) else (v, n)
+        | _ => (v, n))
+      | _ => (v, n))
+    | _ => (v, n)
+
 /-- The list of an object whose log is empty: nothing has to be brought up to date first. -/
 def clean? (h : Heap) (v : Val) : Option Val := match h.get v with
   | .str _ p => some p
@@ -117,6 +139,19 @@ def find (h : Heap) (i : Nat) : (fuel : Nat) → Val → Val
   | f + 1, v => match next? h v with
     | some (s, e, pl, r) => if s ≤ i ∧ i < e then pl else if s > i then .nil else find h i f r
     | none => .nil
+
+/-- The part of an object's properties between `i` and `j`, moved to start at `at_`.  Without a log
+only that part is read. -/
+def part (h : Heap) (v : Val) (i j : Nat) (at_ : Nat := 0) : Ivs :=
+  let rec go : (fuel : Nat) → Val → Ivs → Ivs
+    | 0, _, o => o
+    | f + 1, v, o => match next? h v with
+      | some (s, e, pl, r) =>
+        if s ≥ j then o else if e ≤ i then go f r o else go f r (o.push ⟨max s i - i + at_, min e j - i + at_, readPlist h pl⟩)
+      | none => o
+  match clean? h v with
+  | some p => go (h.1.objs.size + 1) (near h p i) #[]
+  | none => slice (of h v) i j at_
 
 /-- The first place after `i` and before `size` where the properties are no longer the `same`. -/
 def cutAfter (h : Heap) (same : Array (Val × Val) → Array (Val × Val) → Bool) (i size : Nat) :
@@ -147,14 +182,18 @@ def cutBefore (l : Ivs) (same : Array (Val × Val) → Array (Val × Val) → Bo
 /-- Change the properties of a buffer between `s` and `e`.  Only the cells around that place are made
 anew and linked into the list, which belongs to the buffer alone. -/
 def changeBuffer (h : Heap) (bv p : Val) (s e : Nat) (f : Array (Val × Val) → Array (Val × Val)) : Out h :=
-  let (prev, old, rest) := around (h.1.objs.size + 1) p .nil #[]
+  -- `stay`: the last hint stands before this place and near it, which serves the text in between too.
+  let (v0, prev0, stay) : Val × Val × Bool := match (if h.1.hintKey == p && !p.isNil then next? h h.1.hintCell else none) with
+    | some (_, b, _, r) => if b < s then (r, h.1.hintCell, s - b < 3000) else (p, .nil, false)
+    | none => (p, .nil, false)
+  let (prev, old, rest) := around (h.1.objs.size + 1) v0 prev0 #[]
   let new := change old s e f
   let same := old.size == new.size && (old.zip new).all fun (x, y) => x.s == y.s && x.e == y.e && samePl x.pl y.pl
   if same then .bool false else
   let ⟨(h1, x), l1, sx⟩ := h.build (new.foldr (init := .v rest) fun i t =>
     .cons (.cons (.int i.s) (.cons (.int i.e) (.list (i.pl.toList.flatMap fun (k, v) => [.v k, .v v])))) t)
-  (if prev.isNil then Out.wrote (h := h1) bv (setF x) x x (setF_ok x) sx sx .t (h1.safe_bool true)
-   else Out.wrote (h := h1) prev (Prim.setCdrF x) x x (Prim.setCdrF_ok x) sx sx .t (h1.safe_bool true)).after l1
+  hinting (if prev.isNil then .nil else p) (if stay then prev0 else prev) (if prev.isNil then Out.wrote (h := h1) bv (setF x) x x (setF_ok x) sx sx .t (h1.safe_bool true)
+   else Out.wrote (h := h1) prev (Prim.setCdrF x) x x (Prim.setCdrF_ok x) sx sx .t (h1.safe_bool true)) |>.after l1
 where
   /-- The cell before the place, the intervals that touch it, and the list after them. -/
   around : (fuel : Nat) → (v prev : Val) → Ivs → Val × Ivs × Val
@@ -165,6 +204,15 @@ where
         if b < s then around n r v l
         else if a > e then (prev, l, v)
         else around n r prev (l.push ⟨a, b, readPlist h pl⟩)
+
+/-- The cell where the place `i` of an object is, or nothing when the log comes first; and whether to
+remember it, with the list it is in.  This is asked before the heap changes. -/
+def place (h : Heap) (v : Val) (i : Nat) : Option Val × Bool × Val :=
+  match clean? h v with
+  | some p =>
+    let (c, n) := seek h i (h.1.objs.size + 1) (near h p i) 0
+    (some c, n > 16 && (match h.get v with | .buf .. => true | _ => false), p)
+  | none => (none, false, .nil)
 
 /-- A string with properties, if there are any. -/
 def text (s : Array Nat) (l : Ivs) : Tree := let l := norm l; if l.isEmpty then .chars s else .pstr s (tree l)

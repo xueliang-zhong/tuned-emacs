@@ -17,8 +17,8 @@ structure Src where
   /-- The accessible part: a narrowed buffer, or the bound of a search. -/
   start : Nat := 0
   stop : Nat := 2 ^ 60
-  /-- The syntax class of a character. -/
-  cls : Nat → Nat := Chars.cls
+  /-- The syntax class of the character at a place: a text property can change it. -/
+  cls : Nat → Nat → Nat := fun _ => Chars.cls
 
 namespace Src
 @[inline] def size (s : Src) : Nat := min s.stop (s.pre.size + s.post.size)
@@ -88,8 +88,8 @@ def test (s : Src) (i : Nat) : Assert → Bool
 where
   /-- The ends of the text count as such. -/
   edge : Bool := i == s.start || i == s.size || w (i - 1) true != w i true
-  w (i : Nat) (ok : Bool) : Bool := ok && i < s.size && s.cls (s.at_ i) == 2
-  y (i : Nat) (ok : Bool) : Bool := ok && i < s.size && (let k := s.cls (s.at_ i); k == 2 || k == 3)
+  w (i : Nat) (ok : Bool) : Bool := ok && i < s.size && s.cls i (s.at_ i) == 2
+  y (i : Nat) (ok : Bool) : Bool := ok && i < s.size && (let k := s.cls i (s.at_ i); k == 2 || k == 3)
 
 /-- Groups: start and end, plus one, two for each; 0 is a group that did not take part. -/
 abbrev Caps := Array Nat
@@ -107,7 +107,7 @@ def again (s : Src) (fold : Bool) (a i : Nat) : Nat → Bool
 inductive Match (s : Src) : Re → Nat → Caps → Nat → Caps → Prop
   | eps {i c} : Match s .eps i c i c
   | chr {x i c} : i < s.size → s.at_ i = x → Match s (.chr x) i c (i + 1) c
-  | set {p i c} : i < s.size → p.has s.cls (s.at_ i) = true → Match s (.set p) i c (i + 1) c
+  | set {p i c} : i < s.size → p.has (s.cls i) (s.at_ i) = true → Match s (.set p) i c (i + 1) c
   | assert {a i c} : test s i a = true → Match s (.assert a) i c i c
   | seq {a b i c j c' k c''} : Match s a i c j c' → Match s b j c' k c'' → Match s (.seq a b) i c k c''
   | altL {a b i c j c'} : Match s a i c j c' → Match s (.alt a b) i c j c'
@@ -119,13 +119,13 @@ inductive Match (s : Src) : Re → Nat → Caps → Nat → Caps → Prop
       again s f a i (b - a) = true → Match s (.back n f) i c (i + (b - a)) c
 
 /-- A single character test, for the loops that need no stack. -/
-def Re.single (t : Nat → Nat) : Re → Option (Nat → Bool)
-  | .chr x => some (· == x)
-  | .set p => some (p.has t)
+def Re.single (t : Nat → Nat → Nat) : Re → Option (Nat → Nat → Bool)
+  | .chr x => some fun _ c => c == x
+  | .set p => some fun i c => p.has (t i) c
   | _ => none
 
-theorem single_match {s : Src} {r : Re} {p : Nat → Bool} (e : r.single s.cls = some p) {i c}
-    (h : i < s.size) (hp : p (s.at_ i) = true) : Match s r i c (i + 1) c := by
+theorem single_match {s : Src} {r : Re} {p : Nat → Nat → Bool} (e : r.single s.cls = some p) {i c}
+    (h : i < s.size) (hp : p i (s.at_ i) = true) : Match s r i c (i + 1) c := by
   cases r <;> simp only [Re.single] at e <;> cases e
   · exact .chr h (by simpa using hp)
   · exact .set h hp
@@ -142,12 +142,12 @@ def giveBack {r : Re} {g : Bool} {i : Nat} {c : Caps} (k : ∀ j c', Match s (.s
     | none => giveBack k n fun m hm => h m (by omega)
 
 /-- Take as many characters as `p` allows. -/
-def takeAll {r : Re} {g : Bool} {i : Nat} {c : Caps} {p : Nat → Bool} (e : r.single s.cls = some p) :
+def takeAll {r : Re} {g : Bool} {i : Nat} {c : Caps} {p : Nat → Nat → Bool} (e : r.single s.cls = some p) :
     (fuel n : Nat) → (∀ m, m ≤ n → Match s (.star g r) i c (i + m) c) →
     { n : Nat // ∀ m, m ≤ n → Match s (.star g r) i c (i + m) c }
   | 0, n, h => ⟨n, h⟩
   | fuel + 1, n, h =>
-    if hp : i + n < s.size ∧ p (s.at_ (i + n)) = true then
+    if hp : i + n < s.size ∧ p (i + n) (s.at_ (i + n)) = true then
       takeAll e fuel (n + 1) fun m hm => by
         by_cases q : m = n + 1
         · subst q; exact .starS (h n (Nat.le_refl _)) (single_match e hp.1 hp.2)
@@ -158,7 +158,7 @@ def takeAll {r : Re} {g : Bool} {i : Nat} {c : Caps} {p : Nat → Bool} (e : r.s
 def run : (r : Re) → (i : Nat) → (c : Caps) → (∀ j c', Match s r i c j c' → Option α) → Option α
   | .eps, i, c, k => k i c .eps
   | .chr x, i, c, k => if h : i < s.size ∧ s.at_ i = x then k _ _ (.chr h.1 h.2) else none
-  | .set p, i, c, k => if h : i < s.size ∧ p.has s.cls (s.at_ i) = true then k _ _ (.set h.1 h.2) else none
+  | .set p, i, c, k => if h : i < s.size ∧ p.has (s.cls i) (s.at_ i) = true then k _ _ (.set h.1 h.2) else none
   | .assert a, i, c, k => if h : test s i a = true then k _ _ (.assert h) else none
   | .seq a b, i, c, k => run a i c fun j c' h => run b j c' fun l c'' h' => k l c'' (.seq h h')
   | .alt a b, i, c, k => match run a i c fun j c' h => k j c' (.altL h) with
@@ -187,6 +187,14 @@ def run : (r : Re) → (i : Nat) → (c : Caps) → (∀ j c', Match s r i c j c
     match ha : c[2 * n]?, hb : c[2 * n + 1]? with
     | some (a + 1), some (b + 1) => if h : again s f a i (b - a) = true then k _ _ (.back ha hb h) else none
     | _, _ => none
+
+/-- Whether the syntax table matters for `r`. -/
+def Re.asks : Re → Bool
+  | .set s => s.classes.any fun (k, _) => match k with | .stx _ | .punct => true | _ => false
+  | .assert a => !(a matches .bol | .eol | .bos | .eos | .point)
+  | .seq a b | .alt a b => a.asks || b.asks
+  | .star _ a | .group _ a => a.asks
+  | _ => false
 
 abbrev Found (r : Re) := { m : Nat × Nat × Caps // Match s r m.1 #[] m.2.1 m.2.2 }
 
@@ -264,8 +272,9 @@ def bracket : (fuel i : Nat) → (first : Bool) → CharSet → Except String (C
     if i ≥ t.size then .error "Unmatched [ or [^" else
     let c := t.getD i 0
     if c = 93 ∧ !first then .ok (acc, i + 1) else
-    if c = 91 ∧ t.getD (i + 1) 0 = 58 then
-      let j := (List.range 12).find? fun k => t.getD (i + 2 + k) 0 = 58 ∧ t.getD (i + 3 + k) 0 = 93
+    -- Without an end it is no name of a class.
+    let j := if c = 91 ∧ t.getD (i + 1) 0 = 58 then (List.range 12).find? fun k => t.getD (i + 2 + k) 0 = 58 ∧ t.getD (i + 3 + k) 0 = 93 else none
+    if j.isSome then
       let name := String.ofList (((t.extract (i + 2) (i + 2 + j.getD 0)).toList).map Char.ofNat)
       let named := j.bind fun k => (className name).map (·, k)
       match named with

@@ -205,6 +205,11 @@ def flagF (k : Nat) : Obj → Obj | .sym n v f p fl => .sym n v f p (fl ||| k) |
 theorem flagF_ok (k) : HD.Changes (flagF k) (.ofNat 0) (.ofNat 0) :=
   ⟨fun o => by cases o <;> rfl, fun o c => by cases o <;> simp only [flagF, Obj.child] <;> exact .inl⟩
 
+/-- Leave only the flags `k`. -/
+def keepF (k : Nat) : Obj → Obj | .sym n v f p fl => .sym n v f p (fl &&& k) | o => o
+theorem keepF_ok (k) : HD.Changes (keepF k) (.ofNat 0) (.ofNat 0) :=
+  ⟨fun o => by cases o <;> rfl, fun o c => by cases o <;> simp only [keepF, Obj.child] <;> exact .inl⟩
+
 def symValue (v : Val) : Res := match h.get v with
   | .sym _ x _ _ _ => if x == .unbound then .error ⟨"void-variable", [.v v]⟩ else .ok (.v x)
   | _ => .error (.wrongType "symbolp" v)
@@ -629,10 +634,10 @@ def prims : Array Prim := #[
         (by rintro c (rfl | rfl | rfl); exacts [h.safe_unbound, h.safe_nil, h.safe_nil]) rfl)
     | .error e => e.raise, false⟩,
   p "symbol-name" 1 (some 1) fun h as => do return .str (← symName h (a as 0)),
-  p "symbol-value" 1 (some 1) fun h as => symValue h (a as 0),
+  ⟨"symbol-value", 1, some 1, .value fun h v _ => (symValue h (h.real v)).out, false⟩,
   p "default-value" 1 (some 1) fun h as => symValue h (a as 0),
-  p "boundp" 1 (some 1) fun h as => match h.get (a as 0) with
-    | .sym _ v _ _ _ => .ok (bool (v != .unbound)) | _ => .error (.wrongType "symbolp" (a as 0)),
+  p "boundp" 1 (some 1) fun h as => match h.get (h.real (a as 0)) with
+    | .sym _ v _ _ fl => .ok (bool (v != .unbound || fl &&& 8 != 0)) | _ => .error (.wrongType "symbolp" (a as 0)),
   p "symbol-function" 1 (some 1) fun h as => match h.get (a as 0) with
     | .sym _ _ f _ _ => .ok (.v f) | _ => .error (.wrongType "symbolp" (a as 0)),
   p "indirect-function" 1 (some 2) fun h as => .ok (.v (funcOf h 100 (a as 0))),
@@ -640,15 +645,23 @@ def prims : Array Prim := #[
     | .sym _ _ f _ _ => .ok (bool (!f.isNil)) | _ => .error (.wrongType "symbolp" (a as 0)),
   p "symbol-plist" 1 (some 1) fun h as => match h.get (a as 0) with
     | .sym _ _ _ p _ => .ok (.v p) | _ => .error (.wrongType "symbolp" (a as 0)),
-  ⟨"set", 2, some 2, .f2 fun h s v _ sv => setValue h s v sv, false⟩,
-  ⟨"set-default", 2, some 2, .f2 fun h s v _ sv => setValue h s v sv, false⟩,
+  ⟨"set", 2, some 2, .f2 fun h s v _ sv => setValue h (h.real s) v sv, false⟩,
+  ⟨"set-default", 2, some 2, .f2 fun h s v _ sv => setValue h (h.real s) v sv, false⟩,
   ⟨"fset", 2, some 2, .f2 fun h s v _ sv => if s.isNil && !v.isNil then (Err.mk "setting-constant" [.v s]).raise
     else setSym h setFunc setFunc_ok s v sv, false⟩,
   ⟨"setplist", 2, some 2, .f2 fun h s v _ sv => setSym h setPlist setPlist_ok s v sv, false⟩,
-  ⟨"makunbound", 1, some 1, .f1 fun h s ss => (setSym h Heap.setValue setValue_ok s .unbound h.safe_unbound) |> fun
-    | .ok h' _ l _ => .ok h' s l (l _ ss) | e => e, false⟩,
+  p "%has-value" 1 (some 1) fun h as => match h.get (a as 0) with
+    | .sym _ v _ _ _ => .ok (bool (v != .unbound)) | _ => .error (.wrongType "symbolp" (a as 0)),
+  ⟨"makunbound", 1, some 1, .f1 fun h s ss => match setSym h Heap.setValue setValue_ok (h.real s) .unbound h.safe_unbound with
+    | .ok h' _ l _ => (Out.poked (h := h') (h'.real s) (keepF 7) (keepF_ok 7) s (l _ ss)).after l
+    | e => e, false⟩,
   p "get" 2 (some 2) fun h as => match h.get (a as 0) with
     | .sym _ _ _ p _ => .ok (.v (M.hasCond.plistGet h (a as 1) (h.1.objs.size + 1) p)) | _ => .error (.wrongType "symbolp" (a as 0)),
+  ⟨"%late", 1, some 1, .f1 fun h s ss => .poked s (flagF 9) (flagF_ok 9) s ss, false⟩,
+  p "%real" 1 (some 1) fun h as => .ok (.v (h.real (a as 0))),
+  ⟨"%alias", 2, some 2, .f2 fun h s v ss sv => match setSym h Heap.setValue setValue_ok s v sv with
+    | .ok h' _ l _ => (Out.poked (h := h') s (flagF 17) (flagF_ok 17) s (l _ ss)).after l
+    | e => e, false⟩,
   ⟨"%special", 1, some 1, .f1 fun h s ss => .poked s (flagF 1) (flagF_ok 1) s ss, false⟩,
   p "special-variable-p" 1 (some 1) fun h as => match h.get (a as 0) with
     | .sym _ _ _ _ fl => .ok (bool (fl &&& 1 != 0)) | _ => .error (.wrongType "symbolp" (a as 0)),
@@ -733,7 +746,7 @@ def prims : Array Prim := #[
     let s ← str h (a as 0); let k := (a as 1).toNat
     let r := if k = 0 then trimL (trimR s) else if k = 1 then trimL s else trimR s
     let i := if k = 2 || r.isEmpty then 0 else s.size - (trimL s).size
-    return Props.text r (Props.slice (Props.of h (a as 0)) i (i + r.size)),
+    return Props.text r (Props.part h (a as 0) i (i + r.size)),
   p "string-to-list" 1 (some 1) fun h as => do return .list (((← str h (a as 0)).map fun c : Nat => Tree.int c).toList),
   p "string-to-char" 1 (some 1) fun h as => do return .int ((← str h (a as 0)).getD 0 0),
   p "char-to-string" 1 (some 1) fun h as => do return .chars #[← nat h (a as 0)],
@@ -780,7 +793,7 @@ def prims : Array Prim := #[
   p "hash-table-count" 1 (some 1) fun h as => do return .int (← tbl h (a as 0)).live,
   p "hash-table-test" 1 (some 1) fun h as => do
     return .sym (match (← tbl h (a as 0)).test with | 0 => "eq" | 1 => "eql" | _ => "equal"),
-  p "hash-table-keys" 1 (some 1) fun h as => do return .list ((← tbl h (a as 0)).entries.toList.map (.v ·.1)),
+  p "%hash-keys" 1 (some 1) fun h as => do return .list ((← tbl h (a as 0)).entries.toList.map (.v ·.1)),
   p "hash-table-values" 1 (some 1) fun h as => do return .list ((← tbl h (a as 0)).entries.toList.map (.v ·.2)),
   p "sxhash-equal" 1 (some 1) fun h as => .ok (.int (Equal.hash h 2 (a as 0))),
   p "sxhash-eq" 1 (some 1) fun h as => .ok (.int (Equal.hash h 0 (a as 0))),

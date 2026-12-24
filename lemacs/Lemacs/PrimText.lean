@@ -172,7 +172,7 @@ def undoBefore (i j : Nat) : Undo :=
     if !(v.isNil || h.isCons v) then {} else
     match buf h with
     | .ok b => { on := true, first := !b.modified, pt := b.pt
-                 gone := if i < j then some (if b.track then Props.text (b.slice i j) (Props.slice (Props.of h (cur h)) i j) else .chars (b.slice i j)) else none }
+                 gone := if i < j then some (if b.track then Props.text (b.slice i j) (Props.part h (cur h) i j) else .chars (b.slice i j)) else none }
     | _ => {}
   | _ => {}
 
@@ -313,12 +313,13 @@ def rangeAt (l : Array (Nat × Nat × Val)) (p : Nat) : (fuel lo hi : Nat) → O
     let m := (lo + hi) / 2
     if (l.getD m (0, 0, .nil)).1 ≤ p then rangeAt l p f m hi else rangeAt l p f lo m
 
-/-- The syntax of the text: the table, and the property `syntax-table` where it counts. -/
-def env (b : Buf) : Syn.Env :=
+/-- The syntax of the text between `lo` and `hi`: the table, and the property `syntax-table` where it
+counts. -/
+def env (b : Buf) (lo : Nat := 0) (hi : Nat := 2 ^ 60) : Syn.Env :=
   let d := descriptor h
   let plain (p : Nat) := d (b.at_ p)
   let l := if (value h S.syntaxProps).isNil then #[] else
-    (Props.of h (cur h)).filterMap fun i => (i.pl.find? (·.1 == S.syntaxTable)).map fun x => (i.s, i.e, x.2)
+    (Props.part h (cur h) lo hi lo).filterMap fun i => (i.pl.find? (·.1 == S.syntaxTable)).map fun x => (i.s, i.e, x.2)
   if l.isEmpty then { syn := plain, ch := b.at_ } else
   { ch := b.at_
     syn := fun p => match rangeAt l p 64 0 l.size with
@@ -344,14 +345,16 @@ def scanTree (st : Syn.St) : Tree :=
     if prev then .int (st.prev % 2 ^ 24) else nil]
 
 /-- The state a program passes to continue from. -/
-def scanState (v : Val) : Syn.St :=
+def scanState (keep : Bool) (v : Val) : Syn.St :=
   let l := (h.walk v).elems
   let g (i : Nat) := l.getD i .nil
   let int (v : Val) (d : Int) := if v.isInt then v.toInt else d
   let quoted := !(g 5).isNil
   let depth := int (g 0) 0
   let mode : Syn.Mode := if !(g 4).isNil then .com else if !(g 3).isNil then .str quoted else if quoted then .quote else .code
-  { depth, low := depth, mode, term := if (g 3).isInt then some (g 3).toNat else none
+  -- `keep`: this goes on where another scan stopped, so its lowest depth and last expression count.
+  { depth, low := if keep then min depth (int (g 6) depth) else depth, whole := if keep && (g 2).isInt then some ((g 2).toNat - 1) else none, mode,
+    last := if keep && !(g 3).isNil then some ((g 8).toNat - 1) else none, term := if (g 3).isInt then some (g 3).toNat else none
     nest := int (g 4) (-1), style := if (g 7).isNil then 0 else if (g 7).isInt then (g 7).toNat else Syn.fence
     start := ((g 8).toNat - 1), prev := if (g 10).isInt then (g 10).toNat else Syn.used
     opens := ((h.walk (g 9)).elems.toList.map fun x => x.toNat - 1).reverse }
@@ -365,7 +368,7 @@ def parseSexp : Impl := .fn fun h as _ =>
     let depth ← if (a as 2).isNil then pure none else (int h (a as 2)).map some
     let k := a as 5
     let w : Syn.Stops := { depth, before := !(a as 3).isNil, comment := !k.isNil && k != S.syntaxTable, bounds := k == S.syntaxTable }
-    let (st, q) := Syn.run (env h b) w j (scanState h (a as 4)) i
+    let (st, q) := Syn.run (env h b (i - 2) (j + 2)) w j (scanState h (!(a as 6).isNil) (a as 4)) i
     return (b, scanTree st, q)) fun (b, t, q) =>
     match h.build t with
     | ⟨(h1, v), l, s⟩ => (goto (h := h1) q b v s).after l
@@ -419,7 +422,11 @@ def prefixChars : Impl := .fn fun h _ _ =>
 
 /-! ## Searching -/
 
-def src (b : Buf) (stop : Nat) : Regex.Src := { pre := b.pre, post := b.post, point := b.pt, start := b.begv, stop, cls := classes h }
+def src (b : Buf) (stop : Nat) (r : Regex.Re) (from_ : Nat) : Regex.Src :=
+  let cls : Nat → Nat → Nat :=
+    if (value h S.syntaxProps).isNil || !r.asks then let t := classes h; fun _ c => t c
+    else let e := env h b (min from_ b.pt - 1) (max stop b.pt + 1); fun i _ => Syn.cls (e.syn i)
+  { pre := b.pre, post := b.post, point := b.pt, start := b.begv, stop, cls }
 
 def parseRe (v : Val) : Except Err Regex.Re := do
   let t ← str h v
@@ -442,7 +449,7 @@ def stringMatch (keep : Bool) : Impl := .fn fun h as _ =>
     let i := if i < 0 then i + s.size else i
     if i < 0 ∨ i > s.size then throw (.range [.v (a as 1), .v (a as 2)])
     return (r, s, i.toNat)) fun (r, s, i) =>
-    let src : Regex.Src := { pre := s, cls := classes h }
+    let src : Regex.Src := { pre := s, cls := let t := classes h; fun _ c => t c }
     match Regex.forward src r r.lead (s.size + 1 - i) i with
     | some ⟨(i, j, c), _⟩ =>
       if keep then .int i else matched (mdata i j c 0) (.ofNat i) (h.safe_ofNat _)
@@ -450,7 +457,7 @@ def stringMatch (keep : Bool) : Impl := .fn fun h as _ =>
 
 def lookingAt (keep : Bool) : Impl := .fn fun h as _ =>
   with_ (do return (← parseRe h (a as 0), ← buf h)) fun (r, b) =>
-    match Regex.matchAt (src h b b.zv) r b.pt with
+    match Regex.matchAt (src h b b.zv r b.pt) r b.pt with
     | some ⟨(i, j, c), _⟩ => if keep then .bool true else matched (mdata i j c 1) .t h.safe_t
     | none => .bool false
 
@@ -468,8 +475,8 @@ def searchBuf (back literal : Bool) : Impl := .fn fun h as _ =>
     let rec go : Nat → Nat → Option (Nat × Nat × Regex.Caps) → Option (Nat × Nat × Regex.Caps)
       | 0, _, m => m
       | n + 1, p, _ =>
-        let m := if back then (Regex.backward (src h b (max p b.pt)) r bound p).map (·.1)
-          else if p > bound then none else (Regex.forward (src h b bound) r r.lead (bound + 1 - p) p).map (·.1)
+        let m := if back then (Regex.backward (src h b (max p b.pt) r bound) r bound p).map (·.1)
+          else if p > bound then none else (Regex.forward (src h b bound r p) r r.lead (bound + 1 - p) p).map (·.1)
         match m with
         | some m => go n (if back then m.1 else m.2.1) (some m)
         | none => none
@@ -684,7 +691,7 @@ def prims : Array Prim := #[
   p "%definitions" 3 (some 3) fun h as => do return .list (definitions (← str h (a as 0)) (← nat h (a as 1)) (← nat h (a as 2))).toList,
   -- The distinct values of `face` and `font-lock-face` in a part of a buffer.
   p "%tty-faces" 3 (some 3) fun h as =>
-    let l := Props.slice (Props.of h (a as 0)) ((a as 1).toNat - 1) ((a as 2).toNat - 1)
+    let l := Props.part h (a as 0) ((a as 1).toNat - 1) ((a as 2).toNat - 1)
     .ok (.list ((l.foldl (init := (#[] : Array Val)) fun r x => x.pl.foldl (init := r) fun r (k, v) =>
       let n := h.name k
       if (n == "face" || n == "font-lock-face") && !r.contains v then r.push v else r).toList.map .v)),
@@ -700,7 +707,7 @@ def prims : Array Prim := #[
     let start := (a as 1).toNat - 1
     let width := max 2 (a as 2).toNat; let height := (a as 3).toNat
     let far := start + 4 * width * height + 1000
-    let spans := (Props.slice (Props.of h (a as 0)) start far start).filterMap fun x =>
+    let spans := (Props.part h (a as 0) start far start).filterMap fun x =>
       let get (n : String) := (x.pl.find? fun (k, _) => h.name k == n).map (·.2)
       match (get "face").or (get "font-lock-face") with
       | some f => (colors.find? (·.1 == f)).map fun c => { s := x.s, e := x.e, sgr := c.2 : Screen.Span }
@@ -731,7 +738,7 @@ def prims : Array Prim := #[
   p "%buffer-live-p" 1 (some 1) fun h as => match h.get (a as 0) with | .buf b _ => .ok (bool b.live) | _ => .ok nil,
   ⟨"%make-buffer", 1, some 1, .f1 fun h n _ => with_ (str h n) fun s =>
     .ofNew (h.mk (.buf { name := Read.toStr s } .nil) (fun _ e => e ▸ h.safe_nil) rfl), false⟩,
-  ⟨"%kill-buffer", 1, some 1, .f1 fun h v _ => flagsF (fun b => { name := b.name, live := false }) v h, false⟩,
+  ⟨"%kill-buffer", 1, some 1, .f1 fun h v _ => Props.hinting .nil .nil (flagsF (fun b => { name := b.name, live := false }) v h), false⟩,
   p "%buffer-name" 1 (some 1) fun h as => do return .str (← bufName h (a as 0)),
   ⟨"%rename-buffer", 1, some 1, .f1 fun h n _ => with_ (str h n) fun s => edit fun b => { b with name := Read.toStr s }, false⟩,
   p "buffer-file-name" 0 (some 1) fun h as => match h.get (if (a as 0).isNil then cur h else a as 0) with
@@ -771,28 +778,32 @@ def prims : Array Prim := #[
     let b ← buf h
     let i ← posOr h b (a as 0) b.begv; let j ← posOr h b (a as 1) b.zv
     let (i, j) := (min i j, max i j)
-    return if b.track then Props.text (b.slice i j) (Props.slice (Props.of h (cur h)) i j) else .chars (b.slice i j),
+    return if b.track then Props.text (b.slice i j) (Props.part h (cur h) i j) else .chars (b.slice i j),
   -- Text properties.  Positions count from 0; Lisp takes care of buffers.
   p "%props" 1 (some 1) fun h as => .ok (Props.tree (Props.of h (a as 0))),
-  p "%props-at" 2 (some 2) fun h as =>
+  ⟨"%props-at", 2, some 2, .fn fun h as _ =>
     let i := (a as 1).toNat
-    if let some l := Props.clean? h (a as 0) then
-      let pl := Props.find h i (h.1.objs.size + 1) l
-      if pl.isNil then .ok nil else .ok (.list ((h.walk pl).elems.toList.map .v)) else
-    match (Props.of h (a as 0)).find? fun x => x.s ≤ i && i < x.e with
-    | some x => .ok (.list (x.pl.toList.flatMap fun (k, v) => [.v k, .v v]))
-    | none => .ok nil,
+    let (at_, far, p) := Props.place h (a as 0) i
+    let r : Res := match at_ with
+      | some l =>
+        let pl := Props.find h i 2 l
+        if pl.isNil then .ok nil else .ok (.list ((h.walk pl).elems.toList.map .v))
+      | none => match (Props.of h (a as 0)).find? fun x => x.s ≤ i && i < x.e with
+        | some x => .ok (.list (x.pl.toList.flatMap fun (k, v) => [.v k, .v v]))
+        | none => .ok nil
+    if far then Props.hinting p (at_.getD .nil) (Res.out r) else Res.out r, false⟩,
   -- Object, place, its size, property or nil for all of them, whether to look back: where the
   -- properties change next, or nil.
-  p "%props-next" 5 (some 5) fun h as =>
+  ⟨"%props-next", 5, some 5, .fn fun h as _ =>
     let i := (a as 1).toNat; let size := (a as 2).toNat; let k := a as 3
     let get (l : Array (Val × Val)) : Val := ((l.find? (·.1 == k)).map (·.2)).getD .nil
     let same (x y : Array (Val × Val)) : Bool := if k.isNil then Props.samePl x y else get x == get y
-    let r := if !(a as 4).isNil then Props.cutBefore (Props.of h (a as 0)) same i
-      else match Props.clean? h (a as 0) with
-        | some l => Props.cutAfter h same i size (h.1.objs.size + 1) l #[] 0
-        | none => none
-    .ok (match r with | some n => .int n | none => nil),
+    let back := !(a as 4).isNil
+    let (at_, far, p) := if back then (none, false, .nil) else Props.place h (a as 0) i
+    let r : Option Nat := if back then Props.cutBefore (Props.of h (a as 0)) same i
+      else at_.bind fun l => Props.cutAfter h same i size (h.1.objs.size + 1) l #[] 0
+    let r : Res := .ok (match r with | some n => .int n | none => nil)
+    if far then Props.hinting p (at_.getD .nil) (Res.out r) else Res.out r, false⟩,
   -- Bring the properties of a buffer up to date.
   ⟨"%props-sync", 1, some 1, .fn fun h as _ => match Props.clean? h (a as 0) with
     | some _ => .bool false
@@ -842,7 +853,7 @@ def prims : Array Prim := #[
     let c ← nat h (a as 0)
     return .int (letters.getD (classes h c) 32),
   ⟨"%syntax-snap", 1, some 1, snap, false⟩,
-  ⟨"%parse-sexp", 6, some 6, parseSexp, false⟩,
+  ⟨"%parse-sexp", 6, some 7, parseSexp, false⟩,
   ⟨"%scan", 4, some 4, scan, false⟩,
   ⟨"forward-comment", 1, some 1, forwardComment, false⟩,
   ⟨"skip-syntax-forward", 1, some 2, skipSyntax false, false⟩,

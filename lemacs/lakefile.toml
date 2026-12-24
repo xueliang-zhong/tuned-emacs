@@ -4,6 +4,15 @@ defaultTargets = ["lemacs"]
 [[lean_lib]]
 name = "Lemacs"
 
+[[input_dir]]
+name = "tables"
+path = "tables"
+text = true
+
+[[lean_lib]]
+name = "Preloaded"
+needs = ["tables"]
+
 # The Lisp library is compiled into the program: rebuild when it changes.
 [[input_dir]]
 name = "lisp"

@@ -1,7 +1,7 @@
 # lemacs
 
 Emacs Lisp from the command line, written from scratch in Lean 4. It takes the options of
-Emacs, starts with less than a third of the instructions Emacs needs, and with `-nw` it is an editor in
+Emacs, starts with little more than a third of the instructions Emacs needs, and with `-nw` it is an editor in
 the terminal.
 
 ```sh
@@ -22,8 +22,21 @@ its own source:
 lemacs -nw -L ~/.emacs.d/elpa/evil-1.15.0 --eval "(progn (require 'evil) (evil-mode 1))" file
 ```
 
-Not there yet: syntax highlighting, suspending with `C-z`, the mouse and menus. The commands are in
+Text is colored by font lock, whose keywords and variables are those of Emacs. Emacs Lisp has its colors
+built in; other languages use the modes of an installed Emacs. For Python, shell, C, JavaScript, CSS,
+HTML, Org, diffs, makefiles, Perl, Ruby and configuration files the samples in `tests/faces/` get the
+same faces as in Emacs. Only lines on the screen are colored. A line keeps its colors until the text or the
+way the line begins (in a string, in a comment) changes. `font-lock-ensure` works in batch too.
+
+Not there yet: suspending with `C-z`, the mouse and menus. The commands are in
 `lisp/edit.el`, which a program without `-nw` does not index; `Lemacs/Screen.lean` lays out the lines.
+
+## Definitions borrowed from Emacs
+
+lemacs runs without Emacs. Where Emacs is installed (or `EMACSLOADPATH` names its directories), its
+libraries can be loaded, and what a bare Emacs has from its own Lisp files is there too: a function that
+lemacs lacks stands for its definition in those files, and that one form is read when it is first used.
+`tables/preloaded.txt` says which name is in which file; `tests/preloaded.el` writes it.
 
 ## The implementation is the proof
 
@@ -71,7 +84,8 @@ interprets the same scripts. Startup is included.
 
 | | lemacs | Emacs |
 |---|---|---|
-| Startup (`python3`: 125) | 268 | 889 |
+| Startup (`python3`: 125) | 326 | 889 |
+| Coloring 2,000 lines of Lisp | 5479 | 1992 |
 | `(fib 27)`, answered from the table | 229 | 4083 |
 | Build, reverse and sum lists of 100,000, 20 times | 8477 | 14428 |
 | 100,000 insertions into a hash table | 2187 | 1903 |
@@ -141,8 +155,7 @@ change. Without a trace nothing is recorded.
   `max-lisp-eval-depth`.
 * Strings are characters, never bytes: `encode-coding-string` returns its argument, and functions
   that need bytes, such as `secure-hash`, encode by themselves.
-* Regexps look at the syntax table, but not yet at the property `syntax-table`. Abbrevs do not
-  expand. `\N{...}` knows code points, letters, ideographs and some punctuation, not every name.
+* Abbrevs do not expand. `\N{...}` knows code points, letters, ideographs and some punctuation, not every name.
 * After an error in batch mode only the message is printed, without a backtrace.
 
 ## Tests
@@ -153,8 +166,10 @@ change. Without a trace nothing is recorded.
 | `tests/corpus.sh` | reading and printing every form of this repository |
 | `tests/cli.sh` | output and exit status of command lines |
 | `tests/keys.py` | the saved file, point, kill ring, windows and evil state after typing the same keys into `emacs -nw` and `lemacs -nw` |
+| `tests/faces.sh` | the faces of files, part by part |
 | `tests/ert.sh` | the ERT tests of this repository, one by one |
-| `lemacs tests/stress.el`, `stress-props.el` | the collector during mutation, with tiny slices |
+| `lemacs tests/stress.el`, `stress-props.el` | (alone) the collector during mutation, with tiny slices |
+| `lemacs tests/recolor.el` | (alone) coloring after random edits is coloring from scratch |
 
 Of the 933 ERT tests that pass in Emacs, 734 pass here; 60 of the others are in
 `tuned-pure-model-tests.el`. 23 are in files that do not load. These numbers are from before the editor was added. Five files gave no result within the

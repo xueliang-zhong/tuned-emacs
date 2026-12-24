@@ -7,6 +7,13 @@
 
 (fset 'defalias #'(lambda (symbol definition &optional docstring) (fset symbol definition) symbol))
 
+(fset '%defalias-value
+      ;; NEW is another name of the variable OLD from here on; a value it had goes to OLD.
+      #'(lambda (new old)
+          (if (eq new old) (signal 'cyclic-variable-indirection (list old)))
+          (if (if (boundp new) (not (boundp old)) nil) (set old (symbol-value new)))
+          (%special old) (%alias new old) old))
+
 (defalias '%special-value #'(lambda (s v) (%special s) (if (boundp s) nil (set s v)) s))
 (%special-value 'macroexpand-all-environment nil)
 (%special-value 'case-fold-search t)
@@ -16,6 +23,7 @@
 (%special-value '%lib nil)
 (%special-value '%lib-end 0)
 (%special-value '%locals nil)
+(%special-value '%emacs-lisp nil)
 ;; Whether functions keep their source: nil in the library, `load' in a file, whose forms
 ;; are expanded before they run, and t in what `eval' gets.
 (%special-value '%source nil)
@@ -25,17 +33,22 @@
   #'(lambda (f args)
       (let ((def (indirect-function f)))
         (cond ((eq (car-safe def) '%lazy) (%force f) (apply f args))
-              ((eq (car-safe def) 'autoload) (load (nth 1 def) nil t) (apply f args))
+              ((eq (car-safe def) 'autoload) (load (nth 1 def) nil t)
+               (if (eq def (indirect-function f)) (signal 'error (list (format "Autoloading file %s failed to define function %s" (nth 1 def) f))))
+               (apply f args))
               ((eq (car-safe def) 'lambda) (apply (eval (list 'function def) t) args))
               ((eq (car-safe def) 'closure)
                (apply (eval (list 'function (cons 'lambda (cdr (cdr def)))) (nth 1 def)) args))
-              (t (signal 'invalid-function (list f)))))))
+              (def (signal 'invalid-function (list f)))
+              ;; A private function of a file of Emacs, wanted by another definition from there.
+              (t (let ((file (if %emacs-lisp (%preloaded-file f nil)))) (if file (%borrow f file nil) (signal 'void-function (list f))) (apply f args)))))))
 
 (defalias '%force
   #'(lambda (f)
       (while (if (symbolp (symbol-function f)) (symbol-function f) nil) (setq f (symbol-function f)))
       (let ((def (symbol-function f)))
-        (let ((%source nil)) (funcall (%compile (%mx (car (%read %lib (nth 1 def)))) t))))))
+        (if (stringp (nth 1 def)) (%borrow f (nth 1 def) nil)
+          (let ((%source nil)) (funcall (%compile (%mx (car (%read %lib (nth 1 def)))) t)))))))
 
 (defalias '%macro
   #'(lambda (s)
@@ -114,7 +127,7 @@
       ;; within it, `setq' changes the binding.
       (let ((l (car (cdr f))) (autos nil))
         (while (consp l)
-          (let ((s (if (consp (car l)) (car (car l)) (car l)))) (if (get s '%auto) (setq autos (cons s autos))))
+          (let ((s (if (consp (car l)) (car (car l)) (car l)))) (setq s (%real s)) (if (get s '%auto) (setq autos (cons s autos))))
           (setq l (cdr l)))
         (cons (car f)
               (cons (append (%mx-bindings (car (cdr f)))
@@ -124,11 +137,11 @@
 (defalias '%mx-setq
   #'(lambda (f)
       (let ((l (cdr f)) (auto nil) (r nil))
-        (while (consp l) (if (if (symbolp (car l)) (get (car l) '%auto) nil) (setq auto t)) (setq l (cdr (cdr l))))
+        (while (consp l) (if (if (symbolp (car l)) (get (%real (car l)) '%auto) nil) (setq auto t)) (setq l (cdr (cdr l))))
         (if (not auto) (cons 'setq (%mx-list (cdr f)))
           (setq l (cdr f))
           (while (consp l)
-            (if (get (car l) '%auto) (setq r (cons (list '%localize (list 'quote (car l))) r)))
+            (if (get (%real (car l)) '%auto) (setq r (cons (list '%localize (list 'quote (car l))) r)))
             (setq r (cons (list 'setq (car l) (%mx (car (cdr l)))) r))
             (setq l (cdr (cdr l))))
           (cons 'progn (nreverse r))))))
@@ -258,6 +271,18 @@
       (%index 0 %lib-end)
       (%startup (cdr (cdr args)))))
 
+;; The value of the variable S of LIB, which nobody wanted before.
+(defalias '%late-value
+  #'(lambda (s)
+      (let ((place (or (get s '%place) (if %emacs-lisp (%preloaded-file s t)))))
+        (if place nil (signal 'void-variable (list s)))
+        (if (stringp place) (%borrow s place t)
+        (let ((form (car (%read %lib place))) (data (match-data)) (%source nil) (case-fold-search t))
+          (put s '%place nil)
+          (let ((v (funcall (%compile (%mx (car (cdr (cdr form)))) t))))
+            (set-match-data data)
+            (set s v)))))))
+
 ;; Note where each definition of LIB is.  A definition starts in the first column.
 (defalias '%index
   #'(lambda (from to)
@@ -267,10 +292,14 @@
             (let ((form (car (%read lib (cdr (car l))))))
               (let ((v (car (cdr (cdr form)))) (name (car (cdr form))))
                 ;; Most variables start with a constant, for which there is nothing to compile.
-                (cond ((eq (car form) 'defalias) (fset (car (cdr name)) (car (cdr v))))
+                (cond ((null (cdr (cdr form))) (%special name))
+                      ((eq (car form) 'defalias) (fset (car (cdr name)) (car (cdr v))))
                       ((if (eq (car form) 'defvar-local) (not (consp v)) nil)
                        (%special-value name v) (put name '%auto t))
                       ((not (eq (car form) 'defvar)) (%eval-top form t))
+                      ;; What has to be computed waits until somebody wants it: see `%late-value'.
+                      ((if (consp v) (not (eq (car v) 'quote)) nil)
+                       (if (boundp name) nil (%late name) (put name '%place (cdr (car l)))))
                       ((eq (car-safe v) 'quote) (%special-value name (car (cdr v))))
                       ((if (consp v) t (if (symbolp v) (not (memq v '(nil t))) nil)) (%eval-top form t))
                       (t (%special-value name v))))))

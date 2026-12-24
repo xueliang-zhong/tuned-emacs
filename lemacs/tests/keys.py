@@ -3,11 +3,12 @@
 
 keys.py [-v] [SUITE...]   suites: plain evil (evil needs EVIL=directory of evil)
 ONLY=file limits it to the cases whose keys are lines of the file.  JOBS=2 runs two cases at a time;
-more than one makes other work on the computer slow.
+the cases mostly wait, but each has two editors.  CACHE=directory keeps what Emacs did, which
+is the same as long as Emacs, evil, the text and the keys are.
 The terminal is called `linux', because Emacs asks an xterm questions and waits for the answers.
 Each case is a text, and keys as in `key-description'.  Compared are the file that is saved at the
 end, point, the kill ring, the windows and, for evil, the state."""
-import codecs, fcntl, os, pty, re, select, shutil, signal, struct, subprocess, sys, tempfile, termios, time
+import codecs, fcntl, hashlib, json, os, pty, re, select, shutil, signal, struct, subprocess, sys, tempfile, termios, time
 from concurrent.futures import ThreadPoolExecutor
 here = os.path.dirname(os.path.abspath(__file__))
 LEMACS = os.environ.get('BIN', here + '/../.lake/build/bin/lemacs')
@@ -65,13 +66,19 @@ def case(suite, text, keys):
         args = ['-Q', '-nw', '--eval', '(setq native-comp-jit-compilation nil native-comp-enable-subr-trampolines nil)']
         if suite == 'evil': args += ['-L', os.environ['EVIL'], '--eval', "(progn (setq evil-undo-system 'undo-redo evil-search-module 'evil-search) (require 'evil) (evil-mode 1))"]
         end = (['ESC'] if suite == 'evil' else []) + ['C-x', 'C-s', 'C-x', 'C-c']
+        kept = None
+        if 'CACHE' in os.environ:
+            kept = os.path.join(os.environ['CACHE'], hashlib.sha256(json.dumps([VERSION, args, REPORT, text, keys, end]).encode()).hexdigest())
         for name, prog in (('emacs', EMACS), ('lemacs', LEMACS)):
+            if name == 'emacs' and kept and os.path.exists(kept): out.append(tuple(json.load(open(kept)))); continue
             f = f'{d}/{name}/a.txt'; os.mkdir(f'{d}/{name}'); open(f, 'w').write(text)
             env = {'KEYS_REPORT': f'{d}/{name}/report'}
             if name == 'lemacs': env['EMACSLOADPATH'] = LIB
             done = run([prog] + args + ['--eval', REPORT, f], keys.split() + end, env)
             r = open(f'{d}/{name}/report').read() if os.path.exists(f'{d}/{name}/report') else 'no report'
             out.append((open(f).read(), r if done else 'did not end; ' + r))
+            if name == 'emacs' and kept and done:
+                os.makedirs(os.environ['CACHE'], exist_ok=True); json.dump(out[0], open(kept, 'w'))
         return out
     finally: shutil.rmtree(d)
 
@@ -79,6 +86,7 @@ def suite(name):
     return [c.split('\t') for c in (l.rstrip('\n') for l in open(f'{here}/keys/{name}.txt')) if c and not c.startswith('#')]
 
 LIB = subprocess.run([EMACS, '-Q', '--batch', '--eval', '(princ (mapconcat (function identity) (seq-filter (function file-directory-p) load-path) ":"))'], capture_output=True, text=True).stdout
+VERSION = subprocess.run([EMACS, '--version'], capture_output=True, text=True).stdout
 verbose = '-v' in sys.argv; names = [a for a in sys.argv[1:] if a != '-v'] or ['plain'] + (['evil'] if 'EVIL' in os.environ else [])
 bad = 0
 for n in names:

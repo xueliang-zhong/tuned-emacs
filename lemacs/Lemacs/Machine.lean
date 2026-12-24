@@ -23,6 +23,8 @@ inductive Impl
   /-- Runs outside the machine, which stops for it. -/
   | io (f : (h : Heap) → (as : Array Val) → h.AllSafe as → IO (Out h))
   | funcall | apply | throw
+  /-- `symbol-value`: like `f1`, but Lisp is asked for a value that comes late. -/
+  | value (f : (h : Heap) → (a : Val) → h.Safe a → Out h)
   /-- Collect garbage: a full cycle, or with an argument that much work. -/
   | collect
 
@@ -254,7 +256,7 @@ def callPrim (id n : Nat) (p : Prim) : M :=
     m.fail ⟨"wrong-number-of-arguments", [.v f, .int n]⟩
   else match p.impl with
   | .f0 f => m.run1 (n + 1) fun h _ _ => f h
-  | .f1 f => m.run1 (n + 1) fun h st s =>
+  | .f1 f | .value f => m.run1 (n + 1) fun h st s =>
       if n = 0 then f h .nil h.safe_nil else f h (st.getD (st.size - 1) .nil) (s.getD _)
   | .f2 f => m.run1 (n + 1) fun h st s =>
       if n = 2 then f h (st.getD (st.size - 2) .nil) (st.getD (st.size - 1) .nil) (s.getD _) (s.getD _)
@@ -294,6 +296,15 @@ def dropBelow (n : Nat) : M :=
   let m' := m.cut (m.st.size - n - 1)
   { m' with st := m'.st ++ a, inv := ⟨m'.inv.a.append (m.inv.a.extract _ _), m'.inv.b, m'.inv.c⟩ }
 
+/-- Whether `%odd-call` is there: Lisp may know where a missing function comes from. -/
+def hasOdd (m : M) : Bool := match m.h.get S.oddCall with | .sym _ _ g _ _ => !g.isNil | _ => false
+
+/-- A variable without a value, for which Lisp can be asked: the value of a variable of the library is
+computed when it is first wanted, and a file of Emacs may have the definition. -/
+def isLate (h : Heap) (s : Val) : Bool :=
+  (match h.get s with | .sym _ v _ _ _ => v == .unbound | _ => false) &&
+  (match h.get S.lateValue with | .sym _ _ f _ _ => !f.isNil | _ => false)
+
 /-- Call the function below the top `n` values.  `fuel` bounds chains of symbols and `funcall`. -/
 def call : Nat → (n : Nat) → M → M
   | 0, _, m => m.fail ⟨"cyclic-function-indirection", []⟩
@@ -308,7 +319,7 @@ def call : Nat → (n : Nat) → M → M
       | .clos c _ => (m.put (m.st.size - 1 - n) g hg).enter c n
       | .subr id => prim fuel id n m
       | .sym .. =>
-        if g.isNil then m.fail ⟨"void-function", [.v f]⟩ else call fuel n (m.put (m.st.size - 1 - n) g hg)
+        if g.isNil then (if hasOdd m then odd fuel n m else m.fail ⟨"void-function", [.v f]⟩) else call fuel n (m.put (m.st.size - 1 - n) g hg)
       | _ => odd fuel n m
     | .subr id => prim fuel id n m
     | .cons .. => odd fuel n m
@@ -319,6 +330,10 @@ where
     | none => { m with status := .fail }
     | some p =>
       match p.impl with
+      | .value _ =>
+        if hs : n = 1 ∧ isLate m.h (m.peek 0) = true ∧ m.h.Safe S.lateValue then
+          call fuel 1 (m.put (m.st.size - 2) S.lateValue hs.2.2)
+        else m.callPrim id n p
       | .funcall =>
         if n = 0 then m.fail ⟨"wrong-number-of-arguments", [.sym "funcall", .int 0]⟩
         else call fuel (n - 1) (m.dropBelow n)
@@ -485,7 +500,10 @@ def exec (i : Instr) : M :=
     let s := m.k i
     match e : m.h.get s with
     | .sym _ v _ _ _ =>
-      if v == .unbound then m.fail ⟨"void-variable", [.v s]⟩
+      if v == .unbound then
+        if hs : isLate m.h s = true ∧ m.h.Safe S.lateValue then
+          call 100 1 ((m.push S.lateValue hs.2).push s (m.k_safe i))
+        else m.fail ⟨"void-variable", [.v s]⟩
       else m.push v (child_safe (m.k_safe i) e (.inl rfl))
     | _ => m.fail (.wrongType "symbolp" s)
   | .gset i => m.setSym (m.k i) (m.peek 0) (m.k_safe i) (m.peek_safe 0)

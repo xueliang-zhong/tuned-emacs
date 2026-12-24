@@ -70,7 +70,7 @@ def bind1 (env : Env) (s : Val) (always : Bool := false) : A ((Nat ⊕ Val) × E
   if env.lexical && (always || !isSpecial h s) then
     let id ← fresh
     return (.inl id, { env with vars := ⟨s, id, env.depth⟩ :: env.vars })
-  else return (.inr s, { env with vars := env.vars.filter (·.sym != s) })
+  else return (.inr (h.real s), { env with vars := env.vars.filter (·.sym != s) })
 
 def lookupVar (env : Env) (s : Val) (assign : Bool) : A (Option Nat) := do
   match env.vars.find? (·.sym == s) with
@@ -103,7 +103,7 @@ def analyze : (fuel : Nat) → (env : Env) → (f : Val) → A Exp
       if f.isNil || f == .t || n.startsWith ":" then return .const f
       match ← lookupVar env f false with
       | some x => return .ref x
-      | none => return .gref f
+      | none => return .gref (h.real f)
     | .cons hd tl =>
       let args := list h tl
       let body (env : Env) (l : List Val) := l.mapM (analyze fuel env)
@@ -190,7 +190,7 @@ def setqs (fuel : Nat) (env : Env) : List Val → A (List Exp)
       | some x => pure (.set x e)
       | none => if s.isNil || s == .t || isKeyword h s then
           -- An error when it runs, not when it is compiled.
-          pure (.call (.const S.set) [.const s, e]) else pure (.gset s e)
+          pure (.call (.const S.set) [.const s, e]) else pure (.gset (h.real s) e)
     return one :: (← setqs fuel env r)
   | _ => return []
 

@@ -163,6 +163,10 @@ def setMatch (h : Heap) (m : Array Nat) : Heap := h.tune m h.1.slice h.1.effort 
   ⟨{ h.1 with synKey, syn }, ⟨h.2.size, h.2.closed, h.2.tri, h.2.clear, h.2.curs, h.2.syms, h.2.three⟩⟩
 theorem setSyn_ext (h : Heap) (a b) : Ext h (h.setSyn a b) := ⟨id, fun _ => rfl⟩
 
+@[inline] def setHint (h : Heap) (hintKey hintCell : Val) : Heap :=
+  ⟨{ h.1 with hintKey, hintCell }, ⟨h.2.size, h.2.closed, h.2.tri, h.2.clear, h.2.curs, h.2.syms, h.2.three⟩⟩
+theorem setHint_ext (h : Heap) (a b) : Ext h (h.setHint a b) := ⟨id, fun _ => rfl⟩
+
 /-! ## Lists
 
 `Seg h v l t`: starting at `v` the heap holds the elements `l`, and then `t`. -/
@@ -261,7 +265,17 @@ theorem setPlist_ok (v) : HD.Changes (setPlist v) v v :=
 /-- A heap that comes after `h`, with a safe value. -/
 abbrev After (h : Heap) := { r : Heap × Val // Le h r.1 ∧ r.1.Safe r.2 }
 
-/-- Flag 1 marks a special variable, 2 a constant, 4 an uninterned symbol. -/
+/-- The symbol whose value a variable has: itself, or for an alias (flag 16) the one it stands for. -/
+def real (h : Heap) (s : Val) : Val := go 100 s
+where
+  go : Nat → Val → Val
+    | 0, s => s
+    | n + 1, s => match h.get s with
+      | .sym _ v _ _ fl => if fl &&& 16 != 0 then go n v else s
+      | _ => s
+
+/-- Flag 1 marks a special variable, 2 a constant, 4 an uninterned symbol, 8 a value to be computed
+when it is wanted, 16 another name of a variable, which is the value. -/
 def intern (h : Heap) (name : String) : After h :=
   match e : h.lookup name with
   | some v => ⟨(h, v), .refl h, by

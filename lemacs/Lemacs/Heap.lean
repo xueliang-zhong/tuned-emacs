@@ -40,6 +40,9 @@ structure HD where
   /-- The syntax table whose first characters are in `syn`; only a program that keeps it may set it. -/
   synKey : Val := .nil
   syn : Array Nat := #[]
+  /-- A cell in the property list `hintKey` of a buffer, near the last change: see `Props.near`. -/
+  hintKey : Val := .nil
+  hintCell : Val := .nil
 
 namespace HD
 

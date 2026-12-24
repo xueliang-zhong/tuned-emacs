@@ -2,6 +2,7 @@ import Lemacs.PrimText
 import Lemacs.Compile
 import Lemacs.Trace
 import Lemacs.Process
+import Preloaded
 import Std.Time.DateTime.Timestamp
 /-! # Primitives that reach the outside: files, processes, time, streams
 
@@ -50,7 +51,70 @@ def environment (h : Heap) (v : Val) : ExceptT Err IO (Array (String × Option S
     | .cons k x => do pure (← s h k, ← if x.isNil then pure none else do pure (some (← s h x)))
     | _ => throw (.wrongType "consp" v)
 
+/-- Later heaps, in which nothing safe was lost. -/
+abbrev Later (h : Heap) := { h' : Heap // Heap.Le h h' }
+
+/-- Give a name without a function the definition `d`. -/
+def markFunc (h : Heap) (d : Val) (sd : h.Safe d) (name : String) : Later h :=
+  let ⟨(h1, s), l, _⟩ := h.intern name
+  if (match h1.get s with | .sym _ _ f .. => f.isNil | _ => false) then
+    ⟨h1.write s (Heap.setFunc d) d d (Heap.setFunc_ok d) (l _ sd) (l _ sd),
+      l.trans (Heap.write_le h1 s (Heap.setFunc d) d d (Heap.setFunc_ok d) (l _ sd) (l _ sd))⟩
+  else ⟨h1, l⟩
+
+/-- Say of a name without a value that it has one, to be computed when it is wanted. -/
+def markVar (h : Heap) (name : String) : Later h :=
+  let ⟨(h1, s), l, _⟩ := h.intern name
+  if (match h1.get s with | .sym _ v .. => v == .unbound | _ => false : Bool) then
+    ⟨h1.poke s (PD.flagF 9) (PD.flagF_ok 9), l.trans (Heap.poke_le h1 s (PD.flagF 9) (PD.flagF_ok 9))⟩
+  else ⟨h1, l⟩
+
+/-- The bytes from `i` to `j` as a string. -/
+def piece (b : ByteArray) (i j : Nat) : String := String.fromUTF8! (b.extract i j)
+
+def endOf (b : ByteArray) (c : UInt8) : (fuel i : Nat) → Nat
+  | 0, i => i
+  | f + 1, i => if i ≥ b.size ∨ b.get! i = c ∨ b.get! i = 10 then i else endOf b c f (i + 1)
+
+/-- The names of a line up to a bar; the ones after it are private, and looked up when they are missing. -/
+def words (b : ByteArray) (stop : Nat) : (fuel i : Nat) → List String → List String
+  | 0, _, r => r
+  | f + 1, i, r =>
+    if i ≥ stop then r else
+    let j := endOf b 32 b.size i
+    if j = i then words b stop f (i + 1) r else
+    if b.get! i = 124 ∧ j = i + 1 then r else words b stop f (j + 1) (piece b i j :: r)
+
+def markFuncs (d : Val) : List String → (h : Heap) → h.Safe d → Later h
+  | [], h, _ => ⟨h, fun _ s => s⟩
+  | n :: ns, h, sd =>
+    let ⟨h1, l1⟩ := markFunc h d sd n
+    let ⟨h2, l2⟩ := markFuncs d ns h1 (l1 _ sd)
+    ⟨h2, l1.trans l2⟩
+
+/-- Four lines for each file: its name, functions, macros and variables; values follow after `=`. -/
+def markAll (b : ByteArray) : (fuel i : Nat) → (h : Heap) → Later h
+  | 0, _, h => ⟨h, fun _ s => s⟩
+  | fuel + 1, i, h =>
+    if i ≥ b.size ∨ b.get! i = 61 then ⟨h, fun _ s => s⟩ else
+    let line (i : Nat) := endOf b 10 b.size i
+    let e0 := line i; let e1 := line (e0 + 1); let e2 := line (e1 + 1); let e3 := line (e2 + 1)
+    let names (e e' : Nat) := words b e' (e' - e) (e + 2) []
+    let lazy (m : Bool) : Tree := .list [.sym "%lazy", .str (piece b i e0), if m then .v .t else .v .nil]
+    let ⟨(h1, d), l1, s1⟩ := h.build (lazy false)
+    let ⟨h2, l2⟩ := markFuncs d (names e0 e1) h1 s1
+    let ⟨(h3, d), l3, s3⟩ := h2.build (lazy true)
+    let ⟨h4, l4⟩ := markFuncs d (names e1 e2) h3 s3
+    let ⟨h5, l5⟩ := (names e2 e3).foldl (init := (⟨h4, fun _ s => s⟩ : Later h4)) fun ⟨h, l⟩ n =>
+      let ⟨h', l'⟩ := markVar h n; ⟨h', l.trans l'⟩
+    let ⟨h6, l6⟩ := markAll b fuel (e3 + 1) h5
+    ⟨h6, l1.trans (l2.trans (l3.trans (l4.trans (l5.trans l6))))⟩
+
 def prims : Array Prim := #[
+  p "%preloaded" 0 (some 0) fun _ _ => .ok (.str preloaded),
+  ⟨"%mark-preloaded", 0, some 0, .fn fun h _ _ =>
+    let ⟨h1, l⟩ := markAll preloaded.toUTF8 1000 0 h
+    (Out.val (h := h1) .nil h1.safe_nil).after l, false⟩,
   ⟨"%compile", 2, some 2, .f2 fun h f l _ _ => Compile.compile h f !l.isNil, false⟩,
   p "%gc-stats" 0 (some 0) fun h _ => .ok (.list [.int h.1.used, .int h.1.objs.size, .int h.1.cycles,
     .sym (if h.1.marking then "mark" else if h.resting then "rest" else "sweep"),

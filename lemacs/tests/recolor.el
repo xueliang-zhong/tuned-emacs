@@ -1,0 +1,30 @@
+;;; recolor.el --- Coloring after edits is coloring from scratch  -*- lexical-binding: t -*-
+;; lemacs --batch -l tests/recolor.el
+;; Random edits in a text with strings and comments.  After each one a random part is shown, as the
+;; editor does; its faces have to be those of a new buffer with the same text.
+(defvar seed 11)
+(defun rand (n) (setq seed (% (+ (* seed 1103515245) 12345) 2147483648)) (% (/ seed 65536) n))
+(defvar table (let ((x (make-syntax-table)))
+                (dolist (e '((?/ . ". 124b") (?* . ". 23") (?\n . "> b") (?_ . "_"))) (modify-syntax-entry (car e) (cdr e) x)) x))
+(defvar parts ["int a;" "\n" "\"" "/*" "*/" "// x" "\n" "return b;" " " "(" ")" "\n" "\\" "\"s\""])
+(defun setup () (set-syntax-table table) (setq-local font-lock-defaults '((("\\_<\\(?:int\\|return\\)\\_>" . font-lock-keyword-face)))) (font-lock-mode 1))
+(defun faces (a b) (let ((r nil)) (while (< a b) (push (get-text-property a 'face) r) (setq a (1+ a))) r))
+(defun line-at (p) (save-excursion (goto-char p) (line-beginning-position)))
+(let ((bad 0) (checks 0))
+  (dotimes (round 30)
+    (with-temp-buffer
+      (setup)
+      (dotimes (_ 150) (insert (aref parts (rand (length parts)))))
+      (dotimes (_ 60)
+        (let ((p (+ 1 (rand (1+ (buffer-size))))))
+          (goto-char p)
+          (if (= 0 (rand 3)) (delete-region p (min (point-max) (+ p (rand 6)))) (insert (aref parts (rand (length parts))))))
+        (when (< 0 (rand 3))
+          (let* ((a (line-at (+ 1 (rand (1+ (buffer-size)))))) (b (min (point-max) (+ a (rand 200)))) (text (buffer-string)))
+            (%fontify a b)
+            (let ((mine (faces a b)) (right (with-temp-buffer (insert (substring-no-properties text)) (setup) (font-lock-ensure) (faces a b))))
+              (setq checks (1+ checks))
+              (unless (equal mine right) (setq bad (1+ bad))
+                (if (< bad 4) (message "round %d, %d-%d: %S\n mine %S\n right %S" round a b text (nreverse mine) (nreverse right))))))))))
+  (princ (format "recolor: %d of %d parts agree\n" (- checks bad) checks))
+  (kill-emacs (if (= bad 0) 0 1)))
