@@ -17,6 +17,8 @@ namespace Heap
 abbrev Safe (h : Heap) (v : Val) : Prop := h.1.Safe v
 abbrev AllSafe (h : Heap) (a : Array Val) : Prop := h.1.AllSafe a
 
+instance (h : Heap) (a) : Decidable (h.AllSafe a) := inferInstanceAs (Decidable (∀ v ∈ a, h.1.Safe v))
+
 /-- The object behind a value, `free` for an integer. -/
 @[inline] def get (h : Heap) (v : Val) : Obj :=
   if v.isInt then .free 0 else if hi : v.idx < h.1.objs.size then h.1.objs[v.idx] else .free 0

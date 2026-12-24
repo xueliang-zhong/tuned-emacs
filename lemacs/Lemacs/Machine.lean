@@ -1,0 +1,534 @@
+import Lemacs.Ops
+/-!
+# The machine
+
+All a running program holds is in one record: the heap, one stack, and the registers of the
+current function.  Frames, handlers and saved dynamic bindings live on that stack as ordinary
+values, so there is a single set of roots, and every point between two instructions is a point
+where the collector may run.  `M` contains the proof that all roots are safe; an instruction
+that dropped a root or kept a stale one would not type check.
+
+Stack of a call:   function, arguments, saved pc, saved bp, locals ...
+Stack of an entry: a, b, c, kind, previous entry      (`hp` is the size after the push)
+-/
+
+open Heap
+
+inductive Impl
+  | f0 (f : (h : Heap) → Out h)
+  | f1 (f : (h : Heap) → (a : Val) → h.Safe a → Out h)
+  | f2 (f : (h : Heap) → (a b : Val) → h.Safe a → h.Safe b → Out h)
+  | f3 (f : (h : Heap) → (a b c : Val) → h.Safe a → h.Safe b → h.Safe c → Out h)
+  | fn (f : (h : Heap) → (as : Array Val) → h.AllSafe as → Out h)
+  /-- Runs outside the machine, which stops for it. -/
+  | io (f : (h : Heap) → (as : Array Val) → h.AllSafe as → IO (Out h))
+  | funcall | apply | throw
+
+structure Prim where
+  name : String
+  min : Nat
+  max : Option Nat
+  impl : Impl
+  /-- The result is specified by a type, not only its safety. -/
+  verified : Bool := false
+
+inductive Status | run | done | io (id n : Nat) | fail
+deriving DecidableEq
+
+structure M where
+  h : Heap
+  st : Array Val
+  is : Array Instr
+  ks : Array Val
+  caps : Array Val
+  pc : Nat
+  bp : Nat
+  hp : Nat
+  np : Nat
+  status : Status
+  prims : Array Prim
+  inv : Roots h st ks caps
+
+namespace M
+
+theorem shrink_safe {h : Heap} {a : Array Val} (ha : h.AllSafe a) (n) : h.AllSafe (a.shrink n) := by
+  intro x hx
+  obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.1 hx
+  simp only [Array.getElem_shrink]; exact ha _ (Array.getElem_mem _)
+
+variable (m : M)
+
+@[inline] def peek (k : Nat) : Val := m.st.getD (m.st.size - 1 - k) .nil
+theorem peek_safe (k) : m.h.Safe (m.peek k) := m.inv.a.getD _
+@[inline] def loc (i : Nat) : Val := m.st.getD (m.bp + i) .nil
+theorem loc_safe (i) : m.h.Safe (m.loc i) := m.inv.a.getD _
+@[inline] def k (i : Nat) : Val := m.ks.getD i .nil
+theorem k_safe (i) : m.h.Safe (m.k i) := m.inv.b.getD _
+@[inline] def cap (i : Nat) : Val := m.caps.getD i .nil
+theorem cap_safe (i) : m.h.Safe (m.cap i) := m.inv.c.getD _
+
+@[inline] def push (v : Val) (hv : m.h.Safe v) : M :=
+  { m with st := m.st.push v, inv := ⟨m.inv.a.push hv, m.inv.b, m.inv.c⟩ }
+@[inline] def pop : M := { m with st := m.st.pop, inv := ⟨m.inv.a.pop, m.inv.b, m.inv.c⟩ }
+@[inline] def cut (n : Nat) : M :=
+  { m with st := m.st.shrink n, inv := ⟨shrink_safe m.inv.a n, m.inv.b, m.inv.c⟩ }
+@[inline] def put (i : Nat) (v : Val) (hv : m.h.Safe v) : M :=
+  { m with st := m.st.setIfInBounds i v, inv := ⟨m.inv.a.set i hv, m.inv.b, m.inv.c⟩ }
+@[inline] def jump (t : Nat) : M := { m with pc := t }
+@[inline] def withHp (n : Nat) : M := { m with hp := n }
+
+/-- Replace the top of the stack. -/
+@[inline] def top (v : Val) (hv : m.h.Safe v) : M := m.put (m.st.size - 1) v hv
+/-- Replace the two values on top by one. -/
+@[inline] def top2 (v : Val) (hv : m.h.Safe v) : M :=
+  { m with st := m.st.pop.setIfInBounds (m.st.size - 2) v, inv := ⟨m.inv.a.pop.set _ hv, m.inv.b, m.inv.c⟩ }
+
+@[inline] def write (r : Val) (f : Obj → Obj) (v : Val) (hf : HD.Changes f v v) (hv : m.h.Safe v) : M :=
+  match m with
+  | ⟨h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv⟩ =>
+    ⟨h.write r f v v hf hv hv, st, is, ks, caps, pc, bp, hp, np, status, prims,
+      inv.mono (write_le h r f v v hf hv hv)⟩
+
+/-- Allocate and push. -/
+@[inline] def new (o : Obj) (hc : ∀ c, o.child c → m.h.Safe c) (hf : o.isFree = false) : M :=
+  match m, hc with
+  | ⟨h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv⟩, hc =>
+    let v := h.next
+    ⟨h.alloc o hc, st.push v, is, ks, caps, pc, bp, hp, np, status, prims,
+      have i := inv.mono (alloc_ext h o hc).le
+      ⟨i.a.push (alloc_safe h o hc hf), i.b, i.c⟩⟩
+
+/-- Registers of the function `f`, whose frame starts at `bp`. -/
+def load (bp : Nat) : M :=
+  let f := m.st.getD (bp - 1) .nil
+  match e : m.h.get f with
+  | .clos c caps =>
+    have s : m.h.Safe f := m.inv.a.getD _
+    { m with is := c.is, ks := c.ks, caps := caps, bp := bp, np := c.np
+             inv := ⟨m.inv.a, fun _ hx => child_safe s e (.inl hx), fun _ hx => child_safe s e (.inr hx)⟩ }
+  | _ => { m with status := .fail }
+
+/-! ## Errors, `throw`, and leaving a dynamic extent -/
+
+abbrev kBind := 1
+abbrev kCatch := 2
+abbrev kCond := 3
+abbrev kUnwind := 4
+
+@[inline] def entry (a b c : Val) (kind : Nat) (ha : m.h.Safe a) (hb : m.h.Safe b) (hc : m.h.Safe c) : M :=
+  { m with
+    st := ((((m.st.push a).push b).push c).push (.ofNat kind)).push (.ofNat m.hp)
+    hp := m.st.size + 5
+    inv := ⟨((((m.inv.a.push ha).push hb).push hc).push (m.h.safe_ofNat _)).push (m.h.safe_ofNat _),
+      m.inv.b, m.inv.c⟩ }
+
+/-- Field `k` of the entry that ends at `hp`: 0 to 4 for a, b, c, kind, previous. -/
+@[inline] def ent (hp k : Nat) : Val := m.st.getD (hp - 5 + k) .nil
+theorem ent_safe (hp k) : m.h.Safe (m.ent hp k) := m.inv.a.getD _
+
+/-- Find the innermost entry that takes the exit. -/
+def find (p : Nat → Bool) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | n + 1, hp => if hp = 0 then none else if p hp then some hp else find p n (m.ent hp 4).toNat
+
+/-- Leave everything inside the entry `target`, and continue there with `v`.  Dynamic
+bindings are restored; at an `unwind-protect` its cleanup is called first, with the rest of
+the way out saved on the stack for `resume`. -/
+def unwind (target : Nat) : Nat → (m : M) → (v : Val) → m.h.Safe v → M
+  | 0, m, _, _ => { m with status := .fail }
+  | n + 1, m, v, hv =>
+    let hp := m.hp
+    if hp = 0 then { m.push v hv with status := .fail } else
+    let kind := (m.ent hp 3).toNat
+    let prev := (m.ent hp 4).toNat
+    if hp = target then
+      let pc := (m.ent hp 1).toNat
+      let bp := (m.ent hp 2).toNat
+      ((((m.cut (hp - 5)).push v hv).withHp prev).load bp).jump pc
+    else if kind = kBind then
+      let old := m.ent hp 1
+      let m' := m.write (m.ent hp 0) (setValue old) old (setValue_ok old) (m.ent_safe hp 1)
+      unwind target n ((m'.cut (hp - 5)).withHp prev) v (write_le m.h (m.ent hp 0) (setValue old) old old (setValue_ok old) (m.ent_safe hp 1) (m.ent_safe hp 1) _ hv)
+    else if kind = kUnwind then
+      let f := m.ent hp 0
+      have hf := m.ent_safe hp 0
+      let r : Val := match m.h.get S.resume with | .sym _ v .. => v | _ => .nil
+      if hr : m.h.Safe r then
+        let base := hp - 5 + 1
+        let m1 := (((m.cut (hp - 5)).withHp prev).push r hr).push v hv
+        let m2 := (m1.push (.ofNat target) (m.h.safe_ofNat _)).push f hf
+        -- Return into `resume`, whose frame starts at `base`.
+        let m3 := (m2.push (.ofNat 0) (m.h.safe_ofNat _)).push (.ofNat base) (m.h.safe_ofNat _)
+        (m3.load (m3.st.size - 2)).jump 0
+      else { m with status := .fail }
+    else unwind target n ((m.cut (hp - 5)).withHp prev) v hv
+
+def hasCond (h : Heap) (tag conds : Val) : Bool :=
+  let names := match h.get tag with
+    | .sym _ _ _ p _ => plistGet h S.errorConditions (h.1.objs.size + 1) p
+    | _ => .nil
+  let mem (c : Val) : Bool := c == .t || (h.walk names).elems.contains c
+  if h.isCons conds then (h.walk conds).elems.any mem else !conds.isNil && mem conds
+where
+  plistGet (h : Heap) (key : Val) : Nat → Val → Val
+    | 0, _ => .nil
+    | n + 1, v => match h.get v with
+      | .cons k r => match h.get r with
+        | .cons x r => if k == key then x else plistGet h key n r
+        | _ => .nil
+      | _ => .nil
+
+/-- Signal the error `(tag . data)`. -/
+def signal (tag data : Val) (ht : m.h.Safe tag) (hd : m.h.Safe data) : M :=
+  -- A tag of nil re-signals `data`, which is a whole error already.
+  let tag' := if tag.isNil then (match m.h.get data with | .cons a _ => a | _ => tag) else tag
+  let target := m.find (fun hp => (m.ent hp 3).toNat == kCond && hasCond m.h tag' (m.ent hp 0)) (m.hp + 1) m.hp
+  if tag.isNil then
+    match target with
+    | some t => unwind t (m.hp + 1) m data hd
+    | none => { m.push data hd with status := .fail }
+  else
+    match m, ht, hd with
+    | ⟨h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv⟩, ht, hd =>
+      let ⟨(h', v), e, s, _⟩ := h.mk (.cons tag data) (by rintro c (rfl | rfl); exacts [ht, hd]) rfl
+      let m' : M := ⟨h', st, is, ks, caps, pc, bp, hp, np, status, prims, inv.mono e.le⟩
+      match target with
+      | some t => unwind t (hp + 1) m' v s
+      | none => { m'.push v s with status := .fail }
+
+/-- Run a function written in Lean on the heap, remove `drop` values, and push its result. -/
+@[inline] def run1 (drop : Nat) (f : (h : Heap) → (st : Array Val) → h.AllSafe st → Out h) : M :=
+  match m with
+  | ⟨h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv⟩ =>
+    match f h st inv.a with
+    | .ok h' v le s =>
+      ⟨h', (st.shrink (st.size - drop)).push v, is, ks, caps, pc, bp, hp, np, status, prims,
+        have i := inv.mono le; ⟨(shrink_safe i.a _).push s, i.b, i.c⟩⟩
+    | .err h' t d le s =>
+      signal ⟨h', st, is, ks, caps, pc, bp, hp, np, status, prims, inv.mono le⟩ t d s.1 s.2
+
+def fail (e : Err) : M := m.run1 0 fun _ _ _ => e.raise
+
+/-! ## Calls -/
+
+/-- Limit on the stack, so that endless recursion becomes an error. -/
+def maxStack : Nat := 6000000
+
+/-- Bring `n` arguments into the shape the parameters ask for: fill optional ones, collect the rest. -/
+def fitArgs (c : Code) (n : Nat) : M :=
+  if n < c.req + c.opt then
+    let fill := c.req + c.opt - n
+    let m := go fill m
+    if c.rest then m.push .nil m.h.safe_nil else m
+  else if c.rest then
+    m.run1 (n - (c.req + c.opt)) fun h st hs =>
+      .ofNew (h.mkList (st.extract (st.size - (n - (c.req + c.opt))) st.size) .nil (hs.extract _ _) h.safe_nil)
+  else m
+where
+  go : Nat → M → M
+    | 0, m => m
+    | n + 1, m => go n (m.push .nil m.h.safe_nil)
+
+/-- Enter the closure below the `n` arguments on the stack. -/
+@[inline] def enter (c : Code) (n : Nat) : M :=
+  if n = c.req ∧ c.opt = 0 ∧ c.rest = false then frame m
+  else if n < c.req ∨ (c.req + c.opt < n ∧ c.rest = false) then
+    let f := m.peek n
+    m.fail ⟨"wrong-number-of-arguments", [.cons (.int c.req) (if c.rest then .sym "many" else .int (c.req + c.opt)), .int n] ++ (if f.isNil then [] else [])⟩
+  else frame (m.fitArgs c n)
+where
+  @[inline] frame (m : M) : M :=
+    if m.st.size > maxStack then m.fail ⟨"excessive-lisp-nesting", [.int maxStack]⟩ else
+    let m := (m.push (.ofNat m.pc) (m.h.safe_ofNat _)).push (.ofNat m.bp) (m.h.safe_ofNat _)
+    (m.load (m.st.size - 2 - c.np)).jump 0
+
+def callPrim (id n : Nat) (p : Prim) : M :=
+  if n < p.min || (match p.max with | some k => decide (k < n) | none => false) then
+    let f := m.peek n
+    m.fail ⟨"wrong-number-of-arguments", [.v f, .int n]⟩
+  else match p.impl with
+  | .f0 f => m.run1 (n + 1) fun h _ _ => f h
+  | .f1 f => m.run1 (n + 1) fun h st s =>
+      if n = 0 then f h .nil h.safe_nil else f h (st.getD (st.size - 1) .nil) (s.getD _)
+  | .f2 f => m.run1 (n + 1) fun h st s =>
+      if n = 2 then f h (st.getD (st.size - 2) .nil) (st.getD (st.size - 1) .nil) (s.getD _) (s.getD _)
+      else if n = 1 then f h (st.getD (st.size - 1) .nil) .nil (s.getD _) h.safe_nil
+      else f h .nil .nil h.safe_nil h.safe_nil
+  | .f3 f => m.run1 (n + 1) fun h st s =>
+      have as := s.extract (st.size - n) st.size
+      let a := st.extract (st.size - n) st.size
+      f h (a.getD 0 .nil) (a.getD 1 .nil) (a.getD 2 .nil) (as.getD _) (as.getD _) (as.getD _)
+  | .fn f => m.run1 (n + 1) fun h st s => f h (st.extract (st.size - n) st.size) (s.extract _ _)
+  | .io _ => { m with status := .io id n }
+  | .throw =>
+    let tag := m.peek 1
+    let v := m.peek 0
+    match m.find (fun hp => (m.ent hp 3).toNat == kCatch && m.ent hp 0 == tag) (m.hp + 1) m.hp with
+    | some t => unwind t (m.hp + 1) m v (m.peek_safe 0)
+    | none => m.fail ⟨"no-catch", [.v tag, .v v]⟩
+  | .funcall | .apply => m   -- handled by `call`
+
+/-- Remove the value below the top `n`. -/
+def dropBelow (n : Nat) : M :=
+  let a := m.st.extract (m.st.size - n) m.st.size
+  let m' := m.cut (m.st.size - n - 1)
+  { m' with st := m'.st ++ a, inv := ⟨m'.inv.a.append (m.inv.a.extract _ _), m'.inv.b, m'.inv.c⟩ }
+
+/-- Call the function below the top `n` values.  `fuel` bounds chains of symbols and `funcall`. -/
+def call : Nat → (n : Nat) → M → M
+  | 0, _, m => m.fail ⟨"cyclic-function-indirection", []⟩
+  | fuel + 1, n, m =>
+    let f := m.peek n
+    have hf := m.peek_safe n
+    match e : m.h.get f with
+    | .clos c _ => m.enter c n
+    | .sym _ _ g _ _ =>
+      have hg := child_safe hf e (.inr (.inl rfl))
+      match e' : m.h.get g with
+      | .clos c _ => (m.put (m.st.size - 1 - n) g hg).enter c n
+      | .subr id => prim fuel id n m
+      | .sym .. =>
+        if g.isNil then m.fail ⟨"void-function", [.v f]⟩ else call fuel n (m.put (m.st.size - 1 - n) g hg)
+      | _ => odd fuel n m
+    | .subr id => prim fuel id n m
+    | .cons .. => odd fuel n m
+    | _ => m.fail ⟨"invalid-function", [.v f]⟩
+where
+  prim (fuel id n : Nat) (m : M) : M :=
+    match m.prims[id]? with
+    | none => { m with status := .fail }
+    | some p =>
+      match p.impl with
+      | .funcall =>
+        if n = 0 then m.fail ⟨"wrong-number-of-arguments", [.sym "funcall", .int 0]⟩
+        else call fuel (n - 1) (m.dropBelow n)
+      | .apply =>
+        if n = 0 then m.fail ⟨"wrong-number-of-arguments", [.sym "apply", .int 0]⟩ else
+        let w := m.h.walk (m.peek 0)
+        if w.tail != .nil then m.fail (.wrongType "listp" (m.peek 0)) else
+        if n = 1 then
+          -- (apply '(f a b)): the function is the first element.
+          let m' := m.cut (m.st.size - 2)
+          let m' := { m' with st := m'.st ++ w.elems, inv := ⟨m'.inv.a.append (w.safe (m.peek_safe 0)), m'.inv.b, m'.inv.c⟩ }
+          if w.elems.size = 0 then m.fail (.wrongType "consp" .nil) else call fuel (w.elems.size - 1) m'
+        else
+          let m' := m.dropBelow n |>.pop
+          call fuel (n - 2 + w.elems.size)
+            (if h : m'.h.AllSafe w.elems then
+              { m' with st := m'.st ++ w.elems, inv := ⟨m'.inv.a.append h, m'.inv.b, m'.inv.c⟩ } else m')
+      | _ => m.callPrim id n p
+  /-- An autoload, a lazy definition, a quoted lambda: Lisp decides, in `%odd-call`. -/
+  odd (fuel n : Nat) (m : M) : M :=
+    let f := m.peek n
+    have hf := m.peek_safe n
+    let m := m.run1 (n + 1) fun h st s =>
+      .ofNew (h.mkList (st.extract (st.size - n) st.size) .nil (s.extract _ _) h.safe_nil)
+    if hs : m.h.Safe f ∧ m.h.Safe S.oddCall then
+      let args := m.peek 0
+      have ha := m.peek_safe 0
+      let g := match m.h.get S.oddCall with | .sym _ _ g _ _ => g | _ => .nil
+      if g.isNil then m.fail ⟨"invalid-function", [.v f]⟩ else
+      call fuel 2 (((m.top S.oddCall hs.2).push f hs.1).push args ha)
+    else { m with status := .fail }
+
+/-- Return the top of the stack to the caller. -/
+@[inline] def ret : M :=
+  let r := m.peek 0
+  let pc := (m.loc m.np).toNat
+  let bp := (m.loc (m.np + 1)).toNat
+  (((m.cut (m.bp - 1)).push r (m.peek_safe 0)).load bp).jump pc
+
+/-! ## Instructions -/
+
+def slowOp1 (o : Op1) : M := m.run1 1 fun h st s => Prim.op1 h o (st.getD (st.size - 1) .nil) (s.getD _)
+def slowOp2 (o : Op2) : M := m.run1 2 fun h st s =>
+  Prim.op2 h o (st.getD (st.size - 2) .nil) (st.getD (st.size - 1) .nil) (s.getD _) (s.getD _)
+
+/-- Apply `o` to the value `a`, and leave the result in place of the top. -/
+@[inline] def doOp1 (o : Op1) : M :=
+  let a := m.peek 0
+  have ha := m.peek_safe 0
+  match o with
+  | .car => match e : m.h.get a with
+    | .cons x _ => m.top x (child_safe ha e (.inl rfl))
+    | _ => if a.isNil then m else m.slowOp1 o
+  | .cdr => match e : m.h.get a with
+    | .cons _ x => m.top x (child_safe ha e (.inr rfl))
+    | _ => if a.isNil then m else m.slowOp1 o
+  | .not => m.top (.ofBool a.isNil) (m.h.safe_bool _)
+  | .consp => m.top (.ofBool (m.h.isCons a)) (m.h.safe_bool _)
+  | .add1 => if a.isInt then m.top (a.add (.ofNat 1)).1 (.inl (a.add (.ofNat 1)).2.1) else m.slowOp1 o
+  | .sub1 => if a.isInt then m.top (a.sub (.ofNat 1)).1 (.inl (a.sub (.ofNat 1)).2.1) else m.slowOp1 o
+  | _ => m.slowOp1 o
+
+@[inline] def doOp2 (o : Op2) : M :=
+  let a := m.peek 1
+  let b := m.peek 0
+  match o with
+  | .add => if a.isInt && b.isInt then m.top2 (a.add b).1 (.inl (a.add b).2.1) else m.slowOp2 o
+  | .sub => if a.isInt && b.isInt then m.top2 (a.sub b).1 (.inl (a.sub b).2.1) else m.slowOp2 o
+  | .mul => if a.isInt && b.isInt then m.top2 (a.mul b).1 (.inl (a.mul b).2.1) else m.slowOp2 o
+  | .lt => if a.isInt && b.isInt then m.top2 (.ofBool (a.lt b).1) (m.h.safe_bool _) else m.slowOp2 o
+  | .gt => if a.isInt && b.isInt then m.top2 (.ofBool (b.lt a).1) (m.h.safe_bool _) else m.slowOp2 o
+  | .le => if a.isInt && b.isInt then m.top2 (.ofBool (!(b.lt a).1)) (m.h.safe_bool _) else m.slowOp2 o
+  | .ge => if a.isInt && b.isInt then m.top2 (.ofBool (!(a.lt b).1)) (m.h.safe_bool _) else m.slowOp2 o
+  | .numEq => if a.isInt && b.isInt then m.top2 (.ofBool (a == b)) (m.h.safe_bool _) else m.slowOp2 o
+  | .eq => m.top2 (.ofBool (a == b)) (m.h.safe_bool _)
+  | .cons =>
+    match m with
+    | ⟨h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv⟩ =>
+      let a := st.getD (st.size - 2) .nil
+      let b := st.getD (st.size - 1) .nil
+      let v := h.next
+      have hc : ∀ c, (Obj.cons a b).child c → h.Safe c := by
+        rintro c (rfl | rfl); exacts [inv.a.getD _, inv.a.getD _]
+      ⟨h.alloc (.cons a b) hc, st.pop.setIfInBounds (st.size - 2) v, is, ks, caps, pc, bp, hp, np, status, prims,
+        have i := inv.mono (alloc_ext h _ hc).le
+        ⟨i.a.pop.set _ (alloc_safe h _ hc rfl), i.b, i.c⟩⟩
+  | _ => m.slowOp2 o
+
+@[inline] def readBox (b : Val) (hb : m.h.Safe b) : M :=
+  match e : m.h.get b with
+  | .cons x _ => m.push x (child_safe hb e (.inl rfl))
+  | _ => { m with status := .fail }
+
+@[inline] def writeBox (b : Val) : M :=
+  let v := m.peek 0
+  m.write b (Prim.setCarF v) v (Prim.setCarF_ok v) (m.peek_safe 0)
+
+def setSym (s v : Val) (hs : m.h.Safe s) (hv : m.h.Safe v) : M :=
+  match m.h.get s with
+  | .sym _ _ _ _ fl =>
+    if fl &&& 2 != 0 ∧ s ≠ v then m.fail ⟨"setting-constant", [.v s]⟩
+    else m.write s (setValue v) v (setValue_ok v) hv
+  | _ => have _ := hs; m.fail (.wrongType "symbolp" s)
+
+def unbindN : Nat → M → M
+  | 0, m => m
+  | n + 1, m =>
+    let hp := m.hp
+    let old := m.ent hp 1
+    let prev := (m.ent hp 4).toNat
+    unbindN n (((m.write (m.ent hp 0) (setValue old) old (setValue_ok old) (m.ent_safe hp 1)).cut (hp - 5)).withHp prev)
+
+@[inline] def locI (i : Nat) : M := m.push (m.loc i) (m.loc_safe i)
+@[inline] def constI (i : Nat) : M := m.push (m.k i) (m.k_safe i)
+
+/-- One instruction.  `pc` already points at the next one. -/
+@[inline] def exec (i : Instr) : M :=
+  match i with
+  | .loc i => m.locI i
+  | .const i => m.constI i
+  | .locOp1 i o => (m.locI i).doOp1 o
+  | .locConst2 i k o => ((m.locI i).constI k).doOp2 o
+  | .jlocNil i t => if (m.loc i).isNil then m.jump t else m
+  | .setLoc i => m.put (m.bp + i) (m.peek 0) (m.peek_safe 0)
+  | .cap i => m.push (m.cap i) (m.cap_safe i)
+  | .locBox i => m.readBox (m.loc i) (m.loc_safe i)
+  | .capBox i => m.readBox (m.cap i) (m.cap_safe i)
+  | .setLocBox i => m.writeBox (m.loc i)
+  | .setCapBox i => m.writeBox (m.cap i)
+  | .box i =>
+    let v := m.loc i
+    let m' := m.new (.cons v .nil) (by rintro c (rfl | rfl); exacts [m.loc_safe i, m.h.safe_nil]) rfl
+    (m'.put (m'.bp + i) (m'.peek 0) (m'.peek_safe 0)).pop
+  | .gref i =>
+    let s := m.k i
+    match e : m.h.get s with
+    | .sym _ v _ _ _ =>
+      if v == .unbound then m.fail ⟨"void-variable", [.v s]⟩
+      else m.push v (child_safe (m.k_safe i) e (.inl rfl))
+    | _ => m.fail (.wrongType "symbolp" s)
+  | .gset i => m.setSym (m.k i) (m.peek 0) (m.k_safe i) (m.peek_safe 0)
+  | .dbind slot i =>
+    let s := m.k i
+    match e : m.h.get s with
+    | .sym _ old _ _ fl =>
+      if fl &&& 2 != 0 then m.fail ⟨"setting-constant", [.v s]⟩ else
+      let v := m.loc slot
+      let m := m.entry s old .nil kBind (m.k_safe i) (child_safe (m.k_safe i) e (.inl rfl)) m.h.safe_nil
+      if hv : m.h.Safe v then m.write s (setValue v) v (setValue_ok v) hv else m
+    | _ => m.fail (.wrongType "symbolp" s)
+  | .unbind n =>
+    let r := m.peek 0
+    let m := unbindN n m
+    if hr : m.h.Safe r then m.push r hr else m
+  | .pop => m.pop
+  | .dup => m.push (m.peek 0) (m.peek_safe 0)
+  | .slide n =>
+    let r := m.peek 0
+    let k := m.st.size - 1 - n
+    (m.cut k).push r (m.peek_safe 0)
+  | .jmp t => m.jump t
+  | .jnil t => if (m.peek 0).isNil then m.pop.jump t else m.pop
+  | .jnn t => if (m.peek 0).isNil then m.pop else m.pop.jump t
+  | .jnilKeep t => if (m.peek 0).isNil then m.jump t else m.pop
+  | .jnnKeep t => if (m.peek 0).isNil then m.pop else m.jump t
+  | .clos i cs =>
+    match e : m.h.get (m.k i) with
+    | .clos c _ =>
+      let vals := cs.map fun | .slot i => m.loc i | .cap i => m.cap i
+      m.new (.clos c vals) (by
+        rintro x (hx | hx)
+        · exact child_safe (m.k_safe i) e (.inl hx)
+        · obtain ⟨a, _, rfl⟩ := Array.mem_map.1 hx
+          cases a; exacts [m.loc_safe _, m.cap_safe _]) rfl
+    | _ => { m with status := .fail }
+  | .call n => call 100 n m
+  | .ret => m.ret
+  | .op1 o => m.doOp1 o
+  | .op2 o => m.doOp2 o
+  | .pushCatch t =>
+    let tag := m.peek 0
+    let m' := m.pop
+    m'.entry tag (.ofNat t) (.ofNat m.bp) kCatch (m.peek_safe 0) (m'.h.safe_ofNat _) (m'.h.safe_ofNat _)
+  | .pushCond t =>
+    let conds := m.peek 0
+    let m' := m.pop
+    m'.entry conds (.ofNat t) (.ofNat m.bp) kCond (m.peek_safe 0) (m'.h.safe_ofNat _) (m'.h.safe_ofNat _)
+  | .pushUnwind =>
+    let f := m.peek 0
+    let m' := m.pop
+    m'.entry f .nil .nil kUnwind (m.peek_safe 0) m'.h.safe_nil m'.h.safe_nil
+  | .popHandler =>
+    let r := m.peek 0
+    let hp := m.hp
+    let prev := (m.ent hp 4).toNat
+    ((m.cut (hp - 5)).withHp prev).push r (m.peek_safe 0)
+  | .popUnwind =>
+    let r := m.peek 0
+    let hp := m.hp
+    let f := m.ent hp 0
+    let prev := (m.ent hp 4).toNat
+    (((m.cut (hp - 5)).withHp prev).push r (m.peek_safe 0)).push f (m.ent_safe hp 0)
+  | .resume =>
+    let v := m.loc 0
+    let t := (m.loc 1).toNat
+    unwind t (m.hp + 1) (m.cut (m.bp - 1)) v (m.loc_safe 0)
+  | .halt => { m with status := .done }
+
+@[inline] def step : M :=
+  let i := m.is.getD m.pc .halt
+  ({ m with pc := m.pc + 1 } : M).exec i
+
+@[inline] def gc : M :=
+  if m.h.1.debt < m.h.1.slice then m else slow m
+where
+  slow (m : M) : M := match m with
+    | ⟨h, st, is, ks, caps, pc, bp, hp, np, status, prims, inv⟩ =>
+      let ⟨h', r⟩ := h.tick st ks caps inv
+      ⟨h', st, is, ks, caps, pc, bp, hp, np, status, prims, r⟩
+
+/-- Run until the machine stops, or `fuel` instructions have passed. -/
+def loop : Nat → M → M
+  | 0, m => m
+  | n + 1, m => match m.status with
+    | .run => loop n m.gc.step
+    | _ => m
+
+/-- What a fused instruction does is what its parts do one after the other. -/
+theorem locOp1_eq (i o) : m.exec (.locOp1 i o) = (m.exec (.loc i)).exec (.op1 o) := rfl
+theorem locConst2_eq (i k o) :
+    m.exec (.locConst2 i k o) = ((m.exec (.loc i)).exec (.const k)).exec (.op2 o) := rfl
+
+end M
