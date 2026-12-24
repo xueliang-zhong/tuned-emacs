@@ -26,3 +26,6 @@
 (list (pcase-let ((`(,a ,b) '(1 2))) (+ a b)) (pcase-let* ((`(,a . ,b) '(1 2 3)) (c a)) (list a b c)) (let (r) (pcase-dolist (`(,k . ,v) '((a . 1) (b . 2))) (push (list k v) r)) r))
 (list (seq-filter #'cl-evenp '(1 2 3 4)) (seq-reduce #'+ [1 2 3] 0) (seq-map #'1+ '(1 2)) (seq-uniq '(1 1 2)) (seq-take '(1 2 3) 2) (seq-drop [1 2 3] 1) (seq-find #'cl-evenp '(1 2)) (seq-some #'cl-evenp '(1 3)) (seq-every-p #'numberp '(1 2)) (seq-group-by #'cl-oddp '(1 2 3)) (seq-partition '(1 2 3 4 5) 2) (seq-min '(3 1)) (seq-sort #'< [3 1 2]) (seq-into '(1 2) 'vector) (seq-position '(a b) 'b) (seq-difference '(1 2 3) '(2)) (seq-elt [1 2] 1) (seq-mapn #'+ '(1 2) '(3 4)) (seq-let (a b) '(1 2) (list b a)) (seq-contains-p '(1 2) 2) (seq-concatenate 'list '(1) [2]))
 (list (map-elt '((a . 1)) 'a) (map-keys '((a . 1) (b . 2))) (map-values '((a . 1) (b . 2))))
+(list (cl-loop for x in '(1 2 3 4) if (> x 2) thereis (* x 10)) (cl-loop for x in '(1 2) when (> x 5) thereis x) (cl-loop for x in '(1 2 3) thereis (and (> x 1) x)))
+(defmacro zl2 (x y) (macroexp-let2* nil ((a x) (b y)) `(list ,a ,a ,b ,b)))
+(let ((n 0)) (list (zl2 (setq n (1+ n)) (setq n (+ n 10))) n (zl2 1 2) (macroexpand-1 '(zl2 1 2))))

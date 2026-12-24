@@ -338,6 +338,21 @@ def form (i : Nat) (fuel : Nat) : Except Err (After s i Tree) :=
         -- A string with text properties.
         let ⟨(t, j), hj⟩ ← list (i' + 2) (i' + 2) (Nat.le_refl _) 41 [] fuel
         .ok ⟨(match_ t, j), by simp at hj ⊢; omega⟩
+      else if 48 ≤ d ∧ d ≤ 57 then
+        -- `#1=FORM` names a form, and `#1#` is that form again; `#24rXYZ` is a number.
+        let (n, ⟨j, hj⟩) := digits s 10 9 (i' + 1) 0
+        if at_ s j = 61 then do
+          let ⟨(t, k), hk⟩ ← form (j + 1) fuel; .ok ⟨(.list [.sym "%label", .int n, t], k), by simp at hk ⊢; omega⟩
+        else if at_ s j = 35 then
+          if hs : j + 1 ≤ s.size then .ok ⟨(.list [.sym "%label", .int n], j + 1), by simp; omega⟩ else .error eof
+        else if at_ s j = 114 ∧ 2 ≤ n ∧ n ≤ 36 then
+          let neg := at_ s (j + 1) == 45
+          let k := if neg then j + 2 else j + 1
+          let (r, ⟨e, he⟩) := digits s n (s.size + 1) k 0
+          if hs : k < e ∧ e ≤ s.size then .ok ⟨(.int (if neg then -(r : Int) else r), e), by
+            have : j + 1 ≤ k := by simp only [k]; split <;> omega
+            simp; omega⟩ else .error (bad "integer, radix")
+        else .error (bad "#")
       else if d = 91 then do
         let ⟨(t, j), hj⟩ ← list (i' + 2) (i' + 2) (Nat.le_refl _) 93 [] fuel
         .ok ⟨(toFn t, j), by simp at hj ⊢; omega⟩
