@@ -92,7 +92,8 @@ def kind (s : Array Nat) : Kind :=
     (k, c)
   if last = 13 then { k with cr := k.cr + 1 } else k
 
-/-- 1: bytes as Latin-1; 2: back; 3: LF for CR LF; 4: back; 5: LF for CR; 6: back. -/
+/-- 1: bytes as Latin-1; 2: back; 3: LF for CR LF; 4: back; 5: LF for CR; 6: back; 7: characters
+where the bytes are UTF-8, one by one. -/
 def recode (s : Array Nat) (how : Nat) : Array Nat :=
   match how with
   | 1 => s.map fun c => if c ≥ rawByte then c - rawByte else c
@@ -101,6 +102,7 @@ def recode (s : Array Nat) (how : Nat) : Array Nat :=
   | 4 => s.foldl (init := Array.mkEmpty s.size) fun o c => if c = 10 then (o.push 13).push 10 else o.push c
   | 5 => s.map fun c => if c = 13 then 10 else c
   | 6 => s.map fun c => if c = 10 then 13 else c
+  | 7 => decodeMixed (encode s)
   | _ => s
 
 def isUpper (c : Nat) : Bool := downcase c != c
