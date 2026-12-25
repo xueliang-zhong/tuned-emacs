@@ -575,6 +575,7 @@
         (progn
           (unless (buffer-live-p (aref %win 9)) (select-window (car (%windows))))
           (unless (or executing-kbd-macro) (set-buffer (aref %win 9)))
+          (unless (eq gc-cons-threshold %gc-threshold) (%gc-threshold))
           (let* ((keys (read-key-sequence-vector)) (b (%lookup keys)) (e (aref keys (1- (length keys)))))
             (setq last-command-event e)
             (if (and b (symbolp b) (command-remapping b)) (setq b (command-remapping b)))

@@ -168,6 +168,18 @@ def nthCell (n : Int) (v : Val) (s : h.Safe v) : Out h :=
   let len := (h.walk v).elems.size
   Prim.nthcdr h (len - n.toNat) v s
 
+/-- Whether `x` or `y` is in one of the trees on the stack.  When the fuel runs out the answer is yes, which
+only means that somebody has to look. -/
+def holds (h : Heap) (x y : Val) : Nat → List Val → Bool
+  | _, [] => false
+  | 0, _ => true
+  | n + 1, v :: st =>
+    if v == x || v == y then true else
+    match h.get v with
+    | .cons a d => holds h x y n (a :: d :: st)
+    | .vec a | .record a => holds h x y n (a.foldl (fun l v => v :: l) st)
+    | _ => holds h x y n st
+
 def plistGet (as : Array Val) : Res :=
   .ok (.v (M.hasCond.plistGet h (a as 1) (h.1.objs.size + 1) (a as 0)))
 
@@ -688,6 +700,8 @@ def prims : Array Prim := #[
   -- The elements of a function that keeps its source.
   p "%parts" 1 (some 1) fun h as => match h.get (a as 0) with
     | .clos c caps => .ok (match h.parts c caps with | some l => .list l | none => nil) | _ => .ok nil,
+  -- Whether one of two symbols is somewhere in a tree of lists and vectors.
+  p "%holds" 3 (some 3) fun h as => .ok (bool (holds h (a as 1) (a as 2) 1000000 [a as 0])),
   -- What a function of a compiled file captured: `make-closure` puts it before the other constants.
   p "%closure-ref" 2 (some 2) fun h as => match h.get (a as 0) with
     | .clos c _ => return .v (c.ks.getD ((a as 1).toNat + 1) .nil)

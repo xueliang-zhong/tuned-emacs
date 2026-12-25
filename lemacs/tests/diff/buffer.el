@@ -41,3 +41,4 @@
 (with-temp-buffer (insert "ab  \n   cd") (goto-char 8) (delete-indentation) (list (buffer-string) (point)))
 (with-temp-buffer (insert "One two.  Three four.  Five\nsix.\n\nSeven.") (goto-char 1) (let (r) (dotimes (_ 4) (forward-sentence) (push (point) r)) (dotimes (_ 4) (backward-sentence) (push (point) r)) (nreverse r)))
 (list (matching-paren ?\() (matching-paren ?\]) (matching-paren ?a))
+(with-temp-buffer (insert "Foo bar") (goto-char 3) (re-search-forward "b\\(a\\)r") (list (match-substitute-replacement "<\\1>") (match-substitute-replacement "x" t nil nil 1) (buffer-string) (match-beginning 0) (progn (string-match "b" "abc") (match-substitute-replacement "[\\&]" nil nil "abc"))))

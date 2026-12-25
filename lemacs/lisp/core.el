@@ -248,14 +248,29 @@
               nil))
         nil)))
 
+;; Whether FORM calls a function with constants only, as most forms of autoloads and compiled files do.
+(defalias '%plain-call
+  #'(lambda (form)
+      (if (if (consp form) (if (symbolp (car form)) (if (car form) (functionp (car form)) nil) nil) nil)
+          (let ((l (cdr form)))
+            (while (if (consp l)
+                       (let ((x (car l))) (if (consp x) (if (eq (car x) 'quote) (consp (cdr x)) nil) (if (symbolp x) (if (memq x '(nil t)) t (keywordp x)) t)))
+                     nil)
+              (setq l (cdr l)))
+            (null l))
+        nil)))
 (defalias '%eval-now
   #'(lambda (form lexical &optional source)
+      (if (%plain-call form)
+          (let ((l (cdr form)) (r nil))
+            (while l (setq r (cons (if (consp (car l)) (car (cdr (car l))) (car l)) r)) (setq l (cdr l)))
+            (apply (car form) (nreverse r)))
       (let ((form (if (if (consp form) (symbolp (car form)) nil) (macroexpand form) form)))
         (if (eq (car-safe form) 'progn)
             (let ((l (cdr form)) (v nil))
               (while l (setq v (%eval-top (car l) lexical source)) (setq l (cdr l)))
               v)
-          (if (consp form) (funcall (let ((%source source)) (%compile (%mx form) lexical))) (eval form lexical))))))
+          (if (consp form) (funcall (let ((%source source)) (%compile (%mx form) lexical))) (eval form lexical)))))))
 
 ;;; Backquote
 
@@ -274,6 +289,7 @@
         (let ((l (%bq (append x nil) depth)))
           (if (%bq-const l) (vconcat (%bq-value l)) (list 'vconcat l))))
        ((not (consp x)) (%bq-quote x))
+       ((if (%holds x '\, '\,@) nil (not (%holds x '\` '\`))) (list 'quote x))
        ((eq (car x) '\,)
         (if (= depth 1) (car (cdr x))
           (let ((e (%bq (cdr x) (- depth 1)))) (%bq-cons (list 'quote '\,) e))))
