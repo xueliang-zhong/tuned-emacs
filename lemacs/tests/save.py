@@ -60,7 +60,7 @@ CASES = {
     'no text at all': ([b'X\r', SAVE, .4], write(b'\x81\x82\xff\r\n\xc3\xa9\r\n'), None),
     'UTF-8': ([b'X\r', SAVE, .4], write('h\u00e9llo \u4f60\u597d \U0001f600\n'), None),
     'locked, not edited': ([b'X', .6, b'q', .3, SAVE, .4], lock, None),
-    'locked, edited': ([b'X', .6, b'p', .3, SAVE, .4], lock, None),
+    'locked, edited': ([b'X', .6, b'p', .3, SAVE, .6, b'p', .5], lock, None),
     'where backups are off': ([b'X', SAVE, .4], None, None),
     'other name': ([b'X', b'\x18\x17', .3, b'g.txt\r', .6], None, None),
 }
