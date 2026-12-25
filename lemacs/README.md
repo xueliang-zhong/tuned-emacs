@@ -201,7 +201,7 @@ change. Without a trace nothing is recorded.
 | `lemacs tests/owner.el` | (alone) no primitive copies the heap, which would be right but slow |
 | `lemacs tests/recolor.el` | (alone) coloring after random edits is coloring from scratch |
 
-Of the 798 ERT tests outside `tuned-pure-model-tests.el` that pass in Emacs, 713 pass here; all files
+Of the 799 ERT tests outside `tuned-pure-model-tests.el` that pass in Emacs, 739 pass here; all files
 load. (`tuned-pure-model-tests.el`, 135 tests, takes too long to be run each time; 75 passed when it was
 last run.)
 

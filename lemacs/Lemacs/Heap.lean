@@ -40,9 +40,14 @@ structure HD where
   /-- The syntax table whose first characters are in `syn`; only a program that keeps it may set it. -/
   synKey : Val := .nil
   syn : Array Nat := #[]
-  /-- A cell in the property list `hintKey` of a buffer, near the last change: see `Props.near`. -/
+  /-- Cells of the property list `hintKey` of a buffer with the places where their intervals begin, in
+  order: see `Props.near`. -/
   hintKey : Val := .nil
-  hintCell : Val := .nil
+  hints : Array (Nat × Val) := #[]
+  /-- The ranges of the property list `marksKey` of a buffer that have the property `syntax-table`, or a
+  `category` that may have it, in order: see `Props.marks`. -/
+  marksKey : Val := .nil
+  marks_ : Array (Nat × Nat × Val) := #[]
 
 namespace HD
 

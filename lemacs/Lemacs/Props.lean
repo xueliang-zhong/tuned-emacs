@@ -88,15 +88,38 @@ def setF (v : Val) : Obj → Obj
 theorem setF_ok (v) : HD.Changes (setF v) v v :=
   ⟨fun o => by cases o <;> rfl, fun o c => by cases o <;> simp only [setF, Obj.child] <;> grind⟩
 
-/-- Remember where the list was changed. -/
-def hinting {h : Heap} (key cell : Val) : Out h → Out h
-  | .ok h1 v l s => (Out.val (h := h1.setHint key cell) v ((h1.setHint_ext ..).le _ s)).after ((h1.setHint_ext ..).le) |>.after l
+/-- How many hints begin at `i` or before. -/
+def upTo (l : Array (Nat × Val)) (i : Nat) : (fuel lo hi : Nat) → Nat
+  | 0, lo, _ => lo
+  | f + 1, lo, hi => if hi ≤ lo then lo else
+    let m := (lo + hi) / 2
+    if (l.getD m (0, .nil)).1 ≤ i then upTo l i f (m + 1) hi else upTo l i f lo m
+
+/-- Remember places in the list. -/
+def hinting {h : Heap} (key : Val) (l : Array (Nat × Val)) : Out h → Out h
+  | .ok h1 v l0 s => (Out.val (h := h1.setHint key l) v ((h1.setHint_ext ..).le _ s)).after ((h1.setHint_ext ..).le) |>.after l0
   | r => r
+
+/-- Remember the ranges with a syntax of their own. -/
+def marking {h : Heap} (key : Val) (l : Array (Nat × Nat × Val)) : Out h → Out h
+  | .ok h1 v l0 s => (Out.val (h := h1.setMarks key l) v ((h1.setMarks_ext ..).le _ s)).after ((h1.setMarks_ext ..).le) |>.after l0
+  | r => r
+
+/-- What a property list says about syntax: the property itself, or the symbol that is the category. -/
+def markOf (pl : Array (Val × Val)) : Val :=
+  match pl.find? (·.1 == S.syntaxTable) with
+  | some (_, v) => if v.isNil then other else v
+  | none => other
+where other := match pl.find? (·.1 == S.category) with | some (_, v) => v | none => .nil
+
+/-- The ranges with a syntax of their own. -/
+def marks (l : Ivs) : Array (Nat × Nat × Val) :=
+  l.filterMap fun i => let v := markOf i.pl; if v.isNil then none else some (i.s, i.e, v)
 
 /-- Store intervals in a string or buffer. -/
 def store {h : Heap} (x : Val) (l : Ivs) (r : Val) (sr : h.Safe r) : Out h :=
   let ⟨(h1, p), l1, sp⟩ := h.build (if l.isEmpty then .v .nil else tree l)
-  hinting .nil .nil (Out.wrote (h := h1) x (setF p) p p (setF_ok p) sp sp r (l1 _ sr)) |>.after l1
+  marking .nil #[] <| hinting .nil #[] (Out.wrote (h := h1) x (setF p) p p (setF_ok p) sp sp r (l1 _ sr)) |>.after l1
 
 /-! The list itself, read only as far as the question goes. -/
 
@@ -110,11 +133,21 @@ def next? (h : Heap) (v : Val) : Option (Nat × Nat × Val × Val) :=
     | _ => none
   | _ => none
 
-/-- Where to start in the list `p` to look for `i`: at the cell of the hint if that is not too far on.
-The hint is made by the only function that links cells (`changeBuffer`) and dropped with the list. -/
+/-- Where to start in the list `p` to look for `i`: at the last hint before it.  Hints are kept right by
+the only function that links cells (`changeBuffer`) and dropped with the list. -/
 def near (h : Heap) (p : Val) (i : Nat) : Val :=
   if p.isNil || h.1.hintKey != p then p else
-  match next? h h.1.hintCell with | some (s, _) => if s ≤ i then h.1.hintCell else p | none => p
+  let n := upTo h.1.hints i 64 0 h.1.hints.size
+  if n = 0 then p else (h.1.hints.getD (n - 1) (0, p)).2
+
+/-- The hints for the list `p` with the cell `c` among them, unless one is close before it. -/
+def noted (h : Heap) (p c : Val) : Array (Nat × Val) :=
+  let l := if h.1.hintKey == p then h.1.hints else #[]
+  match next? h c with
+  | some (s, _) =>
+    let n := upTo l s 64 0 l.size
+    if n > 0 && (l.getD (n - 1) (0, .nil)).1 + 100 > s then l else l.insertIdx! n (s, c)
+  | none => l
 
 /-- The last cell that begins at `i` or before, from the cell `v` on, and how far it was. -/
 def seek (h : Heap) (i : Nat) : (fuel : Nat) → (v : Val) → (n : Nat) → Val × Nat
@@ -182,17 +215,31 @@ def cutBefore (l : Ivs) (same : Array (Val × Val) → Array (Val × Val) → Bo
 /-- Change the properties of a buffer between `s` and `e`.  Only the cells around that place are made
 anew and linked into the list, which belongs to the buffer alone. -/
 def changeBuffer (h : Heap) (bv p : Val) (s e : Nat) (f : Array (Val × Val) → Array (Val × Val)) : Out h :=
-  -- `stay`: the last hint stands before this place and near it, which serves the text in between too.
-  let (v0, prev0, stay) : Val × Val × Bool := match (if h.1.hintKey == p && !p.isNil then next? h h.1.hintCell else none) with
-    | some (_, b, _, r) => if b < s then (r, h.1.hintCell, s - b < 3000) else (p, .nil, false)
-    | none => (p, .nil, false)
+  let known := !p.isNil && h.1.hintKey == p
+  -- The last hint whose interval ends before the place: that cell stays.
+  let n := if known && s > 0 then upTo h.1.hints (s - 1) 64 0 h.1.hints.size else 0
+  let (v0, prev0) : Val × Val := (List.range (min n 4)).findSome? (fun k =>
+    let c := (h.1.hints.getD (n - 1 - k) (0, .nil)).2
+    match next? h c with | some (_, b, _, r) => if b < s then some (r, c) else none | none => none) |>.getD (p, .nil)
   let (prev, old, rest) := around (h.1.objs.size + 1) v0 prev0 #[]
   let new := change old s e f
   let same := old.size == new.size && (old.zip new).all fun (x, y) => x.s == y.s && x.e == y.e && samePl x.pl y.pl
   if same then .bool false else
+  -- The cells that go are those of `old`, which begin after `prev` and not after `e`.
+  let l := if prev.isNil then (if known then h.1.hints else #[]) else noted h p prev
+  let from_ := match next? h prev with | some (a, _) => upTo l a 64 0 l.size | none => 0
+  let l := l.extract 0 from_ ++ l.extract (upTo l e 64 0 l.size) l.size
   let ⟨(h1, x), l1, sx⟩ := h.build (new.foldr (init := .v rest) fun i t =>
     .cons (.cons (.int i.s) (.cons (.int i.e) (.list (i.pl.toList.flatMap fun (k, v) => [.v k, .v v])))) t)
-  hinting (if prev.isNil then .nil else p) (if stay then prev0 else prev) (if prev.isNil then Out.wrote (h := h1) bv (setF x) x x (setF_ok x) sx sx .t (h1.safe_bool true)
+  -- Faces come and go often; what counts for syntax is left alone then.
+  let marked := !p.isNil && h.1.marksKey == p
+  let ms := if marked then
+      let (a, b) := (marks old, marks new)
+      if a.isEmpty && b.isEmpty then h.1.marks_ else
+      let from_ := (old.getD 0 ⟨s, e, #[]⟩).s; let to := (old.back?.getD ⟨s, e, #[]⟩).e
+      (h.1.marks_.filter fun m => m.2.1 ≤ from_) ++ b ++ h.1.marks_.filter fun m => to ≤ m.1
+    else h.1.marks_
+  marking (if marked && prev.isNil then x else h.1.marksKey) ms <| hinting (if prev.isNil then x else p) l (if prev.isNil then Out.wrote (h := h1) bv (setF x) x x (setF_ok x) sx sx .t (h1.safe_bool true)
    else Out.wrote (h := h1) prev (Prim.setCdrF x) x x (Prim.setCdrF_ok x) sx sx .t (h1.safe_bool true)) |>.after l1
 where
   /-- The cell before the place, the intervals that touch it, and the list after them. -/

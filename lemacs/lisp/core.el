@@ -228,6 +228,7 @@
             (setq d (car-safe (if (stringp (car-safe d)) (cdr d) d)))
             (setq d (if (eq (car-safe d) 'declare) (cdr d) nil))
             (if (if (get name '%generic) t (if (get name '%advice) t (if (consp d) (if (assq 'gv-setter d) t (if (assq 'gv-expander d) t (assq 'compiler-macro d))) nil))) nil
+              (if d (%declared name d) nil)
               (fset name (list '%lazy form (if (memq (car form) '(defmacro cl-defmacro)) t nil) load-file-name))
               t))
         nil)))
@@ -316,8 +317,12 @@
 (fset 'defmacro
       (cons 'macro
             #'(lambda (name args &rest body)
-                (list 'defalias (list 'quote name)
-                      (list 'cons ''macro (list 'function (cons 'lambda (cons args body))))))))
+                (let ((def (list 'defalias (list 'quote name)
+                                 (list 'cons ''macro (list 'function (cons 'lambda (cons args body))))))
+                      (d (if (stringp (car body)) (car (cdr body)) (car body))))
+                  (if (if (eq (car-safe d) 'declare) (cdr d) nil)
+                      (list 'prog1 def (list '%declared (list 'quote name) (list 'quote (cdr d))))
+                    def)))))
 
 (fset 'defun
       (cons 'macro
@@ -325,8 +330,10 @@
                 (let ((def (list 'defalias (list 'quote name) (list 'function (cons 'lambda (cons args body)))))
                       (d (if (stringp (car body)) (car (cdr body)) (car body))))
                   (if (if (eq (car-safe d) 'declare) (assq 'gv-setter (cdr d)) nil)
-                      (list 'progn def (%gv-declare name args (car (cdr (assq 'gv-setter (cdr d))))) (list 'quote name))
-                    def)))))
+                      (list 'progn def (%gv-declare name args (car (cdr (assq 'gv-setter (cdr d))))) (list '%declared (list 'quote name) (list 'quote (cdr d))) (list 'quote name))
+                    (if (if (eq (car-safe d) 'declare) (cdr d) nil)
+                        (list 'prog1 def (list '%declared (list 'quote name) (list 'quote (cdr d))))
+                      def))))))
 
 (defalias '%start
   #'(lambda (args)

@@ -164,8 +164,11 @@ def setMatch (h : Heap) (m : Array Nat) : Heap := h.tune m h.1.slice h.1.effort 
   ⟨{ h.1 with synKey, syn }, ⟨h.2.size, h.2.closed, h.2.tri, h.2.clear, h.2.curs, h.2.syms, h.2.three⟩⟩
 theorem setSyn_ext (h : Heap) (a b) : Ext h (h.setSyn a b) := ⟨id, fun _ => rfl⟩
 
-@[inline] def setHint (h : Heap) (hintKey hintCell : Val) : Heap :=
-  ⟨{ h.1 with hintKey, hintCell }, ⟨h.2.size, h.2.closed, h.2.tri, h.2.clear, h.2.curs, h.2.syms, h.2.three⟩⟩
+@[inline] def setHint (h : Heap) (hintKey : Val) (hints : Array (Nat × Val)) : Heap :=
+  ⟨{ h.1 with hintKey, hints }, ⟨h.2.size, h.2.closed, h.2.tri, h.2.clear, h.2.curs, h.2.syms, h.2.three⟩⟩
+@[inline] def setMarks (h : Heap) (marksKey : Val) (marks_ : Array (Nat × Nat × Val)) : Heap :=
+  ⟨{ h.1 with marksKey, marks_ }, ⟨h.2.size, h.2.closed, h.2.tri, h.2.clear, h.2.curs, h.2.syms, h.2.three⟩⟩
+theorem setMarks_ext (h : Heap) (a b) : Ext h (h.setMarks a b) := ⟨id, fun _ => rfl⟩
 theorem setHint_ext (h : Heap) (a b) : Ext h (h.setHint a b) := ⟨id, fun _ => rfl⟩
 
 /-! ## Lists

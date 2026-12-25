@@ -96,7 +96,7 @@ def markFuncs (d : Val) : List String → (h : Heap) → h.Safe d → Later h
     ⟨h2, l1.trans l2⟩
 
 /-- Where the table says something of a name: the file that has it as a function (F) or a variable (V), and
-the places after `NAME ` in lines for values (=), autoloads (:) and variables in files (~). -/
+the places after `NAME ` in lines for values (=), autoloads (:), variables in files (~) and indentation (>). -/
 def places (b : ByteArray) : Std.HashMap String (Nat × Nat) := go 3000 0 {}
 where
   line (i : Nat) : Nat := endOf b 10 b.size i
@@ -113,10 +113,10 @@ where
       if i ≥ b.size then m else
       let e := line i
       let c := b.get! i
-      let special := c = 58 ∨ c = 126 ∨ c = 33
+      let special := c = 58 ∨ c = 126 ∨ c = 33 ∨ c = 62
       let from_ := if special then i + 1 else i
       let j := endOf b 32 b.size from_
-      let k := if c = 58 then ":" else if c = 126 then "~" else if c = 33 then "!" else kind
+      let k := if c = 58 then ":" else if c = 126 then "~" else if c = 33 then "!" else if c = 62 then ">" else kind
       rest kind f (e + 1) (if j < e then m.insertIfNew (k ++ piece b from_ j) (j + 1, e) else m)
   go : (fuel i : Nat) → Std.HashMap String (Nat × Nat) → Std.HashMap String (Nat × Nat)
     | 0, _, m => m

@@ -85,4 +85,8 @@
 (let ((l nil))
   (mapatoms (lambda (s) (let* ((f (get s 'safe-local-variable)) (risky (and (get s 'risky-local-variable) t)) (text (and f (let ((print-escape-newlines t)) (prin1-to-string f)))))
                           (when (or risky (and f (not (string-match-p "#<\\|\n\\|[[:nonascii:]]" text)))) (push (format "~%s (%s %S)\n" s text risky) l)))))
-  (dolist (x (sort l #'string<)) (princ x)))
+  (dolist (x (delete-dups (sort l #'string<))) (princ x)))
+;; How to indent the arguments of a function or macro: a line `>NAME INDENT\='.
+(let ((l nil))
+  (mapatoms (lambda (s) (let ((v (or (get s 'lisp-indent-function) (condition-case nil (function-get s 'lisp-indent-function 'macro) (error nil))))) (if (and v (or (integerp v) (symbolp v)) (not (string-search " " (symbol-name s)))) (push (format ">%s %S\n" s v) l)))))
+  (dolist (x (delete-dups (sort l #'string<))) (princ x)))
