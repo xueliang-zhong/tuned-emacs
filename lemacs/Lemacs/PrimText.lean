@@ -693,7 +693,7 @@ def setMarker (h : Heap) (m at_ bv : Val) (sm : h.Safe m) : Out h :=
           let h2 := h1.poke tv (bufF (replaceMarks (·.push (2 * k)))) (bufF_ok _)
           have l2 : Le h1 h2 := poke_le h1 tv _ (bufF_ok _)
           (point_ h2 m tv slot (l2 _ (l _ sm)) (l2 _ st)).after (l.trans l2)
-        else (Err.wrongType "bufferp" bv).raise
+        else ((Err.wrongType "bufferp" bv).raise (h := h1)).after l
 where
   /-- Give back the slot of the marker `m`.  Free slots at the end of the table go, so that the
   markers of nested `save-excursion`s cost nothing once they are done. -/

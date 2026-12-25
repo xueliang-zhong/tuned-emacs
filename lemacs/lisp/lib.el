@@ -760,13 +760,14 @@
 (defun seq-every-p (p s) (catch '%every (dolist (x (%seq-list s)) (if (funcall p x) nil (throw '%every nil))) t))
 (defun seq-find (p s &optional d) (catch '%find (dolist (x (%seq-list s)) (if (funcall p x) (throw '%find x))) d))
 (defun seq-count (p s) (length (seq-filter p s)))
-(defun seq-contains-p (s x &optional test) (and (seq-some (lambda (y) (funcall (or test #'equal) x y)) s) t))
+;; The test gets the element of the sequence first, and what is looked for second.
+(defun seq-contains-p (s x &optional test) (let ((f (or test #'equal))) (seq-some (lambda (y) (funcall f y x)) s)))
 (defun seq-position (s x &optional test)
-  (let ((i 0)) (catch '%pos (dolist (y (%seq-list s)) (if (funcall (or test #'equal) x y) (throw '%pos i)) (setq i (1+ i))) nil)))
+  (let ((i 0)) (catch '%pos (dolist (y (%seq-list s)) (if (funcall (or test #'equal) y x) (throw '%pos i)) (setq i (1+ i))) nil)))
 (defun seq-positions (s x &optional test)
   (let ((i -1) r) (dolist (y (%seq-list s)) (setq i (1+ i)) (if (funcall (or test #'equal) y x) (push i r))) (nreverse r)))
 (defun seq-uniq (s &optional test)
-  (if test (let (r) (dolist (x (%seq-list s)) (unless (seq-some (lambda (y) (funcall test x y)) r) (push x r))) (nreverse r))
+  (if test (let (r) (dolist (x (%seq-list s)) (unless (seq-some (lambda (y) (funcall test y x)) r) (push x r))) (nreverse r))
     (delete-dups (append s nil))))
 (defun seq-take (s n) (%like s (take n (%seq-list s))))
 (defun seq-drop (s n) (if (listp s) (nthcdr (max n 0) s) (substring s (min (max n 0) (length s)))))
@@ -785,8 +786,8 @@
   (let (r) (dolist (x (reverse (%seq-list s))) (let* ((k (funcall f x)) (c (assoc k r))) (if c (setcdr c (cons x (cdr c))) (push (list k x) r)))) r))
 (defun seq-min (s) (apply #'min (append s nil)))
 (defun seq-max (s) (apply #'max (append s nil)))
-(defun seq-difference (a b &optional test) (seq-remove (lambda (x) (seq-contains-p b x test)) a))
-(defun seq-intersection (a b &optional test) (seq-filter (lambda (x) (seq-contains-p b x test)) a))
+(defun seq-difference (a b &optional test) (let ((r nil)) (dolist (x (reverse (append a nil)) r) (unless (seq-contains-p b x test) (push x r)))))
+(defun seq-intersection (a b &optional test) (let ((r nil)) (dolist (x (reverse (append a nil)) r) (if (seq-contains-p b x test) (push x r)))))
 (defun seq-union (a b &optional test) (seq-uniq (append a b nil) test))
 (defun seq-set-equal-p (a b &optional test)
   (and (seq-every-p (lambda (x) (seq-contains-p b x test)) a) (seq-every-p (lambda (x) (seq-contains-p a x test)) b)))
@@ -3301,7 +3302,8 @@ Lean ignores SIGPIPE, and what a program is started with ignored, it can hardly 
   (let* ((old (aref w 9)) (sel %win))
     (cond ((memq kind '(window frame)) (set-window-parameter w 'quit-restore (list kind kind sel b)))
           ((not (eq old b)) (set-window-parameter w 'quit-restore (list 'other (list old (window-start w) (window-point w) (aref w 8)) sel b))))
-    (if (eq (aref w 12) 'side) (aset w 12 nil))
+    ;; A window that gets another buffer in this way is no longer dedicated.
+    (if (or (not (eq old b)) (eq (aref w 12) 'side)) (aset w 12 nil))
     (set-window-buffer w b)
     (if (eq kind 'window) (aset w 14 nil))
     (dolist (p (cdr (assq 'window-parameters alist))) (set-window-parameter w (car p) (cdr p)))
@@ -4345,8 +4347,11 @@ Lean ignores SIGPIPE, and what a program is started with ignored, it can hardly 
 (defun process-contact (p &rest _) (if (eq (process-type p) 'real) t nil))
 (defun process-status (p)
   (let ((p (if (processp p) p (if (stringp p) (get-process p) (get-buffer-process (or p (current-buffer)))))))
-    ;; That it has ended shows at once; its last output and the sentinel come when Lisp waits.
-    (if (and p (eq (aref p 8) 'run) (aref p 2)) (let ((code (%proc-code (aref p 2)))) (if code (%proc-ended p code))))
+    ;; That it has ended shows when its output has been taken, as programs stop reading then, or a tenth of a
+    ;; second later when nobody takes it; the sentinel comes when Lisp waits.
+    (if (and p (eq (aref p 8) 'run) (aref p 2))
+        (let ((code (%proc-code (aref p 2))))
+          (if code (if (and (not (eq (aref p 13) 'pipe)) (%proc-rest (aref p 2)) (if (consp (aref p 16)) (< (- (%mono) (car (aref p 16))) 100000000) (aset p 16 (cons (%mono) (%mono))))) nil (%proc-ended p code)))))
     (and p (aref p 8))))
 (defun %proc-ended (p code)
   (let ((signal (and (aref p 15) (= code (+ 128 (aref p 15))))))
@@ -5584,7 +5589,7 @@ With DEFAULT a binding of t counts; with OWN the parent does not."
         (set s r) t))))
 (defun %preloaded-text () (or %preloaded-text (setq %preloaded-text (%preloaded))))
 ;; What stands here for a computer without Emacs and does little or nothing: Emacs has the real thing.
-(defvar %weak '(completion-table-in-turn completion-table-dynamic completion-metadata completion-all-completions normal-mode set-auto-mode fill-region fill-paragraph hack-local-variables hack-dir-local-variables hack-dir-local-variables-non-file-buffer minibuffer-with-setup-hook completion-table-case-fold transpose-lines
+(defvar %weak '(cl-search cl-mismatch cl-tree-equal cl-intersection completion-table-in-turn completion-table-dynamic completion-metadata completion-all-completions normal-mode set-auto-mode fill-region fill-paragraph hack-local-variables hack-dir-local-variables hack-dir-local-variables-non-file-buffer minibuffer-with-setup-hook completion-table-case-fold transpose-lines
   undo-amalgamate-change-group atomic-change-group progress-reporter-update progress-reporter-force-update make-progress-reporter progress-reporter-done dotimes-with-progress-reporter dolist-with-progress-reporter
   define-mail-user-agent display-buffer-in-child-frame define-widget custom-autoload custom-add-option custom-add-to-group custom-current-group transient-mark-mode nested-alist-p eldoc-add-command eldoc-add-command-completions convert-standard-filename isearch-fold-quotes-mode))
 (defvar %weak-variables '(auto-mode-alist interpreter-mode-alist completion-category-defaults completion-styles completion-styles-alist completion-in-region-function completion-at-point-functions completion-ignore-case completion-fail-discreetly

@@ -280,6 +280,10 @@ def prims : Array Prim := #[
     return if ended then .v .t else if b.isEmpty then nil else .chars (decode b),
   i "%proc-code" 1 (some 1) fun h as => do
     return match ← act "Waiting for process" "" (Proc.poll (← lift (nat h (a as 0)))) with | some c => .int c.toNat | none => nil,
+  -- Whether output may still come, or has come and nobody took it.
+  i "%proc-rest" 1 (some 1) fun h as => do
+    let some p ← Proc.get (← lift (nat h (a as 0))) | return nil
+    return bool (!(← p.out.ended.get) || !(← p.out.buf.get).isEmpty),
   i "%proc-send" 2 (some 2) fun h as => do return bool (← Proc.send (← lift (nat h (a as 0))) (← raw h (a as 1))),
   i "%proc-close" 1 (some 1) fun h as => do Proc.close (← lift (nat h (a as 0))); return nil,
   i "%proc-forget" 1 (some 1) fun h as => do Proc.set (← lift (nat h (a as 0))) none; return nil

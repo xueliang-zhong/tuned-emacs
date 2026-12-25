@@ -198,6 +198,7 @@ change. Without a trace nothing is recorded.
 | `tests/faces.sh` | the faces of files, part by part |
 | `tests/ert.sh` | the ERT tests of this repository, one by one |
 | `lemacs tests/stress.el`, `stress-props.el` | (alone) the collector during mutation, with tiny slices |
+| `lemacs tests/owner.el` | (alone) no primitive copies the heap, which would be right but slow |
 | `lemacs tests/recolor.el` | (alone) coloring after random edits is coloring from scratch |
 
 Of the 798 ERT tests outside `tuned-pure-model-tests.el` that pass in Emacs, 713 pass here; all files
