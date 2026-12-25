@@ -224,11 +224,53 @@ def forward (r : Re) (lead : Option Nat) : (n i : Nat) → Option (Found s r)
     | some m => some m
     | none => forward r lead n (i + 1)
 
+/-- Whether every match of `r` has to start at the beginning of a line. -/
+def Re.bolFirst : Re → Bool
+  | .assert .bol => true
+  | .seq a _ => match a with
+    | .assert .bol => true
+    | .group _ x => x.bolFirst
+    | _ => false
+  | .group _ a => a.bolFirst
+  | .alt a b => a.bolFirst && b.bolFirst
+  | _ => false
+
+/-- Search backward when only line starts can match; most characters are skipped
+without trying the whole pattern at each one. -/
+def backwardBol (r : Re) (limit : Nat) : (fuel i : Nat) → Option (Found s r)
+  | 0, _ => none
+  | fuel + 1, i =>
+    if i < limit then none else
+    if i == s.start || s.at_ (i - 1) == 10 then
+      match matchAt s r i with
+      | some m => some m
+      | none => if i = 0 then none else backwardBol r limit fuel (i - 1)
+    else
+      if i = 0 then none else backwardBol r limit fuel (i - 1)
+
+/-- Search backward when every match starts with the character `x`. -/
+def backwardLead (r : Re) (x limit : Nat) : (fuel i : Nat) → Option (Found s r)
+  | 0, _ => none
+  | fuel + 1, i =>
+    if i < limit then none else
+    if i < s.size && s.at_ i == x then
+      match matchAt s r i with
+      | some m => some m
+      | none => if i = 0 then none else backwardLead r x limit fuel (i - 1)
+    else
+      if i = 0 then none else backwardLead r x limit fuel (i - 1)
+
 def backward (r : Re) (limit : Nat) : (i : Nat) → Option (Found s r)
   | 0 => if limit = 0 then matchAt s r 0 else none
-  | i + 1 => if i + 1 < limit then none else match matchAt s r (i + 1) with
-    | some m => some m
-    | none => backward r limit i
+  | i + 1 =>
+    if i + 1 < limit then none
+    else match r.bolFirst with
+      | true => backwardBol s r limit (i + 2) (i + 1)
+      | false => match r.lead with
+        | some x => backwardLead s r x limit (i + 2) (i + 1)
+        | none => match matchAt s r (i + 1) with
+          | some m => some m
+          | none => backward r limit i
 end
 
 /-! ## Parsing -/

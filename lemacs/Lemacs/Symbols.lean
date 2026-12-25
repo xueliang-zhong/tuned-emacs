@@ -20,7 +20,7 @@ def names : Array String := #[
   "invalid-read-syntax", "noninteractive", "%lazy", "%current-buffer", "%buffers",
   "case-fold-search", "%auto", "make-hash-table", "void", "subrp", "set",
   "buffer-undo-list",
-  "%syntax-table", "parse-sexp-lookup-properties", "syntax-table", "parse-sexp-ignore-comments", "%late-value", "%set-auto", "category"]
+  "%syntax-table", "parse-sexp-lookup-properties", "syntax-table", "parse-sexp-ignore-comments", "%late-value", "%set-auto", "category", "%away"]
 
 @[inline] def «quote» : Val := .ref 3
 @[inline] def «function» : Val := .ref 4
@@ -136,9 +136,10 @@ def names : Array String := #[
 @[inline] def «lateValue» : Val := .ref 114
 @[inline] def «setAuto» : Val := .ref 115
 @[inline] def «category» : Val := .ref 116
+@[inline] def «away» : Val := .ref 117
 
 /-- The constants and the table agree. -/
-theorem agree : [«quote», «function», «progn», «prog1», «if_», «cond», «and», «or», «while», «let_», «letStar», «setq», «lambda», «conditionCase», «unwindProtect», «catch_», «macro_», «autoload», «error», «errorConditions», «voidVariable», «voidFunction», «wrongTypeArgument», «wrongNumberOfArguments», «invalidFunction», «noCatch», «settingConstant», «argsOutOfRange», «excessiveLispNesting», «quit», «optional», «rest», «interactive», «declare», «closure», «oddCall», «resume», «colon», «integer», «symbol», «string», «cons», «defvar», «evalWhenCompile», «evalAndCompile», «saveExcursion», «saveCurrentBuffer», «saveRestriction», «prog2», «funcall», «apply», «car», «cdr», «not», «null», «consp», «symbolp», «stringp», «integerp», «listp», «add1», «sub1», «carSafe», «cdrSafe», «eq», «plus», «minus», «times», «lt», «le», «gt», «ge», «numEq», «setcar», «setcdr», «nth», «nthcdr», «memq», «assq», «aref», «elt», «lexicalBinding», «internalMakeClosure», «standardOutput», «buffer», «subr», «float», «vector», «record», «hashTable», «marker», «backquote», «comma», «commaAt», «endOfFile», «invalidReadSyntax», «noninteractive», «lazy», «currentBuffer», «buffers», «caseFold», «auto_», «makeHashTable», «void_», «subrp», «set», «undoList», «curSyntax», «syntaxProps», «syntaxTable», «skipComments», «lateValue», «setAuto», «category»] =
+theorem agree : [«quote», «function», «progn», «prog1», «if_», «cond», «and», «or», «while», «let_», «letStar», «setq», «lambda», «conditionCase», «unwindProtect», «catch_», «macro_», «autoload», «error», «errorConditions», «voidVariable», «voidFunction», «wrongTypeArgument», «wrongNumberOfArguments», «invalidFunction», «noCatch», «settingConstant», «argsOutOfRange», «excessiveLispNesting», «quit», «optional», «rest», «interactive», «declare», «closure», «oddCall», «resume», «colon», «integer», «symbol», «string», «cons», «defvar», «evalWhenCompile», «evalAndCompile», «saveExcursion», «saveCurrentBuffer», «saveRestriction», «prog2», «funcall», «apply», «car», «cdr», «not», «null», «consp», «symbolp», «stringp», «integerp», «listp», «add1», «sub1», «carSafe», «cdrSafe», «eq», «plus», «minus», «times», «lt», «le», «gt», «ge», «numEq», «setcar», «setcdr», «nth», «nthcdr», «memq», «assq», «aref», «elt», «lexicalBinding», «internalMakeClosure», «standardOutput», «buffer», «subr», «float», «vector», «record», «hashTable», «marker», «backquote», «comma», «commaAt», «endOfFile», «invalidReadSyntax», «noninteractive», «lazy», «currentBuffer», «buffers», «caseFold», «auto_», «makeHashTable», «void_», «subrp», «set», «undoList», «curSyntax», «syntaxProps», «syntaxTable», «skipComments», «lateValue», «setAuto», «category», «away»] =
     (List.range names.size).map fun i => Val.ref (i + 3) := by decide
 
 end S

@@ -1,4 +1,5 @@
 import Lemacs.Ops
+import Lemacs.Hash
 /-!
 # The machine
 
@@ -140,6 +141,85 @@ def find (p : Nat → Bool) : Nat → Nat → Option Nat
   | 0, _ => none
   | n + 1, hp => if hp = 0 then none else if p hp then some hp else find p n (m.ent hp 4).toNat
 
+def safeSymVal (h : Heap) (s : Val) : Val :=
+  if h.Safe s then
+    match h.get s with
+    | .sym _ v .. => if h.Safe v then v else .nil
+    | _ => .nil
+  else .nil
+
+theorem safeSymVal_safe (h : Heap) (s : Val) : h.Safe (safeSymVal h s) := by
+  unfold safeSymVal
+  split
+  · split
+    · split
+      · assumption
+      · exact h.safe_nil
+    · exact h.safe_nil
+  · exact h.safe_nil
+
+def curVal (h : Heap) : Val := safeSymVal h S.currentBuffer
+theorem curVal_safe (h : Heap) : h.Safe (curVal h) := safeSymVal_safe h _
+
+/-- Put `old` back in the saved value cell of `sym` in the away list of `origin`. -/
+def restoreAwayList (h : Heap) : Nat → (v : Val) → h.Safe v → (sym old : Val) → h.Safe old → Out h
+  | 0, _, _, _, _, _ => .val .nil h.safe_nil
+  | fuel + 1, v, hv, sym, old, hold =>
+    match e : h.get v with
+    | .cons a d =>
+      match h.get a with
+      | .cons k cell =>
+        if k == sym then
+          match h.get cell with
+          | .cons _ _ =>
+            let h' := h.write cell (Prim.setCarF old) old old (Prim.setCarF_ok old) hold hold
+            .ok h' .nil (h.write_le cell (Prim.setCarF old) old old (Prim.setCarF_ok old) hold hold) h'.safe_nil
+          | _ => .val .nil h.safe_nil
+        else restoreAwayList h fuel d (child_safe hv e (.inr rfl)) sym old hold
+      | _ => restoreAwayList h fuel d (child_safe hv e (.inr rfl)) sym old hold
+    | _ => .val .nil h.safe_nil
+
+def restoreAway (h : Heap) (sym origin old : Val) (hold : h.Safe old) : Out h :=
+  let av := safeSymVal h S.away
+  match h.get av with
+  | .hash tbl =>
+    match tbl.find h origin (Equal.hash h tbl.test origin) with
+    | some w =>
+      let alist := tbl.vals.getD w.1 .nil
+      if ha : h.Safe alist then restoreAwayList h 1000 alist ha sym old hold
+      else .val .nil h.safe_nil
+    | none => .val .nil h.safe_nil
+  | _ => .val .nil h.safe_nil
+
+/-- Restore the top dynamic binding entry: a variable local to the buffer where it
+was bound goes back into that buffer, even if another buffer is current now. -/
+def restoreEntry (m : M) (hp : Nat) : { m' : M // m.h.Le m'.h } :=
+  let sym := m.ent hp 0
+  let old := m.ent hp 1
+  let origin := m.ent hp 2
+  let prev := (m.ent hp 4).toNat
+  let m0 := m
+  match m0.h.get sym with
+  | .sym _ _ _ _ fl =>
+    if fl &&& 32 != 0 ∧ origin != curVal m0.h then
+      match restoreAway m0.h sym origin old (m0.ent_safe hp 1) with
+      | .ok h' _ le _ =>
+        let m1 : M := { m0 with h := h', inv := m0.inv.mono le }
+        ⟨(m1.cut (hp - 5)).withHp prev, le⟩
+      | .err h' _ _ le _ =>
+        let m1 : M := { m0 with h := h', inv := m0.inv.mono le, status := .fail }
+        ⟨(m1.cut (hp - 5)).withHp prev, le⟩
+    else
+      let m1 := m0.write (m0.ent hp 0) (setValue old) old (setValue_ok old) (m0.ent_safe hp 1)
+      ⟨(m1.cut (hp - 5)).withHp prev,
+        Heap.write_le m0.h (m0.ent hp 0) (setValue old) old old (setValue_ok old) (m0.ent_safe hp 1)
+          (m0.ent_safe hp 1)⟩
+  | _ =>
+    let m1 := m0.write (m0.ent hp 0) (setValue old) old (setValue_ok old) (m0.ent_safe hp 1)
+    ⟨(m1.cut (hp - 5)).withHp prev,
+      Heap.write_le m0.h (m0.ent hp 0) (setValue old) old old (setValue_ok old) (m0.ent_safe hp 1)
+        (m0.ent_safe hp 1)⟩
+
 /-- Leave everything inside the entry `target`, and continue there with `v`.  Dynamic
 bindings are restored; at an `unwind-protect` its cleanup is called first, with the rest of
 the way out saved on the stack for `resume`. -/
@@ -155,9 +235,8 @@ def unwind (target : Nat) : Nat → (m : M) → (v : Val) → m.h.Safe v → M
       let bp := (m.ent hp 2).toNat
       ((((m.cut (hp - 5)).push v hv).withHp prev).load bp).jump pc
     else if kind = kBind then
-      let old := m.ent hp 1
-      let m' := m.write (m.ent hp 0) (setValue old) old (setValue_ok old) (m.ent_safe hp 1)
-      unwind target n ((m'.cut (hp - 5)).withHp prev) v (write_le m.h (m.ent hp 0) (setValue old) old old (setValue_ok old) (m.ent_safe hp 1) (m.ent_safe hp 1) _ hv)
+      let r := restoreEntry m hp
+      unwind target n r.1 v (r.2 v hv)
     else if kind = kUnwind then
       let f := m.ent hp 0
       have hf := m.ent_safe hp 0
@@ -484,21 +563,16 @@ def setSym (s v : Val) (hs : m.h.Safe s) (hv : m.h.Safe v) : M :=
 
 def unbindN : Nat → M → M
   | 0, m => m
-  | n + 1, m =>
-    let hp := m.hp
-    let old := m.ent hp 1
-    let prev := (m.ent hp 4).toNat
-    unbindN n (((m.write (m.ent hp 0) (setValue old) old (setValue_ok old) (m.ent_safe hp 1)).cut (hp - 5)).withHp prev)
+  | n + 1, m => unbindN n (restoreEntry m m.hp).1
 
 /-- Undo `n` entries of any kind, without running cleanups. -/
 def dropEntries : Nat → M → M
   | 0, m => m
   | n + 1, m =>
     let hp := m.hp
-    let old := m.ent hp 1
     let prev := (m.ent hp 4).toNat
-    let m' := if (m.ent hp 3).toNat = kBind then m.write (m.ent hp 0) (setValue old) old (setValue_ok old) (m.ent_safe hp 1) else m
-    dropEntries n ((m'.cut (hp - 5)).withHp prev)
+    let m' := if (m.ent hp 3).toNat = kBind then (restoreEntry m hp).1 else (m.cut (hp - 5)).withHp prev
+    dropEntries n m'
 
 def leave (n c : Nat) (keep : Array Nat) : M :=
   let vals := keep.map (m.loc ·)
@@ -537,7 +611,8 @@ def callK (k n : Nat) : M :=
     | .sym _ old _ _ fl =>
       if fl &&& 2 != 0 then m.fail ⟨"setting-constant", [.v s]⟩ else
       let v := m.loc slot
-      let m := m.entry s old .nil kBind hk (child_safe hk e (.inl rfl)) m.h.safe_nil
+      let cb := curVal m.h
+      let m := m.entry s old cb kBind hk (child_safe hk e (.inl rfl)) (curVal_safe m.h)
       if hv : m.h.Safe v then m.write s (setValue v) v (setValue_ok v) hv else m
     | _ => m.fail (.wrongType "symbolp" s)
 

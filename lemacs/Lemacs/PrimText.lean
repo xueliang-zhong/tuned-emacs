@@ -606,11 +606,12 @@ def replaceMatch : Impl := .fn fun h as _ =>
 def quote (s : Array Nat) : Array Nat := s.foldl (fun o c =>
   if c == 91 || c == 42 || c == 46 || c == 92 || c == 63 || c == 43 || c == 94 || c == 36 then (o.push 92).push c else o.push c) #[]
 
-/-- The set of `skip-chars-forward`. -/
+/-- The set of `skip-chars-forward`.  `Regex.bracket` reads what follows a `[`,
+so give it the contents, a closing `]`, and `first` true. -/
 def skipSet (t : Array Nat) : Regex.CharSet :=
   let neg := t.getD 0 0 == 94
-  let t := (if neg then t.extract 1 t.size else t).push 93
-  match Regex.bracket t (t.size + 1) 0 false { neg } with | .ok (s, _) => s | _ => {}
+  let body := (if neg then t.extract 1 t.size else t).push 93
+  match Regex.bracket body (body.size + 1) 0 true { neg } with | .ok (s, _) => s | _ => {}
 
 def skipChars (back : Bool) : Impl := .fn fun h as _ =>
   with_ (do

@@ -156,7 +156,11 @@ Otherwise a form could define or bind a name that means something there."
          (want (tuned-async-evaluate-tests--wait emacs))
          (got (tuned-async-evaluate-tests--wait fast)))
     (should (equal (car (process-command fast)) tuned-async-evaluate-tests--lemacs))
-    (should-not (equal (car (process-command emacs)) tuned-async-evaluate-tests--lemacs))
+    ;; When this test runs inside lemacs, the default child is lemacs too:
+    ;; there is no second program to tell apart.
+    (unless (equal (expand-file-name invocation-name invocation-directory)
+                   tuned-async-evaluate-tests--lemacs)
+      (should-not (equal (car (process-command emacs)) tuned-async-evaluate-tests--lemacs)))
     (should (eq (car want) :ok))
     (cl-loop for form in tuned-async-evaluate-tests--forms
              for a in (cadr want) for b in (cadr got)
