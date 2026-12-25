@@ -1716,7 +1716,7 @@
 (defun %read-text (s)
   "The text of S, which was just read from a file, and the name of its coding system."
   (let* ((want (and coding-system-for-read (symbol-name coding-system-for-read))) (k (%text-kind s)) (k (if (and (nth 0 k) want (string-match-p "utf-8\\|emacs-internal" want)) (progn (setq s (%recode s 7)) (append '(nil nil t) (nthcdr 3 k))) k)) (raw (nth 0 k)) (crlf (nth 4 k)) (lf (nth 5 k)) (cr (nth 6 k)))
-    (if (or (nth 3 k) (and want (string-match-p "\\`\\(?:no-conversion\\|binary\\|raw-text\\)" want)))
+    (if (or (and (nth 3 k) (null want)) (and want (string-match-p "\\`\\(?:no-conversion\\|binary\\|raw-text\\)" want)))
         ;; Every byte as it is: in a buffer of bytes a number below 256, elsewhere a character for bytes.
         (cons (let ((b (if (or raw (nth 2 k)) (string-to-multibyte (%to-bytes s)) s))) (if enable-multibyte-characters b (%recode b 1))) (or coding-system-for-read 'no-conversion))
       (let ((base (cond ((and raw (nth 1 k)) "raw-text") (raw "iso-latin-1") ((nth 2 k) "utf-8") (t "undecided"))) (end (cond ((and (> crlf 0) (= lf 0) (= cr 0)) "dos") ((and (> cr 0) (= lf 0) (= crlf 0)) "mac") (t "unix"))))
