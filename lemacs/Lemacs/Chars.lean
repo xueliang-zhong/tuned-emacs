@@ -50,8 +50,42 @@ def upcase (c : Nat) : Nat :=
   else if 0x3B1 ≤ c ∧ c ≤ 0x3C9 ∧ c ≠ 0x3C2 then c - 32
   else if 0x430 ≤ c ∧ c ≤ 0x44F then c - 32 else if 0x450 ≤ c ∧ c ≤ 0x45F then c - 80 else c
 
-/-- Bytes that are not UTF-8 are taken as Latin-1, so that no file fails to load. -/
-def decode (b : ByteArray) : Array Nat := if b.validateUTF8 then codes b else b.data.map (·.toNat)
+/-- Bytes that are not UTF-8 stay bytes, all of them, so that `encode` gives back what was read. -/
+def decode (b : ByteArray) : Array Nat := if b.validateUTF8 then codes b else widen (b.data.map (·.toNat))
+
+/-- What kind of text it is: whether there are bytes, some of 128 to 159, characters after ASCII, a null; and
+how many ends of line are CR LF, LF alone, CR alone. -/
+structure Kind where
+  raw : Bool := false
+  c1 : Bool := false
+  multi : Bool := false
+  null : Bool := false
+  crlf : Nat := 0
+  lf : Nat := 0
+  cr : Nat := 0
+
+def kind (s : Array Nat) : Kind :=
+  let (k, last) := s.foldl (init := (({} : Kind), 0)) fun (k, last) c =>
+    let k := if last = 13 ∧ c ≠ 10 then { k with cr := k.cr + 1 } else k
+    let k :=
+      if c = 10 then (if last = 13 then { k with crlf := k.crlf + 1 } else { k with lf := k.lf + 1 })
+      else if c = 0 then { k with null := true }
+      else if c < 128 then k
+      else if c ≥ rawByte then { k with raw := true, c1 := k.c1 || c < rawByte + 160 }
+      else { k with multi := true }
+    (k, c)
+  if last = 13 then { k with cr := k.cr + 1 } else k
+
+/-- 1: bytes as Latin-1; 2: back; 3: LF for CR LF; 4: back; 5: LF for CR; 6: back. -/
+def recode (s : Array Nat) (how : Nat) : Array Nat :=
+  match how with
+  | 1 => s.map fun c => if c ≥ rawByte then c - rawByte else c
+  | 2 => s.map fun c => if 128 ≤ c ∧ c < 256 then c + rawByte else c
+  | 3 => s.foldl (init := Array.mkEmpty s.size) fun o c => if c = 10 ∧ o.back? = some 13 then o.pop.push 10 else o.push c
+  | 4 => s.foldl (init := Array.mkEmpty s.size) fun o c => if c = 10 then (o.push 13).push 10 else o.push c
+  | 5 => s.map fun c => if c = 13 then 10 else c
+  | 6 => s.map fun c => if c = 10 then 13 else c
+  | _ => s
 
 def isUpper (c : Nat) : Bool := downcase c != c
 def isLower (c : Nat) : Bool := upcase c != c

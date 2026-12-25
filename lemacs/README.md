@@ -39,7 +39,7 @@ Magit's status buffer looks as in Emacs; commits have not been tried.
 `basic-save-buffer`, with backups and questions about changes from outside; without Emacs installed there is only
 a plain way to save, without backups.
 
-Changed text goes to `#file#` after a pause, every few hundred keys and when the terminal goes away, and
+Latin-1, bytes that are no text, and ends of line of Windows are kept. Changed text goes to `#file#` after a pause, every few hundred keys and when the terminal goes away, and
 `recover-this-file` brings it back.
 
 Not there yet: menus, locks, a server for `emacsclient`. The commands are in

@@ -1,3 +1,4 @@
+import Lemacs.Md5
 import Lemacs.PrimText
 import Lemacs.Compile
 import Lemacs.ByteCode
@@ -170,6 +171,10 @@ def prims : Array Prim := #[
   i "%tty-size" 0 (some 0) fun _ _ => do return .str (← act "Asking for the size" "" (Proc.stty #["size"])),
   -- The bytes typed since the last call, or t when the terminal is gone.
   i "%tty-typed" 0 (some 0) fun _ _ => do return match ← act "Reading keys" "" Proc.typed with | some l => .list (l.map fun b => .int (b : Nat)) | none => .v .t,
+  p "%text-kind" 1 (some 1) fun h as => do
+    let k := Chars.kind (← str h (a as 0))
+    return .list [bool k.raw, bool k.c1, bool k.multi, bool k.null, .int k.crlf, .int k.lf, .int k.cr],
+  p "%recode" 2 (some 2) fun h as => do return .chars (Chars.recode (← str h (a as 0)) (a as 1).toNat),
   i "%tty-p" 0 (some 0) fun _ _ => do return bool (← (← IO.getStdin).isTty),
   i "%slurp" 1 (some 1) fun h as => do
     let f ← s h (a as 0)
@@ -221,6 +226,9 @@ def prims : Array Prim := #[
     let args ← strings h (a as 1)
     let (code, out, err) ← act "Searching for program" cmd (Proc.output cmd args dir env inp)
     return .list [.int code.toNat, .chars (decode out), .chars (decode err)],
+  -- What a line for the shell prints.
+  i "%ask" 1 (some 1) fun h as => do return .str (← act "Asking the shell" "" (Proc.ask (← s h (a as 0)))),
+  i "%md5" 1 (some 1) fun h as => do return .str (Md5.digest (← raw h (a as 0))),
   -- The text in a file that gzip made.
   i "%gunzip" 1 (some 1) fun h as => do
     let f ← s h (a as 0)

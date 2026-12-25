@@ -33,7 +33,7 @@ def drive(argv, keys):
 
 def write(text):
     def f(name):
-        with open(name, 'w') as h: h.write(text)
+        with open(name, 'wb') as h: h.write(text if isinstance(text, bytes) else text.encode())
     return f
 
 # NAME: keys, what is done to the file before, and (SECONDS, what is done to it) while the editor runs.
@@ -49,6 +49,12 @@ CASES = {
     'recovered': ([b'\x1bxrecover-this-file\r', .8, b'yes\r', .6, SAVE, .5], lambda f: (os.utime(f, (1, 1)), write('from the crash\n')(os.path.join(os.path.dirname(f), '#f.txt#'))), None),
     'auto-save file goes': ([b'\x1b:(setq auto-save-timeout 1)\r', .3, b'X', 2.2, SAVE, .4], None, None),
     'reverted': ([2.2, b'\x1bxrevert-buffer\r', .5, b'yes\r', .4, b'X', SAVE, .4], None, (2.0, write('from outside\n'))),
+    'ends of line of Windows': ([b'X\r', SAVE, .4], write(b'one\r\ntwo\r\n'), None),
+    'both ends of line': ([b'X\r', SAVE, .4], write(b'one\r\ntwo\nthree\n'), None),
+    'Latin-1': ([b'X\r', SAVE, .4], write(b'caf\xe9\nna\xefve\r\n'), None),
+    'bytes': ([b'X\r', SAVE, .4], write(b'a\x81\xff\n\x00\x01\r\n'), None),
+    'no text at all': ([b'X\r', SAVE, .4], write(b'\x81\x82\xff\r\n\xc3\xa9\r\n'), None),
+    'UTF-8': ([b'X\r', SAVE, .4], write('h\u00e9llo \u4f60\u597d \U0001f600\n'), None),
     'where backups are off': ([b'X', SAVE, .4], None, None),
     'other name': ([b'X', b'\x18\x17', .3, b'g.txt\r', .6], None, None),
 }
@@ -65,7 +71,7 @@ def case(prog, name, keys, before, during):
     for x in sorted(os.listdir(d)):
         if x.startswith('.#'): continue   # a lock of an editor that was killed
         p = os.path.join(d, x); mode = os.stat(p).st_mode & 0o777; os.chmod(p, mode | 0o400)
-        with open(p) as h: r[x] = (oct(mode), h.read())
+        with open(p, 'rb') as h: r[x] = (oct(mode), h.read())
     shutil.rmtree(d)
     return r
 

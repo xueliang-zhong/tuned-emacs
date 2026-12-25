@@ -112,6 +112,24 @@ def stty (args : Array String) : IO String := do
   let _ ← c.wait
   return o.trimAscii.toString
 
+/-- One shell answers small questions about files: starting a program for each takes much longer. -/
+initialize shell : IO.Ref (Option (IO.Process.Child { stdin := .piped, stdout := .piped, stderr := .null })) ← IO.mkRef none
+
+partial def answer (h : IO.FS.Handle) (o : String) : IO String := do
+  let l ← h.getLine
+  if l.isEmpty then throw (IO.userError "The shell is gone") else
+  if l.endsWith "\x01\n" then return o ++ (l.dropEnd 2).toString else answer h (o ++ l)
+
+/-- What the shell command, one line, prints. -/
+def ask (cmd : String) : IO String := do
+  let c ← match ← shell.get with
+    | some c => pure c
+    | none =>
+      let c ← IO.Process.spawn { cmd := "/bin/sh", args := #["-c", "cd /; while IFS= read -r c; do eval \"$c\"; printf '\\001\\n'; done"], stdin := .piped, stdout := .piped, stderr := .null }
+      shell.set (some c); pure c
+  c.stdin.putStr (cmd ++ "\n"); c.stdin.flush
+  answer c.stdout ""
+
 /-- How the terminal was before `raw`. -/
 initialize before : IO.Ref (Option String) ← IO.mkRef none
 
