@@ -176,7 +176,8 @@ def prims : Array Prim := #[
     return .list [bool k.raw, bool k.c1, bool k.multi, bool k.null, .int k.crlf, .int k.lf, .int k.cr],
   p "%recode" 2 (some 2) fun h as => do return .chars (Chars.recode (← str h (a as 0)) (a as 1).toNat),
   i "%tty-p" 0 (some 0) fun _ _ => do return bool (← (← IO.getStdin).isTty),
-  i "%slurp" 1 (some 1) fun h as => do
+  i "%slurp" 1 (some 2) fun h as => do
+    let decode := if (a as 1).isNil then decode else Chars.decodeMixed
     let f ← s h (a as 0)
     if f == "/dev/stdin" then return .chars (decode (← (← IO.getStdin).readBinToEnd)) else
     return .chars (decode (← act "Opening input file" f (IO.FS.readBinFile f))),

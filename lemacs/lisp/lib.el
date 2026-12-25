@@ -5626,7 +5626,7 @@ With DEFAULT a binding of t counts; with OWN the parent does not."
     (or place other)))
 (defun %compiled-text (file)
   (let ((e (assoc file %compiled-texts)))
-    (cdr (or e (let ((p (concat %emacs-lisp "/" file ".elc"))) (car (push (cons file (if (and (member ".elc" load-suffixes) (%plain-file-p p)) (%slurp p))) %compiled-texts)))))))
+    (cdr (or e (let ((p (concat %emacs-lisp "/" file ".elc"))) (car (push (cons file (if (and (member ".elc" load-suffixes) (%plain-file-p p)) (%slurp p t))) %compiled-texts)))))))
 (defvar %compiled-texts nil)
 (defun %borrow-form (s file variable)
   (let* ((name (symbol-name s)) (data (match-data)) (case-fold-search nil) (text (%compiled-text file)) (place (and text (%find-definition text name variable))))
@@ -5785,7 +5785,7 @@ With DEFAULT a binding of t counts; with OWN the parent does not."
   (unless (eq gc-cons-threshold %gc-threshold) (%gc-threshold))
   (let ((new (let ((load-file-name p) (%needs-for p) (load-in-progress t) (%loaded nil)) (cond ((string-suffix-p ".elc" p)
              ;; A few objects cannot be read; the source has them as code.
-             (condition-case e (%load-compiled (%slurp p)) (invalid-read-syntax (let ((s (%find-source (string-remove-suffix ".elc" p)))) (if s (%load-file s) (signal (car e) (cdr e))))))) ((string-suffix-p ".gz" p) (%load-string (%unzip p))) (t (%load-string (%slurp p)))) %loaded)))
+             (condition-case e (%load-compiled (%slurp p t)) (invalid-read-syntax (let ((s (%find-source (string-remove-suffix ".elc" p)))) (if s (%load-file s) (signal (car e) (cdr e))))))) ((string-suffix-p ".gz" p) (%load-string (%unzip p))) (t (%load-string (%slurp p t)))) %loaded)))
     (dolist (f (reverse new)) (%run-after f))))
 (defun %load-compiled (s)
   "Load the text S of a file that Emacs compiled.  Its functions are translated when they are first called."

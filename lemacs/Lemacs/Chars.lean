@@ -53,6 +53,22 @@ def upcase (c : Nat) : Nat :=
 /-- Bytes that are not UTF-8 stay bytes, all of them, so that `encode` gives back what was read. -/
 def decode (b : ByteArray) : Array Nat := if b.validateUTF8 then codes b else widen (b.data.map (·.toNat))
 
+/-- Like `decode`, but character by character: compiled files have single bytes in their strings. -/
+def decodeMixed (b : ByteArray) : Array Nat := if b.validateUTF8 then codes b else go b.size 0 (Array.mkEmpty b.size)
+where
+  more (i n : Nat) : Bool := (List.range n).all fun k => i + k < b.size && (b.get! (i + k)).toNat / 64 = 2
+  low (i : Nat) : Nat := (b.get! i).toNat % 64
+  go : (fuel i : Nat) → Array Nat → Array Nat
+    | 0, _, r => r
+    | f + 1, i, r =>
+      if i ≥ b.size then r else
+      let c := (b.get! i).toNat
+      if c < 128 then go f (i + 1) (r.push c)
+      else if 194 ≤ c ∧ c < 224 ∧ more (i + 1) 1 then go f (i + 2) (r.push (c % 32 * 64 + low (i + 1)))
+      else if 224 ≤ c ∧ c < 240 ∧ more (i + 1) 2 then go f (i + 3) (r.push ((c % 16 * 64 + low (i + 1)) * 64 + low (i + 2)))
+      else if 240 ≤ c ∧ c < 248 ∧ more (i + 1) 3 then go f (i + 4) (r.push (((c % 8 * 64 + low (i + 1)) * 64 + low (i + 2)) * 64 + low (i + 3)))
+      else go f (i + 1) (r.push (rawByte + c))
+
 /-- What kind of text it is: whether there are bytes, some of 128 to 159, characters after ASCII, a null; and
 how many ends of line are CR LF, LF alone, CR alone. -/
 structure Kind where
