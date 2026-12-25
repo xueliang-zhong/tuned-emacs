@@ -67,16 +67,25 @@ structure Keys where
 
 initialize keys : IO.Ref (Option Keys) ← IO.mkRef none
 
-partial def pumpKeys (h : IO.FS.Stream) (k : Keys) (last : Nat) : BaseIO Unit := do
+/-- A read fails when the program was stopped by `C-z` and goes on; only when it fails again and again is
+the terminal gone. -/
+partial def pumpKeys (h : IO.FS.Stream) (k : Keys) (last : Nat) (failed : Nat := 0) : BaseIO Unit := do
   match ← (h.read 1).toBaseIO with
   | .ok b =>
-    if b.isEmpty then k.ended.set true
+    if b.isEmpty then again
     else
       let now ← IO.monoMsNow
       let c := (b.get! 0).toNat
       k.buf.modify fun l => if now > last + 20 then c :: 256 :: l else c :: l
       pumpKeys h k now
-  | .error _ => k.ended.set true
+  | .error _ => again
+where
+  again : BaseIO Unit := do
+    if failed ≥ 10 then k.ended.set true else
+    IO.sleep 20
+    match ← (IO.FS.Handle.mk "/dev/tty" .read).toBaseIO with
+    | .ok h => pumpKeys (.ofHandle h) k last (failed + 1)
+    | .error _ => k.ended.set true
 
 def listen : IO Unit := do
   if (← keys.get).isNone then

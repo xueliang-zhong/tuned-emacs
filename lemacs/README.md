@@ -35,7 +35,11 @@ after `xterm-mouse-mode`.
 
 Magit's status buffer looks as in Emacs; commits have not been tried.
 
-Not there yet: suspending with `C-z`, menus, a server for `emacsclient`. The commands are in
+`C-z` gives the terminal back to the shell and `fg` returns to the editor. Files are saved by Emacs's own
+`basic-save-buffer`, with backups and questions about changes from outside; without Emacs installed there is only
+a plain way to save, without backups.
+
+Not there yet: menus, auto-save files, locks, a server for `emacsclient`. The commands are in
 `lisp/edit.el`, which a program without `-nw` does not index; `Lemacs/Screen.lean` lays out the lines.
 
 ## Definitions borrowed from Emacs
@@ -185,6 +189,7 @@ change. Without a trace nothing is recorded.
 | `tests/corpus.sh` | reading and printing every form of this repository |
 | `tests/cli.sh` | output and exit status of command lines |
 | `tests/keys.py` | the saved file, point, kill ring, windows and evil state after typing the same keys into `emacs -nw` and `lemacs -nw`: plain, with evil, and with a whole profile (`tuned`, `PROFILE=dir`) |
+| `tests/save.py` | texts, backups and permissions after saving files in several situations |
 | `tests/faces.sh` | the faces of files, part by part |
 | `tests/ert.sh` | the ERT tests of this repository, one by one |
 | `lemacs tests/stress.el`, `stress-props.el` | (alone) the collector during mutation, with tiny slices |

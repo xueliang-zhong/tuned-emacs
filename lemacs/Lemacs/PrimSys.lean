@@ -182,7 +182,12 @@ def prims : Array Prim := #[
     return nil,
   i "%file-type" 1 (some 1) fun h as => do
     match ← ((System.FilePath.metadata (← s h (a as 0))).toBaseIO : BaseIO _) with
-    | .ok m => return .list [.sym (match m.type with | .dir => "dir" | .symlink => "link" | _ => "file"), .int m.byteSize.toNat, .int (PS.seconds m.modified)]
+    | .ok m => return .list [.sym (match m.type with | .dir => "dir" | .symlink => "link" | _ => "file"), .int m.byteSize.toNat, .int (PS.seconds m.modified), .int m.modified.2.toNat]
+    | .error _ => return nil,
+  -- Whether a file that is there can be opened for reading, or with a second argument for writing; it stays as it is.
+  i "%can-open" 2 (some 2) fun h as => do
+    match ← ((IO.FS.Handle.mk (← s h (a as 0)) (if (a as 1).isNil then .read else .append)).toBaseIO : BaseIO _) with
+    | .ok _ => return .v .t
     | .error _ => return nil,
   i "%readdir" 1 (some 1) fun h as => do
     let f ← s h (a as 0)

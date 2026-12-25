@@ -3,6 +3,8 @@
 ;; What a bare Emacs has from its own Lisp files: for each file its functions, macros and variables.
 ;; The private ones, with two hyphens, stand after a bar.  Left out are files about windowing systems, and names with a value that Emacs computes at build time.
 (defvar preloaded--seen nil)
+;; Autoloads add to these: their values are in the table.
+(defvar preloaded--grown '(auto-mode-alist interpreter-mode-alist))
 (defvar preloaded--commands nil)
 (defun names (l)
   (let ((private (lambda (s) (string-search "--" (symbol-name s)))) (join (lambda (l) (mapconcat (lambda (s) (concat " " (symbol-name s))) l ""))))
@@ -16,7 +18,7 @@
                  (not (string-suffix-p "/preloaded" f)))
         (dolist (x (cdr e))
           (cond ((and (eq (car-safe x) 'defun) (symbolp (cdr x)) (fboundp (cdr x))) (if (macrop (cdr x)) (push (cdr x) ms) (push (cdr x) fs)))
-                ((and (symbolp x) (boundp x)) (push x vs))))
+                ((and (symbolp x) (boundp x) (not (memq x preloaded--grown))) (push x vs))))
         (when (or fs ms vs)
           (push f preloaded--seen)
           (let ((cs (seq-filter (lambda (s) (and (commandp s) (not (string-match-p "[ ]\\|--" (symbol-name s))))) fs))) (if cs (push (cons f (reverse cs)) preloaded--commands)))
@@ -47,7 +49,7 @@
                             (push (list s (nth 1 d) (and (nth 3 d) t) (nth 4 d)) preloaded--autoloads)
                             (if (memq (nth 4 d) '(t macro)) (push s ms))))))
   (setq preloaded--autoloads (sort preloaded--autoloads (lambda (a b) (string< (car a) (car b)))))
-  (princ (format "loaddefs\nF |\nM%s |\nV |\n" (mapconcat (lambda (s) (concat " " (symbol-name s))) (sort ms #'string<) ""))))
+  (princ (format "loaddefs\nF%s |\nM%s |\nV |\n" (mapconcat (lambda (x) (if (and (not (eq (nth 1 x) 'alias)) (memq (nth 3 x) '(t macro))) "" (concat " " (symbol-name (car x))))) preloaded--autoloads "") (mapconcat (lambda (s) (concat " " (symbol-name s))) (sort ms #'string<) ""))))
 ;; Variables of the C part, in a file called C: names here, and after a line with = their values, where
 ;; those are plain and do not depend on the computer.
 (let ((lisp (make-hash-table)) (all nil))
@@ -59,9 +61,15 @@
                 (not (string-match-p "\\`\\(?:ns-\\|x-\\|w32\\|mac-\\|font\\|image\\|scroll-bar\\|tool-bar\\|treesit\\|xwidget\\|sqlite\\|cairo\\|profiler\\|dbus\\|haiku\\|comp-\\|native-comp\\|face-font\\|gc-\\|internal-\\|num\\|system-\\|user-\\|emacs-\\|load-\\|current-\\|build\\|print-\\|composition\\|charset\\)\\|--\\|-directory\\|-path\\|consed\\|copyright\\|suffixes\\|program-name\\|values\\'\\|help-\\(?:xref\\|back\\|clean\\|mode\\|forward\\)\\|eieio-\\|this-\\|last-\\|\\(?:after\\|before\\)-init-time\\|real-" (symbol-name s))))
        (let* ((v (default-value s)) (text (prin1-to-string v)))
          (if (and (or (atom v) (listp v)) (not (vectorp v)) (< (length text) 2000) (not (string-match-p "[#\n[:nonascii:]]\\|\"[~/][A-Za-z]" text))) (push (cons s text) all))))))
+  (dolist (s preloaded--grown) (setq all (cons (cons s (let ((print-escape-newlines t)) (prin1-to-string (mapcar (lambda (e) (cons (substring-no-properties (car e)) (cdr e))) (symbol-value s))))) (assq-delete-all s all))))
   (setq all (sort all (lambda (a b) (string< (car a) (car b)))))
   (princ (format "C\nF |\nM |\nV%s |\n=\n" (mapconcat (lambda (x) (concat " " (symbol-name (car x)))) all "")))
   (dolist (x all) (princ (format "%s %s\n" (car x) (cdr x)))))
 (dolist (x preloaded--autoloads) (princ (format ":%s %S\n" (car x) (cdr x))))
 ;; For M-x: which of the functions above are commands, a line `!FILE NAME...' for each file.
 (dolist (e (nreverse preloaded--commands)) (princ (format "!%s%s\n" (car e) (mapconcat (lambda (s) (concat " " (symbol-name s))) (cdr e) ""))))
+;; Which values of a variable in a file are safe, and which variables are never: a line `~NAME (PREDICATE RISKY)\='.
+(let ((l nil))
+  (mapatoms (lambda (s) (let* ((f (get s 'safe-local-variable)) (risky (and (get s 'risky-local-variable) t)) (text (and f (let ((print-escape-newlines t)) (prin1-to-string f)))))
+                          (when (or risky (and f (not (string-match-p "#<\\|\n\\|[[:nonascii:]]" text)))) (push (format "~%s (%s %S)\n" s text risky) l)))))
+  (dolist (x (sort l #'string<)) (princ x)))
