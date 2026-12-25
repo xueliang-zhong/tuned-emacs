@@ -534,7 +534,7 @@
 (defun abort-recursive-edit () (interactive) (if (> %depth 0) (throw 'exit t) (user-error "No recursive edit is in progress")))
 (defun top-level () (interactive) (throw 'exit t))
 (defun execute-kbd-macro (macro &optional count _loop)
-  (let* ((m (if (and (symbolp macro) (fboundp macro)) (symbol-function macro) macro)) (m (vconcat m)) (n (or count 1)) (r nil) (i 0) (outer executing-kbd-macro) (at executing-kbd-macro-index) (events unread-command-events))
+  (let* ((m (if (and (symbolp macro) (fboundp macro)) (%symbol-function macro) macro)) (m (vconcat m)) (n (or count 1)) (r nil) (i 0) (outer executing-kbd-macro) (at executing-kbd-macro-index) (events unread-command-events))
     (setq unread-command-events nil)
     (unwind-protect
         (while (and (not r) (or (eq n 0) (< i n)))

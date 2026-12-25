@@ -90,3 +90,11 @@
 (let ((l nil))
   (mapatoms (lambda (s) (let ((v (or (get s 'lisp-indent-function) (condition-case nil (function-get s 'lisp-indent-function 'macro) (error nil))))) (if (and v (or (integerp v) (symbolp v)) (not (string-search " " (symbol-name s)))) (push (format ">%s %S\n" s v) l)))))
   (dolist (x (delete-dups (sort l #'string<))) (princ x)))
+;; Options among the variables of the C part: a line `*NAME (STANDARD TYPE)\='.
+(let ((l nil))
+  (mapatoms (lambda (s)
+              (let ((standard (get s 'standard-value)) (type (get s 'custom-type)))
+                (when (and standard type (not (symbol-file s 'defvar)) (not (string-match-p "\\`\\(?:ns-\\|x-\\|w32\\|mac-\\|haiku\\|pgtk\\)" (symbol-name s))))
+                  (let ((text (let ((print-escape-newlines t)) (prin1-to-string (list (car standard) type)))))
+                    (unless (string-match-p "#<\\|#\\[\\|[[:nonascii:]]\\|/Users\\|/var/" text) (push (format "*%s %s\n" s text) l)))))))
+  (dolist (x (sort l #'string<)) (princ x)))

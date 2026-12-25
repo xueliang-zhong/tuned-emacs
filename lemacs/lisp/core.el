@@ -51,10 +51,16 @@
               ((if %emacs-lisp (%missing f) nil) (apply f args))
               (t (signal 'void-function (list f)))))))
 
+(defalias 'symbol-function
+  #'(lambda (s)
+      ;; What waits to be compiled is nothing for others to see.
+      (if (eq (car-safe (%symbol-function s)) '%lazy) (%force s) nil)
+      (%symbol-function s)))
+
 (defalias '%force
   #'(lambda (f)
-      (while (if (symbolp (symbol-function f)) (symbol-function f) nil) (setq f (symbol-function f)))
-      (let ((def (symbol-function f)))
+      (while (if (symbolp (%symbol-function f)) (%symbol-function f) nil) (setq f (%symbol-function f)))
+      (let ((def (%symbol-function f)))
         (if (stringp (nth 1 def)) (%borrow f (nth 1 def) nil)
           (fset f (%lazy-function def))))))
 
@@ -68,11 +74,12 @@
         (let ((name (car (cdr form))) (old nil) (new nil))
           ;; In a compiled file it is (defalias 'NAME #[...]), still as the reader has it.
           (if (consp name) (progn (setq name (car (cdr name))) (setq form (car (%functions-read (list form))))))
-          (setq old (symbol-function name))
+          (setq old (%symbol-function name))
           (if (consp (nth 1 def)) (let ((load-file-name (nth 3 def))) (%eval-now form t 'load))
             (let ((%source nil)) (funcall (%compile (%mx form) t))))
-          (setq new (symbol-function name))
+          (setq new (%symbol-function name))
           (fset name old)
+          (if (stringp (nth 3 def)) (put name '%file (nth 3 def)) nil)
           (set-match-data data)
           new))))
 
@@ -188,7 +195,7 @@
                       (if m
                           (let ((new (apply m (cdr form))))
                             (if (eq new form) (cons h (%mx-list (cdr form))) (%mx new)))
-                        (if (if %needs-for (if %needs (if (symbol-function h) nil (%need h nil)) nil) nil) (%mx form)
+                        (if (if %needs-for (if %needs (if (%symbol-function h) nil (%need h nil)) nil) nil) (%mx form)
                           (cons h (%mx-list (cdr form))))))))
               (if (eq (car-safe h) 'lambda)
                   (cons (%mx-lambda h) (%mx-list (cdr form)))

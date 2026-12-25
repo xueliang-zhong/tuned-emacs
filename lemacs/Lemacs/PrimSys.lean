@@ -96,7 +96,7 @@ def markFuncs (d : Val) : List String → (h : Heap) → h.Safe d → Later h
     ⟨h2, l1.trans l2⟩
 
 /-- Where the table says something of a name: the file that has it as a function (F) or a variable (V), and
-the places after `NAME ` in lines for values (=), autoloads (:), variables in files (~) and indentation (>). -/
+the places after `NAME ` in lines for values (=), autoloads (:), variables in files (~) and indentation (>), and options (*). -/
 def places (b : ByteArray) : Std.HashMap String (Nat × Nat) := go 3000 0 {}
 where
   line (i : Nat) : Nat := endOf b 10 b.size i
@@ -113,10 +113,10 @@ where
       if i ≥ b.size then m else
       let e := line i
       let c := b.get! i
-      let special := c = 58 ∨ c = 126 ∨ c = 33 ∨ c = 62
+      let special := c = 58 ∨ c = 126 ∨ c = 33 ∨ c = 62 ∨ c = 42
       let from_ := if special then i + 1 else i
       let j := endOf b 32 b.size from_
-      let k := if c = 58 then ":" else if c = 126 then "~" else if c = 33 then "!" else if c = 62 then ">" else kind
+      let k := if c = 58 then ":" else if c = 126 then "~" else if c = 33 then "!" else if c = 62 then ">" else if c = 42 then "*" else kind
       rest kind f (e + 1) (if j < e then m.insertIfNew (k ++ piece b from_ j) (j + 1, e) else m)
   go : (fuel i : Nat) → Std.HashMap String (Nat × Nat) → Std.HashMap String (Nat × Nat)
     | 0, _, m => m
@@ -198,11 +198,15 @@ def prims : Array Prim := #[
     return .list [bool k.raw, bool k.c1, bool k.multi, bool k.null, .int k.crlf, .int k.lf, .int k.cr],
   p "%recode" 2 (some 2) fun h as => do return .chars (Chars.recode (← str h (a as 0)) (a as 1).toNat),
   i "%tty-p" 0 (some 0) fun _ _ => do return bool (← (← IO.getStdin).isTty),
-  i "%slurp" 1 (some 2) fun h as => do
+  -- The file, whether to keep single bytes, and which bytes: from, to.
+  i "%slurp" 1 (some 4) fun h as => do
     let decode := if (a as 1).isNil then decode else Chars.decodeMixed
     let f ← s h (a as 0)
     if f == "/dev/stdin" then return .chars (decode (← (← IO.getStdin).readBinToEnd)) else
-    return .chars (decode (← act "Opening input file" f (IO.FS.readBinFile f))),
+    let b ← act "Opening input file" f (IO.FS.readBinFile f)
+    if (a as 2).isNil && (a as 3).isNil then return .chars (decode b) else
+    let to := if (a as 3).isNil then b.size else min b.size (a as 3).toNat
+    return .chars (decode (b.extract (if (a as 2).isNil then 0 else (a as 2).toNat) to)),
   i "%spit" 3 (some 3) fun h as => do
     let f ← s h (a as 0); let t ← raw h (a as 1)
     act "Opening output file" f do

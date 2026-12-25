@@ -560,7 +560,13 @@ def is (f : Obj → Bool) : Impl := .f1 fun h v _ => .bool (f (h.get v))
 
 def p (name : String) (min : Nat) (max : Option Nat) (f : Heap → Array Val → Res) : Prim := ⟨name, min, max, pure_ f, false⟩
 
-def prims : Array Prim := #[
+/-- What stands in the function cell of a special form: the compiler knows the form, and nothing can call it. -/
+def special (name : String) (min : Nat) : Prim := p name min none fun _ _ => .error ⟨"invalid-function", [.sym name]⟩
+def specials : Array Prim := #[special "quote" 1, special "function" 1, special "progn" 0, special "prog1" 1, special "if" 2, special "cond" 0,
+  special "and" 0, special "or" 0, special "while" 1, special "let" 1, special "let*" 1, special "setq" 0, special "condition-case" 2,
+  special "unwind-protect" 1, special "catch" 1, special "interactive" 0]
+
+def prims : Array Prim := specials ++ #[
   -- Specified by their types
   ⟨"car", 1, some 1, .f1 fun h v s => Prim.car h v s, true⟩,
   ⟨"cdr", 1, some 1, .f1 fun h v s => Prim.cdr h v s, true⟩,
@@ -666,7 +672,7 @@ def prims : Array Prim := #[
   p "default-value" 1 (some 1) fun h as => symValue h (a as 0),
   p "boundp" 1 (some 1) fun h as => match h.get (h.real (a as 0)) with
     | .sym _ v _ _ fl => .ok (bool (v != .unbound || fl &&& 8 != 0)) | _ => .error (.wrongType "symbolp" (a as 0)),
-  p "symbol-function" 1 (some 1) fun h as => match h.get (a as 0) with
+  p "%symbol-function" 1 (some 1) fun h as => match h.get (a as 0) with
     | .sym _ _ f _ _ => .ok (.v f) | _ => .error (.wrongType "symbolp" (a as 0)),
   p "indirect-function" 1 (some 2) fun h as => .ok (.v (funcOf h 100 (a as 0))),
   p "fboundp" 1 (some 1) fun h as => match h.get (a as 0) with
