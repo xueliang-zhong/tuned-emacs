@@ -134,6 +134,14 @@ where
     | 0 => (0, ())
     | i + 1 => if np ≤ i && l.getD i .dead == .op then ((go i).1 + 1, ()) else (0, ())
 
+/-- `takeOps` at once when the values are all on top, as they nearly always are. -/
+def takeTop (l : Lay) (n : Nat) : Option Lay :=
+  if n ≤ l.size ∧ np ≤ l.size - n ∧ plain n then some (l.extract 0 (l.size - n)) else takeOps np l n
+where
+  plain : Nat → Bool
+    | 0 => true
+    | k + 1 => l.getD (l.size - (k + 1)) .dead == .op && plain k
+
 /-- The entries of the last group: the index of its first one. -/
 def group (l : Lay) : Option Nat := go l.size
 where
@@ -168,7 +176,7 @@ where
 def next (l : Lay) (i : Nat) : Option (List (Nat × Lay)) := do
   let (a, j) := decode code i
   let after (l : Lay) := some [(j, l)]
-  let uses (n : Nat) := takeOps np l n
+  let uses (n : Nat) := takeTop np l n
   match a with
   | .const _ | .dup | .varref _ => after (l.push .op)
   | .ref n => if n < (ops l).size then after (l.push .op) else none
@@ -416,7 +424,7 @@ where
       let k := if byte code (i - 1) ≥ 192 then byte code (i - 1) - 192 else two code (i - 2)
       -- The table goes first; the value has to be on top, also when it stands below an entry.
       emit .pop
-      let l := (takeOps np l 1).getD l
+      let l := (takeTop np l 1).getD l
       if (apart np l 1).isSome then emit (.loc (let o := ops l; slot np l (o.getD (o.size - 1) 0)))
       for (key, t) in info.table k do
         emit .dup; emit (.const (← extra nk (.inr key)))

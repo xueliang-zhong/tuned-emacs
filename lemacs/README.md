@@ -42,7 +42,9 @@ a plain way to save, without backups.
 Latin-1, bytes that are no text, and ends of line of Windows are kept. Changed text goes to `#file#` after a pause, every few hundred keys and when the terminal goes away, and
 `recover-this-file` brings it back.
 
-Not there yet: menus, locks, a server for `emacsclient`. The commands are in
+Files that are being changed are locked with `.#file`, so Emacs and lemacs know of each other.
+
+Not there yet: menus, a server for `emacsclient`. The commands are in
 `lisp/edit.el`, which a program without `-nw` does not index; `Lemacs/Screen.lean` lays out the lines.
 
 ## Definitions borrowed from Emacs

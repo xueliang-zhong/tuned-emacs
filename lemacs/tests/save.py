@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Save files with `emacs -nw` and `lemacs -nw`: what stands in the directory afterwards must be the same,
 texts, backups and permissions.  Names of cases as arguments limit it to these.  LAZY=2 waits twice as long."""
-import fcntl, os, pty, select, shutil, signal, struct, sys, tempfile, termios, threading, time
+import fcntl, getpass, os, pty, select, shutil, signal, socket, struct, sys, tempfile, termios, threading, time
 
 BIN = os.environ.get('BIN') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '../.lake/build/bin/lemacs')
 EMACS = os.environ.get('EMACS', 'emacs')
@@ -36,6 +36,10 @@ def write(text):
         with open(name, 'wb') as h: h.write(text if isinstance(text, bytes) else text.encode())
     return f
 
+def lock(name):
+    """As if this process edited the file."""
+    os.symlink(f'{getpass.getuser()}@{socket.gethostname()}.{os.getpid()}', os.path.join(os.path.dirname(name), '.#f.txt'))
+
 # NAME: keys, what is done to the file before, and (SECONDS, what is done to it) while the editor runs.
 CASES = {
     'plain': ([b'X', SAVE, .4, QUIT], None, None),
@@ -55,6 +59,8 @@ CASES = {
     'bytes': ([b'X\r', SAVE, .4], write(b'a\x81\xff\n\x00\x01\r\n'), None),
     'no text at all': ([b'X\r', SAVE, .4], write(b'\x81\x82\xff\r\n\xc3\xa9\r\n'), None),
     'UTF-8': ([b'X\r', SAVE, .4], write('h\u00e9llo \u4f60\u597d \U0001f600\n'), None),
+    'locked, not edited': ([b'X', .6, b'q', .3, SAVE, .4], lock, None),
+    'locked, edited': ([b'X', .6, b'p', .3, SAVE, .4], lock, None),
     'where backups are off': ([b'X', SAVE, .4], None, None),
     'other name': ([b'X', b'\x18\x17', .3, b'g.txt\r', .6], None, None),
 }

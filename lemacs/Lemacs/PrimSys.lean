@@ -5,6 +5,7 @@ import Lemacs.ByteCode
 import Lemacs.Trace
 import Lemacs.Process
 import Preloaded
+import Std.Data.HashMap
 import Std.Time.DateTime.Timestamp
 /-! # Primitives that reach the outside: files, processes, time, streams
 
@@ -94,26 +95,39 @@ def markFuncs (d : Val) : List String → (h : Heap) → h.Safe d → Later h
     let ⟨h2, l2⟩ := markFuncs d ns h1 (l1 _ sd)
     ⟨h2, l1.trans l2⟩
 
-/-- Whether the word `w` stands in the line from `i` to `stop`. -/
-def hasWord (b w : ByteArray) (stop : Nat) : (fuel i : Nat) → Bool
-  | 0, _ => false
-  | f + 1, i =>
-    if i + w.size > stop then false else
-    if b.get! (i - 1) = 32 ∧ (i + w.size = stop ∨ b.get! (i + w.size) = 32 ∨ b.get! (i + w.size) = 10) ∧ same i w.size then true
-    else hasWord b w stop f (i + 1)
+/-- Where the table says something of a name: the file that has it as a function (F) or a variable (V), and
+the places after `NAME ` in lines for values (=), autoloads (:) and variables in files (~). -/
+def places (b : ByteArray) : Std.HashMap String (Nat × Nat) := go 3000 0 {}
 where
-  same (i : Nat) : Nat → Bool
-    | 0 => true
-    | k + 1 => if b.get! (i + k) = w.get! k then same i k else false
+  line (i : Nat) : Nat := endOf b 10 b.size i
+  add (kind : String) (file : Nat) (stop : Nat) : (fuel i : Nat) → Std.HashMap String (Nat × Nat) → Std.HashMap String (Nat × Nat)
+    | 0, _, m => m
+    | f + 1, i, m =>
+      if i ≥ stop then m else
+      let j := endOf b 32 b.size i
+      if j = i ∨ (b.get! i = 124 ∧ j = i + 1) then add kind file stop f (j + 1) m
+      else add kind file stop f (j + 1) (m.insertIfNew (kind ++ piece b i j) (file, j))
+  rest (kind : String) : (fuel i : Nat) → Std.HashMap String (Nat × Nat) → Std.HashMap String (Nat × Nat)
+    | 0, _, m => m
+    | f + 1, i, m =>
+      if i ≥ b.size then m else
+      let e := line i
+      let c := b.get! i
+      let special := c = 58 ∨ c = 126 ∨ c = 33
+      let from_ := if special then i + 1 else i
+      let j := endOf b 32 b.size from_
+      let k := if c = 58 then ":" else if c = 126 then "~" else if c = 33 then "!" else kind
+      rest kind f (e + 1) (if j < e then m.insertIfNew (k ++ piece b from_ j) (j + 1, e) else m)
+  go : (fuel i : Nat) → Std.HashMap String (Nat × Nat) → Std.HashMap String (Nat × Nat)
+    | 0, _, m => m
+    | f + 1, i, m =>
+      if i ≥ b.size then m else
+      if b.get! i = 61 then rest "=" b.size (line i + 1) m else
+      let e0 := line i; let e1 := line (e0 + 1); let e2 := line (e1 + 1); let e3 := line (e2 + 1)
+      go f (e3 + 1) (add "V" i e3 e3 (e2 + 3) (add "F" i e2 e2 (e1 + 3) (add "F" i e1 e1 (e0 + 3) m)))
 
-def fileOf (b w : ByteArray) (variable_ : Bool) : (fuel i : Nat) → Option String
-  | 0, _ => none
-  | f + 1, i =>
-    if i ≥ b.size ∨ b.get! i = 61 then none else
-    let line (i : Nat) := endOf b 10 b.size i
-    let e0 := line i; let e1 := line (e0 + 1); let e2 := line (e1 + 1); let e3 := line (e2 + 1)
-    if (if variable_ then hasWord b w e3 (e3 - e2) (e2 + 3) else hasWord b w e2 (e2 - e0) (e0 + 3)) then some (piece b (if b.get! i = 43 then i + 1 else i) e0)
-    else fileOf b w variable_ f (e3 + 1)
+/-- Made when it is first wanted, and once. -/
+def index : Thunk (ByteArray × Std.HashMap String (Nat × Nat)) := Thunk.mk fun _ => let b := preloaded.toUTF8; (b, places b)
 
 /-- Four lines for each file: its name, functions, macros and variables; values follow after `=`. -/
 def markAll (b : ByteArray) : (fuel i : Nat) → (h : Heap) → Later h
@@ -141,7 +155,15 @@ def prims : Array Prim := #[
   -- The file that has the function or, with a second argument, the variable of this name; or nil.
   p "%preloaded-file" 2 (some 2) fun h as => do
     let n ← PD.symName h (a as 0)
-    return match fileOf preloaded.toUTF8 n.toUTF8 (!(a as 1).isNil) 1000 0 with | some f => .str f | none => nil,
+    let (b, m) := index.get
+    return match m[(if (a as 1).isNil then "F" else "V") ++ n]? with
+      | some (i, _) => .str (piece b (if b.get! i = 43 then i + 1 else i) (endOf b 10 b.size i))
+      | none => nil,
+  -- The rest of the line for a name: the first argument says which kind, one of = : ~
+  p "%preloaded-line" 2 (some 2) fun h as => do
+    let k ← str h (a as 0); let n ← PD.symName h (a as 1)
+    let (b, m) := index.get
+    return match m[Read.toStr k ++ n]? with | some (i, e) => .str (piece b i e) | none => nil,
   ⟨"%mark-preloaded", 0, some 0, .fn fun h _ _ =>
     let ⟨h1, l⟩ := markAll preloaded.toUTF8 1000 0 h
     (Out.val (h := h1) .nil h1.safe_nil).after l, false⟩,
@@ -189,6 +211,11 @@ def prims : Array Prim := #[
   i "%file-type" 1 (some 1) fun h as => do
     match ← ((System.FilePath.metadata (← s h (a as 0))).toBaseIO : BaseIO _) with
     | .ok m => return .list [.sym (match m.type with | .dir => "dir" | .symlink => "link" | _ => "file"), .int m.byteSize.toNat, .int (PS.seconds m.modified), .int m.modified.2.toNat]
+    | .error _ => return nil,
+  -- `%file-type` tells of what a link leads to; this one of the link itself.
+  i "%link-p" 1 (some 1) fun h as => do
+    match ← ((System.FilePath.symlinkMetadata (← s h (a as 0))).toBaseIO : BaseIO _) with
+    | .ok m => return bool (match m.type with | .symlink => true | _ => false)
     | .error _ => return nil,
   -- Whether a file that is there can be opened for reading, or with a second argument for writing; it stays as it is.
   i "%can-open" 2 (some 2) fun h as => do

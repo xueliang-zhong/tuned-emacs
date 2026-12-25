@@ -3,3 +3,5 @@
 (with-temp-buffer (insert "中文ab") (list (current-column) (progn (move-to-column 2) (point)) (progn (move-to-column 3) (current-column)) (string-width "中文ab")))
 (with-temp-buffer (insert "abc") (let ((b (current-buffer))) (with-temp-buffer (insert "abd") (list (compare-buffer-substrings b 1 3 (current-buffer) 1 3) (compare-buffer-substrings b nil nil (current-buffer) nil nil)))))
 (let ((x "a+b")) (list (rx (literal x) (+ digit)) (rx (or "ab" "cd") eol) (rx (any "a-z" "_")) (rx (not (any "0-9"))) (rx (group (+ nonl)) (backref 1)) (rx bow (repeat 2 3 alpha)) (rx (* "ab") (? "c") (*? ?d)) (rx (seq "." (= 2 "x")))))
+;; Strings cut to a width, by chance
+(let ((out nil) (seed 7) (chars ["a" "b" " " "中" "文" "é"])) (dotimes (_ 1500) (let ((s "") (r (lambda (n) (setq seed (% (+ (* seed 1103515) 12345) 2147483648)) (% (/ seed 7) n)))) (dotimes (_ (funcall r 9)) (setq s (concat s (aref chars (funcall r 6))))) (let ((e (funcall r 16)) (b (funcall r 10)) (p (aref [nil ?\s ?.] (funcall r 3))) (el (aref [nil nil t "…" ".."] (funcall r 5)))) (push (condition-case x (truncate-string-to-width s e b p el) (error x)) out)))) out)

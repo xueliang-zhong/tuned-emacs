@@ -557,6 +557,7 @@
     (setq %amalgam (1+ %amalgam))
     (setq %echo-old %echo %echo nil)
     (command-execute this-command 'record)
+    (if (and %locks (not (buffer-modified-p))) (unlock-file buffer-file-truename))
     (%safe-hook 'post-command-hook)
     ;; Changing the text ends the region.
     (if (and mark-active (or deactivate-mark (and (eq buffer (current-buffer)) (consp (car-safe buffer-undo-list)) (not (eq list (car buffer-undo-list)))))) (deactivate-mark))
