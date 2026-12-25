@@ -298,11 +298,13 @@
 (defvar %macro-keys nil "The keys of the macro that is being defined, the last one first.")
 (defvar last-input-event nil)
 (defvar %idle-since nil)
+(defvar %auto-saved-at nil "The pause in which buffers were last saved by themselves.")
+(defvar %keys-typed 0)
 (defvar %idle-done nil "Idle timers that have run since the last key.")
 (defvar %quit nil)
 (defun %take-bytes ()
   (let ((l (%tty-typed)))
-    (if (eq l t) (progn (setq %events nil) (kill-emacs 0)) (if l (setq %typed (append %typed l))))
+    (if (eq l t) (progn (setq %events nil) (do-auto-save t) (kill-emacs 0)) (if l (setq %typed (append %typed l))))
     l))
 (defun %decode ()
   "Turn `%typed' into events.  Something that may go on, an ESC say, waits for a moment.
@@ -413,13 +415,16 @@
         (setq %idle-again nil)
         (if timer-list (%run-timers))
         (if timer-idle-list (%idle-timers))
+        (if (and (not (eq %auto-saved-at %idle-since)) (numberp auto-save-timeout) (> (- (%mono) %idle-since) (* 1000000000 auto-save-timeout))) (progn (setq %auto-saved-at %idle-since %keys-typed 0) (do-auto-save) (redisplay)))
         (dolist (p (reverse %procs)) (if (memq p %procs) (if (%proc-step p) (setq %idle-again t))))
         (setq n (1+ n))
         (if (or %idle-again (and timer-list (= 0 (% n 20)))) (redisplay))
         ;; There is no signal for a new size, so look now and then.
         (if (and (null end) (> (- (%mono) looked) 700000000)) (progn (setq looked (%mono)) (if (%look-size) (redisplay))))
         (%sleep (if (< n 200) 2 8))))
-    (if r (setq %idle-since nil))
+    (when r
+      (setq %idle-since nil %keys-typed (1+ %keys-typed))
+      (if (and (integerp auto-save-interval) (> auto-save-interval 0) (> %keys-typed (max 20 auto-save-interval))) (progn (setq %keys-typed 0) (do-auto-save t))))
     r))
 (defun read-event (&optional prompt _inherit seconds)
   (if prompt (let ((cursor-in-echo-area t)) (message "%s" prompt)))
@@ -518,8 +523,6 @@
         (if (and quit-flag (not inhibit-quit)) (progn (setq quit-flag nil) (signal 'quit nil)))
         (if (and (symbolp f) (eq (car-safe (setq d (indirect-function f))) '%lazy)) (%force f))
         (let ((%interactive (%command-parts f))) (apply f args))))))
-(defun autoload-do-load (def &optional name _macro)
-  (load (nth 1 def) nil t) (if (and name (eq (car-safe (symbol-function name)) 'autoload)) (error "Autoloading file %s failed to define function %s" (nth 1 def) name)) (and name (symbol-function name)))
 (defun %interactive-args (spec)
   (while (and (> (length spec) 0) (memq (aref spec 0) '(?* ?^ ?@)))
     (if (eq (aref spec 0) ?*) (barf-if-buffer-read-only)) (if (eq (aref spec 0) ?^) (handle-shift-selection))
@@ -588,7 +591,10 @@
              (if executing-kbd-macro (throw '%macro-end 'error)) (setq last-command t) (%safe-hook 'post-command-hook)))))
 (defun undefined-key (keys) (ding) (message "%s is undefined" (key-description keys)))
 (defvar command-error-function nil)
-(defun %command-error (e) (unless (memq (car e) '(beginning-of-buffer end-of-buffer)) (ding)) (message "%s" (error-message-string e)))
+(defun %command-error (e)
+  ;; As in Emacs, what was typed ahead does not count after an error.
+  (discard-input)
+  (unless (memq (car e) '(beginning-of-buffer end-of-buffer)) (ding)) (message "%s" (error-message-string e)))
 (defun recursive-edit () (let ((%depth (1+ %depth))) (let ((r (catch 'exit (%command-loop)))) (if (eq r t) (signal 'quit nil)) (if (stringp r) (signal 'error (list r))) nil)))
 (defvar %depth 0)
 (defun recursion-depth () %depth)
@@ -824,7 +830,7 @@
     (unwind-protect
         (let ((r (catch 'exit
                    (let ((%depth (1+ %depth)) (%mini-height 1))
-                     (setq %mini-window old-window)
+                     (unless (eq old-window %win-mini) (setq %mini-window old-window))
                      (with-current-buffer b (kill-all-local-variables) (setq default-directory dir) (let ((inhibit-read-only t)) (erase-buffer) (insert (propertize prompt 'face 'minibuffer-prompt 'field t 'front-sticky t 'rear-nonsticky t)) (setq %prompt-end t) (if initial (if (consp initial) (progn (insert (car initial)) (goto-char (+ (minibuffer-prompt-end) (max 0 (1- (cdr initial)))))) (insert initial)))) (use-local-map (or keymap minibuffer-local-map)) (buffer-enable-undo))
                      (setq %mini-active b)
                      (aset %win-mini 9 b) (set-marker (aref %win-mini 10) (with-current-buffer b (point)) b) (set-marker (aref %win-mini 11) 1 b)
@@ -949,7 +955,8 @@
 (defun terminal-name (&optional _) "/dev/tty")
 (defun %messages ()
   (or (get-buffer "*Messages*") (let ((b (get-buffer-create "*Messages*"))) (with-current-buffer b (buffer-disable-undo)) b)))
-(defvar %weak-edit '(save-buffer basic-save-buffer write-file save-some-buffers save-buffers-kill-terminal save-buffers-kill-emacs read-file-name read-directory-name) "What Emacs does better, where it is installed.")
+(defvar %weak-edit '(save-buffer basic-save-buffer write-file save-some-buffers save-buffers-kill-terminal save-buffers-kill-emacs read-file-name read-directory-name
+  find-file find-file-noselect find-file-read-only find-alternate-file find-file-other-window set-visited-file-name revert-buffer) "What Emacs does better, where it is installed.")
 (defun %edit-start ()
   "Take over the terminal."
   (when %emacs-lisp (mapc #'fmakunbound %weak-edit) (%mark-preloaded))
@@ -980,6 +987,10 @@
   (setq after-init-time (current-time))
   (%write "\e[?1049h\e[?2004h\e[2J" 1)
   (setq %all-again t)
+  (let ((b (get-buffer "*scratch*")))
+    (if b (with-current-buffer b
+            (unless (eq initial-major-mode major-mode) (funcall initial-major-mode))
+            (if (and (stringp initial-scratch-message) (= (buffer-size) 0) (not (buffer-modified-p))) (progn (insert (substitute-command-keys initial-scratch-message)) (set-buffer-modified-p nil))))))
   (run-hooks 'after-init-hook 'emacs-startup-hook 'window-setup-hook)
   (unless (or %echo inhibit-startup-echo-area-message) (message "%s" (substitute-command-keys "For information about GNU Emacs and the GNU system, type \\[about-emacs].")))
   (while t (catch 'exit (%command-loop))))

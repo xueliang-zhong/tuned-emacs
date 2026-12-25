@@ -291,7 +291,7 @@ F slot-value set-slot-value eieio-pcase-slot-index-table eieio-pcase-slot-index-
 M defclass oref oref-default with-slots eieio-class-parent oset oset-default |
 V eieio-print-depth eieio-print-indentation eieio-print-object-name eieio-version | eieio--object-names
 loaddefs
-F 2C-associate-buffer 2C-command 2C-split 2C-two-columns 5x5 5x5-crack 5x5-crack-mutating-best 5x5-crack-mutating-current 5x5-crack-randomly 5x5-crack-xor-mutate Helper-describe-bindings Helper-help Info-bookmark-jump Info-directory Info-goto-emacs-command-node Info-goto-emacs-key-command-node Info-index Info-mode Info-on-current-buffer Info-speedbar-browser Info-split Info-tagify Info-validate LaTeX-mode Man-bookmark-jump Man-context-menu TeX-mode View-exit-and-edit ad-activate ad-add-advice ad-disable-advice ad-enable-advice add-change-log-entry add-change-log-entry-other-window add-dir-local-variable add-file-local-variable add-file-local-variable-prop-line add-log-current-defun align align-current align-entire align-highlight-rule align-newline-and-indent align-regexp align-unhighlight-rule allout-auto-activation-helper allout-mode allout-outlinify-sticky allout-setup allout-widgets-mode allout-widgets-setup ange-ftp-hook-function ange-ftp-re-read-dir ange-ftp-reread-dir animate-birthday-present animate-sequence animate-string ansi-color-compilation-filter ansi-color-for-comint-mode-on ansi-color-process-output ansi-osc-compilation-filter ansi-term antlr-mode antlr-set-tabs antlr-show-makefile-rules antlr-v4-mode apply-macro-to-region-lines appt-activate appt-add apropos apropos-command apropos-documentation apropos-documentation-property apropos-function apropos-library apropos-local-value apropos-local-variable apropos-read-pattern apropos-user-option apropos-value apropos-variable archive-mode arp array-mode artist-mode ask-user-about-lock ask-user-about-supersession-threat asm-mode auth-source-netrc-parse-all auth-source-pass-enable auth-source-pass-get authinfo-mode auto-image-file-mode auto-insert auto-insert-mode auto-revert-mode auto-revert-tail-mode autoconf-mode awk-mode backtrace backward-to-word bash-ts-mode bat-mode batch-byte+native-compile batch-byte-compile batch-byte-compile-if-not-done batch-byte-recompile-directory batch-info-validate batch-native-compile batch-titdic-convert batch-unrmail battery benchmark benchmark-call bibtex-initialize bibtex-mode bibtex-search-entry bibtex-style-mode binhex-decode-region binhex-decode-region-external binhex-decode-region-internal blackbox bookmark-bmenu-get-buffer bookmark-bmenu-list bookmark-bmenu-search bookmark-delete bookmark-delete-all bookmark-insert bookmark-insert-location bookmark-jump bookmark-jump-other-frame bookmark-jump-other-window bookmark-load bookmark-locate bookmark-relocate bookmark-rename bookmark-save bookmark-set bookmark-set-no-overwrite bookmark-write bounds-of-thing-at-mouse bounds-of-thing-at-point bovine-grammar-mode browse-url browse-url-at-mouse browse-url-at-point browse-url-button-open browse-url-button-open-url browse-url-chromium browse-url-default-android-browser browse-url-default-gtk-browser browse-url-default-haiku-browser browse-url-elinks browse-url-emacs browse-url-firefox browse-url-generic browse-url-irc browse-url-kde browse-url-mail browse-url-mozilla browse-url-of-buffer browse-url-of-dired-file browse-url-of-file browse-url-of-region browse-url-select-handler browse-url-text-emacs browse-url-text-xterm browse-url-w3 browse-url-webpositive browse-url-with-browser-kind browse-url-xdg-open browse-web bs-customize bs-cycle-next bs-cycle-previous bs-show bubbles buffer-face-mode buffer-face-set buffer-face-toggle bug-reference-mode bug-reference-prog-mode build-mail-abbrevs butterfly byte-compile byte-compile-disable-warning byte-compile-enable-warning byte-compile-file byte-compile-warn-obsolete byte-compile-warning-enabled-p byte-force-recompile byte-recompile-directory c++-mode c++-ts-mode c-add-style c-guess c-guess-basic-syntax c-guess-buffer c-guess-buffer-no-install c-guess-install c-guess-no-install c-guess-region c-guess-region-no-install c-initialize-cc-mode c-macro-expand c-mode c-or-c++-mode c-or-c++-ts-mode c-set-offset c-set-style c-string-list-p c-ts-mode calc calc-dispatch calc-embedded calc-embedded-activate calc-eval calc-grab-rectangle calc-grab-region calc-grab-sum-across calc-grab-sum-down calc-keypad calc-undo calculator calendar calendar-hebrew-list-yahrzeits cancel-debug-on-entry cancel-debug-on-variable-change cancel-debug-watch canlock-insert-header canlock-verify capitalized-words-mode ccl-compile ccl-dump ccl-execute-with-args cfengine-auto-mode cfengine2-mode cfengine3-mode change-log-merge change-log-mode char-fold-to-regexp check-declare-directory check-declare-file checkdoc checkdoc-batch checkdoc-comments checkdoc-continue checkdoc-current-buffer checkdoc-defun checkdoc-dired checkdoc-eval-current-buffer checkdoc-eval-defun checkdoc-file checkdoc-interactive checkdoc-ispell checkdoc-ispell-comments checkdoc-ispell-continue checkdoc-ispell-current-buffer checkdoc-ispell-defun checkdoc-ispell-interactive checkdoc-ispell-message-interactive checkdoc-ispell-message-text checkdoc-ispell-start checkdoc-message-interactive checkdoc-message-text checkdoc-minor-mode checkdoc-package-keywords checkdoc-rogue-spaces checkdoc-start cl-font-lock-built-in-mode cl-prin1 cl-prin1-to-string cl-print-to-string-with-limit clean-buffer-list clear-rectangle close-rectangle cmake-ts-mode cmake-ts-mode-maybe color-blend color-name-to-rgb color-rgb-to-hex comint-redirect-results-list comint-redirect-results-list-from-process comint-redirect-send-command comint-redirect-send-command-to-process comint-run command-apropos command-history common-lisp-indent-function comp-c-func-name comp-clean-up-stale-eln comp-function-type-spec comp-lookup-eln comp-subr-trampoline-install comp-trampoline-compile compare-windows compilation--default-buffer-name compilation-minor-mode compilation-mode compilation-next-error-function compilation-shell-minor-mode compilation-start compile compile-defun complete-tag completing-read-multiple completion-preview-mode conf-colon-mode conf-desktop-mode conf-javaprop-mode conf-mode conf-npmrc-mode conf-ppd-mode conf-space-keywords conf-space-mode conf-toml-mode conf-unix-mode conf-windows-mode conf-xdefaults-mode connection-local-set-profile-variables connection-local-set-profiles connection-local-update-profile-variables cookie cookie-insert cookie-snarf copy-dir-locals-to-file-locals copy-dir-locals-to-file-locals-prop-line copy-file-locals-to-dir-locals copy-from-above-command copy-rectangle-as-kill copyright copyright-fix-years copyright-update copyright-update-directory cperl-mode cperl-perldoc cperl-perldoc-at-point cpp-highlight-buffer cpp-parse-edit create-glyph csharp-mode csharp-ts-mode css-lookup-symbol css-mode css-ts-mode cua-mode cua-rectangle-mark-mode cua-selection-mode cursor-intangible-mode cursor-sensor-mode custom-buffer-create custom-buffer-create-other-window custom-menu-create custom-prompt-customize-unsaved-options custom-save-all custom-save-icons custom-set-icons custom-theme-visit-theme customize customize-apropos customize-apropos-faces customize-apropos-groups customize-apropos-options customize-browse customize-changed customize-changed-options customize-create-theme customize-dirlocals customize-face customize-face-other-window customize-group customize-group-other-window customize-icon customize-menu-create customize-mode customize-object customize-option customize-option-other-window customize-push-and-save customize-rogue customize-save-customized customize-save-variable customize-saved customize-set-value customize-set-variable customize-themes customize-toggle-option customize-unsaved customize-variable customize-variable-other-window cvs-checkout cvs-examine cvs-quickdir cvs-status cvs-status-mode cvs-update cwarn-mode cyrillic-encode-alternativnyj-char cyrillic-encode-koi8-r-char dabbrev-completion dabbrev-expand data-debug-new-buffer date-leap-year-p date-to-day date-to-time days-between days-to-time dbus-handle-event dbus-monitor dbx dcl-mode debug debug-on-entry debug-on-variable-change debug-watch decipher decipher-mode decode-hz-buffer decode-hz-region define-auto-insert define-mail-abbrev define-mail-alias delete-active-region delete-dir-local-variable delete-duplicate-lines delete-extract-rectangle delete-file-local-variable delete-file-local-variable-prop-line delete-rectangle delete-selection-local-mode delete-selection-mode delete-whitespace-rectangle delimit-columns-customize delimit-columns-rectangle delimit-columns-region delphi-mode denato-region describe-categories describe-char describe-char-eldoc describe-char-fold-equivalences describe-character-set describe-coding-system describe-command describe-current-coding-system describe-current-coding-system-briefly describe-current-display-table describe-display-table describe-editorconfig-properties describe-face describe-font describe-fontset describe-function describe-function-1 describe-icon describe-keymap describe-mode describe-package describe-personal-keybindings describe-symbol describe-syntax describe-text-properties describe-theme describe-variable describe-widget desktop-change-dir desktop-clear desktop-read desktop-remove desktop-revert desktop-save desktop-save-in-desktop-dir desktop-save-mode diary diary-icalendar-export-file diary-icalendar-export-region diary-icalendar-import-buffer diary-icalendar-import-file diary-mail-entries diary-mode dictionary dictionary-context-menu dictionary-lookup-definition dictionary-match-words dictionary-mode dictionary-mouse-popup-matching-words dictionary-popup-matching-words dictionary-search dictionary-tooltip-mode diff diff-backup diff-buffer-with-file diff-buffers diff-latest-backup-file diff-minor-mode diff-mode diff-no-select diff-vc-deduce-fileset dig dired dired-at-point dired-from-menubar dired-jump dired-jump-other-window dired-mode dired-noselect dired-other-frame dired-other-tab dired-other-window dirtrack dirtrack-mode disable-command disabled-command-function disassemble display-battery-mode display-call-tree display-fill-column-indicator-mode display-line-numbers-mode display-local-help display-table-slot display-time display-time-mode display-time-world display-warning dissociated-press dns-lookup-host dns-mode dns-mode-soa-increment-serial dns-query doc-file-to-info doc-file-to-man doc-view-bookmark-jump doc-view-minor-mode doc-view-mode doc-view-mode-maybe doc-view-mode-p dockerfile-ts-mode dockerfile-ts-mode-maybe doctex-mode doctor double-mode dsssl-mode dunnet duplicate-dwim duplicate-line dynamic-completion-mode ebnf-apply-style ebnf-customize ebnf-delete-style ebnf-despool ebnf-eps-buffer ebnf-eps-directory ebnf-eps-file ebnf-eps-region ebnf-find-style ebnf-insert-style ebnf-merge-style ebnf-pop-style ebnf-print-buffer ebnf-print-directory ebnf-print-file ebnf-print-region ebnf-push-style ebnf-reset-style ebnf-setup ebnf-spool-buffer ebnf-spool-directory ebnf-spool-file ebnf-spool-region ebnf-syntax-buffer ebnf-syntax-directory ebnf-syntax-file ebnf-syntax-region ebrowse-back-in-position-stack ebrowse-electric-choose-tree ebrowse-electric-position-menu ebrowse-forward-in-position-stack ebrowse-member-mode ebrowse-save-tree ebrowse-save-tree-as ebrowse-statistics ebrowse-tags-complete-symbol ebrowse-tags-find-declaration ebrowse-tags-find-declaration-other-frame ebrowse-tags-find-declaration-other-window ebrowse-tags-find-definition ebrowse-tags-find-definition-other-frame ebrowse-tags-find-definition-other-window ebrowse-tags-loop-continue ebrowse-tags-query-replace ebrowse-tags-search ebrowse-tags-search-member-use ebrowse-tags-view-declaration ebrowse-tags-view-definition ebrowse-tags-view-definition-other-frame ebrowse-tags-view-definition-other-window ebrowse-tree-mode ebuffers ebuffers3 ecomplete-setup ede-add-project-autoload edebug-all-defs edebug-all-forms edebug-basic-spec edebug-defun edebug-eval-top-level-form ediff ediff-backup ediff-buffers ediff-buffers3 ediff-current-file ediff-customize ediff-directories ediff-directories-command ediff-directories3 ediff-directories3-command ediff-directory-revisions ediff-documentation ediff-files ediff-files-command ediff-files3 ediff-merge ediff-merge-buffers ediff-merge-buffers-with-ancestor ediff-merge-command ediff-merge-directories ediff-merge-directories-command ediff-merge-directories-with-ancestor ediff-merge-directories-with-ancestor-command ediff-merge-directory-revisions ediff-merge-directory-revisions-with-ancestor ediff-merge-files ediff-merge-files-with-ancestor ediff-merge-revisions ediff-merge-revisions-with-ancestor ediff-merge-with-ancestor ediff-merge-with-ancestor-command ediff-patch-buffer ediff-patch-file ediff-regions-linewise ediff-regions-wordwise ediff-revision ediff-show-registry ediff-toggle-multiframe ediff-toggle-use-toolbar ediff-version ediff-windows-linewise ediff-windows-wordwise ediff3 ediff3-files-command edir-merge-revisions edir-merge-revisions-with-ancestor edir-revisions edirs edirs-merge edirs-merge-with-ancestor edirs3 edit-bookmarks edit-kbd-macro edit-last-kbd-macro edit-named-kbd-macro edit-picture editorconfig-apply editorconfig-conf-mode editorconfig-display-current-properties editorconfig-find-current-editorconfig editorconfig-mode edt-emulation-on edt-set-scroll-margins eglot eglot-ensure eglot-manual eglot-update eglot-upgrade-eglot ehelp-command eieio-browse eieio-help-class eieio-help-constructor electric-buffer-list electric-helpify electric-pair-local-mode electric-pair-mode elide-head elide-head-mode elisp-scope-add-symbol-roles-to-describe-symbol elisp-scope-analyze-form elisp-scope-describe-symbol-role elisp-scope-get-symbol-role-property elisp-scope-set-symbol-role-property elisp-scope-symbol-role-p elixir-ts-mode elixir-ts-mode-maybe elp-instrument-function elp-instrument-list elp-instrument-package elp-results emacs-authors-mode emacs-build-description emacs-init-time emacs-lock-mode emacs-news-mode emacs-news-view-mode emacs-uptime emerge-buffers emerge-buffers-with-ancestor emerge-files emerge-files-command emerge-files-remote emerge-files-with-ancestor emerge-files-with-ancestor-command emerge-files-with-ancestor-remote emerge-merge-directories emerge-revisions emerge-revisions-with-ancestor emoji--init emoji-describe emoji-insert emoji-list emoji-list-select emoji-recent emoji-search emoji-zoom-decrease emoji-zoom-increase emoji-zoom-reset enable-command enable-flow-control enable-flow-control-on encode-hz-buffer encode-hz-region enriched-decode enriched-encode enriched-mode epa-decrypt-armor-in-region epa-decrypt-file epa-decrypt-region epa-delete-keys epa-dired-do-decrypt epa-dired-do-encrypt epa-dired-do-sign epa-dired-do-verify epa-encrypt-file epa-encrypt-region epa-export-keys epa-file-disable epa-file-enable epa-file-handler epa-global-mail-mode epa-import-armor-in-region epa-import-keys epa-import-keys-region epa-insert-keys epa-list-keys epa-list-secret-keys epa-mail-decrypt epa-mail-encrypt epa-mail-import-keys epa-mail-mode epa-mail-sign epa-mail-verify epa-search-keys epa-select-keys epa-sign-file epa-sign-region epa-verify-cleartext-in-region epa-verify-file epa-verify-region epatch epatch-buffer epg-check-configuration epg-configuration epg-expand-group epg-find-configuration epg-make-context erc erc-determine-network erc-handle-irc-url erc-select erc-select-read-args erc-server-select erc-tls eregistry erevision ert ert-describe-test ert-font-lock-test-file ert-font-lock-test-string ert-run-tests-batch ert-run-tests-batch-and-exit ert-run-tests-interactively erts-mode eshell eshell-batch-file eshell-bookmark-jump eshell-command eshell-command-result eshell-execute-file eshell-mode etags-regen-mode etags-verify-tags-table etc-authors-mode ethio-composition-function ethio-fidel-to-java-buffer ethio-fidel-to-sera-buffer ethio-fidel-to-sera-marker ethio-fidel-to-sera-region ethio-fidel-to-tex-buffer ethio-find-file ethio-input-special-character ethio-insert-ethio-space ethio-java-to-fidel-buffer ethio-modify-vowel ethio-replace-space ethio-sera-to-fidel-buffer ethio-sera-to-fidel-marker ethio-sera-to-fidel-region ethio-tex-to-fidel-buffer ethio-write-file eudc-capf-complete eudc-capf-message-expand-name eudc-display-generic-binary eudc-display-jpeg-as-button eudc-display-jpeg-inline eudc-display-mail eudc-display-sound eudc-display-url eudc-ecomplete-query-internal eudc-edit-hotlist eudc-expand-inline eudc-expand-try-all eudc-format-inline-expansion-result eudc-get-email eudc-get-phone eudc-insert-record-at-point-into-bbdb eudc-load-eudc eudc-mailabbrev-query-internal eudc-query-form eudc-query-with-words eudc-set-server eudc-try-bbdb-insert ewoc-create eww eww-bookmark-jump eww-browse eww-browse-url eww-list-bookmarks eww-mode eww-open-file eww-search-words exec-suffixes executable-command-find-posix-p executable-interpret executable-make-buffer-file-executable-if-script-p executable-set-magic expand-abbrev-hook expand-add-abbrevs expand-jump-to-next-slot expand-jump-to-previous-slot expand-mail-aliases extract-rectangle f90-mode face-remap-add-relative face-remap-reset-base face-remap-set-base facemenu-menu faceup-clean-buffer faceup-render-view-buffer faceup-view-buffer faceup-write-file feedmail-queue-reminder feedmail-run-the-queue feedmail-run-the-queue-global-prompt feedmail-run-the-queue-no-prompts feedmail-send-it ff-find-other-file ff-find-other-file-other-window ff-find-related-file ff-get-other-file ff-mouse-find-other-file ff-mouse-find-other-file-other-window ffap ffap-at-mouse ffap-bindings ffap-guess-file-name-at-point ffap-machine-at-point ffap-menu ffap-next ffap-url-at-point fido-mode fido-vertical-mode file-cache-add-directory file-cache-add-directory-list file-cache-add-directory-recursively file-cache-add-directory-using-find file-cache-add-directory-using-locate file-cache-add-file file-cache-minibuffer-complete file-notify-handle-event fileloop-initialize fileloop-initialize-replace fileloop-initialize-search filesets-init fill-flowed fill-flowed-encode find-change-log find-cmd find-definition-noselect find-dired find-dired-with-command find-face-definition find-file-at-point find-function find-function-at-point find-function-mode find-function-noselect find-function-on-key find-function-on-key-other-frame find-function-on-key-other-window find-function-other-frame find-function-other-window find-function-search-for-symbol find-function-setup-keys find-function-update-type-alist find-grep find-grep-dired find-library find-library-other-frame find-library-other-window find-lisp-find-dired find-lisp-find-dired-filter find-lisp-find-dired-subdirectories find-lisp-find-dired-subdirs-other-window find-lisp-object-file-name find-name-dired find-tag find-tag-noselect find-tag-other-frame find-tag-other-window find-tag-regexp find-variable find-variable-at-point find-variable-noselect find-variable-other-frame find-variable-other-window finder-by-keyword finder-commentary finder-list-keywords finger flash-echo-area-bell-function flash-face-bell-function flymake-cc flymake-diag-region flymake-diagnostics flymake-make-diagnostic flymake-mode flymake-mode-off flymake-mode-on flyspell--mode-off flyspell-buffer flyspell-mode flyspell-prog-mode flyspell-region follow-delete-other-windows-and-split follow-mode follow-scroll-down follow-scroll-down-window follow-scroll-up follow-scroll-up-window font-show-log footnote-mode format-kbd-macro format-seconds format-spec forms-find-file forms-find-file-other-window forms-mode fortran-mode fortune fortune-add-fortune fortune-compile fortune-from-region fortune-message fortune-to-signature forward-thing forward-to-word frameset-frame-id frameset-frame-id-equal-p frameset-frame-with-id frameset-restore frameset-save frameset-to-register ftp full-calc full-calc-keypad gdb gdb-enable-debug gdb-script-mode generic-make-keywords-list generic-mode generic-mode-internal glasses-mode global-auto-revert-mode global-completion-preview-mode global-cwarn-mode global-dictionary-tooltip-mode global-display-fill-column-indicator-mode global-display-line-numbers-mode global-ede-mode global-goto-address-mode global-hi-lock-mode global-highlight-changes-mode global-hl-line-mode global-reveal-mode global-so-long-mode global-subword-mode global-superword-mode global-tab-line-mode global-text-scale-adjust global-visual-wrap-prefix-mode global-whitespace-mode global-whitespace-newline-mode global-whitespace-toggle-options global-window-tool-bar-mode global-word-wrap-whitespace-mode global-xref-mouse-mode glyph-char glyph-face glyphless-display-mode gmm-error gmm-message gmm-regexp-concat gmm-tool-bar-from-list gmm-widget-p gnus gnus--random-face-with-type gnus-add-configuration gnus-add-to-sorted-list gnus-agent-batch gnus-agent-batch-fetch gnus-agent-delete-group gnus-agent-find-parameter gnus-agent-get-undownloaded-list gnus-agent-possibly-alter-active gnus-agent-possibly-save-gcc gnus-agent-regenerate gnus-agent-rename-group gnus-agentize gnus-article-html gnus-article-outlook-deuglify-article gnus-article-outlook-rearrange-citation gnus-article-outlook-repair-attribution gnus-article-outlook-unwrap-lines gnus-article-prepare-display gnus-batch-kill gnus-batch-score gnus-bookmark-bmenu-list gnus-bookmark-jump gnus-bookmark-set gnus-button-mailto gnus-button-reply gnus-cache-delete-group gnus-cache-generate-active gnus-cache-generate-nov-databases gnus-cache-rename-group gnus-child gnus-child-no-server gnus-child-unplugged gnus-convert-face-to-png gnus-convert-png-to-face gnus-declare-backend gnus-delay-article gnus-delay-initialize gnus-delay-send-queue gnus-draft-reminder gnus-face-from-file gnus-fetch-group gnus-fetch-group-other-frame gnus-group-split gnus-group-split-fancy gnus-group-split-setup gnus-group-split-update gnus-html-prefetch-images gnus-icalendar-mm-inline gnus-insert-random-face-header gnus-insert-random-x-face-header gnus-intersection gnus-jog-cache gnus-mailing-list-insinuate gnus-mailing-list-mode gnus-msg-mail gnus-no-server gnus-notifications gnus-other-frame gnus-outlook-deuglify-article gnus-plugged gnus-random-face gnus-random-x-face gnus-read-ephemeral-emacs-bug-group gnus-registry-initialize gnus-score-mode gnus-set-sorted-intersection gnus-sieve-article-add-rule gnus-sieve-generate gnus-sieve-update gnus-slave gnus-slave-no-server gnus-slave-unplugged gnus-sorted-complement gnus-sorted-difference gnus-sorted-intersection gnus-sorted-ndifference gnus-sorted-nintersection gnus-sorted-nunion gnus-sorted-union gnus-summary-bookmark-jump gnus-treat-from-gravatar gnus-treat-from-picon gnus-treat-mail-gravatar gnus-treat-mail-picon gnus-treat-newsgroups-picon gnus-unplugged gnus-update-format gnus-user-format-function-D gnus-user-format-function-d gnus-x-face-from-file go-mod-ts-mode go-mod-ts-mode-maybe go-ts-mode go-ts-mode-maybe go-work-ts-mode go-work-ts-mode-maybe gomoku goto-address goto-address-at-point goto-address-mode goto-address-prog-mode gpm-mouse-mode gravatar-retrieve gravatar-retrieve-synchronously grep grep-compute-defaults grep-find grep-mode grep-process-setup gud-gdb gud-tooltip-mode guiler hack-connection-local-variables hack-connection-local-variables-apply handwrite hangul-input-method-activate hanoi hanoi-unix hanoi-unix-64 header-line-indent-mode heex-ts-mode heex-ts-mode-maybe help--help-screen help-C-file-name help-at-pt-cancel-timer help-at-pt-kbd-string help-at-pt-set-timer help-at-pt-string help-find-source help-fns-function-name help-with-tutorial hexl-find-file hexl-mode hexlify-buffer hfy-fallback-color-values hi-lock-context-menu hi-lock-face-buffer hi-lock-face-phrase-buffer hi-lock-face-symbol-at-point hi-lock-find-patterns hi-lock-line-face-buffer hi-lock-mode hi-lock-unface-buffer hi-lock-write-interactive-patterns hide-ifdef-mode highlight-changes-mode highlight-changes-next-change highlight-changes-previous-change highlight-changes-remove-highlight highlight-changes-rotate-faces highlight-changes-visible-mode highlight-compare-buffers highlight-compare-with-file highlight-lines-matching-regexp highlight-phrase highlight-regexp highlight-symbol-at-point hippie-expand hl-line-mode holiday-list holidays hs-indentation-mode hs-minor-mode html-mode html-ts-mode htmlfontify-buffer htmlfontify-copy-and-link-dir htmlfontify-load-rgb-file ibuffer ibuffer-jump ibuffer-list-buffers ibuffer-other-window icalendar-export-file icalendar-export-region icalendar-import-buffer icalendar-import-file icalendar-mode icomplete-mode icomplete-vertical-mode icon-mode idl-mode ido-completing-read ido-dired ido-dired-other-frame ido-dired-other-window ido-display-buffer ido-display-buffer-other-frame ido-display-file ido-find-alternate-file ido-find-alternate-file-other-window ido-find-file ido-find-file-in-dir ido-find-file-other-frame ido-find-file-other-window ido-find-file-read-only ido-find-file-read-only-other-frame ido-find-file-read-only-other-window ido-insert-buffer ido-insert-file ido-kill-buffer ido-mode ido-read-buffer ido-read-directory-name ido-read-file-name ido-switch-buffer ido-switch-buffer-other-frame ido-switch-buffer-other-window ido-write-file ielm ifconfig iimage-mode image-bookmark-jump image-converter-add-handler image-crop image-cut image-dired image-dired-bookmark-jump image-dired-delete-tag image-dired-dired-comment-files image-dired-dired-display-external image-dired-dired-display-image image-dired-dired-edit-comment-and-tags image-dired-dired-toggle-marked-thumbs image-dired-dired-with-window-configuration image-dired-display-thumb image-dired-display-thumbs image-dired-display-thumbs-append image-dired-jump-thumbnail-buffer image-dired-mark-tagged-files image-dired-minor-mode image-dired-setup-dired-keybindings image-dired-show-all-from-dir image-dired-tag-files image-file-name-regexp image-minor-mode image-mode image-mode-to-text imenu imenu-add-menubar-index imenu-add-to-menubar in-is13194-post-read-conversion in-is13194-pre-write-conversion indian-2-column-to-ucs-region indian-compose-region indian-compose-string inferior-lisp inferior-octave inferior-tcl info info-apropos info-complete-file info-complete-symbol info-display-manual info-emacs-bug info-emacs-manual info-finder info-lookup-file info-lookup-reset info-lookup-symbol info-other-window info-standalone info-xref-check info-xref-check-all info-xref-check-all-custom info-xref-docstrings insert-image-file insert-kbd-macro insert-rectangle irc isearch-process-search-multibyte-characters isearch-toggle-input-method isearch-toggle-specified-input-method isearch-transient-input-method isearchb-activate iso-cvt-define-menu iso-cvt-read-only iso-cvt-write-only iso-german iso-gtex2iso iso-iso2duden iso-iso2gtex iso-iso2sgml iso-iso2tex iso-sgml2iso iso-spanish iso-tex2iso ispell ispell-buffer ispell-buffer-with-debug ispell-change-dictionary ispell-comment-or-string-at-point ispell-comments-and-strings ispell-complete-word ispell-complete-word-interior-frag ispell-completion-at-point ispell-continue ispell-help ispell-kill-ispell ispell-message ispell-minor-mode ispell-pdict-save ispell-region ispell-word iswitchb-mode iwconfig japanese-hankaku japanese-hankaku-region japanese-hiragana japanese-hiragana-region japanese-katakana japanese-katakana-region japanese-zenkaku japanese-zenkaku-region java-mode java-ts-mode javascript-mode jdb jka-compr-handler jka-compr-uninstall js-base-mode js-json-mode js-jsx-mode js-mode js-ts-mode json-ts-mode kbd-macro-query keypad-setup kill-buffer-if-not-modified kill-rectangle kill-ring-deindent-mode kinsoku kkc-region kmacro kmacro-call-macro kmacro-end-and-call-macro kmacro-end-call-mouse kmacro-end-macro kmacro-end-or-call-macro kmacro-exec-ring-item kmacro-keymap kmacro-lambda-form kmacro-menu kmacro-name-last-macro kmacro-start-macro kmacro-start-macro-or-insert-counter lao-compose-region lao-compose-string lao-composition-function lao-transcribe-roman-to-lao-string lao-transcribe-single-roman-syllable-to-lao latex-mode latexenc-coding-system-to-inputenc latexenc-find-file-coding-system latexenc-inputenc-to-coding-system latin1-display latin1-display-ucs-per-lynx ld-script-mode less-css-mode lgrep life lisp-eval-defun list-at-point list-bookmarks list-character-sets list-charset-chars list-coding-categories list-coding-systems list-colors-display list-command-history list-dynamic-libraries list-fontsets list-holidays list-input-methods list-keyboard-macros list-load-path-shadows list-multisession-values list-packages list-tags list-threads list-timers lldb loaddefs-generate loaddefs-generate-batch locate locate-with-filter log-edit log-view-get-marked log-view-mode lpr-buffer lpr-customize lpr-region lua-mode lua-start-process lua-ts-inferior-lua lua-ts-mode lunar-phases lwarn m2-mode m4-mode mail mail-abbrevs-mode mail-abbrevs-setup mail-completion-at-point-function mail-extract-address-components mail-fetch-field mail-file-babyl-p mail-hist-define-keys mail-hist-enable mail-hist-put-headers-into-history mail-mode mail-other-frame mail-other-window mail-quote-printable mail-quote-printable-region mail-send-and-exit mail-unquote-printable mail-unquote-printable-region mailcap-mime-type-to-extension mailclient-send-it mairix-edit-saved-searches mairix-edit-saved-searches-customize mairix-search mairix-search-from-this-article mairix-search-thread-this-article mairix-update-database mairix-use-saved-search mairix-widget-search mairix-widget-search-based-on-article make-comint make-comint-in-buffer make-directory-autoloads make-display-table make-glyph-code make-hippie-expand-function make-ring make-term makefile-automake-mode makefile-bsdmake-mode makefile-gmake-mode makefile-imake-mode makefile-makepp-mode makefile-mode man man-follow manual-entry mark-beginning-of-buffer mark-end-of-buffer master-mode memory-report mercury-mode merge-frames message-bold-region message-bounce message-cancel-news message-followup message-forward message-forward-make-body message-forward-rmail-make-body message-goto-eoh message-insinuate-rmail message-mail message-mail-other-frame message-mail-other-window message-mailto message-mode message-news message-news-other-frame message-news-other-window message-recover message-reply message-resend message-supersede message-unbold-region message-wide-reply metafont-mode metapost-mode mh-folder-mode mh-fully-kill-draft mh-nmail mh-rmail mh-send-letter mh-smail mh-smail-batch mh-smail-other-window mh-user-agent-compose mh-version mhtml-mode mhtml-ts-mode midnight-delay-set midnight-mode minibuffer-depth-indicate-mode minibuffer-electric-default-mode mixal-mode mm-default-file-encoding mm-default-file-type mm-extern-cache-contents mm-inline-external-body mm-inline-partial mm-url-insert-file-contents mm-url-insert-file-contents-external mm-uu-dissect mm-uu-dissect-text-parts mml-attach-file mml-to-mime mml1991-encrypt mml1991-sign mml2015-decrypt mml2015-decrypt-test mml2015-encrypt mml2015-self-encrypt mml2015-sign mml2015-verify mml2015-verify-test modula-2-mode morse-region mouse-avoidance-mode mouse-drag-drag mouse-drag-throw mpc mpuz msb-mode mspools-show mule-diag multi-file-replace-as-diff multi-file-replace-regexp-as-diff multi-isearch-buffers multi-isearch-buffers-regexp multi-isearch-files multi-isearch-files-regexp multi-isearch-setup multi-isearch-switch-buffer name-last-kbd-macro native--compile-async native-compile native-compile-async native-compile-directory native-compile-prune-cache nato-region netstat network-connection network-connection-to-service newsticker-plainview newsticker-running-p newsticker-show-news newsticker-start newsticker-start-ticker newsticker-ticker-running-p newsticker-treeview next-file nndiary-generate-nov-databases nndoc-add-type nnfolder-generate-active-file nnml-generate-nov-databases nroff-mode nslookup nslookup-host nslookup-host-ipv4 nslookup-host-ipv6 null-device number-at-point nxml-mode objc-mode octave-maybe-mode octave-mode opascal-mode open-network-stream open-protocol-stream open-rectangle org-agenda org-agenda-check-for-timestamp-as-reason-to-ignore-todo-item org-agenda-list org-agenda-list-stuck-projects org-agenda-set-restriction-lock org-agenda-to-appt org-babel-do-load-languages org-babel-load-file org-calendar-goto-agenda org-capture org-capture-import-remember-templates org-capture-string org-cite-insert org-clock-persistence-insinuate org-crypt-use-before-save-magic org-customize org-cycle org-cycle-agenda-files org-cycle-global org-decrypt-entries org-decrypt-entry org-diary org-encrypt-entries org-encrypt-entry org-git-version org-koma-letter-export-as-latex org-koma-letter-export-to-latex org-koma-letter-export-to-pdf org-load-modules-maybe org-mode org-offer-links-in-entry org-open-at-point-global org-open-file org-release org-reload org-run-like-in-org-mode org-search-view org-store-agenda-views org-submit-bug-report org-switchb org-tags-view org-todo-list org-toggle-sticky-agenda org-version outline-minor-mode outline-mode outline-search-level outlineify-sticky outlinify-sticky package-activate-all package-autoremove package-autosuggest package-autosuggest-mode package-browse-url package-delete package-get-version package-import-keyring package-initialize package-install package-install-file package-install-from-buffer package-install-selected-packages package-installed-p package-list-packages package-recompile package-recompile-all package-refresh-contents package-reinstall package-report-bug package-upgrade package-upgrade-all package-vc-checkout package-vc-install package-vc-install-from-checkout package-vc-install-selected-packages package-vc-prepare-patch package-vc-rebuild package-vc-upgrade package-vc-upgrade-all parse-time-string pascal-mode password-in-cache-p path-separator pcase--make-docstring pcomplete pcomplete-comint-setup pcomplete-continue pcomplete-expand pcomplete-expand-and-complete pcomplete-help pcomplete-list pcomplete-reverse pcomplete-shell-setup pcomplete/[ pcomplete/ack pcomplete/ack-grep pcomplete/ag pcomplete/awk pcomplete/b2sum pcomplete/base32 pcomplete/base64 pcomplete/basename pcomplete/basenc pcomplete/bcc pcomplete/bcc32 pcomplete/bzip2 pcomplete/cat pcomplete/cd pcomplete/chcon pcomplete/chgrp pcomplete/chmod pcomplete/chown pcomplete/chroot pcomplete/cksum pcomplete/comm pcomplete/cp pcomplete/csplit pcomplete/cut pcomplete/cvs pcomplete/date pcomplete/dd pcomplete/df pcomplete/dir pcomplete/dirname pcomplete/dnf pcomplete/doas pcomplete/du pcomplete/echo pcomplete/emacs pcomplete/emacsclient pcomplete/env pcomplete/expand pcomplete/find pcomplete/fmt pcomplete/fold pcomplete/gdb pcomplete/git pcomplete/gpg pcomplete/groups pcomplete/gzip pcomplete/head pcomplete/hostname pcomplete/id pcomplete/install pcomplete/join pcomplete/journalctl pcomplete/kill pcomplete/latex pcomplete/ln pcomplete/ls pcomplete/lualatex pcomplete/luatex pcomplete/make pcomplete/md5sum pcomplete/mkdir pcomplete/mkfifo pcomplete/mknod pcomplete/mktemp pcomplete/mount pcomplete/mv pcomplete/nice pcomplete/nl pcomplete/nohup pcomplete/nproc pcomplete/numfmt pcomplete/od pcomplete/paste pcomplete/pathchk pcomplete/pdflatex pcomplete/pdftex pcomplete/pr pcomplete/ptx pcomplete/pushd pcomplete/rclone pcomplete/readlink pcomplete/realpath pcomplete/rg pcomplete/rm pcomplete/rmdir pcomplete/rpm pcomplete/rsh pcomplete/runcon pcomplete/scp pcomplete/seq pcomplete/sha1sum pcomplete/sha224sum pcomplete/sha256sum pcomplete/sha384sum pcomplete/sha512sum pcomplete/shred pcomplete/shuf pcomplete/sort pcomplete/split pcomplete/ssh pcomplete/stat pcomplete/stdbuf pcomplete/sudo pcomplete/sum pcomplete/sync pcomplete/systemctl pcomplete/tac pcomplete/tail pcomplete/tar pcomplete/tee pcomplete/telnet pcomplete/test pcomplete/tex pcomplete/time pcomplete/timeout pcomplete/tlmgr pcomplete/touch pcomplete/tr pcomplete/truncate pcomplete/tsort pcomplete/umount pcomplete/uname pcomplete/unexpand pcomplete/uniq pcomplete/uptime pcomplete/vdir pcomplete/wc pcomplete/which pcomplete/who pcomplete/xargs pdb pending-delete-mode perl-flymake perl-mode perldb php-ts-mode php-ts-mode-maybe php-ts-mode-run-php-webserver picture-mode pike-mode ping pixel-scroll-interpolate-down pixel-scroll-interpolate-up pixel-scroll-mode pixel-scroll-precision-mode pixel-scroll-precision-scroll-down-page pixel-scroll-precision-scroll-up-page plain-TeX-mode plain-tex-mode plstore-mode plstore-open po-find-file-coding-system pong pop-tag-mark pop3-movemail post-read-decode-hz pp pp-buffer pp-display-expression pp-emacs-lisp-code pp-eval-expression pp-eval-last-sexp pp-macroexpand-expression pp-macroexpand-last-sexp pp-to-string pr-customize pr-despool-preview pr-despool-print pr-despool-ps-print pr-despool-using-ghostscript pr-help pr-interface pr-printify-buffer pr-printify-directory pr-printify-region pr-ps-buffer-preview pr-ps-buffer-print pr-ps-buffer-ps-print pr-ps-buffer-using-ghostscript pr-ps-directory-preview pr-ps-directory-print pr-ps-directory-ps-print pr-ps-directory-using-ghostscript pr-ps-fast-fire pr-ps-file-preview pr-ps-file-print pr-ps-file-ps-print pr-ps-file-up-preview pr-ps-file-up-ps-print pr-ps-file-using-ghostscript pr-ps-mode-preview pr-ps-mode-print pr-ps-mode-ps-print pr-ps-mode-using-ghostscript pr-ps-name pr-ps-region-preview pr-ps-region-print pr-ps-region-ps-print pr-ps-region-using-ghostscript pr-ps-utility pr-show-lpr-setup pr-show-pr-setup pr-show-ps-setup pr-toggle-duplex pr-toggle-faces pr-toggle-file-duplex pr-toggle-file-landscape pr-toggle-file-tumble pr-toggle-ghostscript pr-toggle-header pr-toggle-header-frame pr-toggle-landscape pr-toggle-line pr-toggle-lock pr-toggle-mode pr-toggle-region pr-toggle-spool pr-toggle-tumble pr-toggle-upside-down pr-toggle-zebra pr-txt-buffer pr-txt-directory pr-txt-fast-fire pr-txt-mode pr-txt-name pr-txt-region pre-write-encode-hz prettify-special-glyphs-mode print-buffer print-region proced profiler-find-profile profiler-find-profile-other-frame profiler-find-profile-other-window profiler-start project-any-command project-async-shell-command project-compile project-current project-customize-dirlocals project-dired project-display-buffer project-display-buffer-other-frame project-eshell project-execute-extended-command project-find-dir project-find-file project-find-matching-buffer project-find-regexp project-forget-project project-kill-buffers project-known-project-roots project-list-buffers project-or-external-find-file project-or-external-find-regexp project-other-frame-command project-other-tab-command project-other-window-command project-prefix-or-any-command project-query-replace-regexp project-recompile project-remember-project project-root-find-file project-save-some-buffers project-search project-shell project-shell-command project-switch-project project-switch-to-buffer project-uniquify-dirname-transform project-vc-dir prolog-mode prompt-for-change-log-name prop-match-beginning prop-match-end ps-despool ps-extend-face ps-extend-face-list ps-line-lengths ps-mode ps-nb-pages-buffer ps-nb-pages-region ps-print-buffer ps-print-buffer-with-faces ps-print-customize ps-print-region ps-print-region-with-faces ps-setup ps-spool-buffer ps-spool-buffer-with-faces ps-spool-region ps-spool-region-with-faces pulse-momentary-highlight-one-line pulse-momentary-highlight-region python-add-import python-base-mode python-fix-imports python-import-symbol-at-point python-mode python-remove-import python-sort-imports python-ts-mode quail-define-package quail-defrule quail-defrule-internal quail-install-decode-map quail-install-map quail-set-keyboard-layout quail-show-keyboard-layout quail-title quail-update-leim-list-file quail-use-package quick-calc quoted-printable-decode-region rcirc rcirc-connect rcirc-track-minor-mode re-builder read-charset read-hiragana-string read-kbd-macro read-library-name read-passwd read-string-from-buffer recentf recentf-mode recentf-open recompile rectangle-mark-mode rectangle-number-lines refill-mode reftex-all-document-files reftex-citation reftex-index-phrases-mode reftex-isearch-minor-mode reftex-mode reftex-reset-scanning-information regexp-builder remember remember-clipboard remember-diary-extract-entries remember-notes remember-other-frame repeat repeat-exit repeat-matching-complex-command repeat-mode replace-rectangle replace-regexp-as-diff report-emacs-bug reporter-submit-bug-report reposition-window reveal-mode reverse-region rgrep ring-p rmail rmail-add-label rmail-edit-current-message rmail-input rmail-kill-label rmail-mime rmail-mode rmail-movemail-variant-p rmail-next-labeled-message rmail-output rmail-output-as-seen rmail-output-body-to-file rmail-previous-labeled-message rmail-read-label rmail-set-remote-password rmail-sort-by-author rmail-sort-by-correspondent rmail-sort-by-date rmail-sort-by-labels rmail-sort-by-lines rmail-sort-by-recipient rmail-sort-by-subject rmail-summary rmail-summary-by-labels rmail-summary-by-recipients rmail-summary-by-regexp rmail-summary-by-senders rmail-summary-by-thread rmail-summary-by-topic rng-c-load-schema rng-nxml-mode-init rng-validate-mode rng-xsd-compile robin-modify-package robin-use-package rot13 rot13-other-window rot13-region rot13-string rotate-windows rotate-windows-back route rsh rst-minor-mode rst-mode ruby-base-mode ruby-mode ruby-ts-mode ruler-mode run-dig run-lisp run-lua run-octave run-php run-prolog run-python run-scheme rust-ts-mode rust-ts-mode-maybe rx--pcase-macroexpander rx-to-string rzgrep safe-date-to-time save-place-local-mode save-place-mode savehist-mode sc-cite-original scan-buf-move-to-region scan-buf-next-region scan-buf-previous-region scheme-mode scroll-all-mode scroll-lock-mode scss-mode sdb seconds-to-string seconds-to-time select-tags-table semantic-mode send-to send-to--resolve-handler send-to-supported-p sendmail-query-once sendmail-user-agent-compose serial-term server-force-delete server-mode server-save-buffers-kill-terminal server-start server-stop-automatically ses-mode set-display-table-slot set-rmail-inbox-list setopt--set setopt--set-local setup-ethiopic-environment-internal setup-japanese-environment-internal setup-korean-environment-internal sexp-at-point sgml-mode sh-base-mode sh-mode shadow-define-cluster shadow-define-literal-group shadow-define-regexp-group shadow-initialize shell shell-bookmark-jump shell-script-mode shortdoc shortdoc-display-group shr-insert-document shr-render-region sieve-manage sieve-mode sieve-upload sieve-upload-and-bury sieve-upload-and-kill simula-mode skeleton-insert skeleton-pair-insert-maybe skeleton-proxy-new sleep-event-state slitex-mode smerge-ediff smerge-mode smerge-refine-regions smerge-start-session smiley-buffer smiley-region smtpmail-send-it smtpmail-send-queued-mail snake snarf-spooks snmp-mode snmpv2-mode so-long so-long-commentary so-long-customize so-long-enable so-long-minor-mode so-long-mode solitaire sort-columns sort-fields sort-lines sort-numeric-fields sort-pages sort-paragraphs sort-regexp-fields sort-subr spam-initialize spam-report-agentize spam-report-deagentize spam-report-process-queue spam-report-url-ping-mm-url spam-report-url-to-file speedbar speedbar-frame speedbar-frame-mode speedbar-get-focus speedbar-window speedbar-window-mode split-frame split-string-shell-command spook sql-add-product-keywords sql-connect sql-db2 sql-informix sql-ingres sql-interbase sql-linter sql-mariadb sql-mode sql-ms sql-mysql sql-oracle sql-postgres sql-product-interactive sql-solid sql-sqlite sql-sybase sql-vertica sqlite-mode-open-file srecode-template-mode srt-mode standard-display-8bit standard-display-ascii standard-display-by-replacement-char standard-display-cyrillic-translit standard-display-default standard-display-european standard-display-g1 standard-display-graphic standard-display-underline standard-display-unicode-special-glyphs string-edit string-insert-rectangle string-rectangle strokes-compose-complex-stroke strokes-decode-buffer strokes-describe-stroke strokes-do-complex-stroke strokes-do-stroke strokes-global-set-stroke strokes-help strokes-list-strokes strokes-load-user-strokes strokes-mode strokes-read-complex-stroke strokes-read-stroke studlify-buffer studlify-region studlify-word submit-emacs-patch subtract-time subword-mode sunrise-sunset superword-mode symbol-at-point system-sleep-block-sleep system-sleep-sleep-blocked-p system-sleep-unblock-sleep system-taskbar-mode tab-line-mode tabify table-backward-cell table-capture table-delete-column table-delete-row table-fixed-width-mode table-forward-cell table-generate-source table-heighten-cell table-insert table-insert-column table-insert-row table-insert-row-column table-insert-sequence table-justify table-justify-cell table-justify-column table-justify-row table-narrow-cell table-query-dimension table-recognize table-recognize-cell table-recognize-region table-recognize-table table-release table-shorten-cell table-span-cell table-split-cell table-split-cell-horizontally table-split-cell-vertically table-unrecognize table-unrecognize-cell table-unrecognize-region table-unrecognize-table table-widen-cell tags-apropos tags-lazy-completion-table tags-loop-continue tags-next-file tags-query-replace tags-reset-tags-tables tags-search tags-table-files tags-table-mode tai-viet-composition-function talk talk-connect tar-mode tcl-help-on-word tcl-mode telnet term testcover-start testcover-this-defun tetris tex-mode tex-start-shell texi2info texinfo-format-buffer texinfo-format-region texinfo-mode text-property-search-forward text-scale-adjust text-scale-decrease text-scale-increase text-scale-pinch text-scale-set textsec--create-script-table textsec-suspicious-p thai-compose-buffer thai-compose-region thai-compose-string thai-composition-function thing-at-mouse thing-at-point thread-handle-event tibetan-char-p tibetan-compose-buffer tibetan-compose-region tibetan-compose-string tibetan-decompose-buffer tibetan-decompose-region tibetan-decompose-string tibetan-post-read-conversion tibetan-pre-write-canonicalize-for-unicode tibetan-pre-write-conversion tibetan-tibetan-to-transcription tibetan-transcription-to-tibetan tildify-buffer tildify-mode tildify-region tildify-space time-since time-stamp time-stamp-toggle-active time-stamp-zone-type-p time-to-day-in-year time-to-days time-to-seconds timeclock-change timeclock-in timeclock-mode-line-display timeclock-out timeclock-query-out timeclock-reread-log timeclock-status-string timeclock-when-to-leave-string timeclock-workday-elapsed-string timeclock-workday-remaining-string timeout-debounce timeout-debounced-func timeout-throttle timeout-throttled-func titdic-convert tmm-menubar tmm-menubar-mouse tmm-prompt todo-archive-mode todo-filtered-items-mode todo-mode todo-show toggle-option toggle-rot13-mode toggle-viper-mode toml-ts-mode touch-screen-hold touch-screen-inhibit-drag touch-screen-last-drag-position touch-screen-track-drag touch-screen-track-tap touch-screen-translate-touch tq-create trace-function trace-function-background trace-function-foreground trace-values traceroute tramp-dired-find-file-with-sudo tramp-file-name-handler tramp-revert-buffer-with-sudo transient-append-suffix transient-inline-group transient-insert-suffix transient-remove-suffix transient-replace-suffix treesit-generic-mode-setup treesit-install-language-grammar tsx-ts-mode tsx-ts-mode-maybe tty-tip-mode tumme turn-off-flyspell turn-off-follow-mode turn-off-hideshow turn-on-auto-revert-mode turn-on-auto-revert-tail-mode turn-on-flyspell turn-on-follow-mode turn-on-gnus-dired-mode turn-on-gnus-mailing-list-mode turn-on-reftex type-break type-break-guesstimate-keystroke-threshold type-break-mode type-break-statistics typescript-ts-base-mode typescript-ts-mode typescript-ts-mode-maybe ucs-input-activate underline-region undigestify-rmail-message unforward-rmail-message unhighlight-regexp unload-feature unmorse-region unrmail unsafep untabify ununderline-region upcase-char update-directory-autoloads url-basepath url-build-query-string url-cache-extract url-cid url-copy-file url-data url-dav-request url-dav-supported-p url-dav-vc-registered url-debug url-default-expander url-display-message url-display-percentage url-domain url-eat-trailing-space url-encode-url url-file url-file-directory url-file-extension url-file-handler url-file-local-copy url-file-nondirectory url-gateway-nslookup-host url-generic-emulator-loader url-generic-parse-url url-get-authentication url-get-normalized-date url-handler-mode url-hexify-string url-https url-https-expand-file-name url-https-file-attributes url-https-file-exists-p url-https-file-readable-p url-info url-insert-buffer-contents url-insert-entities-in-string url-insert-file-contents url-insert-file-contents-literally url-irc url-ircs url-is-cached url-lazy-message url-ldap url-mail url-mailto url-man url-news url-normalize-url url-open-stream url-parse-args url-parse-query-string url-percentage url-queue-retrieve url-recreate-url url-register-auth-scheme url-retrieve url-retrieve-synchronously url-rlogin url-setup-privacy-info url-snews url-store-in-cache url-strip-leading-spaces url-telnet url-tn3270 url-tramp-file-handler url-truncate-url-for-viewing url-unhex-string url-view-url use-package-autoload-keymap use-package-autoloads/:bind use-package-autoloads/:bind* use-package-handler/:bind use-package-handler/:bind-keymap use-package-handler/:bind-keymap* use-package-handler/:delight use-package-handler/:diminish use-package-handler/:ensure use-package-handler/:ensure-system-package use-package-jump-to-package-form use-package-lint use-package-normalize-binder use-package-normalize/:bind use-package-normalize/:bind* use-package-normalize/:bind-keymap use-package-normalize/:bind-keymap* use-package-normalize/:delight use-package-normalize/:diminish use-package-normalize/:ensure use-package-normalize/:ensure-system-package userlock--ask-user-about-supersession-threat userlock--handle-unlock-error utf-7-imap-post-read-conversion utf-7-imap-pre-write-conversion utf-7-post-read-conversion utf-7-pre-write-conversion utf7-encode uudecode-decode-region uudecode-decode-region-external uudecode-decode-region-internal variable-at-point variable-pitch-mode vc-add-working-tree vc-annotate vc-apply-root-to-other-working-tree vc-apply-to-other-working-tree vc-change-backend vc-cherry-pick vc-create-branch vc-create-tag vc-delete-file vc-delete-revision vc-delete-revisions-from-end vc-delete-working-tree vc-diff vc-diff-incoming vc-diff-mergebase vc-diff-outgoing vc-diff-outgoing-and-edited vc-diff-remote-unintegrated vc-diff-unintegrated vc-dir vc-dir-bookmark-jump vc-dir-root vc-do-command vc-ediff vc-edit-next-command vc-find-conflicted-file vc-git-grep vc-ignore vc-insert-headers vc-kill-other-working-tree-buffers vc-log-mergebase vc-log-remote-unintegrated vc-log-search vc-log-unintegrated vc-merge vc-message-unresolved-conflicts vc-move-working-tree vc-next-action vc-prepare-patch vc-print-change-log vc-print-fileset-branch-log vc-print-log vc-print-root-branch-log vc-print-root-change-log vc-print-root-log vc-pull vc-pull-and-push vc-push vc-region-history vc-register vc-rename-file vc-resolve-conflicts vc-responsible-backend vc-restore vc-retrieve-tag vc-revert vc-revert-or-delete-revision vc-revert-revision vc-revision-other-window vc-root-diff vc-root-diff-incoming vc-root-diff-outgoing vc-root-diff-outgoing-and-edited vc-root-diff-remote-unintegrated vc-root-diff-unintegrated vc-root-dir vc-root-log-incoming vc-root-log-outgoing vc-root-log-remote-unintegrated vc-root-log-unintegrated vc-root-version-diff vc-switch-branch vc-switch-working-tree vc-transfer-file vc-uncommit-revisions-from-end vc-update vc-update-change-log vc-version-diff vc-version-ediff vc-working-tree-switch-project vera-mode verilog-mode vhdl-mode viet-decode-viqr-buffer viet-decode-viqr-region viet-encode-viqr-buffer viet-encode-viqr-region viet-encode-viscii-char view-buffer view-buffer-other-frame view-buffer-other-window view-file view-file-other-frame view-file-other-window view-mode view-mode-enter viper-mode viqr-post-read-conversion viqr-pre-write-conversion visit-tags-table visit-tags-table-buffer visual-wrap-prefix-mode wallpaper-set warn wdired-change-to-wdired-mode webjump what-domain which-function-mode which-key-C-h-dispatch which-key-add-key-based-replacements which-key-add-keymap-based-replacements which-key-add-major-mode-key-based-replacements which-key-dump-bindings which-key-mode which-key-reload-key-sequence which-key-setup-minibuffer which-key-setup-side-window-bottom which-key-setup-side-window-right which-key-setup-side-window-right-bottom which-key-show-full-keymap which-key-show-full-major-mode which-key-show-full-minor-mode-keymap which-key-show-keymap which-key-show-major-mode which-key-show-minor-mode-keymap which-key-show-next-page-cycle which-key-show-next-page-no-cycle which-key-show-previous-page-cycle which-key-show-previous-page-no-cycle which-key-show-standard-help which-key-show-top-level which-key-undo-key whitespace-cleanup whitespace-cleanup-region whitespace-mode whitespace-newline-mode whitespace-page-delimiters-mode whitespace-report whitespace-report-region whitespace-toggle-options whois whois-reverse-lookup widget-apply widget-browse widget-browse-at widget-browse-other-window widget-convert widget-create widget-delete widget-get widget-insert widget-minor-mode widget-prompt-value widget-put widget-setup widget-value widgetp windmove-default-keybindings windmove-delete-default-keybindings windmove-delete-down windmove-delete-left windmove-delete-right windmove-delete-up windmove-display-default-keybindings windmove-display-down windmove-display-left windmove-display-new-frame windmove-display-new-tab windmove-display-right windmove-display-same-window windmove-display-up windmove-down windmove-left windmove-mode windmove-right windmove-swap-states-default-keybindings windmove-swap-states-down windmove-swap-states-left windmove-swap-states-right windmove-swap-states-up windmove-up window-get-split-combination window-layout-flip-leftright window-layout-flip-topdown window-layout-rotate-anticlockwise window-layout-rotate-clockwise window-layout-transpose window-tool-bar-mode window-tool-bar-string winner-mode wisent-grammar-mode with-connection-local-variables-1 with-electric-help woman woman-bookmark-jump woman-dired-find-file woman-find-file word-wrap-whitespace-mode world-clock xdb xml-mode xml-parse-file xml-parse-region xml-remove-comments xmltok-get-declared-encoding-position xref-find-apropos xref-find-backend xref-find-definitions xref-find-definitions-at-mouse xref-find-definitions-other-frame xref-find-definitions-other-window xref-find-references xref-find-references-at-mouse xref-forward-history-empty-p xref-go-back xref-go-forward xref-marker-stack-empty-p xref-matches-in-directory xref-matches-in-files xref-mouse-mode xref-pop-marker-stack xref-references-in-directory xref-show-xrefs xterm-mouse-mode xwidget-webkit-bookmark-jump-handler xwidget-webkit-browse-url yaml-ts-mode yaml-ts-mode-maybe yank-media yank-media-handler yank-rectangle yenc-decode-region yenc-extract-filename zap-up-to-char zone zone-mode zrgrep |
+F vc-svn-registered vc-src-registered vc-sccs-search-project-dir vc-sccs-registered vc-rcs-registered vc-hg-registered vc-git-registered vc-cvs-registered vc-bzr-registered tramp-register-archive-autoload-file-name-handler tramp-archive-autoload-file-name-handler tramp-unload-tramp inhibit-remote-files tramp-unload-file-name-handlers tramp-register-autoload-file-name-handlers tramp-autoload-file-name-handler string-blank-p string-join cvs-dired-noselect nested-alist-p tags-completion-at-point-function 2C-associate-buffer 2C-command 2C-split 2C-two-columns 5x5 5x5-crack 5x5-crack-mutating-best 5x5-crack-mutating-current 5x5-crack-randomly 5x5-crack-xor-mutate Helper-describe-bindings Helper-help Info-bookmark-jump Info-directory Info-goto-emacs-command-node Info-goto-emacs-key-command-node Info-index Info-mode Info-on-current-buffer Info-speedbar-browser Info-split Info-tagify Info-validate LaTeX-mode Man-bookmark-jump Man-context-menu TeX-mode View-exit-and-edit ad-activate ad-add-advice ad-disable-advice ad-enable-advice add-change-log-entry add-change-log-entry-other-window add-dir-local-variable add-file-local-variable add-file-local-variable-prop-line add-log-current-defun align align-current align-entire align-highlight-rule align-newline-and-indent align-regexp align-unhighlight-rule allout-auto-activation-helper allout-mode allout-outlinify-sticky allout-setup allout-widgets-mode allout-widgets-setup ange-ftp-hook-function ange-ftp-re-read-dir ange-ftp-reread-dir animate-birthday-present animate-sequence animate-string ansi-color-compilation-filter ansi-color-for-comint-mode-on ansi-color-process-output ansi-osc-compilation-filter ansi-term antlr-mode antlr-set-tabs antlr-show-makefile-rules antlr-v4-mode apply-macro-to-region-lines appt-activate appt-add apropos apropos-command apropos-documentation apropos-documentation-property apropos-function apropos-library apropos-local-value apropos-local-variable apropos-read-pattern apropos-user-option apropos-value apropos-variable archive-mode arp array-mode artist-mode ask-user-about-lock ask-user-about-supersession-threat asm-mode auth-source-netrc-parse-all auth-source-pass-enable auth-source-pass-get authinfo-mode auto-image-file-mode auto-insert auto-insert-mode auto-revert-mode auto-revert-tail-mode autoconf-mode awk-mode backtrace backward-to-word bash-ts-mode bat-mode batch-byte+native-compile batch-byte-compile batch-byte-compile-if-not-done batch-byte-recompile-directory batch-info-validate batch-native-compile batch-titdic-convert batch-unrmail battery benchmark benchmark-call bibtex-initialize bibtex-mode bibtex-search-entry bibtex-style-mode binhex-decode-region binhex-decode-region-external binhex-decode-region-internal blackbox bookmark-bmenu-get-buffer bookmark-bmenu-list bookmark-bmenu-search bookmark-delete bookmark-delete-all bookmark-insert bookmark-insert-location bookmark-jump bookmark-jump-other-frame bookmark-jump-other-window bookmark-load bookmark-locate bookmark-relocate bookmark-rename bookmark-save bookmark-set bookmark-set-no-overwrite bookmark-write bounds-of-thing-at-mouse bounds-of-thing-at-point bovine-grammar-mode browse-url browse-url-at-mouse browse-url-at-point browse-url-button-open browse-url-button-open-url browse-url-chromium browse-url-default-android-browser browse-url-default-gtk-browser browse-url-default-haiku-browser browse-url-elinks browse-url-emacs browse-url-firefox browse-url-generic browse-url-irc browse-url-kde browse-url-mail browse-url-mozilla browse-url-of-buffer browse-url-of-dired-file browse-url-of-file browse-url-of-region browse-url-select-handler browse-url-text-emacs browse-url-text-xterm browse-url-w3 browse-url-webpositive browse-url-with-browser-kind browse-url-xdg-open browse-web bs-customize bs-cycle-next bs-cycle-previous bs-show bubbles buffer-face-mode buffer-face-set buffer-face-toggle bug-reference-mode bug-reference-prog-mode build-mail-abbrevs butterfly byte-compile byte-compile-disable-warning byte-compile-enable-warning byte-compile-file byte-compile-warn-obsolete byte-compile-warning-enabled-p byte-force-recompile byte-recompile-directory c++-mode c++-ts-mode c-add-style c-guess c-guess-basic-syntax c-guess-buffer c-guess-buffer-no-install c-guess-install c-guess-no-install c-guess-region c-guess-region-no-install c-initialize-cc-mode c-macro-expand c-mode c-or-c++-mode c-or-c++-ts-mode c-set-offset c-set-style c-string-list-p c-ts-mode calc calc-dispatch calc-embedded calc-embedded-activate calc-eval calc-grab-rectangle calc-grab-region calc-grab-sum-across calc-grab-sum-down calc-keypad calc-undo calculator calendar calendar-hebrew-list-yahrzeits cancel-debug-on-entry cancel-debug-on-variable-change cancel-debug-watch canlock-insert-header canlock-verify capitalized-words-mode ccl-compile ccl-dump ccl-execute-with-args cfengine-auto-mode cfengine2-mode cfengine3-mode change-log-merge change-log-mode char-fold-to-regexp check-declare-directory check-declare-file checkdoc checkdoc-batch checkdoc-comments checkdoc-continue checkdoc-current-buffer checkdoc-defun checkdoc-dired checkdoc-eval-current-buffer checkdoc-eval-defun checkdoc-file checkdoc-interactive checkdoc-ispell checkdoc-ispell-comments checkdoc-ispell-continue checkdoc-ispell-current-buffer checkdoc-ispell-defun checkdoc-ispell-interactive checkdoc-ispell-message-interactive checkdoc-ispell-message-text checkdoc-ispell-start checkdoc-message-interactive checkdoc-message-text checkdoc-minor-mode checkdoc-package-keywords checkdoc-rogue-spaces checkdoc-start cl-font-lock-built-in-mode cl-prin1 cl-prin1-to-string cl-print-to-string-with-limit clean-buffer-list clear-rectangle close-rectangle cmake-ts-mode cmake-ts-mode-maybe color-blend color-name-to-rgb color-rgb-to-hex comint-redirect-results-list comint-redirect-results-list-from-process comint-redirect-send-command comint-redirect-send-command-to-process comint-run command-apropos command-history common-lisp-indent-function comp-c-func-name comp-clean-up-stale-eln comp-function-type-spec comp-lookup-eln comp-subr-trampoline-install comp-trampoline-compile compare-windows compilation--default-buffer-name compilation-minor-mode compilation-mode compilation-next-error-function compilation-shell-minor-mode compilation-start compile compile-defun complete-tag completing-read-multiple completion-preview-mode conf-colon-mode conf-desktop-mode conf-javaprop-mode conf-mode conf-npmrc-mode conf-ppd-mode conf-space-keywords conf-space-mode conf-toml-mode conf-unix-mode conf-windows-mode conf-xdefaults-mode connection-local-set-profile-variables connection-local-set-profiles connection-local-update-profile-variables cookie cookie-insert cookie-snarf copy-dir-locals-to-file-locals copy-dir-locals-to-file-locals-prop-line copy-file-locals-to-dir-locals copy-from-above-command copy-rectangle-as-kill copyright copyright-fix-years copyright-update copyright-update-directory cperl-mode cperl-perldoc cperl-perldoc-at-point cpp-highlight-buffer cpp-parse-edit create-glyph csharp-mode csharp-ts-mode css-lookup-symbol css-mode css-ts-mode cua-mode cua-rectangle-mark-mode cua-selection-mode cursor-intangible-mode cursor-sensor-mode custom-buffer-create custom-buffer-create-other-window custom-menu-create custom-prompt-customize-unsaved-options custom-save-all custom-save-icons custom-set-icons custom-theme-visit-theme customize customize-apropos customize-apropos-faces customize-apropos-groups customize-apropos-options customize-browse customize-changed customize-changed-options customize-create-theme customize-dirlocals customize-face customize-face-other-window customize-group customize-group-other-window customize-icon customize-menu-create customize-mode customize-object customize-option customize-option-other-window customize-push-and-save customize-rogue customize-save-customized customize-save-variable customize-saved customize-set-value customize-set-variable customize-themes customize-toggle-option customize-unsaved customize-variable customize-variable-other-window cvs-checkout cvs-examine cvs-quickdir cvs-status cvs-status-mode cvs-update cwarn-mode cyrillic-encode-alternativnyj-char cyrillic-encode-koi8-r-char dabbrev-completion dabbrev-expand data-debug-new-buffer date-leap-year-p date-to-day date-to-time days-between days-to-time dbus-handle-event dbus-monitor dbx dcl-mode debug debug-on-entry debug-on-variable-change debug-watch decipher decipher-mode decode-hz-buffer decode-hz-region define-auto-insert define-mail-abbrev define-mail-alias delete-active-region delete-dir-local-variable delete-duplicate-lines delete-extract-rectangle delete-file-local-variable delete-file-local-variable-prop-line delete-rectangle delete-selection-local-mode delete-selection-mode delete-whitespace-rectangle delimit-columns-customize delimit-columns-rectangle delimit-columns-region delphi-mode denato-region describe-categories describe-char describe-char-eldoc describe-char-fold-equivalences describe-character-set describe-coding-system describe-command describe-current-coding-system describe-current-coding-system-briefly describe-current-display-table describe-display-table describe-editorconfig-properties describe-face describe-font describe-fontset describe-function describe-function-1 describe-icon describe-keymap describe-mode describe-package describe-personal-keybindings describe-symbol describe-syntax describe-text-properties describe-theme describe-variable describe-widget desktop-change-dir desktop-clear desktop-read desktop-remove desktop-revert desktop-save desktop-save-in-desktop-dir desktop-save-mode diary diary-icalendar-export-file diary-icalendar-export-region diary-icalendar-import-buffer diary-icalendar-import-file diary-mail-entries diary-mode dictionary dictionary-context-menu dictionary-lookup-definition dictionary-match-words dictionary-mode dictionary-mouse-popup-matching-words dictionary-popup-matching-words dictionary-search dictionary-tooltip-mode diff diff-backup diff-buffer-with-file diff-buffers diff-latest-backup-file diff-minor-mode diff-mode diff-no-select diff-vc-deduce-fileset dig dired dired-at-point dired-from-menubar dired-jump dired-jump-other-window dired-mode dired-noselect dired-other-frame dired-other-tab dired-other-window dirtrack dirtrack-mode disable-command disabled-command-function disassemble display-battery-mode display-call-tree display-fill-column-indicator-mode display-line-numbers-mode display-local-help display-table-slot display-time display-time-mode display-time-world display-warning dissociated-press dns-lookup-host dns-mode dns-mode-soa-increment-serial dns-query doc-file-to-info doc-file-to-man doc-view-bookmark-jump doc-view-minor-mode doc-view-mode doc-view-mode-maybe doc-view-mode-p dockerfile-ts-mode dockerfile-ts-mode-maybe doctex-mode doctor double-mode dsssl-mode dunnet duplicate-dwim duplicate-line dynamic-completion-mode ebnf-apply-style ebnf-customize ebnf-delete-style ebnf-despool ebnf-eps-buffer ebnf-eps-directory ebnf-eps-file ebnf-eps-region ebnf-find-style ebnf-insert-style ebnf-merge-style ebnf-pop-style ebnf-print-buffer ebnf-print-directory ebnf-print-file ebnf-print-region ebnf-push-style ebnf-reset-style ebnf-setup ebnf-spool-buffer ebnf-spool-directory ebnf-spool-file ebnf-spool-region ebnf-syntax-buffer ebnf-syntax-directory ebnf-syntax-file ebnf-syntax-region ebrowse-back-in-position-stack ebrowse-electric-choose-tree ebrowse-electric-position-menu ebrowse-forward-in-position-stack ebrowse-member-mode ebrowse-save-tree ebrowse-save-tree-as ebrowse-statistics ebrowse-tags-complete-symbol ebrowse-tags-find-declaration ebrowse-tags-find-declaration-other-frame ebrowse-tags-find-declaration-other-window ebrowse-tags-find-definition ebrowse-tags-find-definition-other-frame ebrowse-tags-find-definition-other-window ebrowse-tags-loop-continue ebrowse-tags-query-replace ebrowse-tags-search ebrowse-tags-search-member-use ebrowse-tags-view-declaration ebrowse-tags-view-definition ebrowse-tags-view-definition-other-frame ebrowse-tags-view-definition-other-window ebrowse-tree-mode ebuffers ebuffers3 ecomplete-setup ede-add-project-autoload edebug-all-defs edebug-all-forms edebug-basic-spec edebug-defun edebug-eval-top-level-form ediff ediff-backup ediff-buffers ediff-buffers3 ediff-current-file ediff-customize ediff-directories ediff-directories-command ediff-directories3 ediff-directories3-command ediff-directory-revisions ediff-documentation ediff-files ediff-files-command ediff-files3 ediff-merge ediff-merge-buffers ediff-merge-buffers-with-ancestor ediff-merge-command ediff-merge-directories ediff-merge-directories-command ediff-merge-directories-with-ancestor ediff-merge-directories-with-ancestor-command ediff-merge-directory-revisions ediff-merge-directory-revisions-with-ancestor ediff-merge-files ediff-merge-files-with-ancestor ediff-merge-revisions ediff-merge-revisions-with-ancestor ediff-merge-with-ancestor ediff-merge-with-ancestor-command ediff-patch-buffer ediff-patch-file ediff-regions-linewise ediff-regions-wordwise ediff-revision ediff-show-registry ediff-toggle-multiframe ediff-toggle-use-toolbar ediff-version ediff-windows-linewise ediff-windows-wordwise ediff3 ediff3-files-command edir-merge-revisions edir-merge-revisions-with-ancestor edir-revisions edirs edirs-merge edirs-merge-with-ancestor edirs3 edit-bookmarks edit-kbd-macro edit-last-kbd-macro edit-named-kbd-macro edit-picture editorconfig-apply editorconfig-conf-mode editorconfig-display-current-properties editorconfig-find-current-editorconfig editorconfig-mode edt-emulation-on edt-set-scroll-margins eglot eglot-ensure eglot-manual eglot-update eglot-upgrade-eglot ehelp-command eieio-browse eieio-help-class eieio-help-constructor electric-buffer-list electric-helpify electric-pair-local-mode electric-pair-mode elide-head elide-head-mode elisp-scope-add-symbol-roles-to-describe-symbol elisp-scope-analyze-form elisp-scope-describe-symbol-role elisp-scope-get-symbol-role-property elisp-scope-set-symbol-role-property elisp-scope-symbol-role-p elixir-ts-mode elixir-ts-mode-maybe elp-instrument-function elp-instrument-list elp-instrument-package elp-results emacs-authors-mode emacs-build-description emacs-init-time emacs-lock-mode emacs-news-mode emacs-news-view-mode emacs-uptime emerge-buffers emerge-buffers-with-ancestor emerge-files emerge-files-command emerge-files-remote emerge-files-with-ancestor emerge-files-with-ancestor-command emerge-files-with-ancestor-remote emerge-merge-directories emerge-revisions emerge-revisions-with-ancestor emoji--init emoji-describe emoji-insert emoji-list emoji-list-select emoji-recent emoji-search emoji-zoom-decrease emoji-zoom-increase emoji-zoom-reset enable-command enable-flow-control enable-flow-control-on encode-hz-buffer encode-hz-region enriched-decode enriched-encode enriched-mode epa-decrypt-armor-in-region epa-decrypt-file epa-decrypt-region epa-delete-keys epa-dired-do-decrypt epa-dired-do-encrypt epa-dired-do-sign epa-dired-do-verify epa-encrypt-file epa-encrypt-region epa-export-keys epa-file-disable epa-file-enable epa-file-handler epa-global-mail-mode epa-import-armor-in-region epa-import-keys epa-import-keys-region epa-insert-keys epa-list-keys epa-list-secret-keys epa-mail-decrypt epa-mail-encrypt epa-mail-import-keys epa-mail-mode epa-mail-sign epa-mail-verify epa-search-keys epa-select-keys epa-sign-file epa-sign-region epa-verify-cleartext-in-region epa-verify-file epa-verify-region epatch epatch-buffer epg-check-configuration epg-configuration epg-expand-group epg-find-configuration epg-make-context erc erc-determine-network erc-handle-irc-url erc-select erc-select-read-args erc-server-select erc-tls eregistry erevision ert ert-describe-test ert-font-lock-test-file ert-font-lock-test-string ert-run-tests-batch ert-run-tests-batch-and-exit ert-run-tests-interactively erts-mode eshell eshell-batch-file eshell-bookmark-jump eshell-command eshell-command-result eshell-execute-file eshell-mode etags-regen-mode etags-verify-tags-table etc-authors-mode ethio-composition-function ethio-fidel-to-java-buffer ethio-fidel-to-sera-buffer ethio-fidel-to-sera-marker ethio-fidel-to-sera-region ethio-fidel-to-tex-buffer ethio-find-file ethio-input-special-character ethio-insert-ethio-space ethio-java-to-fidel-buffer ethio-modify-vowel ethio-replace-space ethio-sera-to-fidel-buffer ethio-sera-to-fidel-marker ethio-sera-to-fidel-region ethio-tex-to-fidel-buffer ethio-write-file eudc-capf-complete eudc-capf-message-expand-name eudc-display-generic-binary eudc-display-jpeg-as-button eudc-display-jpeg-inline eudc-display-mail eudc-display-sound eudc-display-url eudc-ecomplete-query-internal eudc-edit-hotlist eudc-expand-inline eudc-expand-try-all eudc-format-inline-expansion-result eudc-get-email eudc-get-phone eudc-insert-record-at-point-into-bbdb eudc-load-eudc eudc-mailabbrev-query-internal eudc-query-form eudc-query-with-words eudc-set-server eudc-try-bbdb-insert ewoc-create eww eww-bookmark-jump eww-browse eww-browse-url eww-list-bookmarks eww-mode eww-open-file eww-search-words exec-suffixes executable-command-find-posix-p executable-interpret executable-make-buffer-file-executable-if-script-p executable-set-magic expand-abbrev-hook expand-add-abbrevs expand-jump-to-next-slot expand-jump-to-previous-slot expand-mail-aliases extract-rectangle f90-mode face-remap-add-relative face-remap-reset-base face-remap-set-base facemenu-menu faceup-clean-buffer faceup-render-view-buffer faceup-view-buffer faceup-write-file feedmail-queue-reminder feedmail-run-the-queue feedmail-run-the-queue-global-prompt feedmail-run-the-queue-no-prompts feedmail-send-it ff-find-other-file ff-find-other-file-other-window ff-find-related-file ff-get-other-file ff-mouse-find-other-file ff-mouse-find-other-file-other-window ffap ffap-at-mouse ffap-bindings ffap-guess-file-name-at-point ffap-machine-at-point ffap-menu ffap-next ffap-url-at-point fido-mode fido-vertical-mode file-cache-add-directory file-cache-add-directory-list file-cache-add-directory-recursively file-cache-add-directory-using-find file-cache-add-directory-using-locate file-cache-add-file file-cache-minibuffer-complete file-notify-handle-event fileloop-initialize fileloop-initialize-replace fileloop-initialize-search filesets-init fill-flowed fill-flowed-encode find-change-log find-cmd find-definition-noselect find-dired find-dired-with-command find-face-definition find-file-at-point find-function find-function-at-point find-function-mode find-function-noselect find-function-on-key find-function-on-key-other-frame find-function-on-key-other-window find-function-other-frame find-function-other-window find-function-search-for-symbol find-function-setup-keys find-function-update-type-alist find-grep find-grep-dired find-library find-library-other-frame find-library-other-window find-lisp-find-dired find-lisp-find-dired-filter find-lisp-find-dired-subdirectories find-lisp-find-dired-subdirs-other-window find-lisp-object-file-name find-name-dired find-tag find-tag-noselect find-tag-other-frame find-tag-other-window find-tag-regexp find-variable find-variable-at-point find-variable-noselect find-variable-other-frame find-variable-other-window finder-by-keyword finder-commentary finder-list-keywords finger flash-echo-area-bell-function flash-face-bell-function flymake-cc flymake-diag-region flymake-diagnostics flymake-make-diagnostic flymake-mode flymake-mode-off flymake-mode-on flyspell--mode-off flyspell-buffer flyspell-mode flyspell-prog-mode flyspell-region follow-delete-other-windows-and-split follow-mode follow-scroll-down follow-scroll-down-window follow-scroll-up follow-scroll-up-window font-show-log footnote-mode format-kbd-macro format-seconds format-spec forms-find-file forms-find-file-other-window forms-mode fortran-mode fortune fortune-add-fortune fortune-compile fortune-from-region fortune-message fortune-to-signature forward-thing forward-to-word frameset-frame-id frameset-frame-id-equal-p frameset-frame-with-id frameset-restore frameset-save frameset-to-register ftp full-calc full-calc-keypad gdb gdb-enable-debug gdb-script-mode generic-make-keywords-list generic-mode generic-mode-internal glasses-mode global-auto-revert-mode global-completion-preview-mode global-cwarn-mode global-dictionary-tooltip-mode global-display-fill-column-indicator-mode global-display-line-numbers-mode global-ede-mode global-goto-address-mode global-hi-lock-mode global-highlight-changes-mode global-hl-line-mode global-reveal-mode global-so-long-mode global-subword-mode global-superword-mode global-tab-line-mode global-text-scale-adjust global-visual-wrap-prefix-mode global-whitespace-mode global-whitespace-newline-mode global-whitespace-toggle-options global-window-tool-bar-mode global-word-wrap-whitespace-mode global-xref-mouse-mode glyph-char glyph-face glyphless-display-mode gmm-error gmm-message gmm-regexp-concat gmm-tool-bar-from-list gmm-widget-p gnus gnus--random-face-with-type gnus-add-configuration gnus-add-to-sorted-list gnus-agent-batch gnus-agent-batch-fetch gnus-agent-delete-group gnus-agent-find-parameter gnus-agent-get-undownloaded-list gnus-agent-possibly-alter-active gnus-agent-possibly-save-gcc gnus-agent-regenerate gnus-agent-rename-group gnus-agentize gnus-article-html gnus-article-outlook-deuglify-article gnus-article-outlook-rearrange-citation gnus-article-outlook-repair-attribution gnus-article-outlook-unwrap-lines gnus-article-prepare-display gnus-batch-kill gnus-batch-score gnus-bookmark-bmenu-list gnus-bookmark-jump gnus-bookmark-set gnus-button-mailto gnus-button-reply gnus-cache-delete-group gnus-cache-generate-active gnus-cache-generate-nov-databases gnus-cache-rename-group gnus-child gnus-child-no-server gnus-child-unplugged gnus-convert-face-to-png gnus-convert-png-to-face gnus-declare-backend gnus-delay-article gnus-delay-initialize gnus-delay-send-queue gnus-draft-reminder gnus-face-from-file gnus-fetch-group gnus-fetch-group-other-frame gnus-group-split gnus-group-split-fancy gnus-group-split-setup gnus-group-split-update gnus-html-prefetch-images gnus-icalendar-mm-inline gnus-insert-random-face-header gnus-insert-random-x-face-header gnus-intersection gnus-jog-cache gnus-mailing-list-insinuate gnus-mailing-list-mode gnus-msg-mail gnus-no-server gnus-notifications gnus-other-frame gnus-outlook-deuglify-article gnus-plugged gnus-random-face gnus-random-x-face gnus-read-ephemeral-emacs-bug-group gnus-registry-initialize gnus-score-mode gnus-set-sorted-intersection gnus-sieve-article-add-rule gnus-sieve-generate gnus-sieve-update gnus-slave gnus-slave-no-server gnus-slave-unplugged gnus-sorted-complement gnus-sorted-difference gnus-sorted-intersection gnus-sorted-ndifference gnus-sorted-nintersection gnus-sorted-nunion gnus-sorted-union gnus-summary-bookmark-jump gnus-treat-from-gravatar gnus-treat-from-picon gnus-treat-mail-gravatar gnus-treat-mail-picon gnus-treat-newsgroups-picon gnus-unplugged gnus-update-format gnus-user-format-function-D gnus-user-format-function-d gnus-x-face-from-file go-mod-ts-mode go-mod-ts-mode-maybe go-ts-mode go-ts-mode-maybe go-work-ts-mode go-work-ts-mode-maybe gomoku goto-address goto-address-at-point goto-address-mode goto-address-prog-mode gpm-mouse-mode gravatar-retrieve gravatar-retrieve-synchronously grep grep-compute-defaults grep-find grep-mode grep-process-setup gud-gdb gud-tooltip-mode guiler hack-connection-local-variables hack-connection-local-variables-apply handwrite hangul-input-method-activate hanoi hanoi-unix hanoi-unix-64 header-line-indent-mode heex-ts-mode heex-ts-mode-maybe help--help-screen help-C-file-name help-at-pt-cancel-timer help-at-pt-kbd-string help-at-pt-set-timer help-at-pt-string help-find-source help-fns-function-name help-with-tutorial hexl-find-file hexl-mode hexlify-buffer hfy-fallback-color-values hi-lock-context-menu hi-lock-face-buffer hi-lock-face-phrase-buffer hi-lock-face-symbol-at-point hi-lock-find-patterns hi-lock-line-face-buffer hi-lock-mode hi-lock-unface-buffer hi-lock-write-interactive-patterns hide-ifdef-mode highlight-changes-mode highlight-changes-next-change highlight-changes-previous-change highlight-changes-remove-highlight highlight-changes-rotate-faces highlight-changes-visible-mode highlight-compare-buffers highlight-compare-with-file highlight-lines-matching-regexp highlight-phrase highlight-regexp highlight-symbol-at-point hippie-expand hl-line-mode holiday-list holidays hs-indentation-mode hs-minor-mode html-mode html-ts-mode htmlfontify-buffer htmlfontify-copy-and-link-dir htmlfontify-load-rgb-file ibuffer ibuffer-jump ibuffer-list-buffers ibuffer-other-window icalendar-export-file icalendar-export-region icalendar-import-buffer icalendar-import-file icalendar-mode icomplete-mode icomplete-vertical-mode icon-mode idl-mode ido-completing-read ido-dired ido-dired-other-frame ido-dired-other-window ido-display-buffer ido-display-buffer-other-frame ido-display-file ido-find-alternate-file ido-find-alternate-file-other-window ido-find-file ido-find-file-in-dir ido-find-file-other-frame ido-find-file-other-window ido-find-file-read-only ido-find-file-read-only-other-frame ido-find-file-read-only-other-window ido-insert-buffer ido-insert-file ido-kill-buffer ido-mode ido-read-buffer ido-read-directory-name ido-read-file-name ido-switch-buffer ido-switch-buffer-other-frame ido-switch-buffer-other-window ido-write-file ielm ifconfig iimage-mode image-bookmark-jump image-converter-add-handler image-crop image-cut image-dired image-dired-bookmark-jump image-dired-delete-tag image-dired-dired-comment-files image-dired-dired-display-external image-dired-dired-display-image image-dired-dired-edit-comment-and-tags image-dired-dired-toggle-marked-thumbs image-dired-dired-with-window-configuration image-dired-display-thumb image-dired-display-thumbs image-dired-display-thumbs-append image-dired-jump-thumbnail-buffer image-dired-mark-tagged-files image-dired-minor-mode image-dired-setup-dired-keybindings image-dired-show-all-from-dir image-dired-tag-files image-file-name-regexp image-minor-mode image-mode image-mode-to-text imenu imenu-add-menubar-index imenu-add-to-menubar in-is13194-post-read-conversion in-is13194-pre-write-conversion indian-2-column-to-ucs-region indian-compose-region indian-compose-string inferior-lisp inferior-octave inferior-tcl info info-apropos info-complete-file info-complete-symbol info-display-manual info-emacs-bug info-emacs-manual info-finder info-lookup-file info-lookup-reset info-lookup-symbol info-other-window info-standalone info-xref-check info-xref-check-all info-xref-check-all-custom info-xref-docstrings insert-image-file insert-kbd-macro insert-rectangle irc isearch-process-search-multibyte-characters isearch-toggle-input-method isearch-toggle-specified-input-method isearch-transient-input-method isearchb-activate iso-cvt-define-menu iso-cvt-read-only iso-cvt-write-only iso-german iso-gtex2iso iso-iso2duden iso-iso2gtex iso-iso2sgml iso-iso2tex iso-sgml2iso iso-spanish iso-tex2iso ispell ispell-buffer ispell-buffer-with-debug ispell-change-dictionary ispell-comment-or-string-at-point ispell-comments-and-strings ispell-complete-word ispell-complete-word-interior-frag ispell-completion-at-point ispell-continue ispell-help ispell-kill-ispell ispell-message ispell-minor-mode ispell-pdict-save ispell-region ispell-word iswitchb-mode iwconfig japanese-hankaku japanese-hankaku-region japanese-hiragana japanese-hiragana-region japanese-katakana japanese-katakana-region japanese-zenkaku japanese-zenkaku-region java-mode java-ts-mode javascript-mode jdb jka-compr-handler jka-compr-uninstall js-base-mode js-json-mode js-jsx-mode js-mode js-ts-mode json-ts-mode kbd-macro-query keypad-setup kill-buffer-if-not-modified kill-rectangle kill-ring-deindent-mode kinsoku kkc-region kmacro kmacro-call-macro kmacro-end-and-call-macro kmacro-end-call-mouse kmacro-end-macro kmacro-end-or-call-macro kmacro-exec-ring-item kmacro-keymap kmacro-lambda-form kmacro-menu kmacro-name-last-macro kmacro-start-macro kmacro-start-macro-or-insert-counter lao-compose-region lao-compose-string lao-composition-function lao-transcribe-roman-to-lao-string lao-transcribe-single-roman-syllable-to-lao latex-mode latexenc-coding-system-to-inputenc latexenc-find-file-coding-system latexenc-inputenc-to-coding-system latin1-display latin1-display-ucs-per-lynx ld-script-mode less-css-mode lgrep life lisp-eval-defun list-at-point list-bookmarks list-character-sets list-charset-chars list-coding-categories list-coding-systems list-colors-display list-command-history list-dynamic-libraries list-fontsets list-holidays list-input-methods list-keyboard-macros list-load-path-shadows list-multisession-values list-packages list-tags list-threads list-timers lldb loaddefs-generate loaddefs-generate-batch locate locate-with-filter log-edit log-view-get-marked log-view-mode lpr-buffer lpr-customize lpr-region lua-mode lua-start-process lua-ts-inferior-lua lua-ts-mode lunar-phases lwarn m2-mode m4-mode mail mail-abbrevs-mode mail-abbrevs-setup mail-completion-at-point-function mail-extract-address-components mail-fetch-field mail-file-babyl-p mail-hist-define-keys mail-hist-enable mail-hist-put-headers-into-history mail-mode mail-other-frame mail-other-window mail-quote-printable mail-quote-printable-region mail-send-and-exit mail-unquote-printable mail-unquote-printable-region mailcap-mime-type-to-extension mailclient-send-it mairix-edit-saved-searches mairix-edit-saved-searches-customize mairix-search mairix-search-from-this-article mairix-search-thread-this-article mairix-update-database mairix-use-saved-search mairix-widget-search mairix-widget-search-based-on-article make-comint make-comint-in-buffer make-directory-autoloads make-display-table make-glyph-code make-hippie-expand-function make-ring make-term makefile-automake-mode makefile-bsdmake-mode makefile-gmake-mode makefile-imake-mode makefile-makepp-mode makefile-mode man man-follow manual-entry mark-beginning-of-buffer mark-end-of-buffer master-mode memory-report mercury-mode merge-frames message-bold-region message-bounce message-cancel-news message-followup message-forward message-forward-make-body message-forward-rmail-make-body message-goto-eoh message-insinuate-rmail message-mail message-mail-other-frame message-mail-other-window message-mailto message-mode message-news message-news-other-frame message-news-other-window message-recover message-reply message-resend message-supersede message-unbold-region message-wide-reply metafont-mode metapost-mode mh-folder-mode mh-fully-kill-draft mh-nmail mh-rmail mh-send-letter mh-smail mh-smail-batch mh-smail-other-window mh-user-agent-compose mh-version mhtml-mode mhtml-ts-mode midnight-delay-set midnight-mode minibuffer-depth-indicate-mode minibuffer-electric-default-mode mixal-mode mm-default-file-encoding mm-default-file-type mm-extern-cache-contents mm-inline-external-body mm-inline-partial mm-url-insert-file-contents mm-url-insert-file-contents-external mm-uu-dissect mm-uu-dissect-text-parts mml-attach-file mml-to-mime mml1991-encrypt mml1991-sign mml2015-decrypt mml2015-decrypt-test mml2015-encrypt mml2015-self-encrypt mml2015-sign mml2015-verify mml2015-verify-test modula-2-mode morse-region mouse-avoidance-mode mouse-drag-drag mouse-drag-throw mpc mpuz msb-mode mspools-show mule-diag multi-file-replace-as-diff multi-file-replace-regexp-as-diff multi-isearch-buffers multi-isearch-buffers-regexp multi-isearch-files multi-isearch-files-regexp multi-isearch-setup multi-isearch-switch-buffer name-last-kbd-macro native--compile-async native-compile native-compile-async native-compile-directory native-compile-prune-cache nato-region netstat network-connection network-connection-to-service newsticker-plainview newsticker-running-p newsticker-show-news newsticker-start newsticker-start-ticker newsticker-ticker-running-p newsticker-treeview next-file nndiary-generate-nov-databases nndoc-add-type nnfolder-generate-active-file nnml-generate-nov-databases nroff-mode nslookup nslookup-host nslookup-host-ipv4 nslookup-host-ipv6 null-device number-at-point nxml-mode objc-mode octave-maybe-mode octave-mode opascal-mode open-network-stream open-protocol-stream open-rectangle org-agenda org-agenda-check-for-timestamp-as-reason-to-ignore-todo-item org-agenda-list org-agenda-list-stuck-projects org-agenda-set-restriction-lock org-agenda-to-appt org-babel-do-load-languages org-babel-load-file org-calendar-goto-agenda org-capture org-capture-import-remember-templates org-capture-string org-cite-insert org-clock-persistence-insinuate org-crypt-use-before-save-magic org-customize org-cycle org-cycle-agenda-files org-cycle-global org-decrypt-entries org-decrypt-entry org-diary org-encrypt-entries org-encrypt-entry org-git-version org-koma-letter-export-as-latex org-koma-letter-export-to-latex org-koma-letter-export-to-pdf org-load-modules-maybe org-mode org-offer-links-in-entry org-open-at-point-global org-open-file org-release org-reload org-run-like-in-org-mode org-search-view org-store-agenda-views org-submit-bug-report org-switchb org-tags-view org-todo-list org-toggle-sticky-agenda org-version outline-minor-mode outline-mode outline-search-level outlineify-sticky outlinify-sticky package-activate-all package-autoremove package-autosuggest package-autosuggest-mode package-browse-url package-delete package-get-version package-import-keyring package-initialize package-install package-install-file package-install-from-buffer package-install-selected-packages package-installed-p package-list-packages package-recompile package-recompile-all package-refresh-contents package-reinstall package-report-bug package-upgrade package-upgrade-all package-vc-checkout package-vc-install package-vc-install-from-checkout package-vc-install-selected-packages package-vc-prepare-patch package-vc-rebuild package-vc-upgrade package-vc-upgrade-all parse-time-string pascal-mode password-in-cache-p path-separator pcase--make-docstring pcomplete pcomplete-comint-setup pcomplete-continue pcomplete-expand pcomplete-expand-and-complete pcomplete-help pcomplete-list pcomplete-reverse pcomplete-shell-setup pcomplete/[ pcomplete/ack pcomplete/ack-grep pcomplete/ag pcomplete/awk pcomplete/b2sum pcomplete/base32 pcomplete/base64 pcomplete/basename pcomplete/basenc pcomplete/bcc pcomplete/bcc32 pcomplete/bzip2 pcomplete/cat pcomplete/cd pcomplete/chcon pcomplete/chgrp pcomplete/chmod pcomplete/chown pcomplete/chroot pcomplete/cksum pcomplete/comm pcomplete/cp pcomplete/csplit pcomplete/cut pcomplete/cvs pcomplete/date pcomplete/dd pcomplete/df pcomplete/dir pcomplete/dirname pcomplete/dnf pcomplete/doas pcomplete/du pcomplete/echo pcomplete/emacs pcomplete/emacsclient pcomplete/env pcomplete/expand pcomplete/find pcomplete/fmt pcomplete/fold pcomplete/gdb pcomplete/git pcomplete/gpg pcomplete/groups pcomplete/gzip pcomplete/head pcomplete/hostname pcomplete/id pcomplete/install pcomplete/join pcomplete/journalctl pcomplete/kill pcomplete/latex pcomplete/ln pcomplete/ls pcomplete/lualatex pcomplete/luatex pcomplete/make pcomplete/md5sum pcomplete/mkdir pcomplete/mkfifo pcomplete/mknod pcomplete/mktemp pcomplete/mount pcomplete/mv pcomplete/nice pcomplete/nl pcomplete/nohup pcomplete/nproc pcomplete/numfmt pcomplete/od pcomplete/paste pcomplete/pathchk pcomplete/pdflatex pcomplete/pdftex pcomplete/pr pcomplete/ptx pcomplete/pushd pcomplete/rclone pcomplete/readlink pcomplete/realpath pcomplete/rg pcomplete/rm pcomplete/rmdir pcomplete/rpm pcomplete/rsh pcomplete/runcon pcomplete/scp pcomplete/seq pcomplete/sha1sum pcomplete/sha224sum pcomplete/sha256sum pcomplete/sha384sum pcomplete/sha512sum pcomplete/shred pcomplete/shuf pcomplete/sort pcomplete/split pcomplete/ssh pcomplete/stat pcomplete/stdbuf pcomplete/sudo pcomplete/sum pcomplete/sync pcomplete/systemctl pcomplete/tac pcomplete/tail pcomplete/tar pcomplete/tee pcomplete/telnet pcomplete/test pcomplete/tex pcomplete/time pcomplete/timeout pcomplete/tlmgr pcomplete/touch pcomplete/tr pcomplete/truncate pcomplete/tsort pcomplete/umount pcomplete/uname pcomplete/unexpand pcomplete/uniq pcomplete/uptime pcomplete/vdir pcomplete/wc pcomplete/which pcomplete/who pcomplete/xargs pdb pending-delete-mode perl-flymake perl-mode perldb php-ts-mode php-ts-mode-maybe php-ts-mode-run-php-webserver picture-mode pike-mode ping pixel-scroll-interpolate-down pixel-scroll-interpolate-up pixel-scroll-mode pixel-scroll-precision-mode pixel-scroll-precision-scroll-down-page pixel-scroll-precision-scroll-up-page plain-TeX-mode plain-tex-mode plstore-mode plstore-open po-find-file-coding-system pong pop-tag-mark pop3-movemail post-read-decode-hz pp pp-buffer pp-display-expression pp-emacs-lisp-code pp-eval-expression pp-eval-last-sexp pp-macroexpand-expression pp-macroexpand-last-sexp pp-to-string pr-customize pr-despool-preview pr-despool-print pr-despool-ps-print pr-despool-using-ghostscript pr-help pr-interface pr-printify-buffer pr-printify-directory pr-printify-region pr-ps-buffer-preview pr-ps-buffer-print pr-ps-buffer-ps-print pr-ps-buffer-using-ghostscript pr-ps-directory-preview pr-ps-directory-print pr-ps-directory-ps-print pr-ps-directory-using-ghostscript pr-ps-fast-fire pr-ps-file-preview pr-ps-file-print pr-ps-file-ps-print pr-ps-file-up-preview pr-ps-file-up-ps-print pr-ps-file-using-ghostscript pr-ps-mode-preview pr-ps-mode-print pr-ps-mode-ps-print pr-ps-mode-using-ghostscript pr-ps-name pr-ps-region-preview pr-ps-region-print pr-ps-region-ps-print pr-ps-region-using-ghostscript pr-ps-utility pr-show-lpr-setup pr-show-pr-setup pr-show-ps-setup pr-toggle-duplex pr-toggle-faces pr-toggle-file-duplex pr-toggle-file-landscape pr-toggle-file-tumble pr-toggle-ghostscript pr-toggle-header pr-toggle-header-frame pr-toggle-landscape pr-toggle-line pr-toggle-lock pr-toggle-mode pr-toggle-region pr-toggle-spool pr-toggle-tumble pr-toggle-upside-down pr-toggle-zebra pr-txt-buffer pr-txt-directory pr-txt-fast-fire pr-txt-mode pr-txt-name pr-txt-region pre-write-encode-hz prettify-special-glyphs-mode print-buffer print-region proced profiler-find-profile profiler-find-profile-other-frame profiler-find-profile-other-window profiler-start project-any-command project-async-shell-command project-compile project-current project-customize-dirlocals project-dired project-display-buffer project-display-buffer-other-frame project-eshell project-execute-extended-command project-find-dir project-find-file project-find-matching-buffer project-find-regexp project-forget-project project-kill-buffers project-known-project-roots project-list-buffers project-or-external-find-file project-or-external-find-regexp project-other-frame-command project-other-tab-command project-other-window-command project-prefix-or-any-command project-query-replace-regexp project-recompile project-remember-project project-root-find-file project-save-some-buffers project-search project-shell project-shell-command project-switch-project project-switch-to-buffer project-uniquify-dirname-transform project-vc-dir prolog-mode prompt-for-change-log-name prop-match-beginning prop-match-end ps-despool ps-extend-face ps-extend-face-list ps-line-lengths ps-mode ps-nb-pages-buffer ps-nb-pages-region ps-print-buffer ps-print-buffer-with-faces ps-print-customize ps-print-region ps-print-region-with-faces ps-setup ps-spool-buffer ps-spool-buffer-with-faces ps-spool-region ps-spool-region-with-faces pulse-momentary-highlight-one-line pulse-momentary-highlight-region python-add-import python-base-mode python-fix-imports python-import-symbol-at-point python-mode python-remove-import python-sort-imports python-ts-mode quail-define-package quail-defrule quail-defrule-internal quail-install-decode-map quail-install-map quail-set-keyboard-layout quail-show-keyboard-layout quail-title quail-update-leim-list-file quail-use-package quick-calc quoted-printable-decode-region rcirc rcirc-connect rcirc-track-minor-mode re-builder read-charset read-hiragana-string read-kbd-macro read-library-name read-passwd read-string-from-buffer recentf recentf-mode recentf-open recompile rectangle-mark-mode rectangle-number-lines refill-mode reftex-all-document-files reftex-citation reftex-index-phrases-mode reftex-isearch-minor-mode reftex-mode reftex-reset-scanning-information regexp-builder remember remember-clipboard remember-diary-extract-entries remember-notes remember-other-frame repeat repeat-exit repeat-matching-complex-command repeat-mode replace-rectangle replace-regexp-as-diff report-emacs-bug reporter-submit-bug-report reposition-window reveal-mode reverse-region rgrep ring-p rmail rmail-add-label rmail-edit-current-message rmail-input rmail-kill-label rmail-mime rmail-mode rmail-movemail-variant-p rmail-next-labeled-message rmail-output rmail-output-as-seen rmail-output-body-to-file rmail-previous-labeled-message rmail-read-label rmail-set-remote-password rmail-sort-by-author rmail-sort-by-correspondent rmail-sort-by-date rmail-sort-by-labels rmail-sort-by-lines rmail-sort-by-recipient rmail-sort-by-subject rmail-summary rmail-summary-by-labels rmail-summary-by-recipients rmail-summary-by-regexp rmail-summary-by-senders rmail-summary-by-thread rmail-summary-by-topic rng-c-load-schema rng-nxml-mode-init rng-validate-mode rng-xsd-compile robin-modify-package robin-use-package rot13 rot13-other-window rot13-region rot13-string rotate-windows rotate-windows-back route rsh rst-minor-mode rst-mode ruby-base-mode ruby-mode ruby-ts-mode ruler-mode run-dig run-lisp run-lua run-octave run-php run-prolog run-python run-scheme rust-ts-mode rust-ts-mode-maybe rx--pcase-macroexpander rx-to-string rzgrep safe-date-to-time save-place-local-mode save-place-mode savehist-mode sc-cite-original scan-buf-move-to-region scan-buf-next-region scan-buf-previous-region scheme-mode scroll-all-mode scroll-lock-mode scss-mode sdb seconds-to-string seconds-to-time select-tags-table semantic-mode send-to send-to--resolve-handler send-to-supported-p sendmail-query-once sendmail-user-agent-compose serial-term server-force-delete server-mode server-save-buffers-kill-terminal server-start server-stop-automatically ses-mode set-display-table-slot set-rmail-inbox-list setopt--set setopt--set-local setup-ethiopic-environment-internal setup-japanese-environment-internal setup-korean-environment-internal sexp-at-point sgml-mode sh-base-mode sh-mode shadow-define-cluster shadow-define-literal-group shadow-define-regexp-group shadow-initialize shell shell-bookmark-jump shell-script-mode shortdoc shortdoc-display-group shr-insert-document shr-render-region sieve-manage sieve-mode sieve-upload sieve-upload-and-bury sieve-upload-and-kill simula-mode skeleton-insert skeleton-pair-insert-maybe skeleton-proxy-new sleep-event-state slitex-mode smerge-ediff smerge-mode smerge-refine-regions smerge-start-session smiley-buffer smiley-region smtpmail-send-it smtpmail-send-queued-mail snake snarf-spooks snmp-mode snmpv2-mode so-long so-long-commentary so-long-customize so-long-enable so-long-minor-mode so-long-mode solitaire sort-columns sort-fields sort-lines sort-numeric-fields sort-pages sort-paragraphs sort-regexp-fields sort-subr spam-initialize spam-report-agentize spam-report-deagentize spam-report-process-queue spam-report-url-ping-mm-url spam-report-url-to-file speedbar speedbar-frame speedbar-frame-mode speedbar-get-focus speedbar-window speedbar-window-mode split-frame split-string-shell-command spook sql-add-product-keywords sql-connect sql-db2 sql-informix sql-ingres sql-interbase sql-linter sql-mariadb sql-mode sql-ms sql-mysql sql-oracle sql-postgres sql-product-interactive sql-solid sql-sqlite sql-sybase sql-vertica sqlite-mode-open-file srecode-template-mode srt-mode standard-display-8bit standard-display-ascii standard-display-by-replacement-char standard-display-cyrillic-translit standard-display-default standard-display-european standard-display-g1 standard-display-graphic standard-display-underline standard-display-unicode-special-glyphs string-edit string-insert-rectangle string-rectangle strokes-compose-complex-stroke strokes-decode-buffer strokes-describe-stroke strokes-do-complex-stroke strokes-do-stroke strokes-global-set-stroke strokes-help strokes-list-strokes strokes-load-user-strokes strokes-mode strokes-read-complex-stroke strokes-read-stroke studlify-buffer studlify-region studlify-word submit-emacs-patch subtract-time subword-mode sunrise-sunset superword-mode symbol-at-point system-sleep-block-sleep system-sleep-sleep-blocked-p system-sleep-unblock-sleep system-taskbar-mode tab-line-mode tabify table-backward-cell table-capture table-delete-column table-delete-row table-fixed-width-mode table-forward-cell table-generate-source table-heighten-cell table-insert table-insert-column table-insert-row table-insert-row-column table-insert-sequence table-justify table-justify-cell table-justify-column table-justify-row table-narrow-cell table-query-dimension table-recognize table-recognize-cell table-recognize-region table-recognize-table table-release table-shorten-cell table-span-cell table-split-cell table-split-cell-horizontally table-split-cell-vertically table-unrecognize table-unrecognize-cell table-unrecognize-region table-unrecognize-table table-widen-cell tags-apropos tags-lazy-completion-table tags-loop-continue tags-next-file tags-query-replace tags-reset-tags-tables tags-search tags-table-files tags-table-mode tai-viet-composition-function talk talk-connect tar-mode tcl-help-on-word tcl-mode telnet term testcover-start testcover-this-defun tetris tex-mode tex-start-shell texi2info texinfo-format-buffer texinfo-format-region texinfo-mode text-property-search-forward text-scale-adjust text-scale-decrease text-scale-increase text-scale-pinch text-scale-set textsec--create-script-table textsec-suspicious-p thai-compose-buffer thai-compose-region thai-compose-string thai-composition-function thing-at-mouse thing-at-point thread-handle-event tibetan-char-p tibetan-compose-buffer tibetan-compose-region tibetan-compose-string tibetan-decompose-buffer tibetan-decompose-region tibetan-decompose-string tibetan-post-read-conversion tibetan-pre-write-canonicalize-for-unicode tibetan-pre-write-conversion tibetan-tibetan-to-transcription tibetan-transcription-to-tibetan tildify-buffer tildify-mode tildify-region tildify-space time-since time-stamp time-stamp-toggle-active time-stamp-zone-type-p time-to-day-in-year time-to-days time-to-seconds timeclock-change timeclock-in timeclock-mode-line-display timeclock-out timeclock-query-out timeclock-reread-log timeclock-status-string timeclock-when-to-leave-string timeclock-workday-elapsed-string timeclock-workday-remaining-string timeout-debounce timeout-debounced-func timeout-throttle timeout-throttled-func titdic-convert tmm-menubar tmm-menubar-mouse tmm-prompt todo-archive-mode todo-filtered-items-mode todo-mode todo-show toggle-option toggle-rot13-mode toggle-viper-mode toml-ts-mode touch-screen-hold touch-screen-inhibit-drag touch-screen-last-drag-position touch-screen-track-drag touch-screen-track-tap touch-screen-translate-touch tq-create trace-function trace-function-background trace-function-foreground trace-values traceroute tramp-dired-find-file-with-sudo tramp-file-name-handler tramp-revert-buffer-with-sudo transient-append-suffix transient-inline-group transient-insert-suffix transient-remove-suffix transient-replace-suffix treesit-generic-mode-setup treesit-install-language-grammar tsx-ts-mode tsx-ts-mode-maybe tty-tip-mode tumme turn-off-flyspell turn-off-follow-mode turn-off-hideshow turn-on-auto-revert-mode turn-on-auto-revert-tail-mode turn-on-flyspell turn-on-follow-mode turn-on-gnus-dired-mode turn-on-gnus-mailing-list-mode turn-on-reftex type-break type-break-guesstimate-keystroke-threshold type-break-mode type-break-statistics typescript-ts-base-mode typescript-ts-mode typescript-ts-mode-maybe ucs-input-activate underline-region undigestify-rmail-message unforward-rmail-message unhighlight-regexp unload-feature unmorse-region unrmail unsafep untabify ununderline-region upcase-char update-directory-autoloads url-basepath url-build-query-string url-cache-extract url-cid url-copy-file url-data url-dav-request url-dav-supported-p url-dav-vc-registered url-debug url-default-expander url-display-message url-display-percentage url-domain url-eat-trailing-space url-encode-url url-file url-file-directory url-file-extension url-file-handler url-file-local-copy url-file-nondirectory url-gateway-nslookup-host url-generic-emulator-loader url-generic-parse-url url-get-authentication url-get-normalized-date url-handler-mode url-hexify-string url-https url-https-expand-file-name url-https-file-attributes url-https-file-exists-p url-https-file-readable-p url-info url-insert-buffer-contents url-insert-entities-in-string url-insert-file-contents url-insert-file-contents-literally url-irc url-ircs url-is-cached url-lazy-message url-ldap url-mail url-mailto url-man url-news url-normalize-url url-open-stream url-parse-args url-parse-query-string url-percentage url-queue-retrieve url-recreate-url url-register-auth-scheme url-retrieve url-retrieve-synchronously url-rlogin url-setup-privacy-info url-snews url-store-in-cache url-strip-leading-spaces url-telnet url-tn3270 url-tramp-file-handler url-truncate-url-for-viewing url-unhex-string url-view-url use-package-autoload-keymap use-package-autoloads/:bind use-package-autoloads/:bind* use-package-handler/:bind use-package-handler/:bind-keymap use-package-handler/:bind-keymap* use-package-handler/:delight use-package-handler/:diminish use-package-handler/:ensure use-package-handler/:ensure-system-package use-package-jump-to-package-form use-package-lint use-package-normalize-binder use-package-normalize/:bind use-package-normalize/:bind* use-package-normalize/:bind-keymap use-package-normalize/:bind-keymap* use-package-normalize/:delight use-package-normalize/:diminish use-package-normalize/:ensure use-package-normalize/:ensure-system-package userlock--ask-user-about-supersession-threat userlock--handle-unlock-error utf-7-imap-post-read-conversion utf-7-imap-pre-write-conversion utf-7-post-read-conversion utf-7-pre-write-conversion utf7-encode uudecode-decode-region uudecode-decode-region-external uudecode-decode-region-internal variable-at-point variable-pitch-mode vc-add-working-tree vc-annotate vc-apply-root-to-other-working-tree vc-apply-to-other-working-tree vc-change-backend vc-cherry-pick vc-create-branch vc-create-tag vc-delete-file vc-delete-revision vc-delete-revisions-from-end vc-delete-working-tree vc-diff vc-diff-incoming vc-diff-mergebase vc-diff-outgoing vc-diff-outgoing-and-edited vc-diff-remote-unintegrated vc-diff-unintegrated vc-dir vc-dir-bookmark-jump vc-dir-root vc-do-command vc-ediff vc-edit-next-command vc-find-conflicted-file vc-git-grep vc-ignore vc-insert-headers vc-kill-other-working-tree-buffers vc-log-mergebase vc-log-remote-unintegrated vc-log-search vc-log-unintegrated vc-merge vc-message-unresolved-conflicts vc-move-working-tree vc-next-action vc-prepare-patch vc-print-change-log vc-print-fileset-branch-log vc-print-log vc-print-root-branch-log vc-print-root-change-log vc-print-root-log vc-pull vc-pull-and-push vc-push vc-region-history vc-register vc-rename-file vc-resolve-conflicts vc-responsible-backend vc-restore vc-retrieve-tag vc-revert vc-revert-or-delete-revision vc-revert-revision vc-revision-other-window vc-root-diff vc-root-diff-incoming vc-root-diff-outgoing vc-root-diff-outgoing-and-edited vc-root-diff-remote-unintegrated vc-root-diff-unintegrated vc-root-dir vc-root-log-incoming vc-root-log-outgoing vc-root-log-remote-unintegrated vc-root-log-unintegrated vc-root-version-diff vc-switch-branch vc-switch-working-tree vc-transfer-file vc-uncommit-revisions-from-end vc-update vc-update-change-log vc-version-diff vc-version-ediff vc-working-tree-switch-project vera-mode verilog-mode vhdl-mode viet-decode-viqr-buffer viet-decode-viqr-region viet-encode-viqr-buffer viet-encode-viqr-region viet-encode-viscii-char view-buffer view-buffer-other-frame view-buffer-other-window view-file view-file-other-frame view-file-other-window view-mode view-mode-enter viper-mode viqr-post-read-conversion viqr-pre-write-conversion visit-tags-table visit-tags-table-buffer visual-wrap-prefix-mode wallpaper-set warn wdired-change-to-wdired-mode webjump what-domain which-function-mode which-key-C-h-dispatch which-key-add-key-based-replacements which-key-add-keymap-based-replacements which-key-add-major-mode-key-based-replacements which-key-dump-bindings which-key-mode which-key-reload-key-sequence which-key-setup-minibuffer which-key-setup-side-window-bottom which-key-setup-side-window-right which-key-setup-side-window-right-bottom which-key-show-full-keymap which-key-show-full-major-mode which-key-show-full-minor-mode-keymap which-key-show-keymap which-key-show-major-mode which-key-show-minor-mode-keymap which-key-show-next-page-cycle which-key-show-next-page-no-cycle which-key-show-previous-page-cycle which-key-show-previous-page-no-cycle which-key-show-standard-help which-key-show-top-level which-key-undo-key whitespace-cleanup whitespace-cleanup-region whitespace-mode whitespace-newline-mode whitespace-page-delimiters-mode whitespace-report whitespace-report-region whitespace-toggle-options whois whois-reverse-lookup widget-apply widget-browse widget-browse-at widget-browse-other-window widget-convert widget-create widget-delete widget-get widget-insert widget-minor-mode widget-prompt-value widget-put widget-setup widget-value widgetp windmove-default-keybindings windmove-delete-default-keybindings windmove-delete-down windmove-delete-left windmove-delete-right windmove-delete-up windmove-display-default-keybindings windmove-display-down windmove-display-left windmove-display-new-frame windmove-display-new-tab windmove-display-right windmove-display-same-window windmove-display-up windmove-down windmove-left windmove-mode windmove-right windmove-swap-states-default-keybindings windmove-swap-states-down windmove-swap-states-left windmove-swap-states-right windmove-swap-states-up windmove-up window-get-split-combination window-layout-flip-leftright window-layout-flip-topdown window-layout-rotate-anticlockwise window-layout-rotate-clockwise window-layout-transpose window-tool-bar-mode window-tool-bar-string winner-mode wisent-grammar-mode with-connection-local-variables-1 with-electric-help woman woman-bookmark-jump woman-dired-find-file woman-find-file word-wrap-whitespace-mode world-clock xdb xml-mode xml-parse-file xml-parse-region xml-remove-comments xmltok-get-declared-encoding-position xref-find-apropos xref-find-backend xref-find-definitions xref-find-definitions-at-mouse xref-find-definitions-other-frame xref-find-definitions-other-window xref-find-references xref-find-references-at-mouse xref-forward-history-empty-p xref-go-back xref-go-forward xref-marker-stack-empty-p xref-matches-in-directory xref-matches-in-files xref-mouse-mode xref-pop-marker-stack xref-references-in-directory xref-show-xrefs xterm-mouse-mode xwidget-webkit-bookmark-jump-handler xwidget-webkit-browse-url yaml-ts-mode yaml-ts-mode-maybe yank-media yank-media-handler yank-rectangle yenc-decode-region yenc-extract-filename zap-up-to-char zone zone-mode zrgrep |
 M allout-mode-p benchmark-progn benchmark-run benchmark-run-compiled bind* bind-and* bind-key bind-key* bind-keys bind-keys* check-ccl-program cond* connection-local-p connection-local-value declare-ccl-program defadvice define-ccl-program define-derived-mode define-generic-mode define-ibuffer-column define-ibuffer-filter define-ibuffer-op define-ibuffer-sorter define-inline define-short-documentation-group define-skeleton define-treesit-generic-mode defmath ert-deftest ert-font-lock-deftest ert-font-lock-deftest-file faceup-defexplainer flymake-log let-alist match* org-batch-agenda org-batch-agenda-csv org-batch-store-agenda-views pcase pcase* pcase-defmacro pcase-dolist pcase-exhaustive pcase-lambda pcase-let pcase-let* pcase-setq quail-define-rules robin-define-package rx rx-define rx-let rx-let-eval setopt setopt-local setq-connection-local unbind-key use-package with-connection-local-application-variables with-connection-local-variables with-system-sleep-block |
 V |
 C
@@ -299,6 +299,1284 @@ F |
 M |
 V Info-split-threshold abbrev-mode ad-default-compilation-action ad-redefinition-action add-log-current-defun-function add-log-full-name add-log-mailing-address after-change-functions after-delete-frame-functions after-init-hook after-insert-file-functions allout-auto-activation allout-widgets-auto-activation alter-fullscreen-frames alternate-fontname-alist android-fonts-enumerated arabic-shape-log arabic-shaper-ZWNJ-handling attempt-orderly-shutdown-on-fatal-signal attempt-stack-overflow-recovery auth-source-cache-expiry auto-composition-emoji-eligible-codepoints auto-composition-function auto-composition-mode auto-composition-mode-hook auto-compression-mode auto-compression-mode-hook auto-encryption-mode auto-encryption-mode-hook auto-fill-function auto-hscroll-mode auto-image-file-mode auto-insert-mode auto-mode-alist auto-raise-tab-bar-buttons auto-raise-tool-bar-buttons auto-resize-tab-bars auto-resize-tool-bars auto-revert-buffer-in-progress auto-save-include-big-deletions auto-save-interval auto-save-list-file-name auto-save-list-file-prefix auto-save-no-message auto-save-timeout auto-save-visited-file-name auto-window-vscroll backquote-backquote-symbol backquote-splice-symbol backquote-unquote-symbol backtrace-on-error-noninteractive backtrace-on-redisplay-error baud-rate before-change-functions before-init-hook bidi-control-characters bidi-display-reordering bidi-inhibit-bpa bidi-paragraph-direction bidi-paragraph-separate-re bidi-paragraph-start-re binhex-begin-line blink-cursor-alist bookmark-map browse-url-browser-function browse-url-default-handlers buffer-access-fontified-property buffer-access-fontify-functions buffer-auto-save-file-format buffer-auto-save-file-name buffer-backed-up buffer-display-count buffer-display-table buffer-display-time buffer-file-coding-system buffer-file-format buffer-file-name buffer-file-truename buffer-invisibility-spec buffer-list-update-hook buffer-read-only buffer-saved-size buffer-undo-list bytecomp-version-regexp c-guess-guessed-basic-offset c-guess-guessed-offsets-alist cache-long-scans cannot-suspend case-fold-search case-symbols-as-words cconv-liftwhen change-major-mode-hook char-property-alias-alist cjk-ambiguous-chars-are-wide cjk-char-width-table-list cl-font-lock-built-in-mode cl-struct-cl-structure-object-tags clear-message-function clone-indirect-buffer-hook coding-category-list coding-system-for-read coding-system-for-write coding-system-require-warning combine-after-change-calls comint-file-name-prefix comint-output-filter-functions command-debug-status command-error-function command-history command-line-args-left command-line-functions command-line-max-length command-line-ns-option-alist command-line-processed command-switch-alist comment-end-can-be-escaped comment-use-syntax-ppss compilation-ask-about-save compilation-buffer-name-function compilation-disable-input compilation-finish-functions compilation-mode-hook compilation-process-setup-function compilation-start-hook compilation-window-height compile-command completion-ignore-case completion-ignored-extensions completion-regexp-list compose-chars-after-function create-lockfiles cross-disabled-images ctl-arrow cua-mode cursor-in-echo-area cursor-in-non-selected-windows cursor-sensor-inhibit cursor-type custom-browse-sort-alphabetically custom-buffer-sort-alphabetically custom-file custom-menu-sort-alphabetically customize-package-emacs-version-alist cvs-dired-action cvs-dired-use-hook cvs-global-menu deactivate-mark debug-ignored-errors debug-on-error debug-on-event debug-on-message debug-on-next-call debug-on-quit debug-on-signal debugger debugger-may-continue debugger-stack-frame-as-list default-file-name-coding-system default-frame-alist default-frame-scroll-bars default-korean-keyboard default-minibuffer-frame default-process-coding-system default-sendmail-coding-system default-text-properties defining-kbd-macro delayed-warnings-list delete-auto-save-files delete-by-moving-to-trash delete-exited-processes delete-frame-choose-selected delete-frame-functions delete-selection-mode delete-terminal-functions describe-bindings-check-shadowing-in-ranges desktop-buffer-mode-handlers desktop-locals-to-save desktop-minor-mode-handlers desktop-save-buffer desktop-save-mode diff-add-log-use-relative-names diff-command diff-switches dired-listing-switches disable-ascii-optimization disable-inhibit-text-conversion disable-point-adjustment disabled-command-function display-battery-mode display-fill-column-indicator display-fill-column-indicator-character display-fill-column-indicator-column display-hourglass display-line-numbers display-line-numbers-current-absolute display-line-numbers-major-tick display-line-numbers-minor-tick display-line-numbers-offset display-line-numbers-widen display-line-numbers-width display-monitors-changed-functions display-pixels-per-inch display-raw-bytes-as-hex display-time-day-and-date display-time-mode dnd-direct-save-remote-files dnd-indicate-insertion-point dnd-open-file-other-window dnd-open-remote-file-function dnd-protocol-alist dnd-scroll-margin dnd-unescape-file-uris documentation-dynamic-reload double-click-fuzz double-click-time dump-mode dynamic-completion-mode dynamic-library-alist early-init-file echo-keystrokes echo-keystrokes-help edebug-all-defs edebug-all-forms editorconfig-mode electric-pair-mode emulation-mode-map-alists enable-character-translation enable-connection-local-variables enable-disabled-menus-and-buttons enable-multibyte-characters enable-recursive-minibuffers eol-mnemonic-dos eol-mnemonic-mac eol-mnemonic-undecided eol-mnemonic-unix epa-file-auto-mode-alist-entry epa-file-encrypt-to epa-file-handler epa-file-inhibit-auto-save epa-file-name-regexp epa-global-mail-mode etags-regen-mode eudc-tools-menu eww-suggest-uris executing-kbd-macro executing-kbd-macro-index expose-hidden-buffer extra-keyboard-modifiers face-default-stipple face-filters-always-match face-ignored-fonts face-near-same-color-threshold face-remapping-alist fancy-splash-image fast-but-imprecise-scrolling fast-read-process-output ffap-file-finder fido-mode fido-vertical-mode file-coding-system-alist file-name-coding-system fill-column find-function-mode find-program find-tag-default-function find-tag-hook first-change-hook float-output-format flyspell-mode focus-follows-mouse force-load-messages forward-comment-function frame-alpha-lower-limit frame-inhibit-implied-resize frame-internal-parameters frame-resize-pixelwise frame-size-history frame-title-format frameset-filter-alist frameset-persistent-filter-alist frameset-session-filter-alist fringe-bitmaps fringe-cursor-alist fringe-indicator-alist fringe-mode fringe-mode-explicit fringe-styles fringes-outside-margins garbage-collection-messages gcs-done gdb-enable-debug generic-mode-list global-auto-composition-mode-hook global-auto-revert-mode global-completion-preview-mode global-completion-preview-modes global-cwarn-mode global-disable-point-adjustment global-display-fill-column-indicator-mode global-display-fill-column-indicator-modes global-display-line-numbers-mode global-ede-mode global-goto-address-mode global-hi-lock-mode global-highlight-changes-mode global-hl-line-mode global-mode-string global-reveal-mode global-so-long-mode global-subword-mode global-superword-mode global-tab-line-mode global-visual-wrap-prefix-mode global-whitespace-mode global-whitespace-newline-mode global-window-tool-bar-mode global-word-wrap-whitespace-mode global-xref-mouse-mode glyph-table glyphless-char-display-control gnutls-log-level gpm-mouse-mode grep-command grep-find-command grep-find-history grep-find-use-xargs grep-highlight-matches grep-history grep-match-face grep-program grep-setup-hook grep-window-height gud-tooltip-mode header-line-format header-line-indent header-line-indent-width help-at-pt-display-when-idle help-char help-event-list help-form highlight-nonselected-windows hippie-expand-try-functions-list history-add-new-input history-delete-duplicates history-length holiday-christian-holidays holiday-general-holidays holiday-hebrew-holidays holiday-islamic-holidays holiday-local-holidays holiday-oriental-holidays holiday-other-holidays holiday-solar-holidays horizontal-scroll-bar horizontal-scroll-bar-mode horizontal-scroll-bar-mode-hook hourglass-delay hs-special-modes-alist hscroll-margin hscroll-step icomplete-mode icomplete-vertical-mode icon-title-format iconify-child-frame ido-mode imenu-case-fold-search imenu-create-index-function imenu-default-goto-function imenu-extract-index-name-function imenu-generic-expression imenu-name-lookup-function imenu-prev-index-position-function imenu-sort-function imenu-submenus-on-top imenu-syntax-alist indicate-buffer-boundaries indicate-empty-lines inherit-process-coding-system inhibit-auto-revert-buffers inhibit-bidi-mirroring inhibit-changing-match-data inhibit-compacting-font-caches inhibit-debugger inhibit-default-init inhibit-eol-conversion inhibit-eval-during-redisplay inhibit-field-text-motion inhibit-file-name-handlers inhibit-file-name-operation inhibit-free-realized-faces inhibit-interaction inhibit-iso-escape-detection inhibit-load-charset-map inhibit-menubar-update inhibit-message inhibit-modification-hooks inhibit-mouse-event-check inhibit-null-byte-detection inhibit-point-motion-hooks inhibit-quit inhibit-read-only inhibit-redisplay inhibit-splash-screen inhibit-startup-buffer-menu inhibit-startup-echo-area-message inhibit-startup-hooks inhibit-startup-message inhibit-startup-screen inhibit-x-resources init-file-debug init-file-had-error init-file-user initial-buffer-choice initial-major-mode initial-window-system input-decode-map input-method-function input-method-previous-message input-pending-p-filter-events integer-width interpreter-mode-alist interrupt-process-functions inverse-video invocation-name iso-transl-dead-key-alist iso-transl-language-alist ispell-personal-dictionary jka-compr-added-to-file-coding-system-alist jka-compr-compression-info-list jka-compr-inhibit jka-compr-mode-alist-additions jka-compr-verbose kbd-macro-termination-hook keypad-numlock-setup keypad-numlock-shifted-setup keypad-setup keypad-shifted-setup kill-buffer-delete-auto-save-files kill-buffer-query-functions kill-emacs-hook kill-emacs-on-sigint kill-ring-deindent-mode kkc-after-update-conversion-functions large-hscroll-threshold latex-block-names latex-inputenc-coding-alist latex-run-command latin1-display latin1-display-ucs-per-lynx left-fringe-width left-margin left-margin-width lexical-binding libgnutls-version line-number-display-limit line-number-display-limit-width line-prefix line-spacing lisp-eval-depth-reserve local-minor-modes locale-coding-system locate-ls-subdir-switches long-line-optimizations-bol-search-limit long-line-optimizations-region-size long-line-threshold lpr-command lpr-lp-system lpr-switches lpr-windows-system ls-lisp-support-shell-wildcards mail-abbrevs-mode mail-aliases mail-archive-file-name mail-citation-hook mail-citation-prefix-regexp mail-complete-style mail-default-headers mail-default-reply-to mail-dont-reply-to-names mail-from-style mail-header-separator mail-hist-keep-history mail-host-address mail-indentation-spaces mail-interactive mail-mailing-lists mail-personal-alias-file mail-self-blind mail-setup-hook mail-signature mail-signature-file mail-specify-envelope-from mail-use-rfc822 mail-yank-prefix major-mode make-cursor-line-fully-visible make-pointer-invisible make-window-start-visible mark-active mark-even-if-inactive max-image-size max-lisp-eval-depth max-mini-window-height max-redisplay-ticks maximum-scroll-margin memory-full menu-bar-bookmark-map menu-bar-final-items menu-bar-mode menu-bar-update-hook menu-prompt-more-char menu-prompting menu-updating-frame message-log-max message-truncate-lines messages-buffer-name meta-prefix-char midnight-mode minibuffer-allow-text-properties minibuffer-auto-raise minibuffer-completing-file-name minibuffer-completion-confirm minibuffer-completion-predicate minibuffer-completion-table minibuffer-depth-indicate-mode minibuffer-electric-default-mode minibuffer-exit-hook minibuffer-follows-selected-frame minibuffer-help-form minibuffer-history-position minibuffer-history-variable minibuffer-local-map minibuffer-message-timeout minibuffer-prompt-properties minibuffer-scroll-window minibuffer-setup-hook minor-mode-overriding-map-alist mode-line-compact mode-line-format mode-line-in-non-selected-windows mode-name modifier-bar-mode modifier-bar-mode-hook modifier-bar-modifier-list module-file-suffix most-negative-fixnum most-positive-fixnum mouse-autoselect-window mouse-avoidance-mode mouse-fine-grained-tracking mouse-highlight mouse-leave-buffer-hook mouse-position-function mouse-prefer-closest-glyph move-frame-functions msb-mode multi-isearch-buffer-list multi-isearch-current-buffer multi-isearch-file-list multi-isearch-next-buffer-current-function multi-isearch-next-buffer-function multibyte-syntax-as-symbol multiple-frames multiple-terminals-merge-keyboards mwheel-coalesce-scroll-events network-coding-system-alist next-screen-context-lines nil no-blinking-cursor no-redraw-on-reenter nobreak-char-ascii-display nobreak-char-display noninteractive normal-top-level-add-subdirs-inode-list open-paren-in-column-0-is-defun-start operating-system-release other-window-scroll-buffer other-window-scroll-default overflow-newline-into-fringe overlay-arrow-position overlay-arrow-string overlay-arrow-variable-list overline-margin overriding-local-map overriding-local-map-menu-flag overriding-plist-environment overriding-terminal-local-map overwrite-mode package-activated-list package-autosuggest-mode package-enable-at-startup package-quickstart-file package-user-dir parse-sexp-ignore-comments parse-sexp-lookup-properties password-cache password-cache-expiry path-separator pdumper-fingerprint personal-keybindings pixel-scroll-mode pixel-scroll-precision-mode point-before-scroll polling-period post-command-hook post-gc-hook post-select-region-hook post-self-insert-hook pre-command-hook pre-redisplay-function prefix-arg prefix-help-command prettify-special-glyphs-mode previous-scroll-bar-mode printer-name process-adaptive-read-buffering process-coding-system-alist process-connection-type process-error-pause-time process-prioritize-lower-fds project-mode-line project-prefix-map ps-page-dimensions-database ps-paper-type ps-print-color-p pure-bytes-used purify-flag query-all-font-backends quit-flag rcirc-track-minor-mode read-buffer-completion-ignore-case read-buffer-function read-circle read-expression-history read-hide-char read-minibuffer-restore-windows read-process-output-max read-symbol-shorthands recenter-redisplay recentf-mode record-all-keys redisplay-adhoc-scroll-in-resize-mini-windows redisplay-skip-fontification-on-input redisplay-skip-initial-frame reference-point-alist repeat-map repeat-mode report-emacs-bug-address resize-mini-frames resize-mini-windows resume-tty-functions right-fringe-width right-margin-width ring-bell-function rmail-displayed-headers rmail-file-coding-system rmail-file-name rmail-highlighted-headers rmail-ignored-headers rmail-insert-mime-forwarded-message-function rmail-mode-hook rmail-primary-inbox-list rmail-retry-ignored-headers rmail-secondary-file-regexp rmail-show-message-hook rmail-user-mail-address-regexp ruler-mode save-place-mode saved-region-selection savehist-mode scalable-fonts-allowed scroll-all-mode scroll-conservatively scroll-down-aggressively scroll-margin scroll-minibuffer-conservatively scroll-preserve-screen-position scroll-step scroll-up-aggressively search-spaces-regexp secondary-tool-bar-map select-active-regions select-safe-coding-system-function selection-inhibit-update-commands selective-display selective-display-ellipses semantic-default-submodes semantic-mode send-mail-function sendmail-coding-system server-mode set-auto-coding-function set-message-function shell-dumb-shell-regexp show-help-function show-trailing-whitespace signal-hook-function signal-process-functions site-run-file skeleton-filter-function slitex-run-command special-event-map splash-screen-keymap standard-display-table standard-fontset-spec standard-output standard-translation-table-for-decode standard-translation-table-for-encode startup-screen-inhibit-startup-screen strokes-mode suspend-tty-functions symbols-with-pos-enabled t tab-bar-border tab-bar-button-margin tab-bar-button-relief tab-bar-mode tab-bar-position tab-bar-separator-image-expression tab-bar-truncate tab-line-exclude tab-line-format tab-width tags-add-tables tags-case-fold-search tags-compression-info-list tags-file-name tags-table-list temp-buffer-show-function term-setup-hook tex-alt-dvi-print-command tex-bibtex-command tex-close-quote tex-default-mode tex-dvi-print-command tex-dvi-view-command tex-first-line-header-regexp tex-main-file tex-offer-save tex-open-quote tex-run-command tex-shell-file-name tex-show-queue-command tex-start-commands tex-start-options texinfo-close-quote texinfo-open-quote text-conversion-style text-property-default-nonsticky text-quoting-style three-step-help throw-on-input tibetan-decomposed tibetan-decomposed-temp tibetan-precomposed-regexp tibetan-regexp timeclock-mode-line-display timer-idle-list timer-list toolkit-theme tooltip-delay tooltip-frame-parameters tooltip-functions tooltip-help-message tooltip-hide-delay tooltip-hide-time tooltip-mode tooltip-mode-hook tooltip-previous-message tooltip-recent-seconds tooltip-resize-echo-area tooltip-reuse-hidden-frame tooltip-short-delay tooltip-timeout-id tooltip-x-offset tooltip-y-offset trace-buffer track-mouse tramp-archive-enabled tramp-autoload-file-name-regexp tramp-file-name-regexp tramp-foreign-file-name-handler-alist tramp-ignored-file-name-regexp tramp-initial-file-name-regexp tramp-mode transient-mark-mode translate-upper-case-key-bindings translation-hash-table-vector translation-table-for-input truncate-lines truncate-partial-width-windows tty-cursor-movement-use-TAB-BS tty-defined-color-alist tty-erase-char tty-long-option-alist tty-menu-calls-mouse-position-function tty-tip-mode type-break-mode ucs-normalize-version underline-minimum-offset undo-inhibit-record-point undo-limit undo-outer-limit undo-outer-limit-function undo-strong-limit unibyte-display-via-language-environment unread-command-events unread-input-method-events unread-post-input-method-events url-debug url-handler-mode url-ircs-default-port url-tramp-protocols use-default-font-for-symbols use-dialog-box use-file-dialog use-short-answers use-system-tooltips vc-before-checkin-hook vc-bzr-admin-checkout-format-file vc-bzr-admin-dirname vc-checkin-hook vc-checkout-hook vc-rcs-master-templates vc-sccs-master-templates vc-src-master-templates vertical-centering-font-regexp vertical-scroll-bar view-mode visible-bell visible-cursor void-text-area-pointer warning-fill-prefix warning-inhibit-types warning-prefix-function warning-series warning-suppress-types warning-type-format where-is-preferred-modifier which-function-mode which-key-mode while-no-input-ignore-events widget-keymap windmove-mode window-auto-redraw-on-parameter-change window-buffer-change-functions window-combination-limit window-combination-resize window-configuration-change-hook window-persistent-parameters window-point-insertion-type window-resize-pixelwise window-restore-killed-buffer-windows window-scroll-functions window-selection-change-functions window-setup-hook window-size-change-functions window-state-change-functions window-state-change-hook window-system winner-mode woman-locale word-combining-categories word-separating-categories word-wrap word-wrap-by-category words-include-escapes wrap-prefix write-region-annotate-functions write-region-annotations-so-far write-region-inhibit-fsync write-region-post-annotation-function xargs-program xft-ignore-color-fonts xlfd-regexp-adstyle-subnum xlfd-regexp-avgwidth-subnum xlfd-regexp-family-subnum xlfd-regexp-numeric-subnums xlfd-regexp-pixelsize-subnum xlfd-regexp-pointsize-subnum xlfd-regexp-registry-subnum xlfd-regexp-resx-subnum xlfd-regexp-resy-subnum xlfd-regexp-slant-subnum xlfd-regexp-spacing-subnum xlfd-regexp-swidth-subnum xlfd-regexp-weight-subnum xlfd-style-regexp xlfd-tight-regexp xterm-mouse-mode xterm-mouse-mode-called yes-or-no-prompt |
 =
+gensym-counter 0
+key-substitution-in-progress nil
+listify-key-sequence-1 134217856
+messages-buffer-max-lines 1000
+inhibit-nul-byte-detection nil
+max-specpdl-size 2500
+comp-enable-subr-trampolines t
+native-comp-deferred-compilation t
+delay-mode-hooks nil
+delayed-mode-hooks nil
+delayed-after-hook-functions nil
+change-major-mode-after-body-hook nil
+global-minor-modes (tooltip-mode global-eldoc-mode show-paren-mode electric-indent-mode file-name-shadow-mode minibuffer-regexp-mode minibuffer-nonselected-mode line-number-mode auto-encryption-mode auto-compression-mode windmove-mode gpm-mouse-mode mouse-wheel-mode)
+read-key-empty-map (keymap)
+read-key-full-map (keymap (27) (t . ignore))
+read-key-delay 0.01
+touch-screen-events-received nil
+read-number-history nil
+read-char-choice-use-read-key nil
+read-char-history nil
+y-or-n-p-history-variable nil
+y-or-n-p-use-read-key nil
+use-dialog-box-override nil
+suspend-hook nil
+suspend-resume-hook nil
+after-pdump-load-hook nil
+split-string-default-separators "[ \f	\n]+"
+word-move-empty-char-table nil
+set-transient-map-timeout nil
+set-transient-map-timer nil
+version-separator "."
+menu-bar-separator ("--")
+regexp-unmatchable "\\`a\\`"
+emacs-major-version 31
+emacs-minor-version 1
+emacs-build-system "builder-m1-14.lan"
+emacs-build-time (27276 30834 946579 0)
+emacs-build-number 2
+emacs-bzr-version "fac653279dcb89302f443604f1bdcd5c540299a7"
+emacs-repository-version "fac653279dcb89302f443604f1bdcd5c540299a7"
+emacs-repository-branch "HEAD"
+custom-define-hook nil
+custom-dont-initialize nil
+custom-current-group-alist nil
+custom-delayed-init-variables t
+custom-load-recursion nil
+custom-local-buffer nil
+custom-known-themes (user changed)
+custom-safe-themes (default)
+enable-theme-functions nil
+disable-theme-functions nil
+read-answer-short auto
+mule-version "6.0 (HANACHIRUSATO)"
+mule-version-date "2003.9.1"
+private-char-area-1-min 983040
+private-char-area-1-max 1048574
+private-char-area-2-min 1048576
+private-char-area-2-max 1114110
+hack-read-symbol-shorthands-function hack-read-symbol-shorthands
+coding-system-iso-2022-flags (long-form ascii-at-eol ascii-at-cntl 7-bit locking-shift single-shift designation revision direction init-at-bol designate-at-bol safe latin-extra composition euc-tw-shift use-roman use-oldjis 8-bit-level-4)
+buffer-file-coding-system-explicit nil
+default-terminal-coding-system utf-8-unix
+default-keyboard-coding-system utf-8-unix
+last-next-selection-coding-system nil
+ctext-non-standard-encodings nil
+ctext-non-standard-encodings-regexp "\\(%/[0-4][\200-\377][\200-\377]\\([^]+\\)\\)\\|\\(%G[^]*%@\\)"
+ctext-standard-encodings (ascii latin-jisx0201 katakana-jisx0201 latin-iso8859-1 latin-iso8859-2 latin-iso8859-3 latin-iso8859-4 greek-iso8859-7 arabic-iso8859-6 hebrew-iso8859-8 cyrillic-iso8859-5 latin-iso8859-9 chinese-gb2312 japanese-jisx0208 korean-ksc5601)
+auto-coding-regexp-alist (("\\`BABYL OPTIONS:[ 	]*-\\*-[ 	]*rmail[ 	]*-\\*-" . no-conversion) ("\\`\376\377" . utf-16be-with-signature) ("\\`\377\376" . utf-16le-with-signature) ("\\`\357\273\277" . utf-8-with-signature) ("\\`;ELC   " . emacs-mule))
+auto-coding-file-name nil
+auto-coding-functions (sgml-xml-auto-coding-function sgml-html-meta-auto-coding-function)
+set-auto-coding-for-load t
+password-colon-equivalents (58 65306 65109 65043 6102)
+read-envvar-name-history nil
+setenv-history nil
+mode-line-eol-desc-cache nil
+mode-line-default-help-echo mode-line-default-help-echo
+mode-line-front-space (:eval (if (display-graphic-p) " " "-"))
+mode-line-frame-identification (:eval (mode-line-frame-control))
+mode-line-window-dedicated-keymap (keymap (mode-line keymap (mouse-1 . toggle-window-dedicated)))
+mode-line-window-dedicated (:eval (mode-line-window-control))
+mode-line-process nil
+mode-line-right-align-edge window
+mode-line-format-right-align (:eval (mode--line-format-right-align))
+mode-line-collapse-minor-modes nil
+mode-line-modes-delimiters ("(" . ")")
+mode-line-minor-modes (:eval (mode-line--minor-modes))
+column-number-indicator-zero-based t
+mode-line-percent-position (-3 "%p")
+mode-line-position-line-format (" L%l")
+mode-line-position-column-format (" C%c")
+mode-line-position-column-line-format (" (%l,%c)")
+mode-line-buffer-identification-keymap (keymap (header-line keymap (mouse-3 . mode-line-next-buffer) (down-mouse-3 . ignore) (mouse-1 . mode-line-previous-buffer) (down-mouse-1 . ignore)) (mode-line keymap (mouse-3 . mode-line-next-buffer) (mouse-1 . mode-line-previous-buffer)))
+mode-line-misc-info ((global-mode-string ("" global-mode-string)))
+mode-line-end-spaces (:eval (unless (display-graphic-p) "-%-"))
+visual-order-cursor-movement nil
+narrow-map (keymap (112 . narrow-to-page) (100 . narrow-to-defun) (103 . goto-line-relative) (119 . widen) (110 . narrow-to-region))
+undo-repeat-map (keymap (117 . undo))
+buffer-navigation-repeat-map (keymap (left . previous-buffer) (right . next-buffer))
+next-error-repeat-map (keymap (112 . previous-error) (27 keymap (112 . previous-error) (110 . next-error)) (110 . next-error))
+goto-map (keymap (105 . imenu) (9 . move-to-column) (112 . previous-error) (110 . next-error) (27 keymap (112 . previous-error) (110 . next-error) (103 . goto-line)) (103 . goto-line) (99 . goto-char))
+mode-specific-map (keymap (94 keymap))
+page-navigation-repeat-map (keymap (91 . backward-page) (93 . forward-page))
+abbrev-map (keymap (110 . expand-jump-to-next-slot) (112 . expand-jump-to-previous-slot) (39 . expand-abbrev) (101 . expand-abbrev) (45 . inverse-add-global-abbrev) (105 keymap (108 . inverse-add-mode-abbrev) (103 . inverse-add-global-abbrev)) (43 . add-mode-abbrev) (103 . add-global-abbrev) (1 . add-mode-abbrev) (108 . add-mode-abbrev))
+ctl-x-x-map (keymap (64 . tramp-revert-buffer-with-sudo) (116 . toggle-truncate-lines) (105 . insert-buffer) (110 . clone-buffer) (117 . rename-uniquely) (114 . rename-buffer) (103 . revert-buffer-quick) (102 . font-lock-update))
+temp-buffer-window-setup-hook nil
+temp-buffer-window-show-hook nil
+ignore-window-parameters nil
+window-safe-min-height 1
+window-min-height 4
+window-safe-min-width 2
+window-min-width 10
+window-sides-slots (nil nil nil nil)
+window-size-fixed nil
+window-deletable-functions nil
+delete-window-choose-selected mru
+switch-to-visible-buffer t
+switch-to-prev-buffer-skip nil
+switch-to-prev-buffer-skip-regexp nil
+frame-auto-hide-function iconify-frame
+kill-buffer-quit-windows nil
+quit-window-hook nil
+quit-restore-window-no-switch nil
+quit-window-kill-buffer nil
+split-window-keep-point t
+window-area-factor 1
+window-state-normalize-buffer-name nil
+window-state-put-list nil
+window-state-put-stale-windows nil
+window-state-put-kept-windows nil
+window-state-put-selected-window nil
+pop-up-frame-alist nil
+special-display-buffer-names nil
+special-display-regexps nil
+special-display-frame-alist ((height . 14) (width . 80) (unsplittable . t))
+special-display-function special-display-popup-frame
+same-window-buffer-names nil
+same-window-regexps nil
+pop-up-frames nil
+display-buffer-reuse-frames nil
+pop-up-windows t
+split-window-preferred-function split-window-sensibly
+split-height-threshold 80
+split-width-threshold 150
+split-window-preferred-direction longest
+even-window-heights t
+even-window-sizes t
+display-buffer-mark-dedicated nil
+toggle-window-dedicated-flag interactive
+display-buffer-overriding-action (nil)
+display-buffer-alist nil
+display-buffer-base-action (nil)
+display-buffer-fallback-action ((display-buffer--maybe-same-window display-buffer-reuse-window display-buffer--maybe-pop-up-frame-or-window display-buffer-in-previous-window display-buffer-use-some-window display-buffer-pop-up-frame))
+switch-to-buffer-preserve-window-point t
+switch-to-buffer-in-dedicated-window nil
+switch-to-buffer-obey-display-actions nil
+fit-window-to-buffer-horizontally nil
+fit-frame-to-buffer nil
+fit-frame-to-buffer-margins (nil nil nil nil)
+fit-frame-to-buffer-sizes (nil nil nil nil)
+window-group-start-function nil
+window-group-end-function nil
+set-window-group-start-function nil
+recenter-window-group-function nil
+pos-visible-in-window-group-p-function nil
+selected-window-group-function nil
+move-to-window-group-line-function nil
+recenter-last-op nil
+recenter-positions (middle top bottom)
+scroll-error-top-bottom nil
+mouse-autoselect-window-timer nil
+mouse-autoselect-window-position-1 nil
+mouse-autoselect-window-position nil
+mouse-autoselect-window-window nil
+mouse-autoselect-window-state nil
+window-adjust-process-window-size-function window-adjust-process-window-size-smallest
+window-point-context-set-function window-point-context-set-default-function
+window-point-context-use-function window-point-context-use-default-function
+other-window-repeat-map (keymap (79 . other-window-backward) (111 . other-window))
+resize-window-repeat-map (keymap (118 . shrink-window) (123 . shrink-window-horizontally) (125 . enlarge-window-horizontally) (94 . enlarge-window))
+rotate-windows-repeat-map (keymap (right . rotate-windows) (left . rotate-windows-back))
+window-layout-rotate-repeat-map (keymap (right . window-layout-rotate-clockwise) (left . window-layout-rotate-anticlockwise))
+window-layout-flip-repeat-map (keymap (down . window-layout-flip-topdown) (up . window-layout-flip-topdown) (right . window-layout-flip-leftright) (left . window-layout-flip-leftright))
+directory-abbrev-alist nil
+make-backup-files t
+backup-inhibited nil
+backup-by-copying nil
+backup-by-copying-when-linked nil
+backup-by-copying-when-mismatch t
+backup-by-copying-when-privileged-mismatch 200
+backup-enable-predicate normal-backup-enable-predicate
+buffer-offer-save nil
+find-file-existing-other-name t
+find-file-visit-truename nil
+revert-without-query nil
+buffer-file-number nil
+buffer-file-numbers-unique t
+buffer-file-read-only nil
+file-name-invalid-regexp "[ ]"
+file-precious-flag nil
+break-hardlink-on-save nil
+version-control nil
+dired-kept-versions 2
+delete-old-versions nil
+kept-old-versions 2
+kept-new-versions 2
+require-final-newline nil
+mode-require-final-newline t
+auto-save-default t
+auto-save-visited-predicate nil
+remote-file-name-inhibit-auto-save-visited nil
+auto-save-visited-mode nil
+auto-save-visited-mode-hook nil
+save-abbrevs t
+remote-file-name-inhibit-locks nil
+lock-file-mode nil
+lock-file-mode-hook nil
+find-file-run-dired t
+file-name-at-point-functions (ffap-guess-file-name-at-point)
+find-file-not-found-functions nil
+find-file-hooks (vc-refresh-state epa-file-find-file-hook)
+write-file-hooks nil
+write-file-functions nil
+local-write-file-hooks nil
+write-contents-hooks nil
+write-contents-functions nil
+enable-local-variables t
+enable-dir-local-variables t
+untrusted-content nil
+trusted-content nil
+local-enable-local-variables t
+enable-local-eval maybe
+view-read-only nil
+file-name-history nil
+save-silently nil
+locate-dominating-stop-dir-regexp "\\`\\(?:[\\/][\\/][^\\/]+[\\/]\\|/\\(?:net\\|afs\\|\\.\\.\\.\\)/\\)\\'"
+remote-file-name-inhibit-cache 10
+remote-file-name-access-timeout nil
+byte-count-to-string-function file-size-human-readable-iec
+mounted-file-systems "^\\(?:/\\(?:afs/\\|m\\(?:edia/\\|nt\\)\\|\\(?:ne\\|tmp_mn\\)t/\\)\\)"
+confirm-nonexistent-file-or-buffer after-completion
+find-alternate-file-dont-kill-client nil
+find-file-wildcards t
+find-file-suppress-same-file-warnings nil
+large-file-warning-threshold 10000000
+out-of-memory-warning-percentage nil
+find-file-literally nil
+auto-mode-case-fold t
+inhibit-local-variables-regexps ("\\.tar\\'" "\\.t[bg]z\\'" "\\.arc\\'" "\\.zip\\'" "\\.lzh\\'" "\\.lha\\'" "\\.zoo\\'" "\\.[jew]ar\\'" "\\.xpi\\'" "\\.rar\\'" "\\.7z\\'" "\\.sx[dmicw]\\'" "\\.odt\\'" "\\.diff\\'" "\\.patch\\'" "\\.tiff?\\'" "\\.gif\\'" "\\.png\\'" "\\.jpe?g\\'")
+inhibit-local-variables-suffixes ("\\.zst\\'" "\\.dz\\'" "\\.xz\\'" "\\.lzma\\'" "\\.lz\\'" "\\.g?z\\'" "\\.bz2\\'" "\\.Z\\'")
+inhibit-local-variables-ignore-case t
+magic-mode-alist nil
+magic-mode-regexp-match-limit 4000
+major-mode-remap-alist nil
+major-mode-remap-defaults ((LaTeX-mode . latex-mode) (plain-TeX-mode . plain-tex-mode) (TeX-mode . tex-mode))
+ignored-local-variables (ignored-local-variables safe-local-variable-values file-local-variables-alist dir-local-variables-alist)
+hack-local-variables-hook nil
+safe-local-variable-values nil
+ignored-local-variable-values nil
+safe-local-eval-forms ((add-hook 'write-file-hooks 'time-stamp) (add-hook 'write-file-functions 'time-stamp) (add-hook 'before-save-hook 'time-stamp nil t) (add-hook 'before-save-hook 'delete-trailing-whitespace nil t))
+file-local-variables-alist nil
+dir-local-variables-alist nil
+before-hack-local-variables-hook nil
+permanently-enabled-local-variables (lexical-binding read-symbol-shorthands)
+safe-local-variable-directories nil
+hack-local-variable-regexp "[ 	]*\\([^][;\"'?()\\ 	\n]+\\)[ 	]*:[ 	]*"
+dir-locals-class-alist nil
+enable-remote-dir-locals nil
+change-major-mode-with-file-name t
+after-set-visited-file-name-hook nil
+make-backup-file-name-function make-backup-file-name--default-function
+auto-save-hook nil
+before-save-hook nil
+after-save-hook nil
+file-preserve-symlinks-on-save nil
+save-buffer-coding-system nil
+buffer-save-without-query nil
+save-some-buffers-default-predicate nil
+directory-files-no-dot-files-regexp "[^.]\\|\\.\\.\\."
+remote-file-name-inhibit-delete-by-moving-to-trash nil
+revert-buffer-function revert-buffer--default
+revert-buffer-insert-file-contents-function revert-buffer-insert-file-contents--default-function
+buffer-stale-function buffer-stale--default-function
+buffer-auto-revert-by-notification nil
+before-revert-hook nil
+revert-buffer-in-progress-p nil
+revert-buffer-in-progress nil
+revert-buffer-with-fine-grain-max-seconds 2.0
+revert-buffer-quick-short-answers nil
+find-sibling-rules nil
+directory-free-space-args "-k"
+kill-emacs-query-functions nil
+confirm-kill-emacs nil
+confirm-kill-processes t
+cache-long-line-scans t
+byte-compile-form-stack nil
+macroexpand-all-environment nil
+macroexp-inhibit-compiler-macros nil
+macroexp-enable-preserve-posification t
+term-file-aliases (("apollo" . "vt100") ("vt102" . "vt100") ("vt125" . "vt100") ("vt201" . "vt200") ("vt220" . "vt200") ("vt240" . "vt200") ("vt300" . "vt200") ("vt320" . "vt200") ("vt400" . "vt200") ("vt420" . "vt200") ("alacritty" . "xterm") ("foot" . "xterm") ("contour" . "xterm"))
+face-name-history nil
+read-face-name-sample-text "SAMPLE"
+list-faces-sample-text "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+color-luminance-dark-limit 0.325
+tty-setup-hook nil
+x-font-regexp "\\`\\*?[-?*][^-]+[-?][^-]+[-?]\\([^-]*\\)[-?]\\([^-]?\\)[-?]\\([^-]*\\)[-?]\\([^-]*\\)[-?][0-9]+[-?][0-9][0-9]+[-?][0-9][0-9]+[-?][0-9][0-9]+[-?][cmp?*][-?][0-9]+[-?][^-]+[-?][^-]+\\*?\\'"
+x-font-regexp-head "\\`[-?*][^-]+[-?][^-]+[-?]\\([^-]*\\)[-?]\\([^-]?\\)\\([-*?]\\|\\'\\)"
+x-font-regexp-weight "[-?]\\(bold\\|demibold\\|medium\\)[-?]"
+x-font-regexp-slant "[-?]\\([ior]\\)[-?]"
+x-font-regexp-weight-subnum 1
+x-font-regexp-slant-subnum 2
+x-font-regexp-swidth-subnum 3
+x-font-regexp-adstyle-subnum 4
+button-buffer-map (keymap (backtab . backward-button) (27 keymap (9 . backward-button)) (9 . forward-button))
+button-map (keymap (touchscreen-down . push-button) (header-line keymap (touchscreen-down . push-button) (mouse-2 . push-button)) (mode-line keymap (touchscreen-down . push-button) (mouse-2 . push-button)) (follow-link . mouse-face) (mouse-2 . push-button) (13 . push-button) keymap (backtab . backward-button) (27 keymap (9 . backward-button)) (9 . forward-button))
+button-mode nil
+button-mode-hook nil
+obarray-default-size 4
+abbrev-file-name "~/.emacs.d/abbrev_defs"
+only-global-abbrevs nil
+abbrev-mode-hook nil
+edit-abbrevs-map (keymap (3 keymap (3 . edit-abbrevs-redefine)) (24 keymap (23 . abbrev-edit-save-to-file) (19 . abbrev-edit-save-buffer)))
+abbrev-minor-mode-table-alist nil
+abbrevs-changed nil
+abbrev-all-caps nil
+abbrev-start-location nil
+abbrev-start-location-buffer nil
+last-abbrev nil
+last-abbrev-text nil
+last-abbrev-location 0
+abbrev-expand-functions nil
+abbrev-expand-function abbrev--default-expand
+abbrev-suggest nil
+abbrev-suggest-hint-threshold 3
+edit-abbrevs-mode-font-lock-keywords (("^(\\(?:\\(?:\\sw\\|\\s_\\|\\\\.\\)+\\))$" 0 'abbrev-table-name))
+edit-abbrevs-mode-hook nil
+edit-abbrevs-mode-map (keymap (3 keymap (3 . edit-abbrevs-redefine)) (24 keymap (23 . abbrev-edit-save-to-file) (19 . abbrev-edit-save-buffer)))
+help-window-old-frame nil
+help-buffer-under-preparation nil
+help-button-cache nil
+help-return-method nil
+help-for-help-buffer-name " *Metahelp*"
+view-lossage-auto-refresh nil
+describe-bindings-outline t
+describe-bindings-show-prefix-commands nil
+describe-bindings-outline-rules ((match-regexp . "Key translations"))
+help-link-key-to-documentation t
+temp-buffer-resize-mode nil
+temp-buffer-resize-mode-hook nil
+resize-temp-buffer-window-inhibit nil
+help-window-select nil
+help-window-keep-selected nil
+help-enable-auto-load t
+help-enable-autoload t
+help-uni-confusables ((8216 . "'") (8217 . "'") (8219 . "'") (8220 . "\"") (8221 . "\"") (8223 . "\"") (12318 . "\"") (65282 . "'") (65287 . "'"))
+sort-coding-systems-predicate nil
+last-coding-system-specified nil
+select-safe-coding-system-accept-default-p nil
+leim-list-file-name "leim-list.el"
+leim-list-entry-regexp "^(register-input-method"
+current-input-method nil
+current-input-method-title nil
+default-input-method nil
+default-transient-input-method nil
+current-transient-input-method nil
+previous-transient-input-method nil
+input-method-history nil
+deactivate-current-input-method-function nil
+describe-current-input-method-function nil
+toggle-input-method-active nil
+input-method-verbose-flag default
+input-method-highlight-flag t
+input-method-activate-hook nil
+input-method-deactivate-hook nil
+input-method-after-insert-chunk-hook nil
+input-method-exit-on-first-char nil
+input-method-use-echo-area nil
+input-method-exit-on-invalid-key nil
+set-language-environment-hook nil
+exit-language-environment-hook nil
+locale-translation-file-name nil
+locale-charset-language-names ((".*8859[-_]?1\\>" . "Latin-1") (".*8859[-_]?2\\>" . "Latin-2") (".*8859[-_]?3\\>" . "Latin-3") (".*8859[-_]?4\\>" . "Latin-4") (".*8859[-_]?9\\>" . "Latin-5") (".*8859[-_]?14\\>" . "Latin-8") (".*8859[-_]?15\\>" . "Latin-9") (".*utf\\(?:-?8\\)?\\>" . "UTF-8") (".*@euro\\>" . "Latin-9"))
+locale-charset-alist nil
+current-locale-environment "en_GB.UTF-8"
+ucs-names nil
+read-char-by-name-sort nil
+standard-indent 4
+indent-line-function indent-relative
+tab-always-indent t
+tab-first-completion nil
+indent-rigidly-map (keymap (S-right . indent-rigidly-right-to-tab-stop) (S-left . indent-rigidly-left-to-tab-stop) (right . indent-rigidly-right) (left . indent-rigidly-left) (9 . indent-rigidly-right))
+indent-region-function indent-region-line-by-line
+tab-stop-list nil
+edit-tab-stops-map (keymap (3 keymap (3 . edit-tab-stops-note-changes)) (24 keymap (19 . edit-tab-stops-note-changes)))
+edit-tab-stops-buffer nil
+idle-update-delay 0.5
+amalgamating-undo-limit 20
+escaped-string-quote "\\"
+next-error-highlight 0.5
+next-error-highlight-no-select 0.5
+next-error-recenter nil
+next-error-message-highlight nil
+next-error-hook nil
+next-error-verbose t
+next-error-highlight-timer nil
+next-error-overlay-arrow-position nil
+next-error-last-buffer nil
+next-error-buffer nil
+next-error-function nil
+next-error-move-function nil
+next-error-find-buffer-function ignore
+next-error-found-function ignore
+next-error-follow-last-line nil
+next-error-follow-minor-mode nil
+next-error-follow-minor-mode-hook nil
+clean-mode-hook nil
+clean-mode-map (keymap)
+special-mode-hook nil
+self-insert-uses-region-functions nil
+delete-trailing-lines t
+delete-trailing-whitespace-mode nil
+delete-trailing-whitespace-mode-hook nil
+read-quoted-char-radix 8
+cycle-spacing-actions (just-one-space delete-all-space restore)
+delete-active-region t
+goto-line-history-local nil
+goto-line-history nil
+what-cursor-show-names nil
+minibuffer-default nil
+eval-expression-print-level 4
+eval-expression-print-length 12
+eval-expression-debug-on-error t
+eval-expression-print-maximum-character 127
+extended-command-history nil
+read-extended-command-predicate nil
+read-extended-command-mode-map (keymap (27 keymap (88 . execute-extended-command-cycle)))
+read-extended-command-mode nil
+read-extended-command-mode-hook nil
+suggest-key-bindings t
+extended-command-suggest-shorter t
+minibuffer-history nil
+minibuffer-history-sexp-flag nil
+minibuffer-history-search-history nil
+minibuffer-text-before-history nil
+minibuffer-history-case-insensitive-variables nil
+minibuffer-temporary-goal-position nil
+minibuffer-default-add-function minibuffer-default-add-completions
+minibuffer-default-add-done nil
+undo-in-region nil
+undo-no-redo nil
+pending-undo-list nil
+undo-in-progress nil
+undo-auto-current-boundary-timer nil
+undo-ask-before-discard nil
+undo-extra-outer-limit nil
+shell-command-buffer-name "*Shell Command Output*"
+shell-command-buffer-name-async "*Async Shell Command*"
+shell-command-history nil
+shell-command-switch "-c"
+shell-command-default-error-buffer nil
+async-shell-command-buffer confirm-new-buffer
+async-shell-command-display-buffer t
+async-shell-command-width nil
+shell-command-prompt-show-cwd nil
+shell-command-dont-erase-buffer nil
+shell-command-saved-pos nil
+async-shell-command-mode shell-command-mode
+process-file-side-effects t
+process-file-return-signal-string nil
+process-menu-query-only nil
+process-menu-mode-hook nil
+process-menu-mode-map (keymap (100 . process-menu-delete-process))
+filter-buffer-substring-functions nil
+filter-buffer-substring-function buffer-substring--filter
+interprogram-cut-function gui-select-text
+interprogram-paste-function gui-selection-value
+kill-ring nil
+kill-ring-max 120
+kill-ring-yank-pointer nil
+save-interprogram-paste-before-kill nil
+kill-do-not-save-duplicates nil
+kill-transform-function nil
+kill-append-merge-undo nil
+yank-pop-change-selection nil
+kill-read-only-ok nil
+kill-region-dwim nil
+copy-region-blink-delay 1
+copy-region-blink-predicate region-indistinguishable-p
+yank-handled-properties ((font-lock-face . yank-handle-font-lock-face-property) (category . yank-handle-category-property))
+yank-excluded-properties (category field follow-link fontified font-lock-face help-echo intangible invisible keymap local-map mouse-face read-only yank-handler)
+yank-transform-functions nil
+yank-window-start nil
+yank-undo-function nil
+yank-from-kill-ring-rotate t
+backward-delete-char-untabify-method untabify
+kill-whole-line nil
+activate-mark-hook nil
+deactivate-mark-hook nil
+use-empty-active-region nil
+redisplay-unhighlight-region-function redisplay--unhighlight-overlay-function
+redisplay-highlight-region-function redisplay--highlight-overlay-function
+cursor-face-highlight-nonselected-window nil
+cursor-face-highlight-mode nil
+cursor-face-highlight-mode-hook nil
+mark-ring nil
+mark-ring-max 16
+global-mark-ring nil
+global-mark-ring-max 16
+set-mark-command-repeat-pop nil
+exchange-point-and-mark-highlight-region t
+shift-select-mode t
+transient-mark-mode-hook nil
+indent-tabs-mode t
+indent-tabs-mode-hook nil
+widen-automatically t
+non-essential nil
+next-line-add-newlines nil
+track-eol nil
+goal-column nil
+temporary-goal-column 0
+line-move-ignore-invisible t
+line-move-visual t
+visual-line-mode-map (keymap (remap keymap (move-end-of-line . end-of-visual-line) (move-beginning-of-line . beginning-of-visual-line) (kill-line . kill-visual-line)))
+visual-line-mode nil
+global-visual-line-mode nil
+global-visual-line-mode-hook nil
+transpose-sexps-function transpose-sexps-default-function
+auto-fill-inhibit-regexp nil
+comment-line-break-function comment-indent-new-line
+inhibit-auto-fill nil
+normal-auto-fill-function do-auto-fill
+auto-fill-mode-hook nil
+indicate-unused-lines nil
+overwrite-mode-textual " Ovwrt"
+overwrite-mode-binary " Bin Ovwrt"
+overwrite-mode-hook nil
+binary-overwrite-mode-hook nil
+line-number-mode t
+line-number-mode-hook nil
+column-number-mode nil
+column-number-mode-hook nil
+size-indication-mode nil
+size-indication-mode-hook nil
+mode-line-invisible-mode nil
+mode-line-invisible-mode-hook nil
+remote-file-name-inhibit-auto-save nil
+auto-save-mode-hook nil
+blink-matching-paren t
+blink-matching-paren-on-screen t
+blink-matching-paren-distance 102400
+blink-matching-delay 1
+blink-matching-paren-dont-ignore-comments nil
+blink-matching-paren-highlight-offscreen nil
+blink-matching-check-function blink-matching-check-mismatch
+blink-paren-function blink-matching-open
+buffer-quit-function nil
+read-mail-command rmail
+mail-user-agent message-user-agent
+compose-mail-user-agent-warnings t
+mail-encode-mml nil
+set-variable-value-history nil
+completion-reference-buffer nil
+completion-no-auto-exit nil
+completion-base-position nil
+completion-list-insert-choice-function completion--replace
+completion-auto-wrap t
+completion-auto-select nil
+choose-completion-deselect-if-after nil
+choose-completion-string-functions nil
+completion-list-mode-hook nil
+completion-show-help t
+clone-buffer-hook nil
+normal-erase-is-backspace-mode-hook nil
+vis-mode-saved-buffer-invisibility-spec nil
+read-only-mode-hook nil
+visible-mode nil
+visible-mode-hook nil
+messages-buffer-mode-hook nil
+bad-packages-alist nil
+post-text-conversion-hook nil
+minibuffer-message-properties nil
+minibuffer-message-clear-timeout nil
+minibuffer-message-timer nil
+minibuffer-message-overlay nil
+set-message-functions (set-minibuffer-message)
+inhibit-message-regexps nil
+multi-message-timeout 2
+multi-message-max 8
+multi-message-separator "\n"
+multi-message-list nil
+completion-show-inline-help t
+completion-eager-display auto
+completion-eager-update auto
+completion-auto-help t
+completion-styles (basic partial-completion emacs22)
+completion-category-defaults ((buffer (styles basic substring)) (unicode-name (styles basic substring)) (project-file (styles substring)) (xref-location (styles substring)) (info-menu (styles basic substring)) (symbol-help (styles basic shorthand substring)))
+completion-category-overrides nil
+completion-cycle-threshold nil
+completions-sort alphabetical
+completions-group nil
+completions-group-sort nil
+completion-all-sorted-completions nil
+completion-cycling nil
+completion-tab-width nil
+completion-fail-discreetly nil
+minibuffer-completion-base nil
+minibuffer-confirm-exit-commands (completion-at-point minibuffer-complete minibuffer-complete-word)
+completions-highlight-face completions-highlight
+completions-format horizontal
+completions-detailed nil
+completion-extra-properties nil
+completions-max-height nil
+completion-auto-deselect t
+completion-in-region-functions nil
+completion-in-region-function completion--in-region
+completion-in-region-mode-predicate nil
+read-file-name-completion-ignore-case t
+completion-in-region-mode nil
+completion-in-region-mode-hook nil
+minibuffer-local-filename-completion-map (keymap (32))
+minibuffer-inactive-mode-hook nil
+minibuffer-mode-hook nil
+minibuffer-visible-completions nil
+minibuffer-visible-completions-up-down-map (keymap (down menu-item "" minibuffer-next-completion :filter minibuffer-visible-completions--filter) (up menu-item "" minibuffer-previous-completion :filter minibuffer-visible-completions--filter))
+read-file-name-function read-file-name-default
+minibuffer-beginning-of-buffer-movement nil
+completion-pcm-complete-word-inserts-delimiters nil
+completion-pcm-leading-wildcard nil
+completion-lazy-hilit nil
+completion-lazy-hilit-fn nil
+completion-flex-nospace nil
+flex-score-match-tightness nil
+completing-read-function completing-read-default
+minibuffer-completion-auto-choose nil
+minibuffer-default-prompt-format " (default %s)"
+minibuffer-on-screen-keyboard-timer nil
+minibuffer-on-screen-keyboard-displayed nil
+minibuffer-regexp-mode t
+minibuffer-regexp-mode-hook nil
+minibuffer-nonselected-mode t
+minibuffer-nonselected-mode-hook nil
+window-system-default-frame-alist nil
+initial-frame-alist nil
+minibuffer-frame-alist ((width . 80) (height . 2))
+after-focus-change-function ignore
+focus-in-hook nil
+focus-out-hook nil
+frame-initial-frame nil
+frame-initial-geometry-arguments nil
+frame-notice-user-settings t
+before-make-frame-hook nil
+after-setting-font-hook nil
+frame-inherited-parameters nil
+frame-name-history nil
+inhibit-frame-set-background-mode nil
+toolkit-theme-set-functions nil
+auto-raise-mode-hook nil
+auto-lower-mode-hook nil
+tty-select-active-regions nil
+display-mm-dimensions-alist nil
+undelete-frame-mode nil
+undelete-frame-mode-hook nil
+window-divider-mode nil
+window-divider-mode-hook nil
+blink-cursor-idle-timer nil
+blink-cursor-timer nil
+blink-cursor-blinks 10
+blink-cursor-blinks-done 1
+blink-cursor-mode nil
+blink-cursor-mode-hook nil
+tty-standard-colors (("black" 0 0 0 0) ("red" 1 65535 0 0) ("green" 2 0 65535 0) ("yellow" 3 65535 65535 0) ("blue" 4 0 0 65535) ("magenta" 5 65535 0 65535) ("cyan" 6 0 65535 65535) ("white" 7 65535 65535 65535))
+font-lock-defaults nil
+font-lock-function font-lock-default-function
+font-lock-mode nil
+font-lock-global-modes t
+global-font-lock-mode nil
+global-font-lock-mode-hook nil
+syntax-propertize-function nil
+syntax-propertize-chunk-size 500
+syntax-wholeline-max 10000
+syntax-ppss-table nil
+syntax-propertize-chunks 2000
+syntax-ppss-max-span 20000
+syntax-begin-function nil
+syntax-ppss-wide nil
+syntax-ppss-narrow nil
+syntax-ppss-narrow-start nil
+font-lock-maximum-decoration t
+font-lock-ignore nil
+font-lock-verbose nil
+font-lock-comment-face font-lock-comment-face
+font-lock-comment-delimiter-face font-lock-comment-delimiter-face
+font-lock-string-face font-lock-string-face
+font-lock-doc-face font-lock-doc-face
+font-lock-doc-markup-face font-lock-doc-markup-face
+font-lock-keyword-face font-lock-keyword-face
+font-lock-builtin-face font-lock-builtin-face
+font-lock-function-name-face font-lock-function-name-face
+font-lock-variable-name-face font-lock-variable-name-face
+font-lock-type-face font-lock-type-face
+font-lock-constant-face font-lock-constant-face
+font-lock-warning-face font-lock-warning-face
+font-lock-negation-char-face font-lock-negation-char-face
+font-lock-preprocessor-face font-lock-preprocessor-face
+font-lock-keywords nil
+font-lock-removed-keywords-alist nil
+font-lock-keywords-only nil
+font-lock-keywords-case-fold-search nil
+font-lock-syntactically-fontified 0
+font-lock-syntactic-keywords nil
+font-lock-syntax-table nil
+font-lock-mark-block-function nil
+font-lock-fontify-buffer-function font-lock-default-fontify-buffer
+font-lock-unfontify-buffer-function font-lock-default-unfontify-buffer
+font-lock-fontify-region-function font-lock-default-fontify-region
+font-lock-fontify-syntactically-function font-lock-default-fontify-syntactically
+font-lock-unfontify-region-function font-lock-default-unfontify-region
+font-lock-inhibit-thing-lock nil
+font-lock-multiline nil
+font-lock-fontified nil
+font-lock-set-defaults nil
+font-lock-support-mode jit-lock-mode
+font-lock-extend-after-change-region-function nil
+font-lock-flush-function font-lock-after-change-function
+font-lock-dont-widen nil
+font-lock-extra-managed-props nil
+font-lock-comment-start-skip nil
+font-lock-comment-end-skip nil
+font-lock-major-mode nil
+cpp-font-lock-keywords-source-directives "define\\|e\\(?:l\\(?:if\\|se\\)\\|ndif\\|rror\\)\\|file\\|i\\(?:f\\(?:n?def\\)?\\|mport\\|nclude\\)\\|line\\|pragma\\|undef\\|warning"
+cpp-font-lock-keywords-source-depth 0
+jit-lock-chunk-size 1500
+jit-lock-stealth-time nil
+jit-lock-stealth-nice 0.5
+jit-lock-stealth-load 200
+jit-lock-stealth-verbose nil
+jit-lock-defer-contextually syntax-driven
+jit-lock-contextually syntax-driven
+jit-lock-context-time 0.5
+jit-lock-antiblink-grace 2
+jit-lock-defer-time nil
+jit-lock-mode nil
+jit-lock-functions nil
+jit-lock-context-unfontify-pos nil
+jit-lock-stealth-timer nil
+jit-lock-stealth-repeat-timer nil
+jit-lock-context-timer nil
+jit-lock-defer-timer nil
+jit-lock-defer-buffers nil
+jit-lock-stealth-buffers nil
+jit-lock-debug-mode nil
+jit-lock-debug-mode-hook nil
+jit-lock-after-change-extend-region-functions nil
+mouse-yank-at-point nil
+mouse-drag-copy-region nil
+mouse-1-click-follows-link 450
+mouse-1-click-in-non-selected-windows t
+mouse-1-double-click-prefer-symbols nil
+mouse-drag-and-drop-region-scroll-margin nil
+mouse-drag-mode-line-buffer nil
+mouse-wheel-buttons ((4 . wheel-up) (5 . wheel-down) (6 . wheel-left) (7 . wheel-right))
+context-menu-functions (context-menu-undo context-menu-region context-menu-middle-separator context-menu-local context-menu-minor context-menu-send-to)
+context-menu-filter-function nil
+context-menu-mode nil
+context-menu-mode-hook nil
+mouse-shift-adjust-mode-map (keymap (S-drag-mouse-1 . mouse-set-region) (S-mouse-1 . mouse-set-region) (S-down-mouse-1 . mouse-drag-region-shift-adjust))
+mouse-shift-adjust-mode nil
+mouse-shift-adjust-mode-hook nil
+mouse-select-region-move-to-beginning nil
+mouse-last-region-beg nil
+mouse-last-region-end nil
+mouse-last-region-tick nil
+mouse-shift-adjust-point nil
+mouse-scroll-delay 0.25
+mouse-scroll-min-lines 1
+mouse-selection-click-count 0
+mouse-selection-click-count-buffer nil
+mouse-event-areas-with-no-buffer-positions (mode-line header-line vertical-line left-fringe right-fringe left-margin right-margin tab-bar menu-bar tab-line)
+mouse-save-then-kill-posn nil
+mouse-secondary-click-count 0
+mouse-secondary-start nil
+mouse-buffer-menu-maxlen 20
+mouse-buffer-menu-mode-mult 4
+mouse-appearance-menu-map nil
+mouse-drag-and-drop-region nil
+mouse-drag-and-drop-region-cut-when-buffers-differ nil
+mouse-drag-and-drop-region-show-tooltip 256
+mouse-drag-and-drop-region-show-cursor t
+next-selection-coding-system nil
+x-select-enable-clipboard t
+select-enable-clipboard t
+x-select-enable-primary nil
+select-enable-primary nil
+gui-last-cut-in-clipboard nil
+gui-last-cut-in-primary nil
+x-select-request-type nil
+lost-selection-last-region-buffer nil
+lost-selection-mode nil
+lost-selection-mode-hook nil
+timer-event-last nil
+timer-event-last-1 nil
+timer-event-last-2 nil
+timer-max-repeats 10
+with-timeout-timers nil
+timer-duration-words (("microsec" . 1e-06) ("microsecond" . 1e-06) ("millisec" . 0.001) ("millisecond" . 0.001) ("sec" . 1) ("second" . 1) ("min" . 60) ("minute" . 60) ("hour" . 3600) ("day" . 86400) ("week" . 604800) ("fortnight" . 1209600) ("month" . 2592000) ("year" . 31557600.0))
+easy-menu-avoid-duplicate-keys t
+easy-menu-item-count 0
+search-exit-option t
+search-slow-window-lines 1
+search-slow-speed 1200
+search-upper-case not-yanks
+search-nonincremental-instead t
+search-whitespace-regexp "[ 	]+"
+search-invisible open
+isearch-hide-immediately t
+isearch-resume-in-command-history nil
+isearch-wrap-pause t
+isearch-repeat-on-direction-change nil
+isearch-update-post-hook nil
+isearch-mode-end-hook nil
+isearch-mode-end-hook-quit nil
+isearch-message-function nil
+isearch-wrap-function nil
+isearch-push-state-function nil
+isearch-filter-predicate isearch-filter-visible
+isearch-text-conversion-style nil
+search-ring nil
+regexp-search-ring nil
+search-ring-max 16
+regexp-search-ring-max 16
+search-ring-yank-pointer nil
+regexp-search-ring-yank-pointer nil
+search-ring-update nil
+search-default-mode nil
+search-highlight t
+search-highlight-submatches t
+isearch-face isearch
+isearch-lazy-highlight t
+isearch-lazy-count nil
+lazy-highlight-cleanup t
+lazy-highlight-initial-delay 0.25
+lazy-highlight-no-delay-length 3
+lazy-highlight-interval 0
+lazy-highlight-max-at-a-time nil
+lazy-highlight-buffer-max-at-a-time 200
+lazy-highlight-buffer nil
+lazy-count-prefix-format "%s/%s "
+lazy-count-suffix-format nil
+lazy-count-invisible-format " (invisible %s)"
+isearch-help-map (keymap (113 . help-quit) (109 . isearch-describe-mode) (107 . isearch-describe-key) (98 . isearch-describe-bindings) (63 . isearch-help-for-help) (f1 . isearch-help-for-help) (help . isearch-help-for-help) (8 . isearch-help-for-help))
+isearch-menu-bar-commands (isearch-tmm-menubar tmm-menubar menu-bar-open mouse-minor-mode-menu)
+isearch-tool-bar-old-map nil
+isearch-forward nil
+isearch-regexp nil
+isearch-word nil
+isearch-regexp-function nil
+isearch-lax-whitespace t
+isearch-regexp-lax-whitespace nil
+isearch-cmds nil
+isearch-string ""
+isearch-message ""
+isearch-message-prefix-add nil
+isearch-message-suffix-add nil
+isearch-success t
+isearch-error nil
+isearch-other-end nil
+isearch-wrapped nil
+isearch-barrier 0
+isearch-just-started nil
+isearch-start-hscroll 0
+isearch-match-data nil
+isearch-case-fold-search nil
+isearch-invisible open
+isearch-last-case-fold-search nil
+isearch-original-minibuffer-message-timeout nil
+isearch-adjusted nil
+isearch-slow-terminal-mode nil
+isearch-small-window nil
+isearch-opoint 0
+isearch-window-configuration nil
+isearch-yank-flag nil
+isearch-op-fun nil
+isearch-recursive-edit nil
+isearch-nonincremental nil
+isearch-new-nonincremental nil
+isearch-new-forward nil
+isearch-opened-overlays nil
+isearch-hidden nil
+isearch-input-method-function nil
+isearch-mode nil
+isearch-forward-thing-at-point (region url symbol sexp)
+isearch-mouse-commands (mouse-minor-mode-menu)
+isearch-new-word nil
+isearch-new-regexp-function nil
+isearch-suspended nil
+isearch-message-properties (read-only t face minibuffer-prompt)
+isearch-allow-scroll nil
+isearch-allow-motion nil
+isearch-motion-changes-direction nil
+isearch-pre-scroll-point nil
+isearch-pre-move-point nil
+isearch-yank-on-move nil
+isearch-search-fun-function isearch-search-fun-default
+isearch-overlay nil
+isearch-submatches-overlays nil
+isearch-lazy-highlight-overlays nil
+isearch-lazy-highlight-wrapped nil
+isearch-lazy-highlight-start-limit nil
+isearch-lazy-highlight-end-limit nil
+isearch-lazy-highlight-start nil
+isearch-lazy-highlight-end nil
+isearch-lazy-highlight-timer nil
+isearch-lazy-highlight-last-string nil
+isearch-lazy-highlight-window nil
+isearch-lazy-highlight-window-group nil
+isearch-lazy-highlight-window-start nil
+isearch-lazy-highlight-window-end nil
+isearch-lazy-highlight-window-start-changed nil
+isearch-lazy-highlight-window-end-changed nil
+isearch-lazy-highlight-point-min nil
+isearch-lazy-highlight-point-max nil
+isearch-lazy-highlight-buffer nil
+isearch-lazy-highlight-case-fold-search nil
+isearch-lazy-highlight-invisible nil
+isearch-lazy-highlight-regexp nil
+isearch-lazy-highlight-lax-whitespace nil
+isearch-lazy-highlight-regexp-lax-whitespace nil
+isearch-lazy-highlight-word nil
+isearch-lazy-highlight-regexp-function nil
+isearch-lazy-highlight-forward nil
+isearch-lazy-highlight-error nil
+isearch-lazy-count-current nil
+isearch-lazy-count-total nil
+isearch-lazy-count-invisible nil
+lazy-count-update-hook nil
+minibuffer-lazy-count-format "%s "
+isearch-fold-quotes-mode nil
+isearch-fold-quotes-mode-hook nil
+file-name-shadow-properties (face file-name-shadow field shadow)
+file-name-shadow-tty-properties (before-string "{" after-string "} " field shadow)
+rfn-eshadow-setup-minibuffer-hook nil
+rfn-eshadow-update-overlay-hook nil
+rfn-eshadow-frobbed-minibufs nil
+rfn-eshadow-overlay nil
+file-name-shadow-mode t
+file-name-shadow-mode-hook nil
+menu-bar-close-window nil
+menu-bar-last-search-type nil
+yank-menu ("Select Yank" nil)
+yank-menu-length 20
+yank-menu-max-items 60
+buffers-menu-max-size 15
+buffers-menu-buffer-name-length 30
+menu-bar-select-buffer-function switch-to-buffer
+menu-bar-mode-hook nil
+tty-menu-open-use-tmm nil
+tab-bar-mode-map (keymap)
+tab-bar-mode-hook nil
+tab-bar-new-tab-choice t
+tab-bar-new-tab-group t
+tab-bar-new-button " + "
+tab-bar-back-button " < "
+tab-bar-forward-button " > "
+tab-bar-separator nil
+tab-bar-tab-name-truncated-max 20
+tab-bar-tab-name-ellipsis t
+tab-bar-tabs-function tab-bar-tabs
+tab-bar-tab-face-function tab-bar-tab-face-default
+tab-bar-tab-name-format-functions (tab-bar-tab-name-format-hints tab-bar-tab-name-format-close-button tab-bar-tab-name-format-face tab-bar-tab-name-format-mouse-face)
+tab-bar-format-tab-help-text-function tab-bar-format-tab-help-text-default
+tab-bar-tab-group-face-function tab-bar-tab-group-face-default
+tab-bar-auto-width t
+tab-bar-auto-width-min ((20) 2)
+tab-bar-auto-width-faces (tab-bar-tab tab-bar-tab-inactive tab-bar-tab-ungrouped tab-bar-tab-group-inactive)
+tab-bar-tab-post-select-functions nil
+tab-bar-select-restore-windows tab-bar-select-restore-windows
+tab-bar-select-restore-context t
+tab-bar-minibuffer-restore-tab nil
+tab-bar-new-tab-to right
+tab-bar-tab-post-open-functions nil
+tab-bar-closed-tabs nil
+tab-bar-close-tab-select recent
+tab-bar-close-last-tab-choice nil
+tab-bar-tab-prevent-close-functions nil
+tab-bar-tab-pre-close-functions nil
+tab-bar-post-undo-close-tab-functions nil
+tab-bar-tab-post-change-group-functions (tab-bar-move-tab-to-group)
+tab-bar-history-limit 10
+tab-bar-history-omit nil
+tab-bar-history-old nil
+tab-bar-history-pre-command nil
+tab-bar-history-done-command nil
+tab-bar-history-mode-map (keymap (3 keymap (right . tab-bar-history-forward) (left . tab-bar-history-back)))
+tab-bar-history-repeat-map (keymap (right . tab-bar-history-forward) (left . tab-bar-history-back))
+tab-bar-history-mode nil
+tab-bar-history-mode-hook nil
+tab-switcher-column 3
+tab-switcher-mode-hook nil
+tab-bar-switch-repeat-map (keymap (79 . tab-previous) (111 . tab-next))
+tab-bar-move-repeat-map (keymap (77 . tab-bar-move-tab-backward) (109 . tab-move))
+defun-prompt-regexp nil
+parens-require-spaces t
+forward-sexp-function forward-sexp-default-function
+forward-list-function forward-list-default-function
+down-list-function nil
+up-list-function nil
+beginning-of-defun-function nil
+end-of-defun-moves-to-eol t
+narrow-to-defun-include-comments nil
+insert-pair-alist ((40 41) (91 93) (123 125) (60 62) (34 34) (39 39) (96 39))
+delete-pair-blink-delay 1
+delete-pair-push-mark nil
+register-alist nil
+register-separator nil
+register-preview-delay 1
+register-preview-default-keys ("a" "b" "c" "d" "e" "f" "g" "h" "i" "j" "k" "l" "m" "n" "o" "p" "q" "r" "s" "t" "u" "v" "w" "x" "y" "z")
+register-preview-function register-preview-default
+register-preview-display-buffer-alist (display-buffer-at-bottom (window-height . fit-window-to-buffer) (preserve-size nil . t))
+use-hard-newlines nil
+use-hard-newlines-hook nil
+paragraph-start "\f\\|[ 	]*$"
+paragraph-separate "[ 	\f]*$"
+sentence-end-double-space t
+sentence-end-without-period nil
+sentence-end nil
+page-delimiter "^\f"
+forward-sentence-function forward-sentence-default-function
+repunctuate-sentences-filter repunctuate-sentences-filter
+prog-indentation-context nil
+prog-fill-reindent-defun-function prog-fill-reindent-defun-default
+prettify-symbols-alist nil
+prettify-symbols-compose-predicate prettify-symbols-default-compose-p
+prettify-symbols-unprettify-at-point nil
+prettify-symbols-mode nil
+global-prettify-symbols-mode nil
+global-prettify-symbols-mode-hook nil
+prog-mode-hook nil
+prog-mode-map (keymap (27 keymap (113 . prog-fill-reindent-defun) (17 . prog-indent-sexp)))
+lisp-mode-symbol-regexp "\\(?:\\w\\|\\s_\\|\\\\.\\)+"
+lisp-doc-string-elt-property doc-string-elt
+lisp-data-mode-hook nil
+lisp-data-mode-map (keymap keymap (27 keymap (113 . prog-fill-reindent-defun) (17 . prog-indent-sexp)))
+lisp-mode-shared-map (keymap (127 . backward-delete-char-untabify) (27 keymap (17 . indent-sexp)) keymap (27 keymap (113 . prog-fill-reindent-defun) (17 . prog-indent-sexp)))
+lisp-mode-menu (keymap "Lisp" (Indent\ sexp menu-item "Indent sexp" indent-sexp :help "Indent each line of the list starting just after point") (Eval\ defun menu-item "Eval defun" lisp-eval-defun :help "Send the current defun to the Lisp process made by M-x run-lisp") (Run\ inferior\ Lisp menu-item "Run inferior Lisp" run-lisp :help "Run an inferior Lisp process, input and output via buffer `*inferior-lisp*'"))
+lisp-mode-hook nil
+lisp-indent-offset nil
+lisp-indent-function lisp-indent-function
+lisp-indent-local-overrides nil
+lisp-body-indent 2
+emacs-lisp-docstring-fill-column 72
+lisp-fill-paragraphs-as-doc-string t
+text-mode-variant nil
+text-mode-hook (text-mode-hook-identify)
+paragraph-indent-text-mode-hook nil
+paragraph-indent-text-mode-map (keymap)
+paragraph-indent-minor-mode nil
+paragraph-indent-minor-mode-hook nil
+center-line-mode nil
+center-line-mode-hook nil
+fill-individual-varying-indent nil
+colon-double-space nil
+fill-separate-heterogeneous-words-with-space nil
+fill-paragraph-function nil
+fill-paragraph-handle-comment t
+enable-kinsoku t
+adaptive-fill-mode t
+adaptive-fill-first-line-regexp "\\`[ 	]*\\'"
+adaptive-fill-function ignore
+fill-indent-according-to-mode nil
+fill-nobreak-predicate nil
+fill-nobreak-invisible nil
+fill-region-as-paragraph-function fill-region-as-paragraph-default
+fill-forward-paragraph-function forward-paragraph
+default-justification left
+comment-use-syntax undecided
+comment-fill-column nil
+comment-column 32
+comment-start nil
+comment-start-skip nil
+comment-end-skip nil
+comment-end ""
+comment-indent-function comment-indent-default
+comment-insert-comment-function nil
+comment-combine-change-calls t
+comment-region-function comment-region-default
+uncomment-region-function uncomment-region-default
+comment-quote-nested t
+comment-quote-nested-function comment-quote-nested-default
+comment-continue nil
+comment-add 0
+comment-style indent
+comment-padding " "
+comment-inline-offset 1
+comment-multi-line nil
+comment-empty-lines nil
+comment-setup-function ignore
+comment-use-global-state t
+comment-auto-fill-only-comments nil
+case-replace t
+replace-char-fold nil
+replace-lax-whitespace nil
+replace-regexp-lax-whitespace nil
+query-replace-history nil
+query-replace-defaults nil
+query-replace-from-history-variable query-replace-history
+query-replace-to-history-variable query-replace-history
+query-replace-skip-read-only nil
+query-replace-show-replacement t
+query-replace-highlight t
+query-replace-highlight-submatches t
+query-replace-lazy-highlight t
+replace-count 0
+query-replace-read-from-default nil
+query-replace-read-from-regexp-default nil
+regexp-history nil
+occur-highlight-overlays nil
+occur-collect-regexp-history ("\\1")
+read-regexp-defaults-function nil
+occur-revert-arguments nil
+occur-hook nil
+occur-mode-find-occurrence-hook nil
+occur-mode-hook (turn-on-font-lock)
+occur-edit-mode-hook nil
+list-matching-lines-default-context-lines 0
+list-matching-lines-face match
+list-matching-lines-buffer-name-face underline
+list-matching-lines-current-line-face lazy-highlight
+list-matching-lines-jump-to-current-line nil
+list-matching-lines-prefix-face shadow
+occur-excluded-properties (read-only invisible intangible field mouse-face help-echo local-map keymap yank-handler follow-link)
+replace-update-post-hook nil
+replace-search-function nil
+replace-re-search-function nil
+replace-regexp-function nil
+replace-overlay nil
+replace-submatches-overlays nil
+tabulated-list-gui-sort-indicator-asc 9660
+tabulated-list-gui-sort-indicator-desc 9650
+tabulated-list-tty-sort-indicator-asc 118
+tabulated-list-tty-sort-indicator-desc 94
+tabulated-list-format nil
+tabulated-list-use-header-line t
+tabulated-list-entries nil
+tabulated-list-groups nil
+tabulated-list-padding 0
+tabulated-list-revert-hook nil
+tabulated-list-printer tabulated-list-print-entry
+tabulated-list-sort-key nil
+tabulated-list-sort-button-map (keymap (follow-link . mouse-face) (13 . tabulated-list-sort) (mouse-2 . tabulated-list-col-sort) (mouse-1 . tabulated-list-col-sort) (header-line keymap (mouse-2 . tabulated-list-col-sort) (mouse-1 . tabulated-list-col-sort)))
+tabulated-list-mode-hook nil
+Buffer-menu-marker-char 62
+Buffer-menu-del-char 68
+Buffer-menu-use-header-line t
+Buffer-menu-name-width Buffer-menu--dynamic-name-width
+Buffer-menu-size-width 7
+Buffer-menu-mode-width 16
+Buffer-menu-use-frame-buffer-list t
+Buffer-menu-group-by nil
+Buffer-menu-group-sort-by nil
+Buffer-menu-human-readable-sizes nil
+Buffer-menu-files-only nil
+Buffer-menu-show-internal nil
+Buffer-menu-filter-predicate nil
+Buffer-menu-buffer-list nil
+Buffer-menu-mode-hook nil
+truncate-string-ellipsis nil
+mouse-wheel-inhibit-click-time 0.35
+mouse-wheel-follow-mouse t
+mouse-wheel-scroll-amount-horizontal 1
+mouse-wheel-tilt-scroll nil
+mouse-wheel-flip-direction nil
+mwheel-inhibit-click-event-timer nil
+mwheel-scroll-up-function scroll-up
+mwheel-scroll-down-function scroll-down
+mwheel-scroll-left-function scroll-left
+mwheel-scroll-right-function scroll-right
+mouse-wheel-left-event mouse-6
+mouse-wheel-right-event mouse-7
+mouse-wheel-mode t
+mouse-wheel-mode-hook nil
+mwheel-installed-bindings nil
+mwheel-installed-text-scale-bindings nil
+elisp-fontify-semantically nil
+elisp-add-help-echo t
+elisp-fontify-symbol-precedence-function ignore
+emacs-lisp-mode-hook nil
+obarray-cache nil
+elisp-xref-find-def-functions nil
+lisp-interaction-mode-hook nil
+elisp-byte-code-mode-hook nil
+elisp-byte-code-mode-map (keymap)
+elisp-eldoc-docstring-length-limit 1000
+elisp-eldoc-funcall-with-docstring-length short
+elisp-flymake-byte-compile-executable nil
+float-pi 3.141592653589793
+pi 3.141592653589793
+float-e 2.718281828459045
+degrees-to-radians 0.017453292519943295
+radians-to-degrees 57.29577951308232
+vc-ignore-dir-regexp "\\`\\(?:[\\/][\\/][^\\/]+[\\/]\\|/\\(?:net\\|afs\\|\\.\\.\\.\\)/\\)\\'"
+vc-handled-backends (RCS CVS SVN SCCS SRC Bzr Git Hg)
+vc-make-backup-files nil
+vc-follow-symlinks ask
+vc-display-status t
+vc-consult-headers t
+vc-resolve-conflicts t
+vc-auto-revert-mode nil
+vc-auto-revert-mode-hook nil
+vc-touched-properties nil
+vc-use-short-revision nil
+vc-dir-buffers nil
+vc-menu-entry (menu-item "Version Control" vc-menu-map :filter vc-menu-map-filter)
+vc-mode-line-map (keymap (mode-line keymap (down-mouse-1 menu-item "Version Control" vc-menu-map :filter vc-menu-map-filter)))
+vc-prefix-map vc-prefix-map
+vc-incoming-prefix-map (keymap (68 . vc-root-diff-incoming) (61 . vc-diff-incoming) (76 . vc-root-log-incoming))
+vc-outgoing-prefix-map (keymap (68 . vc-root-diff-outgoing) (61 . vc-diff-outgoing) (76 . vc-root-log-outgoing))
+menu-bar-epatch-menu (keymap (ediff-patch-file menu-item "To a File..." ediff-patch-file :help "Apply a patch to a file") (ediff-patch-buffer menu-item "To a Buffer..." ediff-patch-buffer :help "Apply a patch to the contents of a buffer") "Apply Patch")
+uniquify-after-kill-buffer-p t
+uniquify-after-kill-buffer-flag t
+uniquify-trailing-separator-p nil
+uniquify-trailing-separator-flag nil
+uniquify-possibly-resolvable nil
+uniquify-managed nil
+electric-indent-chars (10)
+electric-indent-functions nil
+electric-indent-inhibit nil
+electric-indent-functions-without-reindent (indent-relative indent-to-left-margin indent-relative-maybe indent-relative-first-indent-point yaml-indent-line)
+electric-indent-mode t
+electric-indent-mode-hook nil
+electric-indent-local-mode-hook nil
+electric-layout-rules nil
+electric-layout-allow-duplicate-newlines nil
+electric-layout-allow-in-comment-or-string nil
+electric-layout-mode nil
+electric-layout-mode-hook nil
+electric-layout-local-mode-hook nil
+electric-quote-comment t
+electric-quote-string nil
+electric-quote-chars (8216 8217 8220 8221)
+electric-quote-paragraph t
+electric-quote-context-sensitive nil
+electric-quote-replace-double nil
+electric-quote-replace-consecutive t
+electric-quote-inhibit-functions nil
+electric-quote-mode nil
+electric-quote-mode-hook nil
+electric-quote-local-mode-hook nil
+show-paren-style parenthesis
+show-paren-priority 1000
+show-paren-ring-bell-on-mismatch nil
+show-paren-when-point-inside-paren nil
+show-paren-when-point-in-periphery nil
+show-paren-highlight-openparen t
+show-paren-context-when-offscreen nil
+show-paren-not-in-comments-or-strings nil
+show-paren-predicate (not (derived-mode . special-mode))
+show-paren-mode t
+show-paren-mode-hook nil
+show-paren-local-mode-hook nil
+show-paren-data-function show-paren--default
+eldoc-idle-delay 0.5
+eldoc-print-after-edit nil
+eldoc-echo-area-display-truncation-message t
+eldoc-minor-mode-string " ElDoc"
+eldoc-argument-case identity
+eldoc-echo-area-use-multiline-p truncate-sym-name-if-fit
+eldoc-echo-area-prefer-doc-buffer nil
+eldoc-message-commands-table-size 31
+eldoc-last-message nil
+eldoc-timer nil
+eldoc-current-idle-delay 0.5
+eldoc-message-function eldoc-minibuffer-message
+eldoc-mode nil
+global-eldoc-mode t
+global-eldoc-mode-hook nil
+eldoc-mode-line-string nil
+eldoc-documentation-functions nil
+eldoc-documentation-strategy eldoc-documentation-default
+eldoc-documentation-function eldoc-documentation-default
 Info-split-threshold 262144
 abbrev-mode nil
 ad-default-compilation-action maybe
