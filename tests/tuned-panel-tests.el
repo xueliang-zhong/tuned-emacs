@@ -1029,7 +1029,7 @@ to go back to."
 
 ;; The author's F8, from configs/xueliang-commands.el.
 (ert-deftest tuned-panel-author-f8-scratch-toggle ()
-  "F8 shows and hides the scratch buffer, and leaves a text file alone."
+  "F8 and SPC b s show the scratch buffer in an ordinary split, not a panel."
   (require 'tuned-scratch-buffer)
   (let ((eshell-mode-hook eshell-mode-hook))
     (load (expand-file-name
@@ -1049,12 +1049,45 @@ to go back to."
         (dotimes (_ 2)
           (xueliang-scratch-toggle)
           (should (equal tuned-scratch-buffer-name (buffer-name)))
-          (should (eq (selected-window) (tuned-panel-window 'right)))
-          (should tuned-panel-buffer-mode)
+          (should-not (tuned-panel-window 'right))
+          (should-not (window-parameter nil 'window-side))
+          (should-not tuned-panel-buffer-mode)
+          (should (eq (window-in-direction 'right source) (selected-window)))
+          ;; The panels' own upkeep leaves it where it is.
+          (tuned-panel--fix)
+          (should (equal tuned-scratch-buffer-name (buffer-name)))
           (xueliang-scratch-toggle)
           (should-not (get-buffer-window tuned-scratch-buffer-name))
           (should (eq (selected-window) source))
-          (should (eq text (window-buffer source)))))
+          (should (eq text (window-buffer source))))
+        ;; SPC b s from inside a panel: beside the source, the panel stays.
+        (let* ((git (tuned-panel-tests--buffer "*git-status: repo*"))
+               (panel (tuned-panel-show git t)))
+          (xueliang-open-scratch-buffer-window)
+          (let ((window (selected-window)))
+            (should (equal tuned-scratch-buffer-name (buffer-name)))
+            (should-not (window-parameter window 'window-side))
+            (should (eq (window-in-direction 'right source) window))
+            (should (eq git (window-buffer panel)))
+            ;; Again, from the source: the same window, no second split.
+            (select-window source)
+            (xueliang-open-scratch-buffer-window)
+            (should (eq window (selected-window)))
+            (should (= 1 (length (get-buffer-window-list
+                                  tuned-scratch-buffer-name)))))
+          ;; F8 closes the window SPC b s made.
+          (xueliang-scratch-toggle)
+          (should-not (get-buffer-window tuned-scratch-buffer-name))
+          (should (eq text (window-buffer source)))
+          (should (= 2 (length (window-list nil 'nomini)))) ; source and panel
+          ;; With the panel filling the frame, the panel goes back first.
+          (select-window (tuned-panel-window 'right))
+          (tuned-panel-maximize)
+          (xueliang-open-scratch-buffer-window)
+          (should (equal tuned-scratch-buffer-name (buffer-name)))
+          (should-not (window-parameter nil 'window-side))
+          (should (eq git (window-buffer (tuned-panel-window 'right))))
+          (should (get-buffer-window text))))
       (kill-buffer tuned-scratch-buffer-name))))
 
 (provide 'tuned-panel-tests)

@@ -39,13 +39,16 @@
 (defvar tuned-tagbar-side)
 (defvar tuned-panel-layout)
 (defvar tuned-home-panel-help)
-(declare-function tuned-scratch-buffer "tuned-scratch-buffer")
 (declare-function tuned-scratch-buffer--buffer "tuned-scratch-buffer")
 (declare-function tuned-panel--role-side "tuned-panel")
 (declare-function tuned-panel--buffers "tuned-panel")
 (declare-function tuned-panel-window "tuned-panel")
 (declare-function tuned-panel-show "tuned-panel")
 (declare-function tuned-panel-toggle-tool "tuned-panel")
+(declare-function tuned-panel--maximized-p "tuned-panel")
+(declare-function tuned-panel--restore "tuned-panel")
+(declare-function tuned-windows-new-window "tuned-windows")
+(declare-function tuned-windows-show "tuned-windows")
 (declare-function evil-append-line "evil-commands")
 (declare-function tuned-eshell "tuned-eshell")
 
@@ -108,17 +111,28 @@
 
 (defun xueliang-open-scratch-buffer-window ()
   "Show the persistent scratch buffer on the right, or jump to it.
-With `tuned-panel-mode' on, `tuned-scratch-buffer' shows its own
-*tuned-scratch* as a tab of the side panel instead; *scratch* is unchanged."
+It is an ordinary window split off the source window, never a panel tab.
+With `tuned-panel-mode' on the buffer is *tuned-scratch*, which keeps its
+text between sessions; otherwise it is *scratch*."
   (interactive)
   (if (bound-and-true-p tuned-panel-mode)
-      (progn
-        (require 'tuned-scratch-buffer)
-        ;; Before it is shown: changing the mode drops the panel's tab line.
-        (with-current-buffer (tuned-scratch-buffer--buffer)
+      (let ((buffer (progn (require 'tuned-scratch-buffer)
+                           (tuned-scratch-buffer--buffer))))
+        (with-current-buffer buffer
           (unless (derived-mode-p 'xueliang-scratch-mode)
             (xueliang-scratch-mode)))
-        (tuned-scratch-buffer))
+        ;; A panel that fills the frame goes back to its side first.
+        (when (tuned-panel--maximized-p)
+          (tuned-panel--restore))
+        ;; From inside a panel too, this splits the source window.
+        (if-let* ((window (get-buffer-window buffer)))
+            (select-window window)
+          (let* ((before (window-list nil 'nomini))
+                 (window (tuned-windows-new-window 'right)))
+            ;; F8 closes the split made here, as it does one it made itself.
+            (unless (memq window before)
+              (set-window-parameter window 'tuned-panel-tool t))
+            (select-window (tuned-windows-show window buffer)))))
     (let ((buffer (get-scratch-buffer-create)))
       (if-let* ((window (get-buffer-window buffer t)))
           (select-window window)
@@ -347,7 +361,7 @@ See `tuned-panel-toggle-tool'; the + page only opens."
         tuned-panel-layout
         '((left dired tagbar)
           (bottom quickfix eshell async-compile)
-          (right git-status scratch jobs doctor byte-compile native-compile))))
+          (right git-status jobs doctor byte-compile native-compile))))
 
 (defun xueliang-function-keys-setup ()
   "Bind the function keys, F2 (the input method) excepted."

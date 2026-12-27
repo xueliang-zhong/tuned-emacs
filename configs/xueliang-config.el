@@ -168,7 +168,6 @@ would be whole sentences, and in buffers larger than
   (message "Sum: %s" (apply #'+ (mapcar #'string-to-number
                                         (split-string (buffer-substring start end))))))
 
-(declare-function tuned-scratch-buffer "tuned-scratch-buffer" ())
 
 ;; ============================================================
 ;; org-indent spinner - a single dot after the buffer name while it works
@@ -790,7 +789,6 @@ built-in mode such as `text-mode' costs nothing and is kept."
         (git-status "Git status" xueliang-git-status-window)
         (tagbar "Tags" xueliang-tagbar)
         (eshell "Shell" xueliang-eshell-popup)
-        (scratch "Scratch" xueliang-open-scratch-buffer-window)
         (jobs "Jobs" tuned-jobs)
         (doctor "Doctor" tuned-doctor)
         (byte-compile "Byte Compile" tuned-byte-compile-selection)
