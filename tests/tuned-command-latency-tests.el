@@ -46,7 +46,10 @@ measured and logged.")
     (tuned-sk-insert-snippet . "the first call loads yasnippet and the snippets of the current
 mode, about 100 ms on the Linux CI runner; the library alone is over the
 budget, and nothing prepares it while idle.  Its time is still measured and
-logged."))
+logged.")
+    (tuned-gpu-metal-mode . "the first call loads Emacs's own cc-mode, about 110 ms, as the
+first C++ file does; the mode itself takes about 5 ms.  Its time is still
+measured and logged."))
   "Commands measured and logged but not held to the budget, each with the reason.
 The reason is a decision, not a bug to fix silently: change it on purpose.")
 
