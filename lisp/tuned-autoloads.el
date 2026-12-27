@@ -305,6 +305,20 @@ the top." t)
 (register-definition-prefixes "tuned-git-status" '("tuned-git-status-"))
 
 
+;;; Generated autoloads from tuned-gpu-metal.el
+
+(autoload 'tuned-gpu-metal-mode "tuned-gpu-metal"
+"Major mode for the Metal shading language.
+
+In addition to any hooks its parent mode `c++-mode' might have run,
+this mode runs the hook `tuned-gpu-metal-mode-hook', as the final or
+penultimate step during initialization.
+
+\\{tuned-gpu-metal-mode-map}" t)
+(add-to-list 'auto-mode-alist '("\\.metal\\'" . tuned-gpu-metal-mode))
+(register-definition-prefixes "tuned-gpu-metal" '("tuned-gpu-metal--"))
+
+
 ;;; Generated autoloads from tuned-help.el
 
 (autoload 'tuned-help "tuned-help"

@@ -161,7 +161,7 @@ Properties: M1 to M5, plus input order.
 | `tuned-early`, `tuned-bootstrap`, `tuned-core`, `tuned-crafted`, `tuned-idle-preload` | load order, idle timers | a key typed before preload finishes does the same thing | fn |
 | `tuned-perf-trace`, `tuned-perf-probes` | advice on other features | tracing on or off changes no result | fn* (ring buffer) |
 | `tuned-doctor`, `tuned-parity` | read only | no shared state | fn; more fn* |
-| `tuned-lean` | font lock | no shared state | not needed |
+| `tuned-lean`, `tuned-gpu-metal` | font lock | no shared state | not needed |
 
 ### Models outside the audited list
 
