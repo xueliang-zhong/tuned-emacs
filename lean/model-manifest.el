@@ -222,11 +222,7 @@
 	 "tuned-quickfix--window" "tuned-panel-restore-buffer")
 	:fingerprint
 	"2533d329d32abde18a97bf262f8d2aebaae04c08e1fbd9d313883d8fa3143d75")
- (:lisp "tuned-quickfix--name" :lean "Tuned.Quickfix.nameOf" :theorem
-	"Tuned.Quickfix.search_round_trips" :spec
-	("Tuned.Spec.quickfix_search_round_trips") :level "diff" :deps
-	("tuned-quickfix--name") :fingerprint
-	"d13ff1e3de1e194a731a8923810666563b71d63a1b6744c8a7a1b77c38da15ec")
+ (:lisp "tuned-quickfix--name" :level "tel")
  (:lisp "tuned-quickfix-next" :lean "Tuned.Quickfix.errorBuffer"
 	:theorem "Tuned.Quickfix.the_list_is_stepped" :spec
 	("Tuned.Spec.quickfix_the_list_is_stepped") :level "diff"

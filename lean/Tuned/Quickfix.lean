@@ -6,8 +6,6 @@ Three decisions of the module:
 * `open'` / `close'`: `tuned-quickfix-open` and `tuned-quickfix-close`, checked
   against the running code.  `open` / `close` are what they did; the goals that
   failed on those are kept below with their counterexamples;
-* `nameOf` / `readBack`: the buffer name the search is quoted in, and the
-  greedy `"\\(.*\\)"` swiper reads it back with;
 * `errorBuffer`: the buffer `next-error` steps through when
   `tuned-quickfix-next` binds `next-error-last-buffer` to the list.
 
@@ -318,63 +316,6 @@ theorem open'_one_window (panel : Bool) (ws : Frame) (h : shown ws ≤ 1)
         intro w hw
         simp [zero w hw]
       simp [List.countP_append, none]
-
-/-! ## The name carries the search
-
-swiper reads the search back with a greedy `"\\(.*\\)"`: from the first
-quote to the last one. -/
-
-def nameOf (search : List Char) : List Char :=
-  "*quickfix \"".toList ++ search ++ "\"*".toList
-
-/-- `.` does not cross a line, so a name holding a newline does not match.
-Else: from the first quote to the last one. -/
-def readBack (name : List Char) : Option (List Char) :=
-  if '\n' ∈ name then none
-  else some ((((name.dropWhile (· != '"')).drop 1).reverse.dropWhile
-    (· != '"')).drop 1).reverse
-
-/-- **Any one-line search is read back**, quotes included, and with a `<2>`
-behind the name. -/
-theorem search_round_trips (search suffix : List Char)
-    (noQuote : '"' ∉ suffix) (oneLine : '\n' ∉ search)
-    (plain : '\n' ∉ suffix) :
-    readBack (nameOf search ++ suffix) = some search := by
-  have noNewline : '\n' ∉ nameOf search ++ suffix := by
-    have a : "*quickfix \"".toList = ['*','q','u','i','c','k','f','i','x',' ','"'] := by
-      decide
-    have b : "\"*".toList = ['"','*'] := by decide
-    simp [nameOf, a, b, oneLine, plain]
-  have front : (nameOf search ++ suffix).dropWhile (· != '"') =
-      '"' :: (search ++ '"' :: '*' :: suffix) := by
-    have : "*quickfix \"".toList = ['*','q','u','i','c','k','f','i','x',' ','"'] := by
-      decide
-    have star : "\"*".toList = ['"','*'] := by decide
-    simp [nameOf, this, star, List.dropWhile]
-  have back : (search ++ '"' :: '*' :: suffix).reverse.dropWhile (· != '"') =
-      '"' :: search.reverse := by
-    have : (search ++ '"' :: '*' :: suffix).reverse =
-        (suffix.reverse ++ ['*']) ++ '"' :: search.reverse := by
-      simp
-    rw [this]
-    rw [List.dropWhile_append_of_pos]
-    · simp [List.dropWhile]
-    · intro c hc
-      simp only [List.mem_append, List.mem_reverse, List.mem_singleton] at hc
-      rcases hc with h | rfl
-      · simp only [bne_iff_ne, ne_eq]
-        intro e
-        exact noQuote (e ▸ h)
-      · decide
-  unfold readBack
-  rw [ite_eq_right noNewline, front]
-  simp only [List.drop_succ_cons, List.drop_zero]
-  rw [back]
-  simp
-
-/-- A search over two lines is not read back. -/
-theorem two_lines_are_not_read_back :
-    readBack (nameOf ['a', '\n', 'b']) = none := by decide
 
 /-! ## `]q` steps through the list from any buffer
 

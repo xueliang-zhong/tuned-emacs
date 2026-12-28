@@ -38,6 +38,7 @@
 ;;; Code:
 
 (require 'seq)
+(eval-when-compile (require 'tuned-tel))
 
 (defgroup tuned-quickfix nil
   "One quickfix list and window, as in Vim."
@@ -61,6 +62,18 @@
 The search is quoted as in an ivy occur buffer's name, where swiper and
 counsel read it back."
   (if search (format "*quickfix \"%s\"*" search) "*quickfix*"))
+
+(tel-declare tuned-quickfix--name
+  ((search (or null string))) string)
+
+(tel-theorem quickfix-name-none ()
+  :prop (equal (tuned-quickfix--name nil) "*quickfix*")
+  :by ((unfold tuned-quickfix--name) (grind)))
+
+(tel-theorem quickfix-name-some ((search string))
+  :prop (equal (tuned-quickfix--name search)
+               (concat "*quickfix \"" search "\"*"))
+  :by ((unfold tuned-quickfix--name) (grind)))
 
 (defun tuned-quickfix--window ()
   "Return the window showing the quickfix buffer in this frame, or nil."

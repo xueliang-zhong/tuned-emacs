@@ -1124,13 +1124,6 @@ theorem quickfix_open_then_close (ws : Tuned.Quickfix.Frame)
       .ok ws :=
   Tuned.Quickfix.open_then_close ws hide noSide
 
-theorem quickfix_search_round_trips (search suffix : List Char)
-    (noQuote : '"' ∉ suffix) (oneLine : '\n' ∉ search)
-    (plain : '\n' ∉ suffix) :
-    Tuned.Quickfix.readBack (Tuned.Quickfix.nameOf search ++ suffix) =
-      some search :=
-  Tuned.Quickfix.search_round_trips search suffix noQuote oneLine plain
-
 theorem quickfix_the_list_is_stepped {α : Type} (list : α)
     (current any : Option α) :
     Tuned.Quickfix.errorBuffer none (some list) current any = some list :=

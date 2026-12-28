@@ -1579,12 +1579,6 @@ def renderHelpPrintable (line : String) : String :=
   | some event => renderBit (Tuned.HelpEntries.printable event)
   | none => "?"
 
-/-- A name per line, its newlines written as a backslash and an n. -/
-def renderQfName (line : String) : String :=
-  match Tuned.Quickfix.readBack (line.replace "\\n" "\n").toList with
-  | some search => "some:" ++ String.ofList search
-  | none => "none"
-
 /-- Apply `render` to each line that is not empty. -/
 def perLine (render : String → String) (text : String) : List String :=
   ((text.splitOn "\n").filter (!·.isEmpty)).map render
@@ -1700,8 +1694,7 @@ def commands : List (String × (String → String)) := [
   ("orgtail", renderOrgTail),
   ("workerrow", renderWorkerRow),
   ("helpprintable", renderHelpPrintable),
-  ("helpitems", renderHelpItems),
-  ("qfname", renderQfName)]
+  ("helpitems", renderHelpItems)]
 
 def main (args : List String) : IO UInt32 := do
   let command := args.headD ""

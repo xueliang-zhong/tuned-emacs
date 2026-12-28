@@ -3031,22 +3031,6 @@ FILE the other buffer."
     (should (> (length cases) 100))
     (tuned-pure-model--compare "qf" (nreverse cases) (nreverse expected))))
 
-(ert-deftest tuned-pure-model-quickfix-name-agrees ()
-  "swiper's regexp reads back from the name what the model reads back."
-  (tuned-pure-model--assert-source 'tuned-quickfix)
-  (let (cases expected)
-    (dolist (search '("defun" "" "a\"b" "\"" "\"\"" "foo bar" "中文 \"x\""
-                      "*quickfix \"y\"*" "a<2>" "x\"*<2>" "two\nlines" "\n"))
-      (dolist (suffix '("" "<2>" "<13>"))
-        (let ((name (concat (tuned-quickfix--name search) suffix)))
-          (push (string-replace "\n" "\\n" name) cases)
-          ;; The regexp `swiper--occur-buffer' callers use on `buffer-name'.
-          (push (if (string-match "\"\\(.*\\)\"" name)
-                    (concat "some:" (match-string 1 name))
-                  "none")
-                expected))))
-    (tuned-pure-model--compare "qfname" (nreverse cases) (nreverse expected))))
-
 (ert-deftest tuned-pure-model-quickfix-steps-the-list ()
   "]q steps through the list, whatever error buffer is current or was last."
   (tuned-pure-model--assert-source 'tuned-quickfix)

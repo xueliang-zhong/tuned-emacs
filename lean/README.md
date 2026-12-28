@@ -91,7 +91,7 @@ equivalent -- the differential tests are for that.
 | `tuned-dired--reveal-plan` (F6 in Dired puts point on the current file) | proved in `lisp/tuned-dired.el` | tel | tel |
 | `tuned-panel--fix-source-windows` | `Tuned.PanelAdopt.adopt` | `panels_keep_what_you_see` | diff |
 | `tuned-quickfix-close` | `Tuned.Quickfix.close'` | `close'_hides` | diff |
-| `tuned-quickfix--name` | `Tuned.Quickfix.nameOf` | `search_round_trips` | diff |
+| `tuned-quickfix--name` | proved in `lisp/tuned-quickfix.el` | tel | tel |
 | `tuned-quickfix-next` | `Tuned.Quickfix.errorBuffer` | `the_list_is_stepped` | diff |
 | `xueliang-pyim-preload` (pyim never turns itself on) | `Tuned.InputMethod.step` | `never_without_f2` | diff |
 | `xueliang-toggle-chinese-input` (F2) | `Tuned.InputMethod.toggle` | `report_is_want` | diff |
@@ -288,7 +288,7 @@ mutation check.
 | `Tuned.LazyLanguages` | `tuned-languages-enable-on-first-file` | Whatever mix of enable, disable and toggle comes first, every file sees the mapping it got when the grammars were looked up at start. |
 | `Tuned.OpenWindow` | `tuned-dired--target-window`, `tuned-windows-new-window` | A file opened from Dired never goes into a panel or a dedicated window and never splits the whole frame while an editing window exists; the window point is in keeps its buffer; a tool's window is taken only when there is nothing else. The old fallbacks are kept as `before`, with two counterexamples. |
 | `Tuned.PanelAdopt` | `tuned-panel--fix-source-windows` | With point outside the editing windows, moving stray tools into the panels changes no panel that shows something; no editing window keeps a tool; a placeholder is only ever the one editing window there is, and no window with something of its own to show is closed. The old rule replaced the listing F6 had just opened (`before_loses_the_listing`). |
-| `Tuned.Quickfix` | `tuned-quickfix-open`, `-close`, `--name`, `-next` | After `:cclose` no window shows the list and an editing window is left, a maximized panel included; `:copen` leaves one window of the list; a one-line search is read back from the buffer name; `]q` steps through the list from any buffer. The old commands are kept as `open`/`close` with their counterexamples. |
+| `Tuned.Quickfix` | `tuned-quickfix-open`, `-close`, `-next` | After `:cclose` no window shows the list and an editing window is left, a maximized panel included; `:copen` leaves one window of the list; `]q` steps through the list from any buffer. The old commands are kept as `open`/`close` with their counterexamples. |
 | `Tuned.Parity` | `tuned-parity-check` | An empty result means every place, listed or not, agrees or is an allowed difference; with nothing allowed it is exactly equality of the two tables; no stale entry means every allowed difference really occurs. |
 | `Tuned.TermSession` | `tuned-term-session-p` | The terminal editor is chosen exactly for an interactive text terminal of the author's profile with `TUNED_TERM` not `0`. |
 | `Tuned.WindowRole` | `tuned-windows-buffer-role`, `tuned-windows-source-buffer-p` | The first tool of the table that owns a buffer gives its role, a buffer in a tool's mode is never a source buffer, and only a source buffer has the role `source`. |
