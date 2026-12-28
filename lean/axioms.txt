@@ -316,9 +316,6 @@ Tuned.Spec.lens_read_const
 Tuned.Spec.lens_scan_raw
 Tuned.Spec.lens_isort_sorted
 Tuned.Spec.lens_mem_isort
-Tuned.Spec.lens_settle_prefix
-Tuned.Spec.lens_settle_sorted
-Tuned.Spec.lens_case_forgotten
 Tuned.Spec.lens_omega_step_keeps_out
 Tuned.Spec.window_role_of_first
 Tuned.Spec.window_tool_mode_not_source

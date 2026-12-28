@@ -1164,13 +1164,7 @@
 	 "tuned-lean-lens--digits")
 	:fingerprint
 	"1aaccce1717cd668dae64bde42c78844addb2a8a15786b5ddd0e2101094fc1dc")
- (:lisp "tuned-lean-lens--enter" :lean "Tuned.LeanLensOmega.enter"
-	:theorem "Tuned.LeanLensOmega.case_forgotten" :spec
-	("Tuned.Spec.lens_settle_prefix"
-	 "Tuned.Spec.lens_settle_sorted"
-	 "Tuned.Spec.lens_case_forgotten")
-	:level "diff" :deps ("tuned-lean-lens--enter") :fingerprint
-	"20526444f55e57984a2c531bf9295fdc4752e21db070852f1821afd6dc5ef8cf")
+ (:lisp "tuned-lean-lens--enter" :level "tel")
  (:lisp "tuned-lean-lens--omega-text-of" :lean
 	"Tuned.LeanLensOmega.omegaText" :theorem
 	"Tuned.LeanLensOmega.step_out_prefix" :spec

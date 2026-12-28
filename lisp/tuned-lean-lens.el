@@ -1493,6 +1493,97 @@ level it is in begins a new one.  Modelled by `Tuned.LeanLensOmega.enter'."
       (cons (cons (cons column (length facts)) stack) facts)
     (cons stack facts)))
 
+(tel-declare tuned-lean-lens--enter
+  ((column nat) (stack (list (cons nat nat))) (facts (list string)))
+  (cons (list (cons nat nat)) (list string))
+  :loops ((while :termination-by (length stack))))
+
+(tel-theorem lens-enter-facts-prefix
+  ((column nat) (stack (list (cons nat nat))) (facts (list string)))
+  :prop (prefix-p (cdr (tuned-lean-lens--enter column stack facts)) facts)
+  :by ((simp tuned-lean-lens--enter)
+       (fun-induction (tuned-lean-lens--enter/while column stack facts))
+       (all-goals (grind prefix-p))))
+
+(tel-theorem lens-enter-sorted
+  ((column nat) (stack (list (cons nat nat))) (facts (list string)))
+  :prop (implies (sorted-p (lambda (a b) (< (car b) (car a))) stack)
+                 (sorted-p (lambda (a b) (< (car b) (car a)))
+                           (car (tuned-lean-lens--enter column stack facts))))
+  :by-lean "
+    intro h
+    unfold tuned_lean_lens__enter
+    induction stack generalizing facts with
+    | nil =>
+        rw [«tuned-lean-lens--enter/while».eq_def]
+        simp
+    | cons top rest ih =>
+        rw [«tuned-lean-lens--enter/while».eq_def]
+        simp only [List.cons_ne_nil, List.headD_cons, List.tail_cons]
+        by_cases hstep : column < top.1
+        · have hcond : (top :: rest ≠ [] ∧ column < top.1) := ⟨by simp, hstep⟩
+          rw [if_pos hcond]
+          apply ih
+          exact (List.pairwise_cons.mp h).2
+        · have hcond : ¬ (top :: rest ≠ [] ∧ column < top.1) := by omega
+          rw [if_neg hcond]
+          by_cases hpush : top.1 < column
+          · rw [if_pos (by simp [hpush])]
+            simp only
+            rw [List.pairwise_cons]
+            refine ⟨?_, h⟩
+            intro b hb
+            rcases List.mem_cons.mp hb with rfl | hb
+            · exact hpush
+            · have := (List.pairwise_cons.mp h).1 b hb
+              omega
+          · have hno : ¬ (False ∨ top.1 < column) := by
+              intro hc
+              cases hc with
+              | inl hf => exact hf
+              | inr hh => omega
+            rw [if_neg hno]
+            simpa using h
+  ")
+
+(tel-theorem lens-enter-case-forgotten
+  ((c1 nat) (c2 nat) (l (cons nat nat)) (ls (list (cons nat nat)))
+   (f (list string)) (g (list string)))
+  :prop (implies (and (<= (car l) c1) (< c1 c2))
+                 (equal (cdr (tuned-lean-lens--enter c1
+                              (car (tuned-lean-lens--enter c2 (cons l ls) f))
+                              (append (cdr (tuned-lean-lens--enter c2 (cons l ls) f)) g)))
+                        f))
+  :by-lean "
+    intro h
+    have hl : l.1 ≤ c1 := h.1
+    have h12 : c1 < c2 := h.2
+    unfold tuned_lean_lens__enter
+    have hlc : l.1 < c2 := Nat.lt_of_le_of_lt hl h12
+    have h2 : «tuned-lean-lens--enter/while» c2 (l :: ls) f =
+        ((c2, f.length) :: l :: ls, f) := by
+      rw [«tuned-lean-lens--enter/while».eq_def]
+      have hnlt : ¬ c2 < l.1 := by omega
+      simp [hnlt, hlc]
+    rw [h2]
+    rw [«tuned-lean-lens--enter/while».eq_def]
+    simp only [List.cons_ne_nil, List.headD_cons, List.tail_cons]
+    have hstep : c1 < c2 := h12
+    have hcond : ((c2, f.length) :: l :: ls ≠ [] ∧ c1 < c2) := ⟨by simp, hstep⟩
+    rw [if_pos hcond]
+    rw [«tuned-lean-lens--enter/while».eq_def]
+    simp only [List.cons_ne_nil, List.headD_cons, List.tail_cons]
+    have htake : List.take f.length (f ++ g) = f := List.take_left
+    rw [htake]
+    have hno1 : ¬ (l :: ls ≠ [] ∧ c1 < l.1) := by
+      have : ¬ c1 < l.1 := by omega
+      simp [this]
+    rw [if_neg hno1]
+    by_cases hlt : l.1 < c1
+    · rw [if_pos (by simp [hlt])]
+    · rw [if_neg (by simp [hlt])]
+  ")
+
 (defun tuned-lean-lens--omega-text-of (trace)
   "Return the lines that say what `omega' did, from its TRACE, or nil.
 Lean's trace lists the facts it added, the atoms, and the combination of

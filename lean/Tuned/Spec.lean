@@ -1917,23 +1917,6 @@ theorem lens_mem_isort (l : List Nat) (x : Nat) : x ∈ isort l ↔ x ∈ l :=
   Tuned.LeanLensOmega.mem_isort l x
 
 open Tuned.LeanLensOmega in
-theorem lens_settle_prefix (c : Nat) (st : List Lv) (f : List String) :
-    (settle c st f).2 <+: f :=
-  Tuned.LeanLensOmega.settle_prefix c st f
-
-open Tuned.LeanLensOmega in
-theorem lens_settle_sorted (c : Nat) (st : List Lv) (f : List String) (h : Sorted st) :
-    Sorted (settle c st f).1 :=
-  Tuned.LeanLensOmega.settle_sorted c st f h
-
-open Tuned.LeanLensOmega in
-theorem lens_case_forgotten (c1 c2 : Nat) (l : Lv) (ls : List Lv) (f g : List String)
-    (hl : l.col ≤ c1) (h12 : c1 < c2) :
-    let e := enter c2 (l :: ls) f
-    (enter c1 e.1 (e.2 ++ g)).2 = f :=
-  Tuned.LeanLensOmega.case_forgotten c1 c2 l ls f g hl h12
-
-open Tuned.LeanLensOmega in
 theorem lens_omega_step_keeps_out (ok : Char → Bool) (st : St) (g : List String) :
     st.out <+: (step ok st g).out :=
   Tuned.LeanLensOmega.step_out_prefix ok st g
