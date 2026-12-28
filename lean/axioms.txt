@@ -16,8 +16,6 @@ Tuned.Spec.comp_width_design_unchanged_when_it_fits
 Tuned.Spec.jobs_age_fixed_seconds_below_sixty
 Tuned.Spec.jobs_age_fixed_minutes_in_range
 Tuned.Spec.jobs_age_fixed_hours_at_least_one
-Tuned.Spec.git_diff_path_diffPath_header
-Tuned.Spec.git_diff_path_diffPath_sound
 Tuned.Spec.lookup_trim_trimNew_idempotent
 Tuned.Spec.lookup_trim_trimNew_is_a_prefix
 Tuned.Spec.tagbar_new_is_in_order

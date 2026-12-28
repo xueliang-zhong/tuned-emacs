@@ -180,8 +180,9 @@ full 15 s deadline and passes now in milliseconds.  The variable is a plain
   (`exactly_five_percent_is_text`) and the early stop of the count does not
   change the verdict (`early_stop_is_sound`).  `binary_text_iff` is the whole
   predicate, NUL clause included.
-* `Tuned.GitDiffPath`: `diffPath_header` proves every non-empty path round
-  trips, spaces and `b/` included, and `diffPath_sound` that the result is
+* `Tuned.GitDiffPath` (now proved in `lisp/tuned-git-show.el`):
+  `diff-path-header-roundtrip` proves every non-empty path round trips,
+  spaces and `b/` included, and `diff-path-header-sound` that the result is
   always the path named twice.
 * `Tuned.CompletionWindow`: the selected candidate is always among the drawn
   rows, every drawn row exists, and the window moves by at most one row

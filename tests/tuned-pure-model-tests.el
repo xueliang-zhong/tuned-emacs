@@ -1465,23 +1465,6 @@ model, and the buffer shows what inserting every diff would."
      "age" (mapcar #'number-to-string times)
      (mapcar (lambda (ms) (tuned-jobs--format-age (/ ms 1000.0))) times))))
 
-(ert-deftest tuned-pure-model-diff-path-agrees ()
-  "The path read from a `diff --git' line is the model's."
-  (tuned-pure-model--assert-source 'tuned-git-show)
-  (let ((rests (seq-remove
-                #'string-empty-p
-                (append
-                (mapcar (lambda (x) (format "a/%s b/%s" x x))
-                        (tuned-pure-model--words '("f" " " "/" "b/" "a") 80 6))
-                (tuned-pure-model--words '("a/" " b/" "x" " " "y") 200 6)))))
-    (tuned-pure-model--compare
-     "diffpath" rests
-     (mapcar (lambda (rest)
-               (let ((path (tuned-git-show--diff-path
-                            (list (concat "diff --git " rest)))))
-                 (if path (concat "some:" path) "none")))
-             rests))))
-
 (ert-deftest tuned-pure-model-trim-tail-agrees ()
   "`tuned-lookup--trim-tail' cuts what the model cuts, on ASCII text."
   (tuned-pure-model--assert-source 'tuned-lookup)

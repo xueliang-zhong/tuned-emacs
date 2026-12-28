@@ -18,7 +18,6 @@ import Tuned.DiredProbe
 import Tuned.OrgIndentRuns
 import Tuned.OverlayMenu
 import Tuned.DiredBinary
-import Tuned.GitDiffPath
 import Tuned.FetchJobs
 import Tuned.SpellLocate
 import Tuned.LookupClean

@@ -348,12 +348,7 @@
 	 "Tuned.Spec.jobs_age_fixed_hours_at_least_one")
 	:level "diff" :deps ("tuned-jobs--format-age") :fingerprint
 	"01ab9e8cbb5efb434d9b34038729b088535ef276427ab3c8c60b12bb52da2667")
- (:lisp "tuned-git-show--diff-path" :lean "Tuned.GitDiffPath.diffPath"
-	:theorem "Tuned.GitDiffPath.diffPath_header" :spec
-	("Tuned.Spec.git_diff_path_diffPath_header"
-	 "Tuned.Spec.git_diff_path_diffPath_sound")
-	:level "diff" :deps ("tuned-git-show--diff-path") :fingerprint
-	"26567b4753263c001efdb0213ecb3eaa28f20f66a9c66b72af62e1446148ae0c")
+ (:lisp "tuned-git-show--diff-path" :level "tel")
  (:lisp "tuned-lookup--trim-tail" :lean "Tuned.LookupClean.trimNew"
 	:theorem "Tuned.LookupClean.trimNew_idempotent" :spec
 	("Tuned.Spec.lookup_trim_trimNew_idempotent"

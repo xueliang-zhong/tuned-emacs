@@ -38,7 +38,6 @@ import Tuned.OrgBabelOutput
 import Tuned.WorkerSeed
 import Tuned.HelpEntries
 import Tuned.JobsAge
-import Tuned.GitDiffPath
 import Tuned.GitGutter
 import Tuned.GitLanding
 import Tuned.GitLog
@@ -383,15 +382,6 @@ open Tuned.JobsAge in
 theorem jobs_age_fixed_hours_at_least_one (ms t : Nat) (h : ageShownFixed ms = .hours t) :
     10 ≤ t :=
   Tuned.JobsAge.fixed_hours_at_least_one ms t h
-
-open Tuned.GitDiffPath in
-theorem git_diff_path_diffPath_header (x : Str) (hx : x ≠ []) : diffPath (header x) = some x :=
-  Tuned.GitDiffPath.diffPath_header x hx
-
-open Tuned.GitDiffPath in
-theorem git_diff_path_diffPath_sound (rest p : Str) (h : diffPath rest = some p) :
-    rest = header p ∧ p ≠ [] :=
-  Tuned.GitDiffPath.diffPath_sound rest p h
 
 open Tuned.LookupClean in
 theorem lookup_trim_trimNew_idempotent (l : Str) : trimNew (trimNew l) = trimNew l :=

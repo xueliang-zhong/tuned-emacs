@@ -74,7 +74,7 @@
     (should-not (string-match-p "HEAD ->" (buffer-string)))
     (should (string-match-p "a subject" (buffer-string)))))
 
-;; Proved in lean/Tuned/GitDiffPath.lean: the path is found by length, so it
+;; Proved in `lisp/tuned-git-show.el`: the path is found by length, so it
 ;; may hold spaces, `b/' or anything else.
 (ert-deftest tuned-git-show-diff-path-reads-awkward-paths ()
   (dolist (path '("a" "my file.txt" "x b/y" "a/b/c" "b/" "dir with  two  spaces/f"))

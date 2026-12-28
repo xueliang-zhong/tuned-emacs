@@ -438,11 +438,6 @@ def renderAge (line : String) : String :=
       | .minutes m => s!"{m}m"
       | .hours t => tenths t ++ "h"
 
-def renderDiffPath (line : String) : String :=
-  match Tuned.GitDiffPath.diffPath line.toList with
-  | some path => "some:" ++ String.ofList path
-  | none => "none"
-
 def renderTrim (line : String) : String :=
   "<" ++ String.ofList (Tuned.LookupClean.trimNew line.toList) ++ ">"
 
@@ -1468,7 +1463,6 @@ def commands : List (String × (String → String)) := [
   ("waits", renderWaits),
   ("gitlog", renderGitLog),
   ("gutter", renderGutter),
-  ("diffpath", renderDiffPath),
   ("leandoctoken", renderDocToken),
   ("leandocrun", renderDocRun),
   ("leandocnav", renderDocNav),
