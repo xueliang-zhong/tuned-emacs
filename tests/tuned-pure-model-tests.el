@@ -1512,19 +1512,6 @@ model, and the buffer shows what inserting every diff would."
                              (cl-mapcar #'cons (nreverse cases) (nreverse expected)))))
       (tuned-pure-model--compare "tagbar" (mapcar #'car pairs) (mapcar #'cdr pairs)))))
 
-(ert-deftest tuned-pure-model-clip-agrees ()
-  "The preview keeps the lines the model keeps."
-  (tuned-pure-model--assert-source 'tuned-dired)
-  (let ((cases nil) (expected nil))
-    (dolist (text (tuned-pure-model--words '("a" "\n" "\n" "b c") 120 8))
-      (dolist (limit '(0 1 2 4))
-        (let* ((tuned-dired-preview-lines limit)
-               (out (tuned-dired-preview--clip text)))
-          (unless (string-empty-p out)
-            (push (format "%d\t%s" limit (tuned-pure-model--escape text)) cases)
-            (push (tuned-pure-model--escape out) expected)))))
-    (tuned-pure-model--compare "clip" (nreverse cases) (nreverse expected))))
-
 (ert-deftest tuned-pure-model-git-label-agrees ()
   "Each porcelain status character has the model's label."
   (tuned-pure-model--assert-source 'tuned-git-core)

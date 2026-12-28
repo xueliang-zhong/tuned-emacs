@@ -361,12 +361,7 @@
 	("Tuned.Spec.tagbar_new_is_in_order") :level "diff" :deps
 	("tuned-tagbar--flatten-imenu") :fingerprint
 	"c34eefb278b857bac056e3fd7e8380e6536c8aab06ddec8dfc801db9c51f564c")
- (:lisp "tuned-dired-preview--clip" :lean "Tuned.DiredPreview.clip"
-	:theorem "Tuned.DiredPreview.clip_length_le" :spec
-	("Tuned.Spec.dired_preview_clip_length_le"
-	 "Tuned.Spec.dired_preview_clip_keeps_prefix")
-	:level "diff" :deps ("tuned-dired-preview--clip") :fingerprint
-	"e3dd6d1f7d9bae695327a195649354434707acf05d1f39ba1d00e2167b8e461e")
+ (:lisp "tuned-dired-preview--clip" :level "tel")
  (:lisp "tuned-git-core-subject" :lean
 	"Tuned.GitPorcelain.subjectTabs" :theorem
 	"Tuned.GitPorcelain.subjectTabs_exact" :spec

@@ -5,7 +5,6 @@ import Tuned.RingBuffer
 import Tuned.AsyncAttempts
 import Tuned.AsyncQueue
 import Tuned.TextWidth
-import Tuned.DiredPreview
 import Tuned.OrgIndent
 import Tuned.GitShow
 import Tuned.GitGutter

@@ -710,14 +710,6 @@ def renderTagbar (line : String) : String :=
   ",".intercalate
     ((Tuned.TagbarFlatten.newFlat (parseEntries tokens).1).map toString)
 
-def renderClip (line : String) : String :=
-  match splitTabs line with
-  | [limit, text] =>
-      let lines := ((unescape text).splitOn "\n").map String.toList
-      let out := Tuned.DiredPreview.clip lines (limit.toNat?.getD 0)
-      ("\n".intercalate (out.map String.ofList)).replace "\n" "\\n"
-  | _ => "?"
-
 def renderLabel (line : String) : String :=
   match line.toNat? with
   | some n => String.ofList (Tuned.GitPorcelain.label (Char.ofNat n))
@@ -1506,7 +1498,6 @@ def commands : List (String × (String → String)) := [
   ("panelsettle", renderPanelSettle),
   ("blamecomplete", renderBlameComplete),
   ("tagbar", renderTagbar),
-  ("clip", renderClip),
   ("label", renderLabel),
   ("status", renderStatus),
   ("subject", renderSubject),

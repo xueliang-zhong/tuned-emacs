@@ -96,8 +96,8 @@ The models also cover, without finding a counterexample:
   both ends (`Tuned.WrapIndex.wrap_bounds`, `previous_from_zero`,
   `next_from_last`);
 * the Dired preview clip never exceeds its line limit and only touches the
-  last kept line (`Tuned.DiredPreview.clip_length_le`,
-  `clip_keeps_prefix`, `clip_last_line_has_ellipsis`);
+  last kept line (now proved in `lisp/tuned-dired.el`:
+  `clip-lines-length`, `clip-lines-keeps-prefix`, `clip-lines-examples`);
 * the org-indent cache always returns the pure wrap string, including the
   >= 160 bypass and repeated inserts (`Tuned.OrgIndent.wrapEntry_correct`,
   `fold_wrapEntry_correct`);

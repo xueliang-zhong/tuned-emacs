@@ -19,8 +19,6 @@ Tuned.Spec.jobs_age_fixed_hours_at_least_one
 Tuned.Spec.lookup_trim_trimNew_idempotent
 Tuned.Spec.lookup_trim_trimNew_is_a_prefix
 Tuned.Spec.tagbar_new_is_in_order
-Tuned.Spec.dired_preview_clip_length_le
-Tuned.Spec.dired_preview_clip_keeps_prefix
 Tuned.Spec.git_porcelain_subjectTabs_exact
 Tuned.Spec.git_show_splitDiff_partition
 Tuned.Spec.git_show_splitDiff_header_has_no_hunk

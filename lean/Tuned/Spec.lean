@@ -55,7 +55,6 @@ import Tuned.LeanJump
 import Tuned.LeanLens
 import Tuned.LeanLensOmega
 import Tuned.TagbarFlatten
-import Tuned.DiredPreview
 import Tuned.GitPorcelain
 import Tuned.GitShow
 import Tuned.SpellLocate
@@ -636,17 +635,6 @@ theorem lean_highlight_runs_flatten (cs : List Char) :
 open Tuned.TagbarFlatten in
 theorem tagbar_new_is_in_order (index : List Entry) : newFlat index = inOrder index :=
   Tuned.TagbarFlatten.new_is_in_order index
-
-open Tuned.DiredPreview in
-theorem dired_preview_clip_length_le (lines : List (List Char)) (limit : Nat) :
-    (clip lines limit).length ≤ limit :=
-  Tuned.DiredPreview.clip_length_le lines limit
-
-open Tuned.DiredPreview in
-theorem dired_preview_clip_keeps_prefix {lines : List (List Char)} {limit : Nat}
-    (hpos : 0 < limit) :
-    (clip lines limit).take (limit - 1) = lines.take (limit - 1) :=
-  Tuned.DiredPreview.clip_keeps_prefix hpos
 
 open Tuned.GitPorcelain in
 theorem git_porcelain_subjectTabs_exact (hash refs subj : Str) (hne : hash ≠ [])

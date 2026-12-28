@@ -125,7 +125,7 @@ equivalent -- the differential tests are for that.
 | `tuned-git-show--diff-path` | proved in `lisp/tuned-git-show.el` | tel | tel |
 | `tuned-lookup--trim-tail` | `Tuned.LookupClean.trimNew` | `trimNew_idempotent` | diff |
 | `tuned-tagbar--flatten-imenu` | `Tuned.TagbarFlatten.newFlat` | `new_is_in_order` | diff |
-| `tuned-dired-preview--clip` | `Tuned.DiredPreview.clip` | `clip_length_le` | diff |
+| `tuned-dired-preview--clip` | proved in `lisp/tuned-dired.el` | tel | tel |
 | `tuned-git-core-subject` | `Tuned.GitPorcelain.subjectTabs` | `subjectTabs_exact` | diff |
 | `tuned-git-show--split-diff` | `Tuned.GitShow.splitDiff` | `splitDiff_partition` | diff |
 | `tuned-git-gutter--diff` | `Tuned.GitGutter.trimmed` | `trimmed_minimal` | diff |
@@ -267,7 +267,6 @@ mutation check.
 | `Tuned.AsyncAttempts` | `tuned-async-attempts` | First zero exit short-circuits, non-zero exits and failed starts fall through, the last attempt always finishes, `on-done` runs exactly once (including no thunks), and at most one attempt is invoked per offered thunk. |
 | `Tuned.AsyncQueue` | `tuned-async--queue-start/push/clear` | Enqueue, start, complete, drain, abortive clear, polite clear and stop are all transitions.  FIFO: `served` is a subsequence of the enqueue log and a start takes the head; no job is served twice.  One key has at most one live process: `running` and `stopping` are mutually exclusive, a start requires both empty, and a push during a polite stop stays queued (`at_most_one_live_process`, `start_impossible_while_stopping`).  A drain needs an empty entry and removes it, so a second drain without a push is impossible.  The synchronous reference queue gives the same observation (`ref_observation`); a mutation that drops the stop guard is refuted by `blind_breaks_the_bound`. |
 | `Tuned.TextWidth` | `tuned-jobs--truncate`, `tuned-completion--pad-right` | Display width, not character count: a positive target is an upper bound; the zero-width counterexample is kept as `oldTruncate`; the exact cut is proved for narrow text and refuted for CJK (`"中文中文中文"` at 6 is 5 columns); padding never truncates, reaches the target for short text, and keeps the original as a prefix. |
-| `Tuned.DiredPreview` | `tuned-dired-preview--clip` | At most `limit` lines survive; short text is unchanged; long text keeps exactly `limit` lines; only the last kept line gets the ellipsis; the first `limit - 1` lines are untouched. |
 | `Tuned.OrgIndent` | `tuned-org-indent--text-wrap` | A cache hit equals the pure wrap; a miss inserts the pure wrap and preserves the cache invariant; the `>= 160` bypass is still pure; a sequence of inserts preserves the invariant. |
 | `Tuned.GitShow` | `tuned-git-show--split-diff` | The header and hunks partition the input; the header has no `@@` line; every hunk group is non-empty and starts with an `@@` line. |
 | `Tuned.JobsAge` | `tuned-jobs--format-age` | The unit switch of a task's age: the old rule printed `60.0s` and `60m` one unit early (both pinned by theorems); the rule now switches at 59.95 s and 3570 s, seconds stay below 60.0, minutes stay in 1..59, hours start at 1.0, and the rest is unchanged. |
