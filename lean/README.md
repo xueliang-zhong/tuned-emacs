@@ -160,7 +160,7 @@ equivalent -- the differential tests are for that.
 | `tuned-markdown-math--arrows` | `Tuned.MarkdownMath.arrows` | `arrows_once` | diff |
 | `tuned-lean--meaning` (`C-]` and the note: definition or syntax) | proved in `lisp/tuned-lean.el` | tel | tel |
 | `tuned-lean-lens--pick` (`F8`: which tactic is shown) | `Tuned.LeanLens.pick` | `pick_sound` | diff |
-| `tuned-lean-lens--after` (what of it may be shown) | `Tuned.LeanLens.after` | `goals_are_current` | diff |
+| `tuned-lean-lens--after` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--step` (the table, edits and runs) | `Tuned.LeanLens.step` | `table_agrees` | diff |
 | `tuned-lean-lens--chain` | `Tuned.LeanLens.chain` | `chain_connected` | diff |
 | `tuned-lean-lens--shown` (the steps of an expansion shown) | `Tuned.LeanLens.shown` | `shown_internal` | diff |

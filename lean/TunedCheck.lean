@@ -1344,19 +1344,6 @@ def renderLensPick (line : String) : String :=
     | _ => "?"
   | _ => "?"
 
-def renderLensAfter (line : String) : String :=
-  match line.splitOn ";" with
-  | dirty :: tactic :: errors =>
-    let d : Option Tuned.LeanLens.Pos := match lensNums dirty with
-      | [l, c] => some ⟨l, c⟩
-      | _ => none
-    match Tuned.LeanLens.after d (errors.map lensSpan) (lensSpan tactic) with
-    | .goals => "goals"
-    | .stale => "stale"
-    | .failed => "failed"
-    | .unread => "unread"
-  | _ => "?"
-
 def renderLensChain (line : String) : String :=
   match line.splitOn "\t" with
   | source :: rows =>
@@ -1576,7 +1563,6 @@ def commands : List (String × (String → String)) := [
   ("leanstring", renderLeanString),
   ("leanparts", renderLeanParts),
   ("lenspick", renderLensPick),
-  ("lensafter", renderLensAfter),
   ("lenschain", renderLensChain),
   ("lensverdict", renderLensVerdict),
   ("lensstep", renderLensStep),

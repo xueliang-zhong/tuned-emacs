@@ -1855,18 +1855,6 @@ theorem lens_line_wins (c : Cursor) (ts : List Span) (u : Span) (hu : u ∈ ts)
   Tuned.LeanLens.line_wins c ts u hu hl
 
 open Tuned.LeanLens in
-theorem lens_goals_are_current (dirty : Option Pos) (errors : List Span)
-    (t : Span) (h : after dirty errors t = .goals) :
-    past dirty t.stop = true ∧ ∀ e ∈ errors, e.meets t = false :=
-  Tuned.LeanLens.goals_are_current dirty errors t h
-
-open Tuned.LeanLens in
-theorem lens_before_is_current (dirty : Option Pos) (errors : List Span)
-    (t : Span) (h : after dirty errors t ≠ .unread) :
-    clean dirty t.start = true :=
-  Tuned.LeanLens.before_is_current dirty errors t h
-
-open Tuned.LeanLens in
 theorem lens_table_agrees (text : List Char) (es : List Event) (b : List Char)
     (d : Option Nat) (h : (run (init text) es).table = some (b, d)) :
     Agree b (run (init text) es).text d :=

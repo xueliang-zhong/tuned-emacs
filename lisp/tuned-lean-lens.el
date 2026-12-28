@@ -172,6 +172,9 @@ a quieter window."
        (tuned-lean-lens--le (tuned-lean-lens--span-start b)
                             (tuned-lean-lens--span-stop a))))
 
+(tel-declare tuned-lean-lens--meets
+  ((a (cons int (cons int (cons int (cons int (list int)))))) (b (cons int (cons int (cons int (cons int (list int))))))) bool)
+
 (defun tuned-lean-lens--best (beats spans)
   "Return the first of SPANS that no later one BEATS, or nil."
   (let ((best nil))
@@ -239,11 +242,18 @@ DIRTY is the place of the first change, or nil."
 Ending there is not enough: text typed at its end extends a tactic."
   (or (not dirty) (tuned-lean-lens--lt place dirty)))
 
+(tel-declare tuned-lean-lens--clean
+  ((dirty (or null (cons int int))) (place (cons int int))) bool)
+
+(tel-declare tuned-lean-lens--past
+  ((dirty (or null (cons int int))) (place (cons int int))) bool)
+
+(tel-type lean-lens-after (member goals stale failed unread))
+
 (defun tuned-lean-lens--after (dirty errors tactic)
   "Return what of TACTIC may be shown, given DIRTY and the ERRORS spans.
 `unread': nothing; `stale': the goals before it; `failed': those, and Lean
-reported an error in it; `goals': those before and after.  Modelled by
-`Tuned.LeanLens.after'."
+reported an error in it; `goals': those before and after."
   (cond
    ((not (tuned-lean-lens--clean dirty (tuned-lean-lens--span-start tactic)))
     'unread)
@@ -252,6 +262,31 @@ reported an error in it; `goals': those before and after.  Modelled by
    ((seq-some (lambda (e) (tuned-lean-lens--meets e tactic)) errors)
     'failed)
    (t 'goals)))
+
+(tel-declare tuned-lean-lens--after
+  ((dirty (or null (cons int int)))
+   (errors (list (cons int (cons int (cons int (cons int (list int)))))))
+   (tactic (cons int (cons int (cons int (cons int (list int)))))))
+  lean-lens-after)
+
+(tel-theorem lens-goals-are-current
+    ((dirty (or null (cons int int)))
+     (errors (list (cons int (cons int (cons int (cons int (list int)))))))
+     (tactic (cons int (cons int (cons int (cons int (list int)))))))
+  :prop (implies (equal (tuned-lean-lens--after dirty errors tactic) 'goals)
+                 (and (tuned-lean-lens--past dirty (tuned-lean-lens--span-stop tactic))
+                      (forall ((e (cons int (cons int (cons int (cons int (list int)))))))
+                        (implies (member e errors)
+                                 (not (tuned-lean-lens--meets e tactic))))))
+  :by ((intro h) (unfold tuned-lean-lens--after :at h) (grind)))
+
+(tel-theorem lens-before-is-current
+    ((dirty (or null (cons int int)))
+     (errors (list (cons int (cons int (cons int (cons int (list int)))))))
+     (tactic (cons int (cons int (cons int (cons int (list int)))))))
+  :prop (implies (not (equal (tuned-lean-lens--after dirty errors tactic) 'unread))
+                 (tuned-lean-lens--clean dirty (tuned-lean-lens--span-start tactic)))
+  :by ((intro h) (unfold tuned-lean-lens--after :at h) (grind)))
 
 (defun tuned-lean-lens--internal-p (text)
   "Return non-nil when TEXT has a name of Lean's internals, as `binop%'."

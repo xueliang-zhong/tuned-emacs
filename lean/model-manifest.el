@@ -1062,16 +1062,7 @@
 	 "tuned-lean-lens--span-stop")
 	:fingerprint
 	"d46ca5016c7c27f97f4b3275c2bc061e4f6aa2915b36b3d9e456a599ea8d2c5c")
- (:lisp "tuned-lean-lens--after" :lean "Tuned.LeanLens.after" :theorem
-	"Tuned.LeanLens.goals_are_current" :spec
-	("Tuned.Spec.lens_goals_are_current"
-	 "Tuned.Spec.lens_before_is_current")
-	:level "diff" :deps
-	("tuned-lean-lens--after" "tuned-lean-lens--clean"
-	 "tuned-lean-lens--past" "tuned-lean-lens--meets"
-	 "tuned-lean-lens--tactic-text" "tuned-lean-lens--text")
-	:fingerprint
-	"aa9cfd9f02009c74e2d98247927419b30a45e82d062e2fcf74153b1d0855388b")
+ (:lisp "tuned-lean-lens--after" :level "tel")
  (:lisp "tuned-lean-lens--step" :lean "Tuned.LeanLens.step" :theorem
 	"Tuned.LeanLens.table_agrees" :spec
 	("Tuned.Spec.lens_table_agrees") :level "diff" :deps

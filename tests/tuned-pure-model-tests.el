@@ -196,28 +196,6 @@ The caller must delete the file."
               expected)))
     (tuned-pure-model--compare "lenspick" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-lens-after ()
-  "What may be shown of a tactic is what the model allows."
-  (tuned-pure-model--assert-source 'tuned-lean-lens)
-  (random "lean-lens-after")
-  (let (cases expected)
-    (dotimes (_ 1000)
-      (let ((dirty (and (< 0 (random 4)) (cons (1+ (random 5)) (random 5))))
-            (tactic (tuned-pure-model--lens-span))
-            (errors (cl-loop repeat (random 3)
-                             collect (tuned-pure-model--lens-span))))
-        (push (string-join
-               (append (list (if dirty
-                                 (format "%d %d" (car dirty) (cdr dirty))
-                               "-")
-                             (tuned-pure-model--lens-words tactic))
-                       (mapcar #'tuned-pure-model--lens-words errors))
-               ";")
-              cases)
-        (push (symbol-name (tuned-lean-lens--after dirty errors tactic))
-              expected)))
-    (tuned-pure-model--compare "lensafter" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-lens-chain ()
   "Expansions are chained and cut as the model does."
   (tuned-pure-model--assert-source 'tuned-lean-lens)

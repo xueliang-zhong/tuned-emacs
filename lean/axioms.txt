@@ -293,8 +293,6 @@ Tuned.Spec.panel_a_source_window_stays
 Tuned.Spec.lens_pick_sound
 Tuned.Spec.lens_pick_current
 Tuned.Spec.lens_line_wins
-Tuned.Spec.lens_goals_are_current
-Tuned.Spec.lens_before_is_current
 Tuned.Spec.lens_table_agrees
 Tuned.Spec.lens_chain_connected
 Tuned.Spec.lens_shown_internal

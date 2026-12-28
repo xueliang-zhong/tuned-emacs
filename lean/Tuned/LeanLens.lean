@@ -323,38 +323,6 @@ nothing about it is shown; `stale`: only the goals before it are. -/
 inductive After | goals | stale | failed | unread
   deriving DecidableEq, Repr
 
-def after (dirty : Option Pos) (errors : List Span) (t : Span) : After :=
-  if !clean dirty t.start then .unread
-  else if !past dirty t.stop then .stale
-  else if errors.any (fun e => e.meets t) then .failed
-  else .goals
-
-/-- S1. -/
-theorem goals_are_current (dirty : Option Pos) (errors : List Span) (t : Span)
-    (h : after dirty errors t = .goals) :
-    past dirty t.stop = true ∧ ∀ e ∈ errors, e.meets t = false := by
-  unfold after at h
-  split at h
-  · cases h
-  split at h
-  · cases h
-  · rename_i hc
-    split at h
-    · cases h
-    · rename_i he
-      refine ⟨by simpa using hc, fun e m => ?_⟩
-      cases hm : e.meets t with
-      | false => rfl
-      | true => exact absurd (List.any_eq_true.mpr ⟨e, m, hm⟩) he
-
-/-- Goals before a tactic are shown only if it is not `unread`. -/
-theorem before_is_current (dirty : Option Pos) (errors : List Span) (t : Span)
-    (h : after dirty errors t ≠ .unread) : clean dirty t.start = true := by
-  unfold after at h
-  split at h
-  · exact absurd rfl h
-  · rename_i hc; simpa using hc
-
 /-! ## The snapshot and the buffer
 
 Text is a list of characters.  An edit replaces `del` characters at `at_`
