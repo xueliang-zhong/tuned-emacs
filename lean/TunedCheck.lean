@@ -1333,10 +1333,7 @@ def renderLensPick (line : String) : String :=
         | some (.above, t) => "above " ++ lensShow t
         | some (.around, t) => "around " ++ lensShow t
         | none => "none"
-      let expanded := match Tuned.LeanLens.pickMacro ⟨l, c⟩ ts with
-        | some m => lensShow m
-        | none => "none"
-      picked ++ ";" ++ expanded
+      picked
     | _ => "?"
   | _ => "?"
 

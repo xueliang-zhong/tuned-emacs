@@ -175,8 +175,7 @@ The caller must delete the file."
              (floor (1+ (random 4)))
              (dirty (and (zerop (random 2))
                          (cons (1+ (random 5)) (random 5))))
-             (picked (tuned-lean-lens--pick-now place blank floor dirty spans))
-             (macro (tuned-lean-lens--pick-macro place spans)))
+             (picked (tuned-lean-lens--pick-now place blank floor dirty spans)))
         (push (string-join
                (append (list (tuned-pure-model--lens-words
                               (list (car place) (cdr place)
@@ -187,12 +186,10 @@ The caller must delete the file."
                        (mapcar #'tuned-pure-model--lens-words spans))
                ";")
               cases)
-        (push (concat (if picked
-                          (format "%s %s" (car picked)
-                                  (tuned-pure-model--lens-words (cdr picked)))
-                        "none")
-                      ";"
-                      (if macro (tuned-pure-model--lens-words macro) "none"))
+        (push (if picked
+                  (format "%s %s" (car picked)
+                          (tuned-pure-model--lens-words (cdr picked)))
+                "none")
               expected)))
     (tuned-pure-model--compare "lenspick" cases expected)))
 

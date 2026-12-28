@@ -1870,11 +1870,6 @@ theorem lens_operator_alone_hidden (o : List Char) (os : List (List Char))
     (h : internal o = true) : shown (o :: os) = [] :=
   Tuned.LeanLens.operator_alone_hidden o os h
 
-open Tuned.LeanLens in
-theorem lens_pick_macro_sound (c : Pos) (ms : List Span) (m : Span)
-    (h : pickMacro c ms = some m) : m ∈ ms ∧ m.has c = true :=
-  Tuned.LeanLens.pickMacro_sound c ms m h
-
 /-! ### What the window says of a `rw`, a `simp` and an `omega` -/
 
 open Tuned.LeanLensOmega in

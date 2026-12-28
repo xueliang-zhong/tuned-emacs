@@ -1055,7 +1055,7 @@
 	 "tuned-lean-lens--best" "tuned-lean-lens--span-start"
 	 "tuned-lean-lens--span-stop")
 	:fingerprint
-	"d46ca5016c7c27f97f4b3275c2bc061e4f6aa2915b36b3d9e456a599ea8d2c5c")
+	"abaf3dd17a3dfe4d6b5b0441f354e9d90d3c5b0468f821f96ea8e6a31030074d")
  (:lisp "tuned-lean-lens--after" :level "tel")
  (:lisp "tuned-lean-lens--step" :lean "Tuned.LeanLens.step" :theorem
 	"Tuned.LeanLens.table_agrees" :spec
@@ -1079,15 +1079,7 @@
 	("tuned-lean-lens--shown" "tuned-lean-lens--internal-p")
 	:fingerprint
 	"dec0345af8249607c26d57079706474d4bac4f729cacb09425e6cfe206c6edf3")
- (:lisp "tuned-lean-lens--pick-macro" :lean "Tuned.LeanLens.pickMacro"
-	:theorem "Tuned.LeanLens.pickMacro_sound" :spec
-	("Tuned.Spec.lens_pick_macro_sound") :level "diff" :deps
-	("tuned-lean-lens--pick-macro" "tuned-lean-lens--le"
-	 "tuned-lean-lens--lt" "tuned-lean-lens--has"
-	 "tuned-lean-lens--best" "tuned-lean-lens--span-start"
-	 "tuned-lean-lens--span-stop")
-	:fingerprint
-	"f0c54ef29835a06fd669fcc5a1b7238749244db230175324c7447ddae2ce52de")
+ (:lisp "tuned-lean-lens--pick-macro" :level "tel")
  (:lisp "tuned-lean-lens--fresh" :level "tel")
  (:lisp "tuned-lean-lens--result" :level "tel")
  (:lisp "tuned-lean-lens--mix" :level "tel")

@@ -589,17 +589,6 @@ theorem operator_alone_hidden (o : List Char) (os : List (List Char))
     (h : internal o = true) : shown (o :: os) = [] := by
   simp [shown, h]
 
-/-- The expansion under the cursor: the innermost that contains it.  One
-elsewhere on the line says nothing about where the cursor is. -/
-def pickMacro (c : Pos) (ms : List Span) : Option Span :=
-  best (fun y x => x.start.lt y.start ||
-      (x.start == y.start && y.stop.lt x.stop))
-    (ms.filter (fun m => m.has c))
-
-theorem pickMacro_sound (c : Pos) (ms : List Span) (m : Span)
-    (h : pickMacro c ms = some m) : m ∈ ms ∧ m.has c = true :=
-  List.mem_filter.mp (best_mem _ _ _ h)
-
 /-! ## What a tactic did
 
 A `by`, or an `induction`, holds other tactics.  That it leaves no goal says

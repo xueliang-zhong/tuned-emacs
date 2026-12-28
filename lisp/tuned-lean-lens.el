@@ -177,10 +177,57 @@ a quieter window."
 
 (defun tuned-lean-lens--best (beats spans)
   "Return the first of SPANS that no later one BEATS, or nil."
-  (let ((best nil))
-    (dolist (span spans best)
-      (when (or (not best) (funcall beats span best))
-        (setq best span)))))
+  (let (found)
+    (dolist (span spans found)
+      (when (or (not found) (funcall beats span found))
+        (setq found span)))))
+
+(tel-declare tuned-lean-lens--best
+  ((beats (function ((cons int (cons int (cons int (cons int (list int))))) (cons int (cons int (cons int (cons int (list int)))))) bool))
+   (spans (list (cons int (cons int (cons int (cons int (list int))))))))
+  (or null (cons int (cons int (cons int (cons int (list int))))))
+  :locals ((found (or null (cons int (cons int (cons int (cons int (list int)))))))))
+
+(tel-theorem lens-best-member
+    ((beats (function ((cons int (cons int (cons int (cons int (list int))))) (cons int (cons int (cons int (cons int (list int)))))) bool))
+     (spans (list (cons int (cons int (cons int (cons int (list int)))))))
+     (m (cons int (cons int (cons int (cons int (list int)))))))
+  :prop (implies (equal (tuned-lean-lens--best beats spans) m)
+                 (member m spans))
+  :by-lean "
+    intro h
+    unfold tuned_lean_lens__best at h
+    have aux : ∀ (all rest : List (Int × (Int × (Int × (Int × (List Int))))))
+        (found : Option (Int × (Int × (Int × (Int × (List Int)))))),
+        (∀ x ∈ rest, x ∈ all) →
+        (∀ x, found = some x → x ∈ all) →
+        «tuned-lean-lens--best/dolist-span» beats all rest found = some m →
+        m ∈ all := by
+      intro all rest
+      induction rest with
+      | nil =>
+        intro found hrest hfound h
+        simp [«tuned-lean-lens--best/dolist-span»] at h
+        exact hfound m h
+      | cons span more ih =>
+        intro found hrest hfound h
+        simp only [«tuned-lean-lens--best/dolist-span»] at h
+        split at h
+        · apply ih (some span)
+          · intro x hx
+            exact hrest x (by simp [hx])
+          · intro x e
+            injection e with e
+            subst x
+            exact hrest span (by simp)
+          · exact h
+        · apply ih found
+          · intro x hx
+            exact hrest x (by simp [hx])
+          · exact hfound
+          · exact h
+    exact aux spans spans none (fun _ hx => hx) (fun x e => by cases e) h
+  ")
 
 (defun tuned-lean-lens--pick (place blank floor tactics &optional ended)
   "Return (WHERE . TACTIC) of TACTICS to show at PLACE, or nil.
@@ -340,7 +387,7 @@ Modelled by `Tuned.LeanLens.pickNow'."
 
 (defun tuned-lean-lens--pick-macro (place spans)
   "Return the span of SPANS whose expansion to show at PLACE, or nil.
-The innermost containing PLACE.  Modelled by `Tuned.LeanLens.pickMacro'."
+The innermost containing PLACE."
   (tuned-lean-lens--best
    (lambda (s best)
      (let ((a (tuned-lean-lens--span-start best))
@@ -350,6 +397,33 @@ The innermost containing PLACE.  Modelled by `Tuned.LeanLens.pickMacro'."
                 (tuned-lean-lens--lt (tuned-lean-lens--span-stop s)
                                      (tuned-lean-lens--span-stop best))))))
    (seq-filter (lambda (s) (tuned-lean-lens--has s place)) spans)))
+
+(tel-declare tuned-lean-lens--pick-macro
+  ((place (cons int int))
+   (spans (list (cons int (cons int (cons int (cons int (list int))))))))
+  (or null (cons int (cons int (cons int (cons int (list int)))))))
+
+(tel-theorem lens-pick-macro-sound
+    ((place (cons int int))
+     (spans (list (cons int (cons int (cons int (cons int (list int)))))))
+     (m (cons int (cons int (cons int (cons int (list int)))))))
+  :prop (implies (equal (tuned-lean-lens--pick-macro place spans) m)
+                 (and (member m spans)
+                      (tuned-lean-lens--has m place)))
+  :by-lean "
+    intro h
+    unfold tuned_lean_lens__pick_macro at h
+    have hm := lens_best_member
+      (fun s best =>
+        have a := tuned_lean_lens__span_start best
+        have b := tuned_lean_lens__span_start s
+        decide (tuned_lean_lens__lt a b = true ∨
+          a = b ∧ tuned_lean_lens__lt (tuned_lean_lens__span_stop s)
+            (tuned_lean_lens__span_stop best) = true))
+      (List.filter (fun s => tuned_lean_lens__has s place) spans) m h
+    simp only [List.mem_filter] at hm
+    exact hm
+  ")
 
 (defun tuned-lean-lens--block-p (tactic tactics)
   "Return non-nil when TACTIC holds others of TACTICS, as `by' does."
