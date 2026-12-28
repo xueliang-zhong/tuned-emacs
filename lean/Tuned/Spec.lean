@@ -1886,27 +1886,6 @@ theorem lens_mark_exact (indent len : Nat) (t : Span)
   Tuned.LeanLens.mark_exact indent len t one hi hs hl
 
 open Tuned.LeanLens in
-theorem lens_visit_reads_once (auto state : Bool)
-    (h : startsOnVisit auto state = true) : auto = true ∧ state = false :=
-  Tuned.LeanLens.visit_reads_once auto state h
-
-open Tuned.LeanLens in
-theorem lens_visit_then_no_more (auto : Bool) :
-    startsOnVisit auto true = false :=
-  Tuned.LeanLens.visit_then_no_more auto
-
-open Tuned.LeanLens in
-theorem lens_save_rereads_only_what_was_read (auto windowOpen state : Bool)
-    (h : rerunsOnSave auto windowOpen state = true) :
-    state = true ∧ (auto = true ∨ windowOpen = true) :=
-  Tuned.LeanLens.save_rereads_only_what_was_read auto windowOpen state h
-
-open Tuned.LeanLens in
-theorem lens_save_quiet_when_off_and_closed (state : Bool) :
-    rerunsOnSave false false state = false :=
-  Tuned.LeanLens.save_quiet_when_off_and_closed state
-
-open Tuned.LeanLens in
 theorem lens_start_reads (s : State) : reading (step s .start) = true :=
   Tuned.LeanLens.start_reads s
 

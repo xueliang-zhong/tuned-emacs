@@ -311,22 +311,6 @@ The caller must delete the file."
         (push (format "%d %d" (car mark) (cdr mark)) expected)))
     (tuned-pure-model--compare "lensmark" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-lens-auto ()
-  "Lean reads on its own where the model says."
-  (tuned-pure-model--assert-source 'tuned-lean-lens)
-  (let (cases expected)
-    (dolist (auto '(nil t))
-      (dolist (window '(nil t))
-        (dolist (state '(nil t))
-          (push (format "%d;%d;%d" (if auto 1 0) (if window 1 0) (if state 1 0))
-                cases)
-          (push (format "%d;%d"
-                        (if (tuned-lean-lens--starts-on-visit auto state) 1 0)
-                        (if (tuned-lean-lens--reruns-on-save auto window state)
-                            1 0))
-                expected))))
-    (tuned-pure-model--compare "lensauto" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-lens-suggest ()
   "The suggestion that goes with a tactic is the model's."
   (tuned-pure-model--assert-source 'tuned-lean-lens)

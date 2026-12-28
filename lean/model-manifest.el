@@ -1165,25 +1165,8 @@
 	:fingerprint
 	"475773bb2e615ee6bdfd154bab5d306ba1e9130b5f346355c9e590416ffe0bb5")
  (:lisp "tuned-lean-doc--hover-mute" :level "tel")
- (:lisp "tuned-lean-lens--starts-on-visit" :lean
-	"Tuned.LeanLens.startsOnVisit" :theorem
-	"Tuned.LeanLens.visit_reads_once" :spec
-	("Tuned.Spec.lens_visit_reads_once"
-	 "Tuned.Spec.lens_visit_then_no_more")
-	:level "diff" :deps
-	("tuned-lean-lens--starts-on-visit"
-	 "tuned-lean-lens-auto-read")
-	:fingerprint
-	"ef119dea0fe396a227a119d35741a8024222128a94c6991b15689f223eb3035d")
- (:lisp "tuned-lean-lens--reruns-on-save" :lean
-	"Tuned.LeanLens.rerunsOnSave" :theorem
-	"Tuned.LeanLens.save_rereads_only_what_was_read" :spec
-	("Tuned.Spec.lens_save_rereads_only_what_was_read"
-	 "Tuned.Spec.lens_save_quiet_when_off_and_closed")
-	:level "diff" :deps
-	("tuned-lean-lens--reruns-on-save" "tuned-lean-lens--saved")
-	:fingerprint
-	"7f952dd8127ccffd343480f63ee7a4b82f24ca3340f6aebadb0b57fd475bb926")
+ (:lisp "tuned-lean-lens--starts-on-visit" :level "tel")
+ (:lisp "tuned-lean-lens--reruns-on-save" :level "tel")
  (:lisp "tuned-lean--jobs-begin" :level "tel")
  (:lisp "tuned-lean--jobs-finish" :level "tel")
  (:lisp "tuned-lean--spinning-among" :level "tel")

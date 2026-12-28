@@ -316,10 +316,6 @@ Tuned.Spec.lens_closes_sound
 Tuned.Spec.lens_one_end
 Tuned.Spec.lens_mark_within
 Tuned.Spec.lens_mark_exact
-Tuned.Spec.lens_visit_reads_once
-Tuned.Spec.lens_visit_then_no_more
-Tuned.Spec.lens_save_rereads_only_what_was_read
-Tuned.Spec.lens_save_quiet_when_off_and_closed
 Tuned.Spec.lens_start_reads
 Tuned.Spec.lens_done_stops
 Tuned.Spec.lens_edit_keeps_reading

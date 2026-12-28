@@ -1840,15 +1840,48 @@ shown are not drawn again at every frame."
 
 (defun tuned-lean-lens--starts-on-visit (auto state)
   "Return non-nil when visiting a file has Lean read it on its own.
-AUTO is the option, STATE whether the buffer was read once already.
-Modelled by `Tuned.LeanLens.startsOnVisit'."
+AUTO is the option, STATE whether the buffer was read once already."
   (and auto (not state)))
+
+(tel-declare tuned-lean-lens--starts-on-visit
+  ((auto bool) (state bool)) bool)
+
+(tel-theorem lens-visit-reads-once ((auto bool) (state bool))
+  :prop (implies (tuned-lean-lens--starts-on-visit auto state)
+                 (and auto (not state)))
+  :by ((intro h) (unfold tuned-lean-lens--starts-on-visit :at h) (simp-all)))
+
+(tel-theorem lens-visit-then-no-more ((auto bool))
+  :prop (not (tuned-lean-lens--starts-on-visit auto t))
+  :by ((unfold tuned-lean-lens--starts-on-visit) (simp-all)))
+
+(tel-theorem lens-visit-iff ((auto bool) (state bool))
+  :prop (iff (tuned-lean-lens--starts-on-visit auto state)
+             (and auto (not state)))
+  :by ((unfold tuned-lean-lens--starts-on-visit) (simp-all)))
 
 (defun tuned-lean-lens--reruns-on-save (auto window state)
   "Return non-nil when a save has Lean read the buffer again.
-Only one that was read before, while the WINDOW is open or AUTO is on.
-Modelled by `Tuned.LeanLens.rerunsOnSave'."
+Only one that was read before, while the WINDOW is open or AUTO is on."
   (and state (or auto window) t))
+
+(tel-declare tuned-lean-lens--reruns-on-save
+  ((auto bool) (window bool) (state bool)) bool)
+
+(tel-theorem lens-save-rereads-only-what-was-read
+    ((auto bool) (window bool) (state bool))
+  :prop (implies (tuned-lean-lens--reruns-on-save auto window state)
+                 (and state (or auto window)))
+  :by ((intro h) (unfold tuned-lean-lens--reruns-on-save :at h) (simp-all)))
+
+(tel-theorem lens-save-quiet-when-off-and-closed ((state bool))
+  :prop (not (tuned-lean-lens--reruns-on-save nil nil state))
+  :by ((unfold tuned-lean-lens--reruns-on-save) (simp-all)))
+
+(tel-theorem lens-save-iff ((auto bool) (window bool) (state bool))
+  :prop (iff (tuned-lean-lens--reruns-on-save auto window state)
+             (and state (or auto window)))
+  :by ((unfold tuned-lean-lens--reruns-on-save) (simp-all)))
 
 (defun tuned-lean-lens--watch ()
   "Keep track of the edits and the saves of the current buffer."

@@ -785,40 +785,6 @@ theorem mark_exact (indent len : Nat) (t : Span)
   simp only [mark, ite_eq_left one, Prod.mk.injEq]
   omega
 
-/-! ## Reading on its own
-
-Reading runs the file.  `auto` is the option, `state` says that the buffer
-was read once already, whether by F8 or by a visit. -/
-
-def startsOnVisit (auto state : Bool) : Bool := auto && !state
-
-def rerunsOnSave (auto windowOpen state : Bool) : Bool :=
-  state && (auto || windowOpen)
-
-/-- A1: a visit reads only with the option on, and only once. -/
-theorem visit_reads_once (auto state : Bool)
-    (h : startsOnVisit auto state = true) :
-    auto = true ∧ state = false := by
-  simp only [startsOnVisit, Bool.and_eq_true, Bool.not_eq_true'] at h
-  exact h
-
-theorem visit_then_no_more (auto : Bool) :
-    startsOnVisit auto true = false := by
-  simp [startsOnVisit]
-
-/-- A1: a save reads again only a buffer that was read, and only while
-someone looks or the option asks for it. -/
-theorem save_rereads_only_what_was_read (auto windowOpen state : Bool)
-    (h : rerunsOnSave auto windowOpen state = true) :
-    state = true ∧ (auto = true ∨ windowOpen = true) := by
-  simp only [rerunsOnSave, Bool.and_eq_true, Bool.or_eq_true] at h
-  exact h
-
-/-- With the option off and no window, a save runs nothing. -/
-theorem save_quiet_when_off_and_closed (state : Bool) :
-    rerunsOnSave false false state = false := by
-  simp [rerunsOnSave]
-
 /-! ## The animation of the window
 
 While Lean reads, the window shows the loader in place of the plain words. -/
