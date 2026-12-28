@@ -56,7 +56,6 @@ import Tuned.MarkdownMath
 import Tuned.LeanJump
 import Tuned.LeanLens
 import Tuned.LeanLensOmega
-import Tuned.LeanSpin
 import Tuned.TagbarFlatten
 import Tuned.DiredPreview
 import Tuned.GitPorcelain
@@ -1996,43 +1995,6 @@ open Tuned.LeanLens in
 theorem lens_save_quiet_when_off_and_closed (state : Bool) :
     rerunsOnSave false false state = false :=
   Tuned.LeanLens.save_quiet_when_off_and_closed state
-
-open Tuned.LeanSpin in
-theorem lean_spin_begin_spins (jobs : List Job) (j : Job) :
-    spinning (begin jobs j) j.1 = true :=
-  Tuned.LeanSpin.begin_spins jobs j
-
-open Tuned.LeanSpin in
-theorem lean_spin_begin_idempotent (jobs : List Job) (j : Job) :
-    begin (begin jobs j) j = begin jobs j :=
-  Tuned.LeanSpin.begin_idempotent jobs j
-
-open Tuned.LeanSpin in
-theorem lean_spin_finish_stops_the_last (jobs : List Job) (j : Job)
-    (only : ∀ k ∈ jobs, k.1 = j.1 → k = j) :
-    spinning (finish jobs j) j.1 = false :=
-  Tuned.LeanSpin.finish_stops_the_last jobs j only
-
-open Tuned.LeanSpin in
-theorem lean_spin_finish_keeps_the_others (jobs : List Job) (j k : Job)
-    (hk : k ∈ jobs) (ne : k ≠ j) (same : k.1 = j.1) :
-    spinning (finish jobs j) j.1 = true :=
-  Tuned.LeanSpin.finish_keeps_the_others jobs j k hk ne same
-
-open Tuned.LeanSpin in
-theorem lean_spin_finish_other_buffer (jobs : List Job) (j : Job) (b : Nat)
-    (h : b ≠ j.1) : spinning (finish jobs j) b = spinning jobs b :=
-  Tuned.LeanSpin.finish_other_buffer jobs j b h
-
-open Tuned.LeanSpin in
-theorem lean_spin_begin_other_buffer (jobs : List Job) (j : Job) (b : Nat)
-    (h : b ≠ j.1) : spinning (begin jobs j) b = spinning jobs b :=
-  Tuned.LeanSpin.begin_other_buffer jobs j b h
-
-open Tuned.LeanSpin in
-theorem lean_spin_idle_does_not_spin (jobs : List Job) (b : Nat)
-    (h : ∀ j ∈ jobs, j.1 ≠ b) : spinning jobs b = false :=
-  Tuned.LeanSpin.idle_does_not_spin jobs b h
 
 open Tuned.LeanLens in
 theorem lens_start_reads (s : State) : reading (step s .start) = true :=

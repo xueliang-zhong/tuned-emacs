@@ -41,6 +41,8 @@
 ;;
 ;;; Code:
 
+(eval-when-compile (require 'tuned-tel))
+
 (require 'cl-lib)
 (require 'imenu)
 (require 'rx)
@@ -99,8 +101,8 @@ its macros: turn this off to read only the buffers where F8 was pressed."
 ;; The window of F8 reads a file, `K' has the documentation table written
 ;; and the index of the online manual fetched: each is a job of the buffer
 ;; that asked, and the mode line of that buffer shows the loader of
-;; `tuned-spinner' while it has one.  lean/Tuned/LeanSpin.lean models the
-;; list of jobs and when the loader runs.
+;; `tuned-spinner' while it has one.  The theorems on the list of jobs and
+;; when the loader runs are beside the functions that keep the list.
 
 (defvar tuned-lean--jobs nil
   "The background jobs of Lean, newest first, each (BUFFER . KIND).")
@@ -109,17 +111,102 @@ its macros: turn this off to read only the buffers where F8 was pressed."
   "Non-nil while this buffer's mode-line loader runs for a job of Lean.")
 
 (defun tuned-lean--jobs-begin (jobs job)
-  "Return JOBS with JOB begun, once.  Modelled by `Tuned.LeanSpin.begin'."
+  "Return JOBS with JOB begun, once."
   (cons job (remove job jobs)))
 
+(tel-declare tuned-lean--jobs-begin
+  ((jobs (list (cons buf kind))) (job (cons buf kind)))
+  (list (cons buf kind)) :types (buf kind))
+
 (defun tuned-lean--jobs-finish (jobs job)
-  "Return JOBS without JOB.  Modelled by `Tuned.LeanSpin.finish'."
+  "Return JOBS without JOB."
   (remove job jobs))
 
+(tel-declare tuned-lean--jobs-finish
+  ((jobs (list (cons buf kind))) (job (cons buf kind)))
+  (list (cons buf kind)) :types (buf kind))
+
 (defun tuned-lean--spinning-among (busy requested)
-  "Return those of the buffers REQUESTED that are among those BUSY.
-Modelled by `Tuned.LeanSpin.spinningAmong'."
+  "Return those of the buffers REQUESTED that are among those BUSY."
   (seq-filter (lambda (buffer) (member buffer busy)) requested))
+
+(tel-declare tuned-lean--spinning-among
+  ((busy (list buf)) (requested (list buf))) (list buf) :types (buf))
+
+(tel-theorem spin-mem-among ((busy (list buf)) (requested (list buf))
+                            (b buf))
+  :types (buf)
+  :prop (iff (member b (tuned-lean--spinning-among busy requested))
+             (and (member b requested) (member b busy)))
+  :by ((unfold tuned-lean--spinning-among) (grind)))
+
+(tel-theorem spin-begin-spins
+    ((jobs (list (cons buf kind))) (j (cons buf kind)))
+  :types (buf kind)
+  :prop (member (car j)
+                (mapcar #'car (tuned-lean--jobs-begin jobs j)))
+  :by ((unfold tuned-lean--jobs-begin) (grind)))
+
+(tel-theorem spin-begin-idempotent
+    ((jobs (list (cons buf kind))) (j (cons buf kind)))
+  :types (buf kind)
+  :prop (equal (tuned-lean--jobs-begin
+                (tuned-lean--jobs-begin jobs j) j)
+               (tuned-lean--jobs-begin jobs j))
+  :by ((unfold tuned-lean--jobs-begin) (simp)))
+
+(tel-theorem spin-finish-stops-the-last
+    ((jobs (list (cons buf kind))) (j (cons buf kind)))
+  :types (buf kind)
+  :prop (implies (forall ((k (cons buf kind)))
+                   (implies (member k jobs)
+                            (implies (equal (car k) (car j))
+                                     (equal k j))))
+                 (not (member (car j)
+                              (mapcar #'car
+                                      (tuned-lean--jobs-finish jobs j)))))
+  :by ((intro h) (unfold tuned-lean--jobs-finish) (grind)))
+
+(tel-theorem spin-finish-keeps-the-others
+    ((jobs (list (cons buf kind))) (j (cons buf kind))
+     (k (cons buf kind)))
+  :types (buf kind)
+  :prop (implies (and (member k jobs)
+                      (not (equal k j))
+                      (equal (car k) (car j)))
+                 (member (car j)
+                         (mapcar #'car
+                                 (tuned-lean--jobs-finish jobs j))))
+  :by ((intro h) (unfold tuned-lean--jobs-finish) (grind)))
+
+(tel-theorem spin-finish-other-buffer
+    ((jobs (list (cons buf kind))) (j (cons buf kind)) (b buf))
+  :types (buf kind)
+  :prop (implies (not (equal b (car j)))
+                 (iff (member b
+                              (mapcar #'car
+                                      (tuned-lean--jobs-finish jobs j)))
+                      (member b (mapcar #'car jobs))))
+  :by ((intro h) (unfold tuned-lean--jobs-finish) (simp-all) (grind)))
+
+(tel-theorem spin-begin-other-buffer
+    ((jobs (list (cons buf kind))) (j (cons buf kind)) (b buf))
+  :types (buf kind)
+  :prop (implies (not (equal b (car j)))
+                 (iff (member b
+                              (mapcar #'car
+                                      (tuned-lean--jobs-begin jobs j)))
+                      (member b (mapcar #'car jobs))))
+  :by ((intro h) (unfold tuned-lean--jobs-begin) (simp-all) (grind)))
+
+(tel-theorem spin-idle-does-not-spin
+    ((jobs (list (cons buf kind))) (b buf))
+  :types (buf kind)
+  :prop (implies (forall ((j (cons buf kind)))
+                   (implies (member j jobs)
+                            (not (equal (car j) b))))
+                 (not (member b (mapcar #'car jobs))))
+  :by ((intro h) (grind)))
 
 (declare-function tuned-spinner-mode-line-start "tuned-spinner")
 (declare-function tuned-spinner-mode-line-label "tuned-spinner")

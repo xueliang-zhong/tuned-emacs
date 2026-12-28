@@ -1536,20 +1536,6 @@ def renderLensAuto (line : String) : String :=
     s!"{renderBit (Tuned.LeanLens.startsOnVisit (bit auto) (bit state))};{renderBit (Tuned.LeanLens.rerunsOnSave (bit auto) (bit window) (bit state))}"
   | _ => "?"
 
-/-- Events `b<buffer>:<kind>` and `f<buffer>:<kind>`; after each, which of
-the buffers 1 to 3 have their loader on. -/
-def renderLeanSpin (line : String) : String :=
-  let events := (line.splitOn " ").filterMap fun w =>
-    match (w.drop 1).toString.splitOn ":" with
-    | [b, k] => (b.toNat?).bind fun b => (k.toNat?).map fun k => (w.startsWith "b", (b, k))
-    | _ => none
-  let step (acc : List (Nat × Nat) × List String) (e : Bool × (Nat × Nat)) :=
-    let jobs := if e.1 then Tuned.LeanSpin.begin acc.1 e.2
-      else Tuned.LeanSpin.finish acc.1 e.2
-    let on := [1, 2, 3].map fun b => renderBit (Tuned.LeanSpin.spinning jobs b)
-    (jobs, "".intercalate on :: acc.2)
-  "=" ++ "/".intercalate (events.foldl step ([], [])).2.reverse
-
 def renderLensStatement (line : String) : String :=
   match line.splitOn ";" with
   | [a, b, c, d] =>
@@ -1866,7 +1852,6 @@ def commands : List (String × (String → String)) := [
   ("lenscloses", renderLensCloses),
   ("lensmark", renderLensMark),
   ("lensauto", renderLensAuto),
-  ("leanspin", renderLeanSpin),
   ("lensstatement", renderLensStatement),
   ("lenssuggest", renderLensSuggest),
   ("lenssteps", renderLensSteps),
