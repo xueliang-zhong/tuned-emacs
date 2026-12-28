@@ -1020,12 +1020,7 @@
 	 "tuned-lean--literal-quote-p")
 	:fingerprint
 	"20965fc5450b25389aced68ad419e2faf96d075d37676ba21088eb7620c567e6")
- (:lisp "tuned-markdown-math--group-end" :lean
-	"Tuned.MarkdownMath.groupEnd" :theorem
-	"Tuned.MarkdownMath.groupEnd_closes" :spec
-	("Tuned.Spec.markdown_math_group_ends_at_its_brace") :level
-	"diff" :deps ("tuned-markdown-math--group-end") :fingerprint
-	"df920549f4534144496a4c9925a643f17e867fccdb829e250dce799c860ad5cc")
+ (:lisp "tuned-markdown-math--group-end" :level "tel")
  (:lisp "tuned-markdown-math--under-geometry" :level "tel")
  (:lisp "tuned-markdown-math--arrows" :lean
 	"Tuned.MarkdownMath.arrows" :theorem

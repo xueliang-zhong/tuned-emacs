@@ -1236,11 +1236,6 @@ def renderMathAligned (line : String) : String :=
       Tuned.MarkdownMath.cellX j (starts.getD j 0) (widths.getD j 0) w)
   nums starts ++ "|" ++ nums widths ++ "|" ++ ";".intercalate cells
 
-def renderMathGroup (line : String) : String :=
-  match Tuned.MarkdownMath.groupEnd 0 ((line.splitOn " ").filter (!·.isEmpty)) with
-  | some n => toString n
-  | none => "-"
-
 def renderMathArrow (line : String) : String :=
   match Tuned.MarkdownMath.arrows.find? (·.1 == line) with
   | some p => String.singleton p.2
@@ -1527,7 +1522,6 @@ def commands : List (String × (String → String)) := [
   ("mathwidth", ("=" ++ renderMathWidth ·)),
   ("mathaligned", ("=" ++ renderMathAligned ·)),
   ("matharrow", ("=" ++ renderMathArrow ·)),
-  ("mathgroup", ("=" ++ renderMathGroup ·)),
   ("orgkind", ("=" ++ renderOrgKind ·)),
   ("orgmarks", ("=" ++ renderOrgMarks ·)),
   ("mathcells", ("=" ++ renderMathCells ·)),

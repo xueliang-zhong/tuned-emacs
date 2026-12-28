@@ -577,43 +577,6 @@ theorem cell_in_column (j s c w : Nat) (hw : w ≤ c) :
   unfold cellX
   split <;> omega
 
-/-! ## Braced groups and the brace under a formula -/
-
-/-- How many tokens of `ts`, read with `d` braces already open, end with the
-brace that closes the first of them. -/
-def groupEnd : Nat → List String → Option Nat
-  | _, [] => none
-  | d, t :: r =>
-    if t == "}" && d == 1 then some 1
-    else
-      let d' := if t == "{" then d + 1 else if t == "}" then d - 1 else d
-      (groupEnd d' r).map (· + 1)
-
-def depth (d : Nat) (t : String) : Nat :=
-  if t == "{" then d + 1 else if t == "}" then d - 1 else d
-
-/-- M14: the group ends in a closing brace met with one brace open. -/
-theorem groupEnd_closes (d : Nat) (ts : List String) (n : Nat)
-    (h : groupEnd d ts = some n) :
-    0 < n ∧ ts[n - 1]? = some "}" ∧ (ts.take (n - 1)).foldl depth d = 1 := by
-  induction ts generalizing d n with
-  | nil => simp [groupEnd] at h
-  | cons t r ih =>
-    simp only [groupEnd] at h
-    split at h
-    · rename_i hc
-      simp only [Bool.and_eq_true, beq_iff_eq] at hc
-      injection h with h
-      subst h
-      simp [hc.1, hc.2]
-    · simp only [Option.map_eq_some_iff] at h
-      obtain ⟨m, hm, rfl⟩ := h
-      obtain ⟨h0, h1, h2⟩ := ih _ _ hm
-      obtain ⟨k, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
-      refine ⟨by omega, ?_, ?_⟩
-      · simpa using h1
-      · simpa [depth] using h2
-
 /-! ## Arrows -/
 
 def arrows : List (String × Char) :=

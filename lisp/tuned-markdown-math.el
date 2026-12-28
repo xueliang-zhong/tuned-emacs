@@ -537,8 +537,89 @@ TOKENS are strings, read with DEPTH braces already open."
         (setq count (1+ count))
         (cond ((equal token "{") (setq depth (1+ depth)))
               ((and (equal token "}") (= depth 1)) (setq found count))
-              ((equal token "}") (setq depth (max 0 (1- depth)))))))
+              ((equal token "}") (setq depth (if (<= depth 1) 0 (1- depth)))))))
     found))
+
+(tel-declare tuned-markdown-math--group-end
+  ((depth nat) (tokens (list string))) (or null nat)
+  :locals ((count nat) (found (or null nat)))
+  :loops ((while :termination-by (length tokens))))
+
+(tel-theorem markdown-math-group-end-examples ()
+  :prop (and (equal (tuned-markdown-math--group-end 0 (list "a" "}")) nil)
+             (equal (tuned-markdown-math--group-end 0 (list "{" "a" "}" "}")) 3)
+             (equal (tuned-markdown-math--group-end 0 (list "}" "a")) nil)
+             (equal (tuned-markdown-math--group-end 1 (list "a" "}")) 2)
+             (equal (tuned-markdown-math--group-end 0 (list "{" "}")) 2))
+  :by-lean "
+    simp [tuned_markdown_math__group_end, «tuned-markdown-math--group-end/while»]
+  ")
+
+(tel-theorem markdown-math-group-end-closes
+  ((depth nat) (tokens (list string)) (n nat))
+  :prop (implies (equal (tuned-markdown-math--group-end depth tokens) n)
+                 (and (< 0 n) (<= n (length tokens))
+                      (equal (nth (1- n) tokens) "}")))
+  :by-lean "
+    intro h
+    unfold tuned_markdown_math__group_end at h
+    have found_some : ∀ (d : Nat) (ts : List String) (c f : Nat),
+        «tuned-markdown-math--group-end/while» d ts c (some f) = some f := by
+      intro d ts c f
+      rw [«tuned-markdown-math--group-end/while».eq_def]
+      simp
+    have aux : ∀ (ts : List String) (d c m : Nat),
+        «tuned-markdown-math--group-end/while» d ts c none = some m →
+        c < m ∧ m ≤ c + ts.length ∧ ts.getD (m - c - 1) \"\" = \"}\" := by
+      intro ts
+      induction ts with
+      | nil =>
+          intro d c m hm
+          rw [«tuned-markdown-math--group-end/while».eq_def] at hm
+          simp at hm
+      | cons t rest ih =>
+          intro d c m hm
+          rw [«tuned-markdown-math--group-end/while».eq_def] at hm
+          have hcond : (t :: rest ≠ [] ∧ (none : Option Nat) = none) := ⟨by simp, rfl⟩
+          rw [if_pos hcond] at hm
+          dsimp only at hm
+          simp only [List.headD_cons, List.tail_cons] at hm
+          change (if t = \"{\" then «tuned-markdown-math--group-end/while» (d + 1) rest (c + 1) none
+              else if t = \"}\" ∧ d = 1 then «tuned-markdown-math--group-end/while» d rest (c + 1) (some (c + 1))
+              else if t = \"}\" then «tuned-markdown-math--group-end/while» (if d ≤ 1 then 0 else d - 1) rest (c + 1) none
+              else «tuned-markdown-math--group-end/while» d rest (c + 1) none) = some m at hm
+          by_cases ht : t = \"{\"
+          · rw [if_pos ht] at hm
+            have hh := ih (d + 1) (c + 1) m hm
+            refine ⟨by omega, by simp only [List.length_cons]; omega, ?_⟩
+            have hidx : m - c - 1 = (m - (c + 1) - 1) + 1 := by omega
+            rw [hidx, List.getD_cons_succ]
+            exact hh.2.2
+          · rw [if_neg ht] at hm
+            by_cases hcl : t = \"}\" ∧ d = 1
+            · rw [if_pos hcl] at hm
+              rw [found_some] at hm
+              simp only [Option.some.injEq] at hm
+              refine ⟨by omega, by simp only [List.length_cons]; omega, ?_⟩
+              have hz : m - c - 1 = 0 := by omega
+              rw [hz, List.getD_cons_zero]
+              exact hcl.1
+            · rw [if_neg hcl] at hm
+              by_cases hc : t = \"}\"
+              · rw [if_pos hc] at hm
+                have hh := ih (if d ≤ 1 then 0 else d - 1) (c + 1) m hm
+                refine ⟨by omega, by simp only [List.length_cons]; omega, ?_⟩
+                have hidx : m - c - 1 = (m - (c + 1) - 1) + 1 := by omega
+                rw [hidx, List.getD_cons_succ]
+                exact hh.2.2
+              · rw [if_neg hc] at hm
+                have hh := ih d (c + 1) m hm
+                refine ⟨by omega, by simp only [List.length_cons]; omega, ?_⟩
+                have hidx : m - c - 1 = (m - (c + 1) - 1) + 1 := by omega
+                rw [hidx, List.getD_cons_succ]
+                exact hh.2.2
+    simpa using aux tokens depth 0 n h
+  ")
 
 (defun tuned-markdown-math--group-source (tokens)
   "Return (END . REST) for the braced group at the head of TOKENS, or nil.

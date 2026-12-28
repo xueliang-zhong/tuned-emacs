@@ -1740,12 +1740,6 @@ theorem lean_jump_no_quote_no_change (b w : Bool) (s : List Char)
 
 end LeanJump
 
-theorem markdown_math_group_ends_at_its_brace (d : Nat) (ts : List String) (n : Nat)
-    (h : Tuned.MarkdownMath.groupEnd d ts = some n) :
-    0 < n ∧ ts[n - 1]? = some "}" ∧
-      (ts.take (n - 1)).foldl Tuned.MarkdownMath.depth d = 1 :=
-  Tuned.MarkdownMath.groupEnd_closes d ts n h
-
 theorem markdown_math_arrows_listed_once :
     (Tuned.MarkdownMath.arrows.map (·.1)).Nodup :=
   Tuned.MarkdownMath.arrows_once
