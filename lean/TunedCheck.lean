@@ -698,14 +698,6 @@ def renderLeanJump (line : String) : String :=
   | _ => "?"
 
 /-- Six bits: name, declaring, reserved, head, known, visible. -/
-def renderLeanMeaning (line : String) : String :=
-  match line.toList.map (· == '1') with
-  | [a, b, c, d, e, f] =>
-      match Tuned.LeanJump.meaning ⟨a, b, c, d, e, f⟩ with
-      | .definition => "definition"
-      | .syntactic => "syntax"
-  | _ => "?"
-
 def renderLeanSig (line : String) : String :=
   "=" ++ toString (Tuned.LeanJump.sigLen 0 false
     (line.toList.map fun c => if c == '~' then '\n' else c))
@@ -1804,7 +1796,6 @@ def commands : List (String × (String → String)) := [
   ("leandocmute", renderDocMute),
   ("leanhighlight", renderHighlight),
   ("leanvisible", renderLeanVisible),
-  ("leanmeaning", renderLeanMeaning),
   ("leansig", renderLeanSig),
   ("leanstring", renderLeanString),
   ("leanparts", renderLeanParts),

@@ -4292,16 +4292,6 @@ and name the same definitions."
               expected)))
     (tuned-pure-model--compare "leanstring" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-meaning ()
-  "Every word means to `C-]' what the model says."
-  (tuned-pure-model--assert-source 'tuned-lean)
-  (let (cases expected)
-    (dotimes (i 64)
-      (let ((bits (cl-loop for k below 6 collect (= 1 (logand (ash i (- k)) 1)))))
-        (push (mapconcat (lambda (b) (if b "1" "0")) bits "") cases)
-        (push (symbol-name (apply #'tuned-lean--meaning bits)) expected)))
-    (tuned-pure-model--compare "leanmeaning" cases expected)))
-
 (ert-deftest tuned-pure-model-markdown-math-spans ()
   "Formulas are found where the model finds them."
   (tuned-pure-model--assert-source 'tuned-markdown-math)

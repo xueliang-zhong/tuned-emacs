@@ -1234,12 +1234,14 @@ none."
 (declare-function evil-set-command-property "evil-common")
 (defvar xref-prompt-for-identifier)
 
+(tel-type lean-jump-meaning (member definition syntax))
+
 (defun tuned-lean--meaning (name declaring reserved head known visible)
   "Return `definition' or `syntax', what the word at point means.
 NAME: point is on a name.  DECLARING: a declaration keyword stands before
 it.  RESERVED: it is a keyword.  HEAD: it stands where a tactic begins.
 KNOWN: `K' has documentation for it.  VISIBLE: a definition of the project
-is visible under it.  Modelled by `Tuned.LeanJump.meaning'."
+is visible under it."
   (cond ((not name) 'syntax)
         (declaring 'definition)
         (reserved 'syntax)
@@ -1247,6 +1249,72 @@ is visible under it.  Modelled by `Tuned.LeanJump.meaning'."
         (visible 'definition)
         (known 'syntax)
         (t 'definition)))
+
+(tel-declare tuned-lean--meaning
+  ((name bool) (declaring bool) (reserved bool) (head bool)
+   (known bool) (visible bool))
+  lean-jump-meaning)
+
+(tel-theorem lean-jump-no-name-is-syntax
+    ((declaring bool) (reserved bool) (head bool) (known bool)
+     (visible bool))
+  :prop (equal (tuned-lean--meaning nil declaring reserved head known visible)
+               'syntax)
+  :by ((unfold tuned-lean--meaning) (simp-all)))
+
+(tel-theorem lean-jump-keyword-is-syntax
+    ((name bool) (declaring bool) (reserved bool) (head bool)
+     (known bool) (visible bool))
+  :prop (implies (and (not declaring)
+                      reserved)
+                 (equal (tuned-lean--meaning name declaring reserved head known visible)
+                        'syntax))
+  :by ((intro h) (unfold tuned-lean--meaning) (simp-all)))
+
+(tel-theorem lean-jump-tactic-head-is-syntax
+    ((name bool) (declaring bool) (reserved bool) (head bool)
+     (known bool) (visible bool))
+  :prop (implies (and (not declaring)
+                      head known)
+                 (equal (tuned-lean--meaning name declaring reserved head known visible)
+                        'syntax))
+  :by ((intro h) (unfold tuned-lean--meaning) (simp-all)))
+
+(tel-theorem lean-jump-visible-definition-wins
+    ((name bool) (declaring bool) (reserved bool) (head bool)
+     (known bool) (visible bool))
+  :prop (implies (and name
+                      (not reserved)
+                      (not head)
+                      visible)
+                 (equal (tuned-lean--meaning name declaring reserved head known visible)
+                        'definition))
+  :by ((intro h) (unfold tuned-lean--meaning) (simp-all)))
+
+(tel-theorem lean-jump-jump-kept
+    ((name bool) (declaring bool) (reserved bool) (head bool)
+     (known bool) (visible bool))
+  :prop (implies (and name (not reserved) (not known))
+                 (equal (tuned-lean--meaning name declaring reserved head known visible)
+                        'definition))
+  :by ((intro h) (unfold tuned-lean--meaning) (simp-all)))
+
+(tel-theorem lean-jump-syntax-has-a-reason
+    ((name bool) (declaring bool) (reserved bool) (head bool)
+     (known bool) (visible bool))
+  :prop (implies (equal (tuned-lean--meaning name declaring reserved head known visible)
+                        'syntax)
+                 (or (not name) reserved known))
+  :by ((intro h) (unfold tuned-lean--meaning :at h) (simp-all) (grind)))
+
+(tel-theorem lean-jump-known-is-syntax
+    ((name bool) (declaring bool) (reserved bool) (head bool)
+     (known bool) (visible bool))
+  :prop (implies (and name (not declaring) (not reserved)
+                      (not visible) known)
+                 (equal (tuned-lean--meaning name declaring reserved head known visible)
+                        'syntax))
+  :by ((intro h) (unfold tuned-lean--meaning) (simp-all)))
 
 (defun tuned-lean--known-word-p (name)
   "Return non-nil when `K' has documentation for the word NAME at point.

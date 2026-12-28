@@ -1084,20 +1084,7 @@
 	("Tuned.Spec.markdown_math_arrows_listed_once") :level "diff"
 	:deps ("tuned-markdown-math--arrows") :fingerprint
 	"65985f8cc2fe151a5249dedc56b4ede744e2a9c505836b15659290f7f564a738")
- (:lisp "tuned-lean--meaning" :lean "Tuned.LeanJump.meaning" :theorem
-	"Tuned.LeanJump.visible_definition_wins" :spec
-	("Tuned.Spec.lean_jump_no_name_is_syntax"
-	 "Tuned.Spec.lean_jump_keyword_is_syntax"
-	 "Tuned.Spec.lean_jump_tactic_head_is_syntax"
-	 "Tuned.Spec.lean_jump_visible_definition_wins"
-	 "Tuned.Spec.lean_jump_jump_kept"
-	 "Tuned.Spec.lean_jump_syntax_has_a_reason")
-	:level "diff" :deps
-	("tuned-lean--meaning" "tuned-lean--meaning-at-point"
-	 "tuned-lean--known-word-p" "tuned-lean-jump-or-doc"
-	 "tuned-lean-doc--hover-at")
-	:fingerprint
-	"89c4efa8b4c363c06191a7598f1d468c98a5a4ec494dd797414506b377917ac2")
+ (:lisp "tuned-lean--meaning" :level "tel")
  (:lisp "tuned-lean-lens--pick" :lean "Tuned.LeanLens.pick" :theorem
 	"Tuned.LeanLens.pick_sound" :spec
 	("Tuned.Spec.lens_pick_sound" "Tuned.Spec.lens_line_wins"

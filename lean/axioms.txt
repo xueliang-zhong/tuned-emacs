@@ -300,12 +300,6 @@ Tuned.Spec.markdown_math_arrows_listed_once
 Tuned.Spec.panel_no_tool_in_a_source_window
 Tuned.Spec.panel_only_panels_are_marked
 Tuned.Spec.panel_a_source_window_stays
-Tuned.Spec.lean_jump_no_name_is_syntax
-Tuned.Spec.lean_jump_keyword_is_syntax
-Tuned.Spec.lean_jump_tactic_head_is_syntax
-Tuned.Spec.lean_jump_visible_definition_wins
-Tuned.Spec.lean_jump_jump_kept
-Tuned.Spec.lean_jump_syntax_has_a_reason
 Tuned.Spec.lens_pick_sound
 Tuned.Spec.lens_pick_current
 Tuned.Spec.lens_line_wins

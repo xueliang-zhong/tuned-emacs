@@ -1845,33 +1845,6 @@ theorem lean_jump_no_quote_no_change (b w : Bool) (s : List Char)
     (h : '"' ∉ s) : inString b w s = b :=
   Tuned.LeanJump.no_quote_no_change b w s h
 
-theorem lean_jump_no_name_is_syntax (w : Word) (h : w.name = false) :
-    meaning w = .syntactic :=
-  Tuned.LeanJump.no_name_is_syntax w h
-
-theorem lean_jump_keyword_is_syntax (w : Word) (hd : w.declaring = false)
-    (hr : w.reserved = true) : meaning w = .syntactic :=
-  Tuned.LeanJump.keyword_is_syntax w hd hr
-
-theorem lean_jump_tactic_head_is_syntax (w : Word) (hd : w.declaring = false)
-    (hh : w.head = true) (hk : w.known = true) : meaning w = .syntactic :=
-  Tuned.LeanJump.tactic_head_is_syntax w hd hh hk
-
-theorem lean_jump_visible_definition_wins (w : Word) (hn : w.name = true)
-    (hr : w.reserved = false) (hh : w.head = false) (hv : w.visible = true) :
-    meaning w = .definition :=
-  Tuned.LeanJump.visible_definition_wins w hn hr hh hv
-
-theorem lean_jump_jump_kept (w : Word) (hn : w.name = true)
-    (hr : w.reserved = false) (hk : w.known = false) :
-    meaning w = .definition :=
-  Tuned.LeanJump.jump_kept w hn hr hk
-
-theorem lean_jump_syntax_has_a_reason (w : Word)
-    (h : meaning w = .syntactic) :
-    w.name = false ∨ w.reserved = true ∨ w.known = true :=
-  Tuned.LeanJump.syntax_has_a_reason w h
-
 end LeanJump
 
 theorem markdown_math_group_ends_at_its_brace (d : Nat) (ts : List String) (n : Nat)
