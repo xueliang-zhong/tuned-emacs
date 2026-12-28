@@ -605,26 +605,6 @@ theorem lean_doc_hover_summary_short (limit : Nat) (cs : List Char) :
   Tuned.LeanDocHover.summary_short limit cs
 
 open Tuned.LeanDocHover in
-theorem lean_doc_hover_mute_hides {α : Type} [DecidableEq α] (w : α) :
-    (mute (some w) (some w)).1 = false :=
-  Tuned.LeanDocHover.mute_hides w
-
-open Tuned.LeanDocHover in
-theorem lean_doc_hover_mute_forgets {α : Type} [DecidableEq α] (m w : α)
-    (h : m ≠ w) : mute (some m) (some w) = (true, none) :=
-  Tuned.LeanDocHover.mute_forgets m w h
-
-open Tuned.LeanDocHover in
-theorem lean_doc_hover_mute_nowhere {α : Type} [DecidableEq α]
-    (m : Option α) : mute m none = (false, none) :=
-  Tuned.LeanDocHover.mute_nowhere m
-
-open Tuned.LeanDocHover in
-theorem lean_doc_hover_mute_shows_only_a_word {α : Type} [DecidableEq α]
-    (m word : Option α) (h : (mute m word).1 = true) : word ≠ none :=
-  Tuned.LeanDocHover.mute_shows_only_a_word m word h
-
-open Tuned.LeanDocHover in
 theorem lean_doc_hover_echo_never_a_popup (graphic posframe : Bool) :
     usesPopup .echo graphic posframe = false :=
   Tuned.LeanDocHover.echo_never_a_popup graphic posframe

@@ -58,7 +58,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-doc--web-step` (`o` on a page) | `Tuned.LeanDocWeb.step` | `run_ok` | diff |
 | `tuned-lean-doc--shown` (the address under each entry) | `Tuned.LeanDocWeb.shown` | `shown_stays_a_prefix` | diff |
 | `tuned-lean-doc--summary` (the note under the cursor) | `Tuned.LeanDocHover.summary` | `summary_sentence` | diff |
-| `tuned-lean-doc--hover-mute` (a note put away with ESC) | `Tuned.LeanDocHover.mute` | `mute_hides` | diff |
+| `tuned-lean-doc--hover-mute` | proved in `lisp/tuned-lean-doc.el` | tel | tel |
 | `tuned-lean-doc--uses-popup` (the note in the echo area or in a frame) | `Tuned.LeanDocHover.usesPopup` | `echo_never_a_popup` | diff |
 | `tuned-lean-doc--hover-step` (when the note shows, stays and goes) | `Tuned.LeanDocHover.step` | `check_coherent` | diff |
 | `tuned-elisp-doc--kind` (the note in Emacs Lisp files) | proved in `lisp/tuned-elisp-doc.el` | tel | tel |

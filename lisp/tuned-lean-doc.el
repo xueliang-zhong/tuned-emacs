@@ -45,6 +45,8 @@
 
 ;;; Code:
 
+(eval-when-compile (require 'tuned-tel))
+
 (require 'seq)
 (require 'subr-x)
 (require 'tuned-async)
@@ -1339,11 +1341,40 @@ Its note stays away while the cursor stays on it.")
 (defun tuned-lean-doc--hover-mute (muted word)
   "Return (SHOW . MUTED) for the WORD under the cursor, given the one MUTED.
 SHOW says whether its note may be shown.  A word put away stays so while the
-cursor is on it, and any other word, or none, forgets it.  Modelled by
-`Tuned.LeanDocHover.mute'."
+cursor is on it, and any other word, or none, forgets it."
   (cond ((not word) (cons nil nil))
         ((equal muted word) (cons nil muted))
         (t (cons t nil))))
+
+(tel-declare tuned-lean-doc--hover-mute
+  ((muted (or null string)) (word (or null string)))
+  (cons bool (or null string)))
+
+(tel-theorem lean-doc-hover-mute-hides ((word string))
+  :prop (equal (car (tuned-lean-doc--hover-mute word word)) nil)
+  :by ((unfold tuned-lean-doc--hover-mute) (simp)))
+
+(tel-theorem lean-doc-hover-mute-forgets ((muted string) (word string))
+  :prop (implies (not (equal muted word))
+                 (equal (tuned-lean-doc--hover-mute muted word)
+                        (cons t nil)))
+  :by ((intro h) (unfold tuned-lean-doc--hover-mute) (simp-all)))
+
+(tel-theorem lean-doc-hover-mute-nowhere ((muted (or null string)))
+  :prop (equal (tuned-lean-doc--hover-mute muted nil)
+               (cons nil nil))
+  :by ((unfold tuned-lean-doc--hover-mute) (simp)))
+
+(tel-theorem lean-doc-hover-mute-shows-only-a-word
+    ((muted (or null string)) (word (or null string)))
+  :prop (implies (equal (car (tuned-lean-doc--hover-mute muted word)) t)
+                 (not (equal word nil)))
+  :by-lean "
+    intro h e
+    rw [e] at h
+    unfold tuned_lean_doc__hover_mute at h
+    simp at h
+  ")
 
 (defun tuned-lean-doc-hover-dismiss ()
   "Take the note away, and keep it away while the cursor stays on its word.

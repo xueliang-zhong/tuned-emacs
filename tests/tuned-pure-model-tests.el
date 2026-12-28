@@ -4022,21 +4022,6 @@ and name the same definitions."
                 expected))))
     (tuned-pure-model--compare "leandocdisplay" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-doc-mute ()
-  "A note put away stays away as the model says."
-  (tuned-pure-model--assert-source 'tuned-lean-doc)
-  (random "lean-doc-mute")
-  (let (cases expected)
-    (dotimes (_ 300)
-      (let* ((pick (lambda () (let ((n (random 4))) (and (> n 0) n))))
-             (muted (funcall pick))
-             (word (funcall pick))
-             (got (tuned-lean-doc--hover-mute muted word)))
-        (push (format "%s;%s" (or muted "-") (or word "-")) cases)
-        (push (format "%d;%s" (if (car got) 1 0) (or (cdr got) "-"))
-              expected)))
-    (tuned-pure-model--compare "leandocmute" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-highlight ()
   "The words of a Lean line colored as keywords are the model's."
   (random "lean-highlight")

@@ -1164,16 +1164,7 @@
 	("tuned-lean-lens--mark" "tuned-lean-lens--line-text")
 	:fingerprint
 	"475773bb2e615ee6bdfd154bab5d306ba1e9130b5f346355c9e590416ffe0bb5")
- (:lisp "tuned-lean-doc--hover-mute" :lean "Tuned.LeanDocHover.mute"
-	:theorem "Tuned.LeanDocHover.mute_hides" :spec
-	("Tuned.Spec.lean_doc_hover_mute_hides"
-	 "Tuned.Spec.lean_doc_hover_mute_forgets"
-	 "Tuned.Spec.lean_doc_hover_mute_nowhere"
-	 "Tuned.Spec.lean_doc_hover_mute_shows_only_a_word")
-	:level "diff" :deps
-	("tuned-lean-doc--hover-mute" "tuned-lean-doc-hover-dismiss")
-	:fingerprint
-	"8aa0a885ec3e62bcca518c29d5dc33c9ba8bc472f6075b3f203704ee4f8f2cba")
+ (:lisp "tuned-lean-doc--hover-mute" :level "tel")
  (:lisp "tuned-lean-lens--starts-on-visit" :lean
 	"Tuned.LeanLens.startsOnVisit" :theorem
 	"Tuned.LeanLens.visit_reads_once" :spec

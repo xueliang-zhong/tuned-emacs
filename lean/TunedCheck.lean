@@ -634,16 +634,6 @@ def renderDocHover (line : String) : String :=
   "=" ++ String.intercalate "/"
     (events.foldl step (Tuned.LeanDocHover.init, [])).2.reverse
 
-/-- `MUTED;WORD`, each a number or `-`: whether the note shows, and the word
-that stays put away. -/
-def renderDocMute (line : String) : String :=
-  match line.splitOn ";" with
-  | [muted, word] =>
-    let read (s : String) : Option Nat := s.toNat?
-    let (show', kept) := Tuned.LeanDocHover.mute (read muted) (read word)
-    s!"{renderBit show'};{renderOption kept}"
-  | _ => "?"
-
 /-- `STYLE;GRAPHIC;POSFRAME`, each `1` or `0`; the style `1` is the popup. -/
 def renderDocDisplay (line : String) : String :=
   match line.splitOn ";" with
@@ -1771,7 +1761,6 @@ def commands : List (String × (String → String)) := [
   ("leandocsummary", renderDocSummary),
   ("leandochover", renderDocHover),
   ("leandocdisplay", renderDocDisplay),
-  ("leandocmute", renderDocMute),
   ("leanhighlight", renderHighlight),
   ("leanvisible", renderLeanVisible),
   ("leansig", renderLeanSig),
