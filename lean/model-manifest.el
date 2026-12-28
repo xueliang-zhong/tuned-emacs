@@ -1,5 +1,6 @@
 ;;; model-manifest.el --- Lisp-to-Lean model manifest -*- lexical-binding: t; -*-
-;; Generated/checked by lean/fingerprint.el.  :level is diff, spec or trusted.
+;; Generated/checked by lean/fingerprint.el.  :level is diff, spec, trusted or tel.
+;; A tel entry is proved in the .el file: no Lean model, fingerprint or differential test.
 ;; The fingerprint covers the root and :deps, without docstrings.
 ;; :spec names the audited statements in Tuned/Spec.lean and axioms.txt.
 

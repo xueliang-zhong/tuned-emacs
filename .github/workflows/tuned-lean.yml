@@ -56,6 +56,20 @@ jobs:
         with:
           version: '31.1'
 
+      - name: Check out tel
+        uses: actions/checkout@v5
+        with:
+          repository: xueliang-zhong/tuned-el-lean
+          path: tuned-el-lean
+
+      - name: Check the tel theorems in place
+        run: |
+          for file in lisp/*.el; do
+            if grep -q '(tel-theorem[[:space:]]' "$file"; then
+              tuned-el-lean/bin/tel check "$file"
+            fi
+          done
+
       - name: Check the Lisp/model manifest
         run: |
           emacs -Q --batch -l lean/fingerprint.el \

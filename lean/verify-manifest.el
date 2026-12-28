@@ -16,7 +16,7 @@
 (require 'seq)
 (require 'subr-x)
 
-(defconst tuned-manifest--levels '("diff" "spec" "trusted")
+(defconst tuned-manifest--levels '("diff" "spec" "trusted" "tel")
   "The levels an entry may declare.")
 
 (defun tuned-manifest--fail (format-string &rest args)
@@ -54,25 +54,29 @@
 (defun tuned-manifest--validate-entry (entry file)
   "Check the shape of ENTRY and return its `:spec' list."
   (let ((lisp (tuned-manifest--require entry :lisp file))
-        (level (tuned-manifest--require entry :level file))
-        (deps (tuned-manifest--require entry :deps file))
-        (spec (tuned-manifest--require entry :spec file)))
-    (dolist (key '(:lean :theorem :fingerprint))
-      (tuned-manifest--require entry key file))
+        (level (tuned-manifest--require entry :level file)))
     (unless (and (stringp lisp) (not (string-empty-p lisp)))
       (tuned-manifest--fail "%s: bad :lisp %S" file lisp))
     (unless (member level tuned-manifest--levels)
       (tuned-manifest--fail "%s: %s has level %S (want %s)"
                             file lisp level
                             (string-join tuned-manifest--levels ", ")))
-    (unless (and (listp deps) (cl-every #'stringp deps))
-      (tuned-manifest--fail "%s: %s has bad :deps %S" file lisp deps))
-    (unless (member lisp deps)
-      (tuned-manifest--fail "%s: %s does not list itself in :deps"
-                            file lisp))
-    (unless (and (listp spec) spec (cl-every #'stringp spec))
-      (tuned-manifest--fail "%s: %s has bad :spec %S" file lisp spec))
-    spec))
+    (if (equal level "tel")
+        ;; A proof in the .el file needs no model, spec, fingerprint or
+        ;; differential test: the theorem is about the code that runs.
+        nil
+      (let ((deps (tuned-manifest--require entry :deps file))
+            (spec (tuned-manifest--require entry :spec file)))
+        (dolist (key '(:lean :theorem :fingerprint))
+          (tuned-manifest--require entry key file))
+        (unless (and (listp deps) (cl-every #'stringp deps))
+          (tuned-manifest--fail "%s: %s has bad :deps %S" file lisp deps))
+        (unless (member lisp deps)
+          (tuned-manifest--fail "%s: %s does not list itself in :deps"
+                                file lisp))
+        (unless (and (listp spec) spec (cl-every #'stringp spec))
+          (tuned-manifest--fail "%s: %s has bad :spec %S" file lisp spec))
+        spec))))
 
 (defun tuned-manifest--lines (file)
   "Return the non-comment, non-empty lines of FILE, trimmed."
@@ -133,19 +137,21 @@
          (specs nil)
          (names nil))
     (dolist (entry entries)
-      (setq specs (append (tuned-manifest--validate-entry entry manifest-file)
-                          specs))
-      (setq names (append (list (plist-get entry :lean)
-                                (plist-get entry :theorem))
-                          names)))
+      (let ((spec (tuned-manifest--validate-entry entry manifest-file)))
+        (setq specs (append spec specs))
+        (unless (equal (plist-get entry :level) "tel")
+          (setq names (append (list (plist-get entry :lean)
+                                    (plist-get entry :theorem))
+                              names)))))
     (dolist (dups (list (cons "lisp roots" (tuned-manifest--duplicates
                                             (mapcar (lambda (entry)
                                                       (plist-get entry :lisp))
                                                     entries)))
                         (cons "model theorems" (tuned-manifest--duplicates
-                                                (mapcar (lambda (entry)
-                                                          (plist-get entry :theorem))
-                                                        entries)))
+                                                (delq nil
+                                                      (mapcar (lambda (entry)
+                                                                (plist-get entry :theorem))
+                                                              entries))))
                         (cons "spec theorems"
                               (tuned-manifest--duplicates specs))))
       (when (cdr dups)

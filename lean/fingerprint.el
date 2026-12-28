@@ -127,7 +127,9 @@ name, as `tuned-version' does."
 (defun tuned-fingerprint-check (manifest-file)
   "Check every fingerprint in MANIFEST-FILE.  Exit non-zero on a mismatch."
   (let* ((table (tuned-fingerprint--table (tuned-fingerprint--directory manifest-file)))
-         (entries (tuned-fingerprint--manifest manifest-file))
+         (entries (seq-remove (lambda (entry)
+                                (equal (plist-get entry :level) "tel"))
+                              (tuned-fingerprint--manifest manifest-file)))
          (failures nil))
     (dolist (entry entries)
       (let* ((name (plist-get entry :lisp))
@@ -149,11 +151,12 @@ name, as `tuned-version' does."
          (table (tuned-fingerprint--table directory))
          (entries (tuned-fingerprint--manifest manifest-file)))
     (dolist (entry entries)
-      (plist-put entry :fingerprint
-                 (tuned-fingerprint--hash table (tuned-fingerprint--names entry))))
+      (unless (equal (plist-get entry :level) "tel")
+        (plist-put entry :fingerprint
+                   (tuned-fingerprint--hash table (tuned-fingerprint--names entry)))))
     (with-temp-file manifest-file
       (insert ";;; model-manifest.el --- Lisp-to-Lean model manifest -*- lexical-binding: t; -*-\n")
-      (insert ";; Generated/checked by lean/fingerprint.el.  :level is diff, spec or trusted.\n")
+      (insert ";; Generated/checked by lean/fingerprint.el.  :level is diff, spec, trusted or tel.\n")
       (insert ";; The fingerprint covers the root and :deps, without docstrings.\n")
       (insert ";; :spec names the audited statements in Tuned/Spec.lean and axioms.txt.\n\n")
       (pp entries (current-buffer)))

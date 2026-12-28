@@ -37,7 +37,9 @@ executable and the real Lisp function, and compare the observations.
 
 The manifest `model-manifest.el` maps each Lisp definition to the Lean model,
 the module theorem and the audited `:spec` statements, with a level (`diff`,
-`spec` or `trusted`) and a fingerprint.  The fingerprint is SHA-256 over the
+`spec`, `trusted` or `tel`) and a fingerprint.  A `tel` entry is proved in the
+`.el` file next to the code, so it has neither a Lean model, a fingerprint nor
+a differential test.  The fingerprint is SHA-256 over the
 `read` form (docstring removed) of the Lisp name and its `:deps`;
 `fingerprint.el` checks it.  It covers `defun`, `defmacro`, `defsubst`,
 `cl-defun` and the variable forms, and a duplicate definition of the same
