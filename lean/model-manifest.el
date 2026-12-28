@@ -920,12 +920,7 @@
 	 "xueliang-ime-english-source")
 	:fingerprint
 	"6d7ed3cd83b4003552e1db36c8b046dfeee931c31e0cd66e62cc14f1ffc5e0e5")
- (:lisp "tuned-markdown-math--radicand" :lean
-	"Tuned.MarkdownMath.radicand" :theorem
-	"Tuned.MarkdownMath.radicand_spec" :spec
-	("Tuned.Spec.markdown_math_root_bar_covers_the_braces") :level
-	"diff" :deps ("tuned-markdown-math--radicand") :fingerprint
-	"342e0cec4c27003d11024dd84627044a04d91caa0ea1cc9ff192ecd29f0ec43a")
+ (:lisp "tuned-markdown-math--radicand" :level "tel")
  (:lisp "tuned-markdown-math--column" :lean
 	"Tuned.MarkdownMath.column" :theorem
 	"Tuned.MarkdownMath.column_flat" :spec

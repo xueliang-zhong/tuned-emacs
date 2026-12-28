@@ -293,36 +293,6 @@ def space (c : Char) : Bool := c == ' ' || c == '\t' || c == '\n' || c == '\r'
 def trimmed (s : List Char) : List Char :=
   ((s.dropWhile space).reverse.dropWhile space).reverse
 
-/-- The radicand under the bar, from the source after `\sqrt`. -/
-def radicand (s : List Char) : Option (List Char) :=
-  match trimmed s with
-  | '{' :: r =>
-    match r.reverse with
-    | '}' :: m => if m.isEmpty then none else some m.reverse
-    | _ => none
-  | _ => none
-
-/-- M7. -/
-theorem radicand_spec (s b : List Char) (h : radicand s = some b) :
-    trimmed s = '{' :: b ++ ['}'] ∧ b ≠ [] := by
-  unfold radicand at h
-  split at h
-  · rename_i r hr
-    split at h
-    · rename_i m hm
-      split at h
-      · simp at h
-      · rename_i hne
-        injection h with h
-        subst h
-        have hr' : r = ('}' :: m).reverse := by rw [← hm]; simp
-        refine ⟨by rw [hr, hr']; simp, ?_⟩
-        intro h0
-        apply hne
-        simpa using h0
-    · simp at h
-  · simp at h
-
 /-! ## Two scripts in one column -/
 
 /-- An edit as the walk records it: `shown` is `none` for a drawing, such as

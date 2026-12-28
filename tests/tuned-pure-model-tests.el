@@ -4350,23 +4350,6 @@ and name the same definitions."
                 expected))))
     (tuned-pure-model--compare "mathcells" cases expected)))
 
-(ert-deftest tuned-pure-model-markdown-math-root ()
-  "The radicand under the bar is the model's."
-  (tuned-pure-model--assert-source 'tuned-markdown-math)
-  (random "markdown-math-root")
-  (let ((pieces ["{" "}" " " "\t" "\n" "a" "\\pi"])
-        cases expected)
-    (dotimes (_ 600)
-      (let (parts)
-        (dotimes (_ (1+ (random 8)))
-          (push (aref pieces (random (length pieces))) parts))
-        (let* ((text (apply #'concat parts))
-               (inside (tuned-markdown-math--radicand text)))
-          (push (string-replace "\n" "~" text) cases)
-          (push (if inside (concat "=+" (string-replace "\n" "~" inside)) "=-")
-                expected))))
-    (tuned-pure-model--compare "mathroot" cases expected)))
-
 (ert-deftest tuned-pure-model-markdown-math-column ()
   "Two scripts share a column where the model says they may."
   (tuned-pure-model--assert-source 'tuned-markdown-math)

@@ -138,7 +138,7 @@ equivalent -- the differential tests are for that.
 | `tuned-markdown-math--spans` | `Tuned.MarkdownMath.scan` | `scan_chars` | diff |
 | `tuned-markdown-math--tokens` | `Tuned.MarkdownMath.tokens` | `tokens_flatten` | diff |
 | `tuned-markdown-math--cut` | `Tuned.MarkdownMath.cut` | `cut_join` | diff |
-| `tuned-markdown-math--radicand` | `Tuned.MarkdownMath.radicand` | `radicand_spec` | diff |
+| `tuned-markdown-math--radicand` | proved in `lisp/tuned-markdown-math.el` | tel | tel |
 | `tuned-markdown-math--column` | `Tuned.MarkdownMath.column` | `column_flat` | diff |
 | `tuned-markdown-math--stack-width` | `Tuned.MarkdownMath.stackWidth` | `stack_wide_enough` | diff |
 | `tuned-markdown-math--root-width` | `Tuned.MarkdownMath.rootWidth` | `root_wide_enough` | diff |

@@ -1696,11 +1696,6 @@ theorem input_macism_selects_only_to_change (e : Ev) (s : Sys) (h : selects e s 
     s.cjk = true ∧ (sysStep false e s).cjk = false :=
   selects_only_to_change e s h
 
-theorem markdown_math_root_bar_covers_the_braces (s b : List Char)
-    (h : Tuned.MarkdownMath.radicand s = some b) :
-    Tuned.MarkdownMath.trimmed s = '{' :: b ++ ['}'] ∧ b ≠ [] :=
-  Tuned.MarkdownMath.radicand_spec s b h
-
 theorem markdown_math_stack_only_flat_scripts (body : List Char) (fr to d : Nat)
     (es : List Tuned.MarkdownMath.Ed) (r : List Char)
     (h : Tuned.MarkdownMath.column body fr to d es = some r) :

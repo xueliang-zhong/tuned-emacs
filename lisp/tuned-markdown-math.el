@@ -12,9 +12,11 @@
 ;; buffers only the `#+begin_src markdown' blocks are read.
 ;;
 ;; The cutting of text into formulas and of a formula into tokens is modelled
-;; in lean/Tuned/MarkdownMath.lean.
+;; in lean/Tuned/MarkdownMath.lean; the radicand has its proof beside it.
 
 ;;; Code:
+
+(eval-when-compile (require 'tuned-tel))
 
 (require 'cl-lib)
 (require 'seq)
@@ -412,6 +414,117 @@ SOURCE follows `\\sqrt'; nil when it is not one non-empty braced group."
          (string-suffix-p "}" inside)
          (> (length inside) 2)
          (substring inside 1 -1))))
+
+(tel-declare tuned-markdown-math--radicand ((source string)) (or null string))
+
+(tel-theorem markdown-math-root-bar-covers-the-braces
+    ((source string) (b string))
+  :prop (implies (equal (tuned-markdown-math--radicand source) b)
+                 (and (equal (string-trim source) (concat "{" b "}"))
+                      (not (equal b ""))))
+  :by-lean "
+    intro h
+    unfold tuned_markdown_math__radicand at h
+    dsimp only at h
+    split at h
+    · rename_i hp
+      obtain ⟨hpre, hsuf, hgt⟩ := hp
+      simp only [Option.some.injEq] at h
+      obtain ⟨u, hu⟩ := List.isPrefixOf_iff_prefix.mp hpre
+      obtain ⟨w, hw⟩ := List.isSuffixOf_iff_suffix.mp hsuf
+      have ht : (Tel.Str.trim source).toList = '{' :: u := hu.symm
+      have hw' : (Tel.Str.trim source).toList = w ++ ['}'] := hw.symm
+      have htlen : (Tel.Str.trim source).length = (Tel.Str.trim source).toList.length :=
+        String.length_toList.symm
+      have hgt' : (Tel.Str.trim source).toList.length > 2 := by omega
+      cases w with
+      | nil =>
+          rw [hw'] at hgt'
+          simp only [List.nil_append, List.length_cons, List.length_nil] at hgt'
+          omega
+      | cons c w' =>
+          rw [ht] at hw'
+          injection hw' with hc hu2
+          have hu2' : u = w' ++ ['}'] := hu2
+          have hdrop : List.drop 1
+              (List.take ((Tel.Str.trim source).length - 1)
+                (Tel.Str.trim source).toList) = w' := by
+            rw [htlen, ht, List.length_cons, hu2']
+            have hlenw : (w' ++ ['}']).length = w'.length + 1 := by simp
+            rw [hlenw]
+            have harith : w'.length + 1 + 1 - 1 = w'.length + 1 := by omega
+            rw [harith, List.take_succ_cons, List.take_left]
+            rfl
+          have hbl : String.ofList w' = b := by
+            rw [← h, hdrop]
+          constructor
+          · calc
+              Tel.Str.trim source = String.ofList (Tel.Str.trim source).toList :=
+                String.ofList_toList.symm
+              _ = String.ofList ('{' :: (w' ++ ['}'])) := by rw [ht, hu2']
+              _ = String.ofList ['{'] ++ String.ofList (w' ++ ['}']) := by
+                rw [← String.ofList_append]; rfl
+              _ = String.ofList ['{'] ++ (String.ofList w' ++ String.ofList ['}']) := by
+                rw [String.ofList_append]
+              _ = \"{\" ++ (b ++ \"}\") := by rw [← hbl]
+          · intro hb
+            have hwempty : w' = [] := by
+              have h0 : String.ofList w' = String.ofList ([] : List Char) := by
+                rw [hbl, hb]
+              exact String.ofList_injective h0
+            have hlen2 : (Tel.Str.trim source).toList.length = 2 := by
+              rw [ht, hu2', hwempty]
+              simp
+            omega
+    · simp at h
+  ")
+
+(tel-theorem markdown-math-root-returns-the-braces
+    ((source string) (b string))
+  :prop (implies (and (equal (string-trim source) (concat "{" b "}"))
+                      (not (equal b "")))
+                (equal (tuned-markdown-math--radicand source) b))
+  :by-lean "
+    intro hh
+    obtain ⟨h, hb⟩ := hh
+    unfold tuned_markdown_math__radicand
+    dsimp only
+    have ht : (Tel.Str.trim source).toList = '{' :: (b.toList ++ ['}']) := by
+      rw [h, String.toList_append, String.toList_append]
+      simp only [String.toList_ofList, List.append_assoc, List.singleton_append]
+      rfl
+    have hbne : b.toList ≠ [] := by
+      intro e
+      apply hb
+      apply String.toList_inj.mp
+      rw [e]
+      rfl
+    have hblen : 0 < b.toList.length := List.length_pos_iff.mpr hbne
+    have hlen1 : (Tel.Str.trim source).toList.length = b.toList.length + 2 := by
+      rw [ht]
+      simp only [List.length_cons, List.length_append, List.length_nil]
+
+    have hpre : ['{'].isPrefixOf (Tel.Str.trim source).toList = true := by
+      rw [List.isPrefixOf_iff_prefix, ht]
+      exact List.prefix_append _ _
+    have hsuf : ['}'].isSuffixOf (Tel.Str.trim source).toList = true := by
+      rw [List.isSuffixOf_iff_suffix, ht]
+      exact List.suffix_append ('{' :: b.toList) ['}']
+    have hlen : (Tel.Str.trim source).length > 2 := by
+      rw [← String.length_toList, hlen1]
+      omega
+    rw [if_pos ⟨hpre, hsuf, hlen⟩]
+    simp only [Option.some.injEq]
+    apply String.toList_inj.mp
+    have hdrop : List.drop 1 (List.take ((Tel.Str.trim source).length - 1)
+        (Tel.Str.trim source).toList) = b.toList := by
+      rw [← String.length_toList, hlen1, ht]
+      have hk : b.toList.length + 2 - 1 = b.toList.length + 1 := by omega
+      rw [hk, List.take_succ_cons, List.take_left]
+      rfl
+    rw [hdrop]
+    simp only [String.toList_ofList]
+  ")
 
 ;;; The walk: underbrace
 

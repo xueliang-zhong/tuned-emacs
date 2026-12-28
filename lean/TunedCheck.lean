@@ -1261,11 +1261,6 @@ def renderMathCells (line : String) : String :=
   ";".intercalate (toString parts.1.length ::
     parts.2.map fun p => p.1 ++ toString p.2.length)
 
-def renderMathRoot (line : String) : String :=
-  match Tuned.MarkdownMath.radicand (mathText line) with
-  | some b => "+" ++ String.ofList (b.map fun c => if c == '\n' then '~' else c)
-  | none => "-"
-
 /-- `body|from|to|depth|start.stop.shown.depth,...`; shown `_` is empty and
 `*` a drawing. -/
 def renderMathColumn (line : String) : String :=
@@ -1837,7 +1832,6 @@ def commands : List (String × (String → String)) := [
   ("mathunder", ("=" ++ renderMathUnder ·)),
   ("orgkind", ("=" ++ renderOrgKind ·)),
   ("orgmarks", ("=" ++ renderOrgMarks ·)),
-  ("mathroot", ("=" ++ renderMathRoot ·)),
   ("mathcells", ("=" ++ renderMathCells ·)),
   ("mathtokens", ("=" ++ renderMathTokens ·)),
   ("trimtail", renderTrim),
