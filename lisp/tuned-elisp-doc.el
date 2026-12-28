@@ -18,11 +18,13 @@
 ;; arguments of the enclosing call there too, and the note, which comes
 ;; after a rest, replaces them.
 ;;
-;; lean/Tuned/ElispDoc.lean models which documentation a symbol's place
-;; allows and how the line is cut; lean/Tuned/LeanDocHover.lean models when
-;; the popup comes and goes.
+;; `tuned-elisp-doc--kind' and `tuned-elisp-doc--cut' carry their own proofs
+;; of which documentation a symbol's place allows and how the line is cut;
+;; lean/Tuned/LeanDocHover.lean models when the popup comes and goes.
 
 ;;; Code:
+
+(eval-when-compile (require 'tuned-tel))
 
 (require 'seq)
 (require 'subr-x)
@@ -47,29 +49,220 @@
 ;; What the note is about
 ;; ============================================================
 
-(defconst tuned-elisp-doc--orders
-  '((function function)
-    (call function variable)
-    (quoted function variable face)
-    (plain variable face))
-  "The kinds of documentation each place allows, the likeliest first.")
+(tel-type elisp-kind (member function variable face))
+(tel-type elisp-place (member function call quoted plain))
 
 (defun tuned-elisp-doc--kind (place have)
   "Return what the note of a symbol standing at PLACE is about, or nil.
 HAVE lists the kinds, `function', `variable' and `face', the symbol has
-documentation of.  Modelled by `Tuned.ElispDoc.choose'."
+documentation of."
   (seq-find (lambda (kind) (memq kind have))
-            (cdr (assq place tuned-elisp-doc--orders))))
+            (pcase place
+              ('function '(function))
+              ('call '(function variable))
+              ('quoted '(function variable face))
+              ('plain '(variable face)))))
+
+(tel-declare tuned-elisp-doc--kind
+  ((place elisp-place) (have (list elisp-kind))) (or null elisp-kind))
+
+(tel-theorem elisp-doc-choose-sound
+    ((place elisp-place) (have (list elisp-kind)) (kind elisp-kind))
+  :prop (implies (equal (tuned-elisp-doc--kind place have) kind)
+                 (and (member kind have)
+                      (member kind (pcase place
+                                     ('function '(function))
+                                     ('call '(function variable))
+                                     ('quoted '(function variable face))
+                                     ('plain '(variable face))))))
+  :by ((intro h)
+       (cases place
+         (function (simp-all tuned-elisp-doc--kind) (grind))
+         (call (simp-all tuned-elisp-doc--kind) (grind))
+         (quoted (simp-all tuned-elisp-doc--kind) (grind))
+         (plain (simp-all tuned-elisp-doc--kind) (grind)))))
+
+(tel-theorem elisp-doc-plain-never-function ((have (list elisp-kind)))
+  :prop (not (equal (tuned-elisp-doc--kind 'plain have) 'function))
+  :by (simp-all tuned-elisp-doc--kind))
+
+(tel-theorem elisp-doc-function-first
+    ((place elisp-place) (have (list elisp-kind)))
+  :prop (implies (and (not (equal place 'plain))
+                      (member 'function have))
+                 (equal (tuned-elisp-doc--kind place have) 'function))
+  :by ((intro h)
+       (cases place
+         (function (simp-all tuned-elisp-doc--kind))
+         (call (simp-all tuned-elisp-doc--kind))
+         (quoted (simp-all tuned-elisp-doc--kind))
+         (plain (grind)))))
+
+(tel-theorem elisp-doc-choose-none-iff
+    ((place elisp-place) (have (list elisp-kind)))
+  :prop (iff (equal (tuned-elisp-doc--kind place have) nil)
+             (forall ((kind elisp-kind))
+               (implies (member kind (pcase place
+                                       ('function '(function))
+                                       ('call '(function variable))
+                                       ('quoted '(function variable face))
+                                       ('plain '(variable face))))
+                        (not (member kind have)))))
+  :by ((cases place
+         (function (simp-all tuned-elisp-doc--kind))
+         (call (simp-all tuned-elisp-doc--kind))
+         (quoted (simp-all tuned-elisp-doc--kind))
+         (plain (simp-all tuned-elisp-doc--kind)))))
+
+(tel-theorem seq-position-bound ((text string))
+  :prop (implies (seq-position (string-to-list text) ?\n)
+                 (< (seq-position (string-to-list text) ?\n)
+                    (length text)))
+  :by-lean "
+    intro h
+    have hsome : (text.toList.map Char.toNat).idxOf? 10 =
+        some (((text.toList.map Char.toNat).idxOf? 10).getD 0) := by
+      cases hl : (text.toList.map Char.toNat).idxOf? 10 with
+      | none => contradiction
+      | some k => simp
+    have hlt := (List.idxOf?_eq_some_iff.mp hsome).1
+    simpa [String.length_toList] using hlt
+  ")
+
+(tel-theorem seq-position-first ((text string))
+  :prop (implies (seq-position (string-to-list text) ?\n)
+                 (not (member ?\n
+                              (seq-take (string-to-list text)
+                                        (seq-position (string-to-list text) ?\n)))))
+  :by-lean "
+    intro h hm
+    let l := text.toList.map Char.toNat
+    have hsome : l.idxOf? 10 = some ((l.idxOf? 10).getD 0) := by
+      cases hl : l.idxOf? 10 with
+      | none => contradiction
+      | some k => simp
+    obtain ⟨hlt, hget, hbefore⟩ := List.idxOf?_eq_some_iff.mp hsome
+    have hm' : 10 ∈ l.take ((l.idxOf? 10).getD 0) := hm
+    obtain ⟨j, hj, hje⟩ := (List.mem_take_iff_getElem (i := ((l.idxOf? 10).getD 0))).mp hm'
+    exact hbefore j (by omega) hje
+  ")
+
+(tel-theorem seq-position-none ((text string))
+  :prop (implies (not (seq-position (string-to-list text) ?\n))
+                 (not (member ?\n (string-to-list text))))
+  :by-lean "
+    intro h hm
+    exact (List.idxOf?_eq_none_iff.mp h) hm
+  ")
+
+(defun tuned-elisp-doc--first-line (text)
+  "Return TEXT up to its first newline."
+  (let ((end (seq-position (string-to-list text) ?\n)))
+    (if end (substring text 0 end) text)))
+
+(tel-declare tuned-elisp-doc--first-line ((text string)) string
+  :using ((seq-position-bound text)))
+
+(tel-theorem first-line-no-newline ((text string))
+  :prop (not (member ?\n (string-to-list (tuned-elisp-doc--first-line text))))
+  :by-lean "
+    unfold tuned_elisp_doc__first_line
+    dsimp only
+    by_cases hnone : (text.toList.map Char.toNat).idxOf? 10 = none
+    · simp [hnone]
+      intro x hx h10
+      exact (List.idxOf?_eq_none_iff.mp hnone) (by simp only [List.mem_map]; exact ⟨x, hx, h10⟩)
+    · have hpos : (text.toList.map Char.toNat).idxOf? 10 ≠ none := hnone
+      simp [hnone]
+      intro hm
+      apply seq_position_first text hpos
+      simpa [String.toList_ofList, List.mem_map] using hm
+  ")
+
+(tel-theorem first-line-length ((text string))
+  :prop (<= (length (tuned-elisp-doc--first-line text)) (length text))
+  :by-lean "
+    unfold tuned_elisp_doc__first_line
+    dsimp only
+    by_cases hnone : (text.toList.map Char.toNat).idxOf? 10 = none
+    · simp [hnone]
+    · have hbound := seq_position_bound text hnone
+      simp [hnone, String.length_ofList, List.length_take, List.drop_zero, String.length_toList]
+      omega
+  ")
 
 (defun tuned-elisp-doc--cut (limit text)
   "Return the first line of TEXT, at most LIMIT characters.
-A longer line is cut and ends with an ellipsis.  Modelled by
-`Tuned.ElispDoc.cut'."
-  (let* ((end (seq-position text ?\n))
-         (line (if end (substring text 0 end) text)))
+A longer line is cut and ends with an ellipsis."
+  (let ((line (tuned-elisp-doc--first-line text)))
     (if (<= (length line) limit)
         line
       (concat (substring line 0 limit) "…"))))
+
+(tel-declare tuned-elisp-doc--cut
+  ((limit nat) (text string)) string)
+
+(tel-theorem elisp-doc-cut-one-line ((limit nat) (text string))
+  :prop (not (member ?\n (string-to-list (tuned-elisp-doc--cut limit text))))
+  :by-lean "
+    unfold tuned_elisp_doc__cut
+    dsimp only
+    split
+    · exact first_line_no_newline text
+    · intro hm
+      have hline := first_line_no_newline text
+      simp only [String.toList_ofList, String.toList_append, String.toList_ofList,
+        List.map_append, List.mem_append, List.map_take, List.drop_zero] at hm
+      rcases hm with hm | hm
+      · apply hline
+        exact List.mem_of_mem_take hm
+      · simp at hm
+  ")
+
+(tel-theorem elisp-doc-cut-short ((limit nat) (text string))
+  :prop (<= (length (tuned-elisp-doc--cut limit text)) (+ limit 1))
+  :by-lean "
+    unfold tuned_elisp_doc__cut
+    dsimp only
+    split
+    · rename_i h
+      omega
+    · rename_i h
+      have hlen : (\"…\" : String).length = 1 := by decide
+      simp [String.length_append, String.length_ofList, List.length_take,
+        List.length_drop, List.drop_zero, String.length_toList, hlen]
+      omega
+  ")
+
+(tel-theorem elisp-doc-cut-fits ((limit nat) (text string))
+  :prop (implies (<= (length (tuned-elisp-doc--first-line text)) limit)
+                 (equal (tuned-elisp-doc--cut limit text)
+                        (tuned-elisp-doc--first-line text)))
+  :by ((intro h) (unfold tuned-elisp-doc--cut) (simp-all)))
+
+(tel-theorem elisp-doc-cut-long ((limit nat) (text string))
+  :prop (implies (< limit (length (tuned-elisp-doc--first-line text)))
+                 (equal (tuned-elisp-doc--cut limit text)
+                        (concat (substring (tuned-elisp-doc--first-line text)
+                                           0 limit)
+                                "…")))
+  :by-lean "
+    intro h
+    unfold tuned_elisp_doc__cut
+    dsimp only
+    split
+    · rename_i hle
+      omega
+    · rfl
+  ")
+
+(tel-theorem elisp-doc-cut-example-fit ()
+  :prop (equal (tuned-elisp-doc--cut 80 "Return X.\nMore.") "Return X.")
+  :by (decide))
+
+(tel-theorem elisp-doc-cut-example-long ()
+  :prop (equal (tuned-elisp-doc--cut 3 "abcdef") "abc…")
+  :by (decide))
 
 (defun tuned-elisp-doc--place (start)
   "Return where the symbol starting at START stands."

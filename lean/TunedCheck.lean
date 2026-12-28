@@ -643,35 +643,6 @@ def renderDocSummary (line : String) : String :=
       "=" ++ String.ofList (Tuned.LeanDocHover.summary n.toNat! text.toList)
   | _ => "?"
 
-/-- A line is `PLACE<tab>KINDS`, the documented kinds comma separated. -/
-def renderElispKind (line : String) : String :=
-  match line.splitOn "\t" with
-  | [p, ks] =>
-      let place : Tuned.ElispDoc.Place := match p with
-        | "function" => .function
-        | "call" => .call
-        | "quoted" => .quoted
-        | _ => .plain
-      let kinds := (ks.splitOn ",").filterMap fun
-        | "function" => some Tuned.ElispDoc.Kind.function
-        | "variable" => some .variable
-        | "face" => some .face
-        | _ => none
-      match Tuned.ElispDoc.choose place kinds with
-      | some .function => "function"
-      | some .variable => "variable"
-      | some .face => "face"
-      | none => "-"
-  | _ => "?"
-
-/-- A line is `LIMIT<tab>TEXT`, a newline of `TEXT` written as `|`. -/
-def renderElispCut (line : String) : String :=
-  match line.splitOn "\t" with
-  | [n, text] =>
-      let cs := text.toList.map fun c => if c = '|' then '\n' else c
-      "=" ++ String.ofList (Tuned.ElispDoc.cut n.toNat! cs)
-  | _ => "?"
-
 /-- `c:P` a command, `k:P` a check, `r:G:P` the rest of wait `G`, `l` leave;
 a place `P` is a number, `-` for none. -/
 def parseHoverEvent (s : String) : Option (Tuned.LeanDocHover.Event Nat) :=
@@ -1881,8 +1852,6 @@ def commands : List (String × (String → String)) := [
   ("leandochover", renderDocHover),
   ("leandocdisplay", renderDocDisplay),
   ("leandocmute", renderDocMute),
-  ("elispkind", renderElispKind),
-  ("elispcut", renderElispCut),
   ("leanhighlight", renderHighlight),
   ("leanvisible", renderLeanVisible),
   ("leanmeaning", renderLeanMeaning),

@@ -51,7 +51,6 @@ import Tuned.LeanDocFill
 import Tuned.LeanDocPrefetch
 import Tuned.LeanDocWeb
 import Tuned.LeanDocHover
-import Tuned.ElispDoc
 import Tuned.LeanHighlight
 import Tuned.MarkdownMath
 import Tuned.LeanJump
@@ -1897,47 +1896,6 @@ theorem lean_jump_syntax_has_a_reason (w : Word)
   Tuned.LeanJump.syntax_has_a_reason w h
 
 end LeanJump
-
-open Tuned.ElispDoc in
-theorem elisp_doc_choose_sound (p : Place) (h : List Kind) (k : Kind)
-    (e : choose p h = some k) : k ∈ h ∧ k ∈ order p :=
-  Tuned.ElispDoc.choose_sound p h k e
-
-open Tuned.ElispDoc in
-theorem elisp_doc_plain_never_function (h : List Kind) :
-    choose .plain h ≠ some .function :=
-  Tuned.ElispDoc.plain_never_function h
-
-open Tuned.ElispDoc in
-theorem elisp_doc_function_first (p : Place) (h : List Kind) (hp : p ≠ .plain)
-    (hf : Kind.function ∈ h) : choose p h = some .function :=
-  Tuned.ElispDoc.function_first p h hp hf
-
-open Tuned.ElispDoc in
-theorem elisp_doc_choose_none_iff (p : Place) (h : List Kind) :
-    choose p h = none ↔ ∀ k ∈ order p, k ∉ h :=
-  Tuned.ElispDoc.choose_none_iff p h
-
-open Tuned.ElispDoc in
-theorem elisp_doc_cut_one_line (limit : Nat) (cs : List Char) :
-    '\n' ∉ cut limit cs :=
-  Tuned.ElispDoc.cut_one_line limit cs
-
-open Tuned.ElispDoc in
-theorem elisp_doc_cut_short (limit : Nat) (cs : List Char) :
-    (cut limit cs).length ≤ limit + 1 :=
-  Tuned.ElispDoc.cut_short limit cs
-
-open Tuned.ElispDoc in
-theorem elisp_doc_cut_fits (limit : Nat) (cs : List Char)
-    (h : (firstLine cs).length ≤ limit) : cut limit cs = firstLine cs :=
-  Tuned.ElispDoc.cut_fits limit cs h
-
-open Tuned.ElispDoc in
-theorem elisp_doc_cut_long (limit : Nat) (cs : List Char)
-    (h : limit < (firstLine cs).length) :
-    cut limit cs = (firstLine cs).take limit ++ ['…'] :=
-  Tuned.ElispDoc.cut_long limit cs h
 
 theorem markdown_math_group_ends_at_its_brace (d : Nat) (ts : List String) (n : Nat)
     (h : Tuned.MarkdownMath.groupEnd d ts = some n) :
