@@ -302,8 +302,6 @@ Tuned.Spec.lens_operator_alone_hidden
 Tuned.Spec.lens_pick_macro_sound
 Tuned.Spec.lens_proved_sound
 Tuned.Spec.lens_sorry_never_proved
-Tuned.Spec.lens_closes_sound
-Tuned.Spec.lens_one_end
 Tuned.Spec.lens_start_reads
 Tuned.Spec.lens_done_stops
 Tuned.Spec.lens_edit_keeps_reading

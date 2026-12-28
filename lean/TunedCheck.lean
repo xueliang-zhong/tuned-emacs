@@ -1384,15 +1384,6 @@ def renderLensVerdict (line : String) : String :=
     | .assumes others => "assumes " ++ " ".intercalate others
   | _ => "?"
 
-def renderLensCloses (line : String) : String :=
-  match line.splitOn ";" with
-  | proved :: decl :: t :: after :: others =>
-    let v : Tuned.LeanLens.Verdict := if proved == "1" then .proved else .holed
-    if Tuned.LeanLens.closes v (lensSpan decl) (lensSpan t)
-        (others.map lensSpan) (after.splitOn "|")
-    then "1" else "0"
-  | _ => "?"
-
 /-- `TACTIC;L C TEXT;...`: the text of the suggestion that begins where the
 tactic does, or `-`. -/
 def renderLensSuggest (line : String) : String :=
@@ -1638,7 +1629,6 @@ def commands : List (String × (String → String)) := [
   ("lensafter", renderLensAfter),
   ("lenschain", renderLensChain),
   ("lensverdict", renderLensVerdict),
-  ("lenscloses", renderLensCloses),
   ("lenssuggest", renderLensSuggest),
   ("lenssteps", renderLensSteps),
   ("lenssection", renderLensSection),

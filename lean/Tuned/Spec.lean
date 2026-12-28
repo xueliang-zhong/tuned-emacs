@@ -1806,20 +1806,6 @@ theorem lens_sorry_never_proved (dirty : Option Pos) (errors : List Span)
   Tuned.LeanLens.sorry_never_proved dirty errors decl axioms h
 
 open Tuned.LeanLens in
-theorem lens_closes_sound (v : Verdict) (decl t : Span) (ts : List Span)
-    (after : List String) (h : closes v decl t ts after = true) :
-    v = .proved ∧ after = ["no goals"] ∧ decl.has t.start = true ∧
-      block t ts = false ∧ ∀ s ∈ ts, decl.has s.start = true → t.stop.lt s.stop = false :=
-  Tuned.LeanLens.closes_sound v decl t ts after h
-
-open Tuned.LeanLens in
-theorem lens_one_end (v : Verdict) (decl t u : Span) (ts : List Span)
-    (a b : List String) (ht : closes v decl t ts a = true)
-    (hu : closes v decl u ts b = true) (mt : t ∈ ts) (mu : u ∈ ts) :
-    t.stop = u.stop :=
-  Tuned.LeanLens.one_end v decl t u ts a b ht hu mt mu
-
-open Tuned.LeanLens in
 theorem lens_start_reads (s : State) : reading (step s .start) = true :=
   Tuned.LeanLens.start_reads s
 

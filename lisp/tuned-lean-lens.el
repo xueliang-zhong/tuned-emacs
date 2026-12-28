@@ -124,8 +124,21 @@ a quieter window."
 ;; A place is (LINE . COLUMN), lines from 1 and columns in characters.  A
 ;; span is a list that begins (LINE1 COL1 LINE2 COL2).
 
-(defsubst tuned-lean-lens--span-start (span) (cons (nth 0 span) (nth 1 span)))
-(defsubst tuned-lean-lens--span-stop (span) (cons (nth 2 span) (nth 3 span)))
+(defun tuned-lean-lens--span-start (span)
+  "Return the start place of SPAN."
+  (cons (car span) (cadr span)))
+
+(defun tuned-lean-lens--span-stop (span)
+  "Return the stop place of SPAN."
+  (cons (caddr span) (cadddr span)))
+
+(tel-declare tuned-lean-lens--span-start
+  ((span (cons int (cons int (cons int (cons int (list int)))))))
+  (cons int int))
+
+(tel-declare tuned-lean-lens--span-stop
+  ((span (cons int (cons int (cons int (cons int (list int)))))))
+  (cons int int))
 
 (defun tuned-lean-lens--le (a b)
   "Return non-nil when the place A is not after B."
@@ -136,10 +149,21 @@ a quieter window."
   "Return non-nil when the place A is before B."
   (and (tuned-lean-lens--le a b) (not (equal a b))))
 
+(tel-declare tuned-lean-lens--le
+  ((a (cons int int)) (b (cons int int))) bool)
+
+(tel-declare tuned-lean-lens--lt
+  ((a (cons int int)) (b (cons int int))) bool)
+
 (defun tuned-lean-lens--has (span place)
   "Return non-nil when SPAN contains PLACE."
   (and (tuned-lean-lens--le (tuned-lean-lens--span-start span) place)
        (tuned-lean-lens--lt place (tuned-lean-lens--span-stop span))))
+
+(tel-declare tuned-lean-lens--has
+  ((span (cons int (cons int (cons int (cons int (list int))))))
+   (place (cons int int)))
+  bool)
 
 (defun tuned-lean-lens--meets (a b)
   "Return non-nil when neither of the spans A and B ends before the other."
@@ -301,6 +325,11 @@ The innermost containing PLACE.  Modelled by `Tuned.LeanLens.pickMacro'."
                                         (tuned-lean-lens--span-stop tactic))))
             tactics))
 
+(tel-declare tuned-lean-lens--block-p
+  ((tactic (cons int (cons int (cons int (cons int (list int))))))
+   (tactics (list (cons int (cons int (cons int (cons int (list int))))))))
+  bool)
+
 (tel-type lean-lens-result (member hidden same changed))
 
 (defun tuned-lean-lens--result (block before after)
@@ -438,6 +467,102 @@ Modelled by `Tuned.LeanLens.closes'."
                     (tuned-lean-lens--lt (tuned-lean-lens--span-stop tactic)
                                          (tuned-lean-lens--span-stop s))))
              tactics))))
+
+(tel-type lean-lens-verdict (member proved failed holed unknown assumes))
+
+(tel-declare tuned-lean-lens--closes
+  ((verdict lean-lens-verdict)
+   (decl (cons int (cons int (cons int (cons int (list int))))))
+   (tactic (cons int (cons int (cons int (cons int (list int))))))
+   (tactics (list (cons int (cons int (cons int (cons int (list int)))))))
+   (after (list string)))
+  bool)
+(tel-theorem lens-closes-sound
+    ((v lean-lens-verdict)
+     (decl (cons int (cons int (cons int (cons int (list int))))))
+     (tactic (cons int (cons int (cons int (cons int (list int))))))
+     (ts (list (cons int (cons int (cons int (cons int (list int)))))))
+     (after (list string)))
+  :prop (implies (tuned-lean-lens--closes v decl tactic ts after)
+                 (and (equal v 'proved)
+                      (equal after (list "no goals"))
+                      (tuned-lean-lens--has decl (tuned-lean-lens--span-start tactic))
+                      (not (tuned-lean-lens--block-p tactic ts))
+                      (forall ((s (cons int (cons int (cons int (cons int (list int)))))))
+                        (implies (member s ts)
+                                 (implies (tuned-lean-lens--has decl (tuned-lean-lens--span-start s))
+                                          (not (tuned-lean-lens--lt (tuned-lean-lens--span-stop tactic)
+                                                                    (tuned-lean-lens--span-stop s))))))))
+  :by ((intro h) (unfold tuned-lean-lens--closes :at h) (grind)))
+
+(tel-theorem lens-one-end
+    ((v lean-lens-verdict)
+     (decl (cons int (cons int (cons int (cons int (list int))))))
+     (tactic (cons int (cons int (cons int (cons int (list int))))))
+     (other (cons int (cons int (cons int (cons int (list int))))))
+     (ts (list (cons int (cons int (cons int (cons int (list int)))))))
+     (a (list string)) (b (list string)))
+  :prop (implies (and (tuned-lean-lens--closes v decl tactic ts a)
+                      (tuned-lean-lens--closes v decl other ts b)
+                      (member tactic ts)
+                      (member other ts))
+                 (equal (tuned-lean-lens--span-stop tactic)
+                        (tuned-lean-lens--span-stop other)))
+  :by-lean "
+    intro h
+    have ht := lens_closes_sound v decl tactic ts a h.1
+    have hu := lens_closes_sound v decl other ts b h.2.1
+    have hnot1 := ht.2.2.2.2 other h.2.2.2 hu.2.2.1
+    have hnot2 := hu.2.2.2.2 tactic h.2.2.1 ht.2.2.1
+    have h1' : ¬ (tuned_lean_lens__le (tuned_lean_lens__span_stop tactic)
+          (tuned_lean_lens__span_stop other) = true ∧
+          tuned_lean_lens__span_stop tactic ≠ tuned_lean_lens__span_stop other) := by
+      simpa [tuned_lean_lens__lt] using hnot1
+    have h2' : ¬ (tuned_lean_lens__le (tuned_lean_lens__span_stop other)
+          (tuned_lean_lens__span_stop tactic) = true ∧
+          tuned_lean_lens__span_stop other ≠ tuned_lean_lens__span_stop tactic) := by
+      simpa [tuned_lean_lens__lt] using hnot2
+    by_cases heq : tuned_lean_lens__span_stop tactic = tuned_lean_lens__span_stop other
+    · exact heq
+    · exfalso
+      rcases A : tuned_lean_lens__span_stop tactic with ⟨al, ac⟩
+      rcases B : tuned_lean_lens__span_stop other with ⟨bl, bc⟩
+      rw [A, B] at h1' h2' heq
+      have hle1 : ¬ (al < bl ∨ al = bl ∧ ac ≤ bc) := by
+        intro hp
+        apply h1'
+        constructor
+        · unfold tuned_lean_lens__le
+          simp [hp]
+        · intro e
+          exact heq e
+      have hle2 : ¬ (bl < al ∨ bl = al ∧ bc ≤ ac) := by
+        intro hp
+        apply h2'
+        constructor
+        · unfold tuned_lean_lens__le
+          simp [hp]
+        · intro e
+          exact heq e.symm
+      omega
+  ")
+(tel-theorem lens-closes-complete
+    ((v lean-lens-verdict)
+     (decl (cons int (cons int (cons int (cons int (list int))))))
+     (tactic (cons int (cons int (cons int (cons int (list int))))))
+     (ts (list (cons int (cons int (cons int (cons int (list int)))))))
+     (after (list string)))
+  :prop (implies (and (equal v 'proved)
+                      (equal after (list "no goals"))
+                      (tuned-lean-lens--has decl (tuned-lean-lens--span-start tactic))
+                      (not (tuned-lean-lens--block-p tactic ts))
+                      (forall ((s (cons int (cons int (cons int (cons int (list int)))))))
+                        (implies (member s ts)
+                                 (not (and (tuned-lean-lens--has decl (tuned-lean-lens--span-start s))
+                                           (tuned-lean-lens--lt (tuned-lean-lens--span-stop tactic)
+                                                                (tuned-lean-lens--span-stop s)))))))
+                 (tuned-lean-lens--closes v decl tactic ts after))
+  :by ((intro h) (unfold tuned-lean-lens--closes) (grind)))
 
 (defun tuned-lean-lens--mark (indent length tactic)
   "Return (FROM . TO), the columns of the line shown that TACTIC takes.

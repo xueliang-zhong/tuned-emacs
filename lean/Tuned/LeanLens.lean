@@ -637,9 +637,6 @@ theorem pickMacro_sound (c : Pos) (ms : List Span) (m : Span)
 A `by`, or an `induction`, holds other tactics.  That it leaves no goal says
 only that the proof is finished; what each step did is at that step. -/
 
-def block (t : Span) (ts : List Span) : Bool :=
-  ts.any (fun s => t.start.lt s.start && s.stop.le t.stop)
-
 inductive Result | hidden | same | changed
   deriving DecidableEq, Repr
 
@@ -703,45 +700,6 @@ theorem sorry_never_proved (dirty : Option Pos) (errors : List Span)
     (decl : Span) (axioms : List String) (h : "sorryAx" ∈ axioms) :
     verdict dirty errors decl axioms ≠ .proved :=
   fun p => (proved_sound _ _ _ _ p).2.2.1 h
-
-/-! ## Where the proof ends
-
-`omega` closing a branch and `omega` closing the theorem both leave
-`no goals`.  Only the second ends the proof. -/
-
-def closes (v : Verdict) (decl t : Span) (ts : List Span)
-    (after : List String) : Bool :=
-  v == .proved && after == ["no goals"] && decl.has t.start && !block t ts &&
-    ts.all (fun s => !(decl.has s.start && t.stop.lt s.stop))
-
-/-- E1. -/
-theorem closes_sound (v : Verdict) (decl t : Span) (ts : List Span)
-    (after : List String) (h : closes v decl t ts after = true) :
-    v = .proved ∧ after = ["no goals"] ∧ decl.has t.start = true ∧
-      block t ts = false ∧ ∀ s ∈ ts, decl.has s.start = true → t.stop.lt s.stop = false := by
-  simp only [closes, Bool.and_eq_true, beq_iff_eq, List.all_eq_true,
-    Bool.not_eq_true'] at h
-  obtain ⟨⟨⟨⟨hv, ha⟩, ht⟩, hb⟩, hs⟩ := h
-  refine ⟨hv, ha, ht, hb, fun s m hd => ?_⟩
-  simpa [hd] using hs s m
-
-theorem Pos.eq_of_not_lt (a b : Pos) (h₁ : a.lt b = false)
-    (h₂ : b.lt a = false) : a = b := by
-  obtain ⟨al, ac⟩ := a
-  obtain ⟨bl, bc⟩ := b
-  simp [Pos.lt, Pos.le] at h₁ h₂ ⊢
-  omega
-
-/-- There is one end: two tactics announced in a declaration stop at the
-same place. -/
-theorem one_end (v : Verdict) (decl t u : Span) (ts : List Span)
-    (a b : List String) (ht : closes v decl t ts a = true)
-    (hu : closes v decl u ts b = true) (mt : t ∈ ts) (mu : u ∈ ts) :
-    t.stop = u.stop := by
-  have x := closes_sound _ _ _ _ _ ht
-  have y := closes_sound _ _ _ _ _ hu
-  exact Pos.eq_of_not_lt _ _ (x.2.2.2.2 u mu y.2.2.1)
-    (y.2.2.2.2 t mt x.2.2.1)
 
 /-! ## The animation of the window
 

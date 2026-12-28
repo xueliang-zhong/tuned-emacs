@@ -269,32 +269,6 @@ The caller must delete the file."
               expected)))
     (tuned-pure-model--compare "lensverdict" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-lens-closes ()
-  "The end of a proof is announced where the model announces it."
-  (tuned-pure-model--assert-source 'tuned-lean-lens)
-  (random "lean-lens-closes")
-  (let (cases expected)
-    (dotimes (_ 1500)
-      (let ((proved (< 0 (random 4)))
-            (decl (tuned-pure-model--lens-span))
-            (tactic (tuned-pure-model--lens-span))
-            (after (nth (random 3) '(("no goals") ("no goals") ("⊢ P"))))
-            (others (cl-loop repeat (random 3)
-                             collect (tuned-pure-model--lens-span))))
-        (push (string-join
-               (append (list (if proved "1" "0")
-                             (tuned-pure-model--lens-words decl)
-                             (tuned-pure-model--lens-words tactic)
-                             (string-join after "|"))
-                       (mapcar #'tuned-pure-model--lens-words others))
-               ";")
-              cases)
-        (push (if (tuned-lean-lens--closes (if proved 'proved 'holed)
-                                           decl tactic others after)
-                  "1" "0")
-              expected)))
-    (tuned-pure-model--compare "lenscloses" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-lens-suggest ()
   "The suggestion that goes with a tactic is the model's."
   (tuned-pure-model--assert-source 'tuned-lean-lens)

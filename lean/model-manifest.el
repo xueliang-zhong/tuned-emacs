@@ -1061,7 +1061,7 @@
 	 "tuned-lean-lens--best" "tuned-lean-lens--span-start"
 	 "tuned-lean-lens--span-stop")
 	:fingerprint
-	"e31db41ed6106eb202714d21a9931088d9afbb59cb7b6fce97b9498eabfaa4f6")
+	"d46ca5016c7c27f97f4b3275c2bc061e4f6aa2915b36b3d9e456a599ea8d2c5c")
  (:lisp "tuned-lean-lens--after" :lean "Tuned.LeanLens.after" :theorem
 	"Tuned.LeanLens.goals_are_current" :spec
 	("Tuned.Spec.lens_goals_are_current"
@@ -1102,7 +1102,7 @@
 	 "tuned-lean-lens--best" "tuned-lean-lens--span-start"
 	 "tuned-lean-lens--span-stop")
 	:fingerprint
-	"57f041b639ab69d9a973866e819b566ec6c0df6ab0ef45e3ed853095780aa050")
+	"f0c54ef29835a06fd669fcc5a1b7238749244db230175324c7447ddae2ce52de")
  (:lisp "tuned-lean-lens--fresh" :level "tel")
  (:lisp "tuned-lean-lens--result" :level "tel")
  (:lisp "tuned-lean-lens--mix" :level "tel")
@@ -1116,14 +1116,7 @@
 	 "tuned-lean-lens--standard-axioms")
 	:fingerprint
 	"b67fe3bb2f6798118f41d077a52fb29444b605612a00e9e0ae9bc69d11180dbd")
- (:lisp "tuned-lean-lens--closes" :lean "Tuned.LeanLens.closes"
-	:theorem "Tuned.LeanLens.closes_sound" :spec
-	("Tuned.Spec.lens_closes_sound" "Tuned.Spec.lens_one_end")
-	:level "diff" :deps
-	("tuned-lean-lens--closes" "tuned-lean-lens--end-text"
-	 "tuned-lean-lens--block-p" "tuned-lean-lens--short")
-	:fingerprint
-	"728230784499677624e21029a47db768f6ff5bc75bb746a771b2f78f0b2e26f5")
+ (:lisp "tuned-lean-lens--closes" :level "tel")
  (:lisp "tuned-lean-lens--mark" :level "tel")
  (:lisp "tuned-lean-doc--hover-mute" :level "tel")
  (:lisp "tuned-lean-lens--starts-on-visit" :level "tel")
