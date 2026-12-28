@@ -27,7 +27,6 @@ per line and compare the output with the real Lisp function.  Commands:
 * `leanstring`— `<line>` → whether a string is open at its end
 * `orgtail`  — `<count>\t<text, newline as \\n>` → `<n>|` and the last lines
 * `workerrow`— `<n>\t<s:text and i:number fields>` → `<0/1>`
-* `helpprintable`— `<event>` → `<0/1>`
 * `helpitems`— `<n>\t<titles and specs>` → `<n>|` and the flattened items
 * `workerseed`— `<known>\t<stamps>\t<cache>\t<rows>\t<names>` → `<added>|` and each name's doc
 * `helpcollect`— `<reserved>\t<maps>` → `<key>:<command>,...`
@@ -1456,11 +1455,6 @@ def renderLensStep (line : String) : String :=
 def renderEscape (line : String) : String :=
   String.ofList (Tuned.Modeline.escape line.toList)
 
-def renderHelpPrintable (line : String) : String :=
-  match parseInt line with
-  | some event => renderBit (Tuned.HelpEntries.printable event)
-  | none => "?"
-
 /-- Apply `render` to each line that is not empty. -/
 def perLine (render : String → String) (text : String) : List String :=
   ((text.splitOn "\n").filter (!·.isEmpty)).map render
@@ -1566,7 +1560,6 @@ def commands : List (String × (String → String)) := [
   ("blame", renderBlame),
   ("orgtail", renderOrgTail),
   ("workerrow", renderWorkerRow),
-  ("helpprintable", renderHelpPrintable),
   ("helpitems", renderHelpItems)]
 
 def main (args : List String) : IO UInt32 := do

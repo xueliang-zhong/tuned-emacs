@@ -1,10 +1,6 @@
 /-
 # `tuned-help`: printable keys and the written items
 
-`tuned-help--printable-p` is the guard that decides whether a key event can
-appear in the key list.  The model is the exact interval, so the theorem is
-an equivalence rather than a one-way bound.
-
 `tuned-help--written-items` turns the written groups into the flat list that
 completion shows.  The model keeps the group and item order; the theorem
 counts the result, so no item is lost or duplicated when the groups are
@@ -12,13 +8,6 @@ flattened.
 -/
 
 namespace Tuned.HelpEntries
-
-def printable (event : Int) : Bool :=
-  decide (33 ≤ event ∧ event ≤ 126)
-
-theorem printable_iff (event : Int) :
-    printable event = true ↔ 33 ≤ event ∧ event ≤ 126 := by
-  simp [printable]
 
 /-- One written key: the key, its description and the command it runs. -/
 structure Spec where
@@ -84,7 +73,7 @@ def firstWins : List Binding → List Binding
 def listable (reserved : Int → Bool) (b : Binding) : Option (Int × String) :=
   match b.2 with
   | some command =>
-      if printable b.1 && !reserved b.1 then some (b.1, command) else none
+      if decide (33 ≤ b.1 ∧ b.1 ≤ 126) && !reserved b.1 then some (b.1, command) else none
   | none => none
 
 def byKey (a b : Int × String) : Bool := decide (a.1 ≤ b.1)
@@ -124,7 +113,7 @@ theorem mem_firstWins (l : List Binding) (b : Binding) :
 
 theorem listable_eq_some (reserved) (b : Binding) (key : Int) (command : String) :
     listable reserved b = some (key, command) ↔
-      b = (key, some command) ∧ printable key = true ∧ reserved key = false := by
+      b = (key, some command) ∧ 33 ≤ key ∧ key ≤ 126 ∧ reserved key = false := by
   obtain ⟨k, c⟩ := b
   cases c with
   | none => simp [listable]
@@ -132,14 +121,14 @@ theorem listable_eq_some (reserved) (b : Binding) (key : Int) (command : String)
       simp only [listable]
       split
       · rename_i h
-        simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+        simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h
         constructor
         · intro e
           injection e with e
           injection e with e1 e2
           subst e1 e2
-          exact ⟨rfl, h.1, h.2⟩
-        · rintro ⟨e, _, _⟩
+          exact ⟨rfl, h.1.1, h.1.2, h.2⟩
+        · rintro ⟨e, _, _, _⟩
           injection e with e1 e2
           injection e2 with e2
           subst e1 e2
@@ -147,25 +136,25 @@ theorem listable_eq_some (reserved) (b : Binding) (key : Int) (command : String)
       · rename_i h
         constructor
         · intro e; simp at e
-        · rintro ⟨e, hp, hr⟩
+        · rintro ⟨e, hp, hq, hr⟩
           injection e with e1 _
           subst e1
-          exact absurd (by simp [hp, hr]) h
+          exact absurd (by simp [hp, hq, hr]) h
 
 /-- **The list shows exactly what the keys run**: `command` is listed for
 `key` when, and only when, pressing `key` runs it and the key may be shown. -/
 theorem mem_collect (reserved) (maps) (key : Int) (command : String) :
     (key, command) ∈ collect reserved maps ↔
       runs maps key = some (some command) ∧
-        printable key = true ∧ reserved key = false := by
+        33 ≤ key ∧ key ≤ 126 ∧ reserved key = false := by
   rw [collect, List.mem_mergeSort, List.mem_filterMap]
   constructor
   · rintro ⟨b, hb, hl⟩
-    obtain ⟨rfl, hp, hr⟩ := (listable_eq_some _ _ _ _).mp hl
+    obtain ⟨rfl, hp, hq, hr⟩ := (listable_eq_some _ _ _ _).mp hl
     rw [mem_firstWins] at hb
-    exact ⟨by simp [runs, hb], hp, hr⟩
-  · rintro ⟨h, hp, hr⟩
-    refine ⟨(key, some command), ?_, (listable_eq_some _ _ _ _).mpr ⟨rfl, hp, hr⟩⟩
+    exact ⟨by simp [runs, hb], hp, hq, hr⟩
+  · rintro ⟨h, hp, hq, hr⟩
+    refine ⟨(key, some command), ?_, (listable_eq_some _ _ _ _).mpr ⟨rfl, hp, hq, hr⟩⟩
     rw [mem_firstWins]
     obtain ⟨b, hb, hs⟩ := Option.map_eq_some_iff.mp h
     have hkey : b.1 = key := by simpa using List.find?_some hb

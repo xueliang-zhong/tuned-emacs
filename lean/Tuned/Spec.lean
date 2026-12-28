@@ -208,11 +208,6 @@ theorem worker_seed_idempotent (known : String → Bool)
 
 /-! ## The help key list -/
 
-theorem help_printable_iff (event : Int) :
-    Tuned.HelpEntries.printable event = true ↔
-      33 ≤ event ∧ event ≤ 126 :=
-  Tuned.HelpEntries.printable_iff event
-
 theorem help_written_items_length (groups : List Tuned.HelpEntries.Group) :
     (Tuned.HelpEntries.writtenItems groups).length =
       (groups.map (fun group => group.specs.length)).sum :=
@@ -230,7 +225,7 @@ theorem help_collect_mem (reserved : Int → Bool)
     (maps : List (List Tuned.HelpEntries.Binding)) (key : Int) (command : String) :
     (key, command) ∈ Tuned.HelpEntries.collect reserved maps ↔
       Tuned.HelpEntries.runs maps key = some (some command) ∧
-        Tuned.HelpEntries.printable key = true ∧ reserved key = false :=
+        33 ≤ key ∧ key ≤ 126 ∧ reserved key = false :=
   Tuned.HelpEntries.mem_collect reserved maps key command
 
 theorem help_collect_keys_nodup (reserved : Int → Bool)

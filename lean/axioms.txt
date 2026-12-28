@@ -105,7 +105,6 @@ Tuned.Spec.worker_seed_ignores_invalid
 Tuned.Spec.worker_seed_find
 Tuned.Spec.worker_seed_count
 Tuned.Spec.worker_seed_idempotent
-Tuned.Spec.help_printable_iff
 Tuned.Spec.help_written_items_length
 Tuned.Spec.help_written_items_first_group
 Tuned.Spec.help_collect_mem

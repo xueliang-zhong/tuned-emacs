@@ -270,11 +270,7 @@
 	 "tuned-worker--stamp")
 	:fingerprint
 	"72c0f3a1f5e71fec856f4bc3d4355d53761ff678eb28f1e8596c9ccfc6b76ef7")
- (:lisp "tuned-help--printable-p" :lean "Tuned.HelpEntries.printable"
-	:theorem "Tuned.HelpEntries.printable_iff" :spec
-	("Tuned.Spec.help_printable_iff") :level "diff" :deps
-	("tuned-help--printable-p") :fingerprint
-	"79ee2b20ec5c6e81f0e577eb5863be10270e130b61d34827bc58493cdb69e715")
+ (:lisp "tuned-help--printable-p" :level "tel")
  (:lisp "tuned-help--written-items" :lean
 	"Tuned.HelpEntries.writtenItems" :theorem
 	"Tuned.HelpEntries.writtenItems_length" :spec

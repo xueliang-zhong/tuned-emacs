@@ -2090,15 +2090,6 @@ or a kill, which supersede the task that exited."
                     expected))))))
     (tuned-pure-model--compare "helpcollect" (nreverse cases) (nreverse expected))))
 
-(ert-deftest tuned-pure-model-help-printable-agrees ()
-  "The printable interval is the same in Lisp and in the model."
-  (tuned-pure-model--assert-source 'tuned-help)
-  (let (cases expected)
-    (dolist (event (number-sequence -3 200))
-      (push (number-to-string event) cases)
-      (push (if (tuned-help--printable-p event) "1" "0") expected))
-    (tuned-pure-model--compare "helpprintable" (nreverse cases) (nreverse expected))))
-
 (defun tuned-pure-model--help-group (group)
   "Encode GROUP as the checker's `title:spec|spec'."
   (format "%s:%s" (car group)

@@ -109,7 +109,7 @@ equivalent -- the differential tests are for that.
 | `tuned-org-babel--format-lines` | proved in `lisp/tuned-org-babel-async.el` | tel | tel |
 | `tuned-worker--valid-row-p` | `Tuned.WorkerSeed.validRow` | `validRow_length` | diff |
 | `tuned-worker-seed` | `Tuned.WorkerSeed.seed` | `find_seed` | diff |
-| `tuned-help--printable-p` | `Tuned.HelpEntries.printable` | `printable_iff` | diff |
+| `tuned-help--printable-p` | proved in `lisp/tuned-help.el` | tel | tel |
 | `tuned-help--written-items` | `Tuned.HelpEntries.writtenItems` | `writtenItems_length` | diff |
 | `tuned-help--collect` | `Tuned.HelpEntries.collect` | `mem_collect` | diff |
 | `tuned-spinner-mode-line-start` | `Tuned.Composition.Loader.step` | `run_good` | diff |
@@ -298,7 +298,7 @@ mutation check.
 | `Tuned.Gblame` | `tuned-gblame--pad`, `tuned-gblame--parse` | For every character width table, padding gives exactly the wider of the text and the requested columns, by adding spaces only.  Any porcelain output of any number of records, whatever the lines of the file say, reads back to exactly those records, newest first. |
 | `Tuned.OrgBabelOutput` | `tuned-org-babel--tail` | For finished output and for output with a half-written last line, the tail is exactly the last `count` lines printed. |
 | `Tuned.WorkerSeed` | `tuned-worker--valid-row-p`, `tuned-worker-seed` | After seeding, every name looks up to the entry it had, or else to the doc of the first valid, current row for it; the count returned is the growth of the cache, and seeding twice adds nothing. |
-| `Tuned.HelpEntries` | `tuned-help--printable-p`, `--written-items`, `--collect` | The automatic list shows each key once, in order, and shows a command for a key exactly when pressing it runs that command and the key may be shown. |
+| `Tuned.HelpEntries` | `tuned-help--written-items`, `--collect` | The automatic list shows each key once, in order, and shows a command for a key exactly when pressing it runs that command and the key may be shown. |
 | `Tuned.GitStatusFlow` | status loads, write queue, buffers | A render is never of an older load; once writes and loads are over the screen has seen every write; a busy queue keeps its label; each repository has its own status buffer. |
 | `Tuned.PanelFill` | `tuned-panel-maximize` and leaving it | The editing area keeps the file visited last, after any order of maximizing, toggling and deleting windows. |
 | `Tuned.GitGutter` | `tuned-git-gutter.el` | The script turns the old text into the new one for every cap; none is cheaper than the distance, and within the cap Myers' search, keeping only the furthest path of each diagonal, returns one that costs exactly that, also after the common head and tail are cut off; the hunks rebuild the new text; signs stay inside the buffer and are absent exactly for equal texts.  For the asynchronous blob: after any history the settled screen shows the current index against the current buffer, while filing a blob under the stamp seen on arrival stays stale for good (`late_stamp_stays_stale`). |

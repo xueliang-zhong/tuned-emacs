@@ -31,6 +31,7 @@
 (require 'seq)
 (require 'subr-x)
 (require 'evil nil t) ; optional: the normal and motion state binding
+(eval-when-compile (require 'tuned-tel))
 
 (defconst tuned-help--reserved '("q" "?")
   "Keys the help list does not show: it uses them to leave or to show itself.
@@ -69,7 +70,14 @@ characters.")
 
 (defun tuned-help--printable-p (event)
   "Non-nil when EVENT is a printable ASCII character a help key can be."
-  (and (integerp event) (<= 33 event 126)))
+  (and (natnump event) (<= 33 event 126)))
+
+(tel-declare tuned-help--printable-p ((event int)) bool)
+
+(tel-theorem help-printable-iff ((event int))
+  :prop (iff (equal (tuned-help--printable-p event) t)
+             (and (<= 33 event) (<= event 126)))
+  :by ((unfold tuned-help--printable-p) (grind)))
 
 (defun tuned-help--collect ()
   "Return the (KEY . COMMAND) pairs of the keys active in this buffer.
