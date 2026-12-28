@@ -61,8 +61,8 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-doc--hover-mute` (a note put away with ESC) | `Tuned.LeanDocHover.mute` | `mute_hides` | diff |
 | `tuned-lean-doc--uses-popup` (the note in the echo area or in a frame) | `Tuned.LeanDocHover.usesPopup` | `echo_never_a_popup` | diff |
 | `tuned-lean-doc--hover-step` (when the note shows, stays and goes) | `Tuned.LeanDocHover.step` | `check_coherent` | diff |
-| `tuned-elisp-doc--kind` (the note in Emacs Lisp files) | `Tuned.ElispDoc.choose` | `plain_never_function` | diff |
-| `tuned-elisp-doc--cut` | `Tuned.ElispDoc.cut` | `cut_short` | diff |
+| `tuned-elisp-doc--kind` (the note in Emacs Lisp files) | proved in `lisp/tuned-elisp-doc.el` | tel | tel |
+| `tuned-elisp-doc--cut` | proved in `lisp/tuned-elisp-doc.el` | tel | tel |
 | `tuned-lean--search-known` (keywords and tactics of Lean files) | `Tuned.LeanHighlight.colored` | `colored_whole` | diff |
 | `tuned-lean-doc--file` | `Tuned.LeanDocPrefetch.name` | `changes_keep_the_name` | spec |
 | `tuned-panel-toggle-tool` (F5 – F8 of both configurations) | `Tuned.FunctionKeys.press` | `press_toggles` | diff |
@@ -78,8 +78,8 @@ equivalent -- the differential tests are for that.
 | `tuned-async--queue-start` | `Tuned.AsyncQueue.Step` | `at_most_one_live_process` | diff |
 | `tuned-async-queue-push` | `Tuned.AsyncQueue.enqueue` | `push_after_polite_clear_waits` | diff |
 | `tuned-async-queue-clear` | `Tuned.AsyncQueue.Step` (`.clear`) | `no_clear_twice` | diff |
-| `tuned-completion--wrap-index` | `Tuned.WrapIndex.move` | `move_bounds` | diff |
-| `tuned-completion--window` | `Tuned.CompletionWindow.firstRow` | `rows_in_range` | diff |
+| `tuned-completion--wrap-index` | proved in `lisp/tuned-completion.el` | tel | tel |
+| `tuned-completion--window` | proved in `lisp/tuned-completion.el` | tel | tel |
 | `tuned-completion--compose` | `Tuned.OverlayMenu.compose` | `compose_width` | diff |
 | `tuned-completion--draw-overlay` | `Tuned.OverlayMenu.draw` | `draw_moves_nothing` | diff |
 | `tuned-completion--side` | `Tuned.OverlayMenu.side` | `side_fits` | diff |
@@ -88,7 +88,7 @@ equivalent -- the differential tests are for that.
 | `tuned-install-missing-packages` | `Tuned.StartupPackages.new` | `same_installs` | spec |
 | `tuned-languages-enable-on-first-file` | `Tuned.LazyLanguages.step` | `files_see_the_same_mapping` | spec |
 | `tuned-dired--target-window` | `Tuned.OpenWindow.choose` | `never_into_a_panel` | diff |
-| `tuned-dired--reveal-plan` (F6 in Dired puts point on the current file) | `Tuned.DiredReveal.plan` | `unlisted_focuses` | diff |
+| `tuned-dired--reveal-plan` (F6 in Dired puts point on the current file) | proved in `lisp/tuned-dired.el` | tel | tel |
 | `tuned-panel--fix-source-windows` | `Tuned.PanelAdopt.adopt` | `panels_keep_what_you_see` | diff |
 | `tuned-quickfix-close` | `Tuned.Quickfix.close'` | `close'_hides` | diff |
 | `tuned-quickfix--name` | `Tuned.Quickfix.nameOf` | `search_round_trips` | diff |
@@ -101,7 +101,7 @@ equivalent -- the differential tests are for that.
 | `tuned-windows-buffer-role` | `Tuned.WindowRole.role` | `role_of_first` | diff |
 | `tuned-spinner-draw-center` | `Tuned.CenterLoader.pad` | `centred` | diff |
 | `tuned-tmux--move` | `Tuned.TmuxNav.move` | `saved_before_leaving` | diff |
-| `tuned-tmux--foreign-text` | `Tuned.TmuxSync.foreign` | `foreign_iff` | diff |
+| `tuned-tmux--foreign-text` | proved in `lisp/tuned-tmux-terminal.el` | tel | tel |
 | `tuned-tmux--stale-p` | `Tuned.TmuxSync.stale` | `edits_are_kept` | diff |
 | `tuned-gblame--pad` | `Tuned.Gblame.pad` | `pad_width` | diff |
 | `tuned-gblame--parse` | `Tuned.Gblame.parse` | `parse_round_trip` | diff |
@@ -158,7 +158,7 @@ equivalent -- the differential tests are for that.
 | `tuned-markdown-math--group-end` | `Tuned.MarkdownMath.groupEnd` | `groupEnd_closes` | diff |
 | `tuned-markdown-math--under-geometry` | `Tuned.MarkdownMath.under` | `under_stacked` | diff |
 | `tuned-markdown-math--arrows` | `Tuned.MarkdownMath.arrows` | `arrows_once` | diff |
-| `tuned-lean--meaning` (`C-]` and the note: definition or syntax) | `Tuned.LeanJump.meaning` | `visible_definition_wins` | diff |
+| `tuned-lean--meaning` (`C-]` and the note: definition or syntax) | proved in `lisp/tuned-lean.el` | tel | tel |
 | `tuned-lean-lens--pick` (`F8`: which tactic is shown) | `Tuned.LeanLens.pick` | `pick_sound` | diff |
 | `tuned-lean-lens--after` (what of it may be shown) | `Tuned.LeanLens.after` | `goals_are_current` | diff |
 | `tuned-lean-lens--step` (the table, edits and runs) | `Tuned.LeanLens.step` | `table_agrees` | diff |
@@ -172,9 +172,9 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--mark` (the tactic in the source line on top) | `Tuned.LeanLens.mark` | `mark_within` | diff |
 | `tuned-lean-lens--starts-on-visit` (Lean reads a visited file on its own) | `Tuned.LeanLens.startsOnVisit` | `visit_reads_once` | diff |
 | `tuned-lean-lens--reruns-on-save` | `Tuned.LeanLens.rerunsOnSave` | `save_rereads_only_what_was_read` | diff |
-| `tuned-lean--jobs-begin` (the loader of the jobs of Lean runs) | `Tuned.LeanSpin.begin` | `begin_spins` | diff |
-| `tuned-lean--jobs-finish` (and stops with the last of them) | `Tuned.LeanSpin.finish` | `finish_stops_the_last` | diff |
-| `tuned-lean--spinning-among` | `Tuned.LeanSpin.spinningAmong` | `idle_does_not_spin` | diff |
+| `tuned-lean--jobs-begin` (the loader of the jobs of Lean runs) | proved in `lisp/tuned-lean.el` | tel | tel |
+| `tuned-lean--jobs-finish` (and stops with the last of them) | proved in `lisp/tuned-lean.el` | tel | tel |
+| `tuned-lean--spinning-among` | proved in `lisp/tuned-lean.el` | tel | tel |
 | `tuned-lean-lens--reading-p` (the loader in the window runs while Lean reads) | `Tuned.LeanLens.reading` | `start_reads` | spec |
 | `tuned-lean-lens--statement-shown` (what a declaration says, where nothing else is) | `Tuned.LeanLens.statementShown` | `statement_only_when_nothing_else` | diff |
 | `tuned-lean-lens--suggestion` (the lemmas a `simp` used) | `Tuned.LeanLens.suggestionFor` | `suggestion_at_start` | diff |
@@ -203,9 +203,9 @@ equivalent -- the differential tests are for that.
 | `tuned-git-gutter--receive` | `Tuned.GitGutter.Screen.step` | `settled_is_current` | spec |
 | `tuned-spell--locate-words` | `Tuned.SpellLocate.locateFixed` | `search_sound` | diff |
 
-| `tuned-modeline--parse-head` | `Tuned.Modeline.parseHead` | `parse_ref` | diff |
+| `tuned-modeline--parse-head` | proved in `lisp/tuned-modeline.el` | tel | tel |
 | `tuned-modeline--text` | `Tuned.Modeline.escape` | `escape_is_drawn_literally` | diff |
-| `tuned-modeline--type-name` | `Tuned.Modeline.typeName` | `typeName_ts` | diff |
+| `tuned-modeline--type-name` | proved in `lisp/tuned-modeline.el` | tel | tel |
 | `tuned-modeline--branch-section` | `Tuned.Modeline.branchSection` | `wider_shows_no_less` | diff |
 | `tuned-modeline--state` | `Tuned.Modeline.state` | `state_is_told_apart` | diff |
 | `tuned-modeline--adopt` | `Tuned.Modeline.adopt` | `at_most_one_slot` | diff |
@@ -267,17 +267,14 @@ mutation check.
 | `Tuned.AsyncAttempts` | `tuned-async-attempts` | First zero exit short-circuits, non-zero exits and failed starts fall through, the last attempt always finishes, `on-done` runs exactly once (including no thunks), and at most one attempt is invoked per offered thunk. |
 | `Tuned.AsyncQueue` | `tuned-async--queue-start/push/clear` | Enqueue, start, complete, drain, abortive clear, polite clear and stop are all transitions.  FIFO: `served` is a subsequence of the enqueue log and a start takes the head; no job is served twice.  One key has at most one live process: `running` and `stopping` are mutually exclusive, a start requires both empty, and a push during a polite stop stays queued (`at_most_one_live_process`, `start_impossible_while_stopping`).  A drain needs an empty entry and removes it, so a second drain without a push is impossible.  The synchronous reference queue gives the same observation (`ref_observation`); a mutation that drops the stop guard is refuted by `blind_breaks_the_bound`. |
 | `Tuned.TextWidth` | `tuned-jobs--truncate`, `tuned-completion--pad-right` | Display width, not character count: a positive target is an upper bound; the zero-width counterexample is kept as `oldTruncate`; the exact cut is proved for narrow text and refuted for CJK (`"中文中文中文"` at 6 is 5 columns); padding never truncates, reaches the target for short text, and keeps the original as a prefix. |
-| `Tuned.WrapIndex` | `tuned-completion--move`, `tuned-panel--step` | The wrapped index is in `[0, count)`; previous/next wrap boundaries; repeated moves compose; one-element and full-turn boundaries. |
 | `Tuned.DiredPreview` | `tuned-dired-preview--clip` | At most `limit` lines survive; short text is unchanged; long text keeps exactly `limit` lines; only the last kept line gets the ellipsis; the first `limit - 1` lines are untouched. |
 | `Tuned.OrgIndent` | `tuned-org-indent--text-wrap` | A cache hit equals the pure wrap; a miss inserts the pure wrap and preserves the cache invariant; the `>= 160` bypass is still pure; a sequence of inserts preserves the invariant. |
 | `Tuned.GitShow` | `tuned-git-show--split-diff` | The header and hunks partition the input; the header has no `@@` line; every hunk group is non-empty and starts with an `@@` line. |
 | `Tuned.JobsAge` | `tuned-jobs--format-age` | The unit switch of a task's age: the old rule printed `60.0s` and `60m` one unit early (both pinned by theorems); the rule now switches at 59.95 s and 3570 s, seconds stay below 60.0, minutes stay in 1..59, hours start at 1.0, and the rest is unchanged. |
 | `Tuned.GitPorcelain` | `tuned-git-core-entries`, `tuned-git-core-subject` | The old-path record of a rename never contributes, even when it looks like `?? a`; one record adds at most two entries; `UU` is listed in both sections; ignored files add nothing; the old `--oneline --decorate` line cannot be parsed back (two different commits print the same line, pinned by a theorem), so the status view reads a tab-separated format whose parser provably returns what was written, `(WIP)` subjects included. |
 | `Tuned.DiredProbe` | `tuned-dired--probe` | The probe accepts exactly the folders of at most `max` entries (`.` and `..` accounted for), refuses `max + 1`, accepts an empty folder, accepts nothing at `max = 0`, and reads at most `max + 3` names. |
-| `Tuned.DiredReveal` | `tuned-dired--reveal-plan` | An unlisted folder keeps the file for the next render (`focus`), keeping the center request; a listed file goes there at once (`goto`); a listed file that is missing leaves point alone; no other action is possible, and a missing file is never turned into a focus or a goto. |
 | `Tuned.DiredBinary` | `tuned-dired-preview--binary-text-p` | A NUL byte is binary; otherwise "binary" is exactly "more than one control character in twenty": the floor in `total / 20` loses nothing, stopping the count early does not change the verdict, and exactly 5 % is still text. |
 | `Tuned.GitDiffPath` | `tuned-git-show--diff-path` | Every non-empty path round-trips through `a/X b/X`, spaces and `b/` included; what is returned is always the path named twice; differing names and the empty path give none. |
-| `Tuned.CompletionWindow` | `tuned-completion--show` | Every drawn row is a candidate; the selected candidate is always drawn; a list that fits starts at row 0; the first and the last candidate are at the top and bottom; the window moves by at most one row per step. |
 | `Tuned.OverlayMenu` | `tuned-completion--draw-overlay`, `--compose`, `--side`, `--visible-text` | The terminal menu is drawn over the text: a covered line is as wide as before or ends where the menu ends, so it does not start to wrap; the row starts at the menu column after the line's own text; where there are lines to cover the line count and every line outside the menu are unchanged; the menu fits the side of point it is drawn on; no tab is left and each ends on a tab stop. |
 | `Tuned.FetchJobs` | `tuned-fetch--run` | The rounds cover every job; the old launch guard started nothing at a limit of 0 (budget `count + 1` timeouts); the new guard starts the first job for every setting and never runs more than `max 1 jobs`. |
 | `Tuned.OrgIndentRuns` | `tuned-org-indent-add-properties` | The runs of equal line pairs expand back to exactly the lines (none lost, duplicated or reordered); no run is empty; never more calls than lines; two slices flushed at their boundary cover the same lines as one pass. |
@@ -297,7 +294,7 @@ mutation check.
 | `Tuned.WindowRole` | `tuned-windows-buffer-role`, `tuned-windows-source-buffer-p` | The first tool of the table that owns a buffer gives its role, a buffer in a tool's mode is never a source buffer, and only a source buffer has the role `source`. |
 | `Tuned.CenterLoader` | `tuned-spinner-draw-center` | The loader of a blank window is centred to within a column, fits when it can, and is on screen. |
 | `Tuned.TmuxNav` | `tuned-tmux--move`, `tuned-tmux-next` | An Emacs window always comes first; tmux is asked only inside tmux and only at the edge; with saving on, the save always precedes the pane change. |
-| `Tuned.TmuxSync` | `tuned-tmux--foreign-text`, `tuned-tmux--stale-p` | A paste is never empty, our own copy or a failed command's output, and is unaltered; a buffer with unsaved edits is never read again from disk. |
+| `Tuned.TmuxSync` | `tuned-tmux--stale-p` | A buffer with unsaved edits is never read again from disk. |
 | `Tuned.Gblame` | `tuned-gblame--pad`, `tuned-gblame--parse` | For every character width table, padding gives exactly the wider of the text and the requested columns, by adding spaces only.  Any porcelain output of any number of records, whatever the lines of the file say, reads back to exactly those records, newest first. |
 | `Tuned.OrgBabelOutput` | `tuned-org-babel--tail`, `--format-lines` | For finished output and for output with a half-written last line, the tail is exactly the last `count` lines printed.  A fixed-width block made by `--format-lines` parses back to exactly the lines it was written from. |
 | `Tuned.WorkerSeed` | `tuned-worker--valid-row-p`, `tuned-worker-seed` | After seeding, every name looks up to the entry it had, or else to the doc of the first valid, current row for it; the count returned is the growth of the cache, and seeding twice adds nothing. |
