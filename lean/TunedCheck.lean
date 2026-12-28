@@ -14,7 +14,6 @@ per line and compare the output with the real Lisp function.  Commands:
 * `input`    — `<state> <op> …`, op a state, `off`, `f2` or `preload` → `<cur><pops><report>` after each op
 * `parity`   — `A|B\t<context>\t<key>\t<value>`, `X\t<a>\t<b>`, cases split by `===` → `U…`, `S…`, `end` each
 * `stale`    — `<file>\t<modified>\t<remote>\t<readable>\t<current>` → `<0/1>`
-* `head`     — `<first line of HEAD>` → `some:<branch>` or `none`
 * `escape`   — `<text>` → `<mode line string>`
 * `typename` — `<major mode>` → `<type>`
 * `fit`      — `<width>\t<branch>` → `<section>|<encoding 0/1>|<type 0/1>`
@@ -160,11 +159,6 @@ def renderStale (line : String) : String :=
   match bits line with
   | [a, b, c, d, e] => renderBit (Tuned.TmuxSync.stale ⟨a, b, c, d, e⟩)
   | _ => "?"
-
-def renderHead (line : String) : String :=
-  match Tuned.Modeline.parseHead line.toList with
-  | some branch => "some:" ++ String.ofList branch
-  | none => "none"
 
 def renderFit (line : String) : String :=
   match splitTabs line with
@@ -1780,7 +1774,6 @@ def commands : List (String × (String → String)) := [
   ("term", renderTerm),
   ("move", renderMove),
   ("stale", renderStale),
-  ("head", renderHead),
   ("escape", renderEscape),
   ("typename", renderTypeName),
   ("fit", renderFit),

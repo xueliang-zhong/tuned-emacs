@@ -32,6 +32,8 @@
 
 ;;; Code:
 
+(eval-when-compile (require 'tuned-tel))
+
 (require 'seq)
 (require 'subr-x)
 (require 'tuned-spinner)
@@ -161,6 +163,40 @@ A detached head gives its short hash; anything shorter gives nil."
   (cond ((string-prefix-p "ref: refs/heads/" head) (substring head 16))
         ((>= (length head) 7) (substring head 0 7))))
 
+(tel-declare tuned-modeline--parse-head ((head string)) (or null string))
+
+(tel-theorem modeline-parse-ref ((branch string))
+  :prop (equal (tuned-modeline--parse-head (concat "ref: refs/heads/" branch))
+               branch)
+  :by-lean "
+    unfold tuned_modeline__parse_head
+    have hlen : \"ref: refs/heads/\".length = 16 := by decide
+    have hpre : ['r', 'e', 'f', ':', ' ', 'r', 'e', 'f', 's', '/', 'h', 'e', 'a', 'd', 's', '/'].isPrefixOf (\"ref: refs/heads/\" ++ branch).toList = true := by
+      rw [String.toList_append, List.isPrefixOf_iff_prefix]
+      exact List.prefix_append _ _
+    rw [if_pos hpre]
+    simp only [Option.some.injEq]
+    rw [String.toList_append, String.length_append, hlen]
+    rw [← String.length_toList (s := branch)]
+    change String.ofList
+      (List.drop (\"ref: refs/heads/\".toList.length)
+        (List.take (\"ref: refs/heads/\".toList.length + branch.toList.length)
+          (\"ref: refs/heads/\".toList ++ branch.toList))) = branch
+    rw [List.take_length_add_append, List.take_length, List.drop_append_length, String.ofList_toList]
+  ")
+
+(tel-theorem modeline-parse-detached ((head string))
+  :prop (implies (and (not (string-prefix-p "ref: refs/heads/" head))
+                      (<= 7 (length head)))
+                 (and (equal (tuned-modeline--parse-head head)
+                             (substring head 0 7))
+                      (= (length (substring head 0 7)) 7)))
+  :by-lean "
+    intro h
+    unfold tuned_modeline__parse_head
+    simp [h.1, h.2, String.length_toList]
+  ")
+
 (defun tuned-modeline--read-branch (dir)
   "The branch checked out in DIR, a short hash when detached, or nil.
 A remote DIR gives nil: the mode line is not worth a round trip."
@@ -229,6 +265,49 @@ This follows a checkout made outside the buffer."
   (cond ((string-suffix-p "-ts-mode" name) (substring name 0 -8))
         ((string-suffix-p "-mode" name) (substring name 0 -5))
         (t name)))
+
+(tel-declare tuned-modeline--type-name ((name string)) string)
+
+(tel-theorem modeline-type-name-ts ((base string))
+  :prop (equal (tuned-modeline--type-name (concat base "-ts-mode")) base)
+  :by-lean "
+    unfold tuned_modeline__type_name
+    have hlen : \"-ts-mode\".length = 8 := by decide
+    have hsuf : ['-', 't', 's', '-', 'm', 'o', 'd', 'e'].isSuffixOf (base ++ \"-ts-mode\").toList = true := by
+      rw [String.toList_append, List.isSuffixOf_iff_suffix]
+      exact List.suffix_append _ _
+    rw [if_pos hsuf]
+    simp only [List.drop_zero, String.ofList_inj]
+    rw [String.toList_append, String.length_append, hlen]
+    rw [← String.length_toList (s := base)]
+    change String.ofList
+      (List.take (base.toList.length + 8 - 8)
+        (base.toList ++ \"-ts-mode\".toList)) = base
+    rw [Nat.add_sub_cancel, List.take_left, String.ofList_toList]
+  ")
+
+(tel-theorem modeline-type-name-mode ((base string))
+  :prop (implies (not (string-suffix-p "-ts-mode" (concat base "-mode")))
+                 (equal (tuned-modeline--type-name (concat base "-mode")) base))
+  :by-lean "
+    intro h
+    unfold tuned_modeline__type_name
+    have hnot : (['-', 't', 's', '-', 'm', 'o', 'd', 'e'] : List Char).isSuffixOf (base ++ \"-mode\").toList ≠ true := by
+      simpa using h
+    rw [if_neg hnot]
+    have hlen : \"-mode\".length = 5 := by decide
+    have hpre : ['-', 'm', 'o', 'd', 'e'].isSuffixOf (base ++ \"-mode\").toList = true := by
+      rw [String.toList_append, List.isSuffixOf_iff_suffix]
+      exact List.suffix_append _ _
+    rw [if_pos hpre]
+    simp only [List.drop_zero, String.ofList_inj]
+    rw [String.toList_append, String.length_append, hlen]
+    rw [← String.length_toList (s := base)]
+    change String.ofList
+      (List.take (base.toList.length + 5 - 5)
+        (base.toList ++ \"-mode\".toList)) = base
+    rw [Nat.add_sub_cancel, List.take_left, String.ofList_toList]
+  ")
 
 (defun tuned-modeline--type ()
   "The buffer's file type."

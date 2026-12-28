@@ -15,30 +15,6 @@
 
 namespace Tuned.Modeline
 
-/-! ## The branch -/
-
-def refPrefix : List Char := "ref: refs/heads/".toList
-
-def parseHead (head : List Char) : Option (List Char) :=
-  if refPrefix.isPrefixOf head then some (head.drop refPrefix.length)
-  else if 7 ≤ head.length then some (head.take 7)
-  else none
-
-/-- **Round trip**: the line Git writes for a branch gives that branch back,
-whatever its name (slashes included). -/
-theorem parse_ref (branch : List Char) :
-    parseHead (refPrefix ++ branch) = some branch := by
-  have h : refPrefix.isPrefixOf (refPrefix ++ branch) = true := by
-    rw [List.isPrefixOf_iff_prefix]; exact List.prefix_append _ _
-  simp [parseHead, h]
-
-/-- A detached head is shown as exactly its first seven characters. -/
-theorem parse_detached (head : List Char)
-    (href : refPrefix.isPrefixOf head = false) (hlen : 7 ≤ head.length) :
-    parseHead head = some (head.take 7) ∧ (head.take 7).length = 7 := by
-  refine ⟨by simp [parseHead, href, hlen], ?_⟩
-  simp; omega
-
 /-! ## `%` in mode line strings -/
 
 def escape : List Char → List Char
@@ -63,24 +39,6 @@ theorem escape_is_drawn_literally (s : List Char) :
     by_cases h : c = '%'
     · subst h; simp [escape, display, ih]
     · simp [escape, h, display, ih]
-
-/-! ## The file type -/
-
-def tsSuffix : List Char := "-ts-mode".toList
-def modeSuffix : List Char := "-mode".toList
-
-def dropEnd (s : List Char) (n : Nat) : List Char := s.take (s.length - n)
-
-def typeName (name : List Char) : List Char :=
-  if tsSuffix.isSuffixOf name then dropEnd name tsSuffix.length
-  else if modeSuffix.isSuffixOf name then dropEnd name modeSuffix.length
-  else name
-
-/-- A tree-sitter mode is named like its classic mode. -/
-theorem typeName_ts (base : List Char) : typeName (base ++ tsSuffix) = base := by
-  have h : tsSuffix.isSuffixOf (base ++ tsSuffix) = true := by
-    rw [List.isSuffixOf_iff_suffix]; exact List.suffix_append _ _
-  simp [typeName, h, dropEnd]
 
 /-! ## Width -/
 

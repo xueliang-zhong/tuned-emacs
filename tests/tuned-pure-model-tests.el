@@ -2737,22 +2737,6 @@ or a kill, which supersede the task that exited."
         (setq state (cdr made))))
     (nreverse strings)))
 
-(ert-deftest tuned-pure-model-modeline-head-agrees ()
-  "A HEAD line names the branch the model reads from it."
-  (tuned-pure-model--assert-source 'tuned-modeline)
-  (let ((cases (append
-                '("ref: refs/heads/main" "ref: refs/heads/a/b-c"
-                  "ref: refs/heads/x" "0123456789abcdef" "012345" "0123456")
-                (tuned-pure-model--strings '("r" "e" "f" ":" " " "/" "a" "0") 60)
-                (mapcar (lambda (name) (concat "ref: refs/heads/" name))
-                        (tuned-pure-model--strings '("a" "/" "-" "." "%") 60)))))
-    (tuned-pure-model--compare
-     "head" cases
-     (mapcar (lambda (head)
-               (let ((branch (tuned-modeline--parse-head head)))
-                 (if branch (concat "some:" branch) "none")))
-             cases))))
-
 (ert-deftest tuned-pure-model-modeline-escape-agrees ()
   "`%' is doubled as the model doubles it."
   (tuned-pure-model--assert-source 'tuned-modeline)

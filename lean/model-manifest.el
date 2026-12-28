@@ -136,13 +136,7 @@
 	("tuned-tmux--stale-p" "tuned-tmux-revert-changed-files")
 	:fingerprint
 	"c36f2b9301d53aeb5dda67e782f33cf397ce556b28e76bd9b9e928b0c744b324")
- (:lisp "tuned-modeline--parse-head" :lean "Tuned.Modeline.parseHead"
-	:theorem "Tuned.Modeline.parse_ref" :spec
-	("Tuned.Spec.modeline_parse_ref"
-	 "Tuned.Spec.modeline_parse_detached")
-	:level "diff" :deps ("tuned-modeline--parse-head")
-	:fingerprint
-	"4ddf489ee4a569f8a83d49640de8a00bdb13bfcf30a6fae7b1efc521fb96e849")
+ (:lisp "tuned-modeline--parse-head" :level "tel")
  (:lisp "tuned-modeline--text" :lean "Tuned.Modeline.escape" :theorem
 	"Tuned.Modeline.escape_is_drawn_literally" :spec
 	("Tuned.Spec.modeline_escape_is_drawn_literally") :level

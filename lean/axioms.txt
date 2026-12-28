@@ -58,8 +58,6 @@ Tuned.Spec.term_session_iff
 Tuned.Spec.tmux_pane_iff
 Tuned.Spec.tmux_saved_before_leaving
 Tuned.Spec.tmux_edits_are_kept
-Tuned.Spec.modeline_parse_ref
-Tuned.Spec.modeline_parse_detached
 Tuned.Spec.modeline_escape_is_drawn_literally
 Tuned.Spec.modeline_type_name_ts
 Tuned.Spec.modeline_wider_shows_no_less

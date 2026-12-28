@@ -1002,17 +1002,6 @@ theorem tmux_edits_are_kept (b : Tuned.TmuxSync.Buffer)
 
 /-! ## Mode line -/
 
-theorem modeline_parse_ref (branch : List Char) :
-    Tuned.Modeline.parseHead (Tuned.Modeline.refPrefix ++ branch) = some branch :=
-  Tuned.Modeline.parse_ref branch
-
-theorem modeline_parse_detached (head : List Char)
-    (href : Tuned.Modeline.refPrefix.isPrefixOf head = false)
-    (hlen : 7 ≤ head.length) :
-    Tuned.Modeline.parseHead head = some (head.take 7) ∧
-      (head.take 7).length = 7 :=
-  Tuned.Modeline.parse_detached head href hlen
-
 theorem modeline_escape_is_drawn_literally (s : List Char) :
     Tuned.Modeline.display (Tuned.Modeline.escape s) = some s :=
   Tuned.Modeline.escape_is_drawn_literally s
