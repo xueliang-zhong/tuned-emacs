@@ -996,12 +996,6 @@ theorem tmux_saved_before_leaving (window inTmux : Bool)
     Tuned.TmuxNav.move window inTmux true = [.save, .pane] :=
   Tuned.TmuxNav.saved_before_leaving window inTmux h
 
-theorem tmux_paste_is_foreign (ok : Bool) (text out : List Char)
-    (last : Option (List Char)) :
-    Tuned.TmuxSync.foreign ok text last = some out ↔
-      out = text ∧ ok = true ∧ text ≠ [] ∧ last ≠ some text :=
-  Tuned.TmuxSync.foreign_iff ok text out last
-
 theorem tmux_edits_are_kept (b : Tuned.TmuxSync.Buffer)
     (h : b.modified = true) : Tuned.TmuxSync.stale b = false :=
   Tuned.TmuxSync.edits_are_kept b h

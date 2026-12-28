@@ -29,6 +29,8 @@
 
 ;;; Code:
 
+(eval-when-compile (require 'tuned-tel))
+
 (require 'seq)
 
 (defgroup tuned-tmux-terminal nil
@@ -138,6 +140,18 @@ STATUS is the exit of the paste command and LAST our own last copy."
        (not (string-empty-p text))
        (not (equal text last))
        text))
+
+(tel-declare tuned-tmux--foreign-text
+  ((status int) (text string) (last (or null string))) (or null string))
+
+(tel-theorem tmux-paste-is-foreign
+    ((status int) (text string) (out string) (last (or null string)))
+  :prop (iff (equal (tuned-tmux--foreign-text status text last) out)
+             (and (equal out text)
+                  (= status 0)
+                  (not (equal text ""))
+                  (not (equal text last))))
+  :by ((unfold tuned-tmux--foreign-text) (grind)))
 
 (defun tuned-tmux--paste ()
   "Return the clipboard's text when another program put it there."

@@ -57,7 +57,6 @@ Tuned.Spec.lazy_languages_same_mapping
 Tuned.Spec.term_session_iff
 Tuned.Spec.tmux_pane_iff
 Tuned.Spec.tmux_saved_before_leaving
-Tuned.Spec.tmux_paste_is_foreign
 Tuned.Spec.tmux_edits_are_kept
 Tuned.Spec.modeline_parse_ref
 Tuned.Spec.modeline_parse_detached

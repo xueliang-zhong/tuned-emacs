@@ -2697,19 +2697,6 @@ or a kill, which supersede the task that exited."
           (push (concat "move:" (string-join (reverse actions) ",")) expected))))
     (tuned-pure-model--compare "move" (nreverse cases) (nreverse expected))))
 
-(ert-deftest tuned-pure-model-tmux-paste-agrees ()
-  "The same clipboard contents count as new in Lisp and in the model."
-  (tuned-pure-model--assert-source 'tuned-tmux-terminal)
-  (let (cases expected)
-    (dolist (status '(0 1))
-      (dolist (text '("" "a" "b" "中 文"))
-        (dolist (last '(nil "" "a" "中 文"))
-          (push (format "%d\t%s\t%s" (if (zerop status) 1 0) text (or last "-"))
-                cases)
-          (let ((out (tuned-tmux--foreign-text status text last)))
-            (push (if out (concat "some:" out) "none") expected)))))
-    (tuned-pure-model--compare "paste" (nreverse cases) (nreverse expected))))
-
 (ert-deftest tuned-pure-model-tmux-stale-agrees ()
   "The same buffers are read again in Lisp and in the model."
   (tuned-pure-model--assert-source 'tuned-tmux-terminal)

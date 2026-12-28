@@ -129,13 +129,7 @@
 	 "tuned-tmux-next")
 	:fingerprint
 	"ffb69e633f8adbeff54de4f77d24fcea5739ac6dd8d6c4cacceb693b4492f393")
- (:lisp "tuned-tmux--foreign-text" :lean "Tuned.TmuxSync.foreign"
-	:theorem "Tuned.TmuxSync.foreign_iff" :spec
-	("Tuned.Spec.tmux_paste_is_foreign") :level "diff" :deps
-	("tuned-tmux--foreign-text" "tuned-tmux--paste"
-	 "tuned-tmux--cut")
-	:fingerprint
-	"074866c3f2e890b188055be657f9b80d5ae1d7535993df6a9bb6bafa53bc40f9")
+ (:lisp "tuned-tmux--foreign-text" :level "tel")
  (:lisp "tuned-tmux--stale-p" :lean "Tuned.TmuxSync.stale" :theorem
 	"Tuned.TmuxSync.edits_are_kept" :spec
 	("Tuned.Spec.tmux_edits_are_kept") :level "diff" :deps

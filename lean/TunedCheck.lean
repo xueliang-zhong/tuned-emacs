@@ -11,7 +11,6 @@ per line and compare the output with the real Lisp function.  Commands:
 * `recent`   — `<count>\t<kept 0/1 per entry>` → the chosen positions
 * `term`     — `<display>\t<daemon>\t<batch>\t<zero>\t<author>` → `<0/1>`
 * `move`     — `<window>\t<in-tmux>\t<save>` → the actions, in order
-* `paste`    — `<ok>\t<text>\t<last, or ->` → `some:<text>` or `none`
 * `input`    — `<state> <op> …`, op a state, `off`, `f2` or `preload` → `<cur><pops><report>` after each op
 * `parity`   — `A|B\t<context>\t<key>\t<value>`, `X\t<a>\t<b>`, cases split by `===` → `U…`, `S…`, `end` each
 * `stale`    — `<file>\t<modified>\t<remote>\t<readable>\t<current>` → `<0/1>`
@@ -155,15 +154,6 @@ def renderMove (line : String) : String :=
   match bits line with
   | [w, t, s] =>
       "move:" ++ ",".intercalate ((Tuned.TmuxNav.move w t s).map renderAction)
-  | _ => "?"
-
-def renderPaste (line : String) : String :=
-  match splitTabs line with
-  | [ok, text, last] =>
-      let last := if last == "-" then none else some last.toList
-      match Tuned.TmuxSync.foreign (ok == "1") text.toList last with
-      | some out => "some:" ++ String.ofList out
-      | none => "none"
   | _ => "?"
 
 def renderStale (line : String) : String :=
@@ -1789,7 +1779,6 @@ def commands : List (String × (String → String)) := [
   ("recent", renderRecent),
   ("term", renderTerm),
   ("move", renderMove),
-  ("paste", renderPaste),
   ("stale", renderStale),
   ("head", renderHead),
   ("escape", renderEscape),
