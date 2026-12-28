@@ -465,14 +465,7 @@
 	("tuned-tagbar--imenu-items" "tuned-tagbar--index-due-p")
 	:fingerprint
 	"37c41a85dc30bb617647f1acf2003bb243d119b2d3901845fcb95f4e45c460fd")
- (:lisp "tuned-gblame--leader" :lean "Tuned.Gblame.leader" :theorem
-	"Tuned.Gblame.leader_settles" :spec
-	("Tuned.Spec.blame_leader_settles"
-	 "Tuned.Spec.blame_leader_blame_moved"
-	 "Tuned.Spec.blame_leader_source_moved"
-	 "Tuned.Spec.blame_leader_new_window")
-	:level "diff" :deps ("tuned-gblame--leader") :fingerprint
-	"724f3ea04d401a17336df701bd18577c26f0d18b8ab38f8de0d3fcb17bf4150f")
+ (:lisp "tuned-gblame--leader" :level "tel")
  (:lisp "tuned-gblame--header-p" :lean "Tuned.Gblame.hasHeader"
 	:theorem "Tuned.Gblame.header_level" :spec
 	("Tuned.Spec.blame_header_level") :level "diff" :deps

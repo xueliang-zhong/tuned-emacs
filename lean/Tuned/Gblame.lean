@@ -661,58 +661,6 @@ theorem cachedMap_eq (format : Record → String) (records : List Record)
           · exact sound h line hl x (by simp [hx]) hxh
 
 /-!
-## `tuned-gblame--leader`: which window follows which
-
-A view is the window, its first line and the line of its point.  `seen` holds
-both views as they were last aligned.
--/
-
-structure View where
-  window : Nat
-  top : Nat
-  line : Nat
-deriving DecidableEq, Repr
-
-inductive Side where
-  | source
-  | blame
-deriving DecidableEq, Repr
-
-def leader (seen : Option (View × View)) (source blame : View)
-    (selected : Side) : Option Side :=
-  match seen with
-  | none => some .source
-  | some (s, b) =>
-      if b.window ≠ blame.window then some .source
-      else if b ≠ blame ∧ selected = .blame then some .blame
-      else if s ≠ source then some .source
-      else if b ≠ blame then some .blame
-      else none
-
-/-- **Aligned windows stay as they are**, so following cannot feed itself. -/
-theorem leader_settles (source blame : View) (selected : Side) :
-    leader (some (source, blame)) source blame selected = none := by
-  simp [leader]
-
-/-- **Moving in the GBlame window moves the source**, selected or not. -/
-theorem leader_blame_moved (s b blame : View) (selected : Side)
-    (same : b.window = blame.window) (moved : b ≠ blame) :
-    leader (some (s, b)) s blame selected = some .blame := by
-  cases selected <;> simp [leader, same, moved]
-
-/-- **Moving in the source moves the GBlame window.** -/
-theorem leader_source_moved (s b source : View) (selected : Side)
-    (moved : s ≠ source) :
-    leader (some (s, b)) source b selected = some .source := by
-  simp [leader, moved]
-
-/-- A GBlame window not aligned yet never moves the source. -/
-theorem leader_new_window (s b source blame : View) (selected : Side)
-    (new : b.window ≠ blame.window) :
-    leader (some (s, b)) source blame selected = some .source := by
-  simp [leader, new]
-
-/-!
 ## `tuned-gblame--header-p`: the two windows have as many header rows
 -/
 

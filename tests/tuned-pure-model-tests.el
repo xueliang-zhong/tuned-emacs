@@ -1092,40 +1092,6 @@ and reads the same as one drawn from nothing."
     (tuned-pure-model--compare "tagbarindex"
                                (nreverse cases) (nreverse expected))))
 
-(ert-deftest tuned-pure-model-gblame-leader-agrees ()
-  "The same window leads in the model and in the Lisp."
-  (tuned-pure-model--assert-source 'tuned-git-commands)
-  (let ((state tuned-pure-model--seed)
-        (cases nil)
-        (expected nil))
-    (dotimes (_ 300)
-      (let* ((draw (lambda (n)
-                     (setq state (cdr (tuned-pure-model--next state)))
-                     ;; The low bits repeat after a few draws.
-                     (mod (/ state 65536) n)))
-             (view (lambda ()
-                     (list (funcall draw 2) (funcall draw 2) (funcall draw 2))))
-             (seen (and (> (funcall draw 6) 0)
-                        (cons (funcall view) (funcall view))))
-             (source (funcall view))
-             (blame (funcall view))
-             (selected (if (= 0 (funcall draw 2)) 'blame 'source))
-             (text (lambda (v)
-                     (if v (mapconcat #'number-to-string v ",") "-"))))
-        (push (mapconcat #'identity
-                         (list (funcall text (car seen))
-                               (funcall text (cdr seen))
-                               (funcall text source)
-                               (funcall text blame)
-                               (symbol-name selected))
-                         "|")
-              cases)
-        (push (symbol-name (or (tuned-gblame--leader seen source blame selected)
-                               '-))
-              expected)))
-    (tuned-pure-model--compare "blameleader"
-                               (nreverse cases) (nreverse expected))))
-
 (ert-deftest tuned-pure-model-gblame-header-agrees ()
   "A window has a header line when the model says so."
   (tuned-pure-model--assert-source 'tuned-git-commands)

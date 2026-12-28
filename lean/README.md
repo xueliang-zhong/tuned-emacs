@@ -67,7 +67,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-doc--file` | `Tuned.LeanDocPrefetch.name` | `changes_keep_the_name` | spec |
 | `tuned-panel-toggle-tool` (F5 – F8 of both configurations) | `Tuned.FunctionKeys.press` | `press_toggles` | diff |
 | `tuned-tagbar--imenu-items` (when the source is read again) | `Tuned.TagbarRefresh.read` | `read_current` | diff |
-| `tuned-gblame--leader` (which of the two windows follows) | `Tuned.Gblame.leader` | `leader_settles` | diff |
+| `tuned-gblame--leader` | proved in `lisp/tuned-git-commands.el` | tel | tel |
 | `tuned-gblame--header-p` (a header line over the blame as over the file) | `Tuned.Gblame.hasHeader` | `header_level` | diff |
 | `tuned-gblame--level-rows` (rows of the blame as tall as the file's) | `Tuned.Gblame.blameRow` | `rows_level` | spec |
 | `tuned-panel--fix` (no tool stays in a source window) | `Tuned.PanelSettle.settle` | `no_tool_in_a_source_window` | diff |

@@ -886,28 +886,6 @@ def renderTagbarIndex (line : String) : String :=
       ";".intercalate
         (traceBy Tuned.TagbarRefresh.read renderOption none sources)
 
-/-- `seen source|seen blame|source|blame|selected`, a view being
-`window,top,line` and the seen ones `-` when there are none. -/
-def renderBlameLeader (line : String) : String :=
-  let view (text : String) : Option Tuned.Gblame.View :=
-    match (text.splitOn ",").mapM String.toNat? with
-    | some [w, t, l] => some ⟨w, t, l⟩
-    | _ => none
-  match line.splitOn "|" with
-  | [s, b, source, blame, selected] =>
-      match view source, view blame with
-      | some source, some blame =>
-          let seen := match view s, view b with
-            | some s, some b => some (s, b)
-            | _, _ => none
-          match Tuned.Gblame.leader seen source blame
-              (if selected == "blame" then .blame else .source) with
-          | some .source => "source"
-          | some .blame => "blame"
-          | none => "-"
-      | _, _ => "?"
-  | _ => "?"
-
 /-- `parameter own`: `unset`, `hidden` or `given`, then `0` or `1`. -/
 def renderBlameHeader (line : String) : String :=
   match line.splitOn " " with
@@ -1721,7 +1699,6 @@ def commands : List (String × (String → String)) := [
   ("loadpath", renderLoadPath),
   ("tagbarindex", renderTagbarIndex),
   ("tagbarrefresh", renderTagbarRefresh),
-  ("blameleader", renderBlameLeader),
   ("blameheader", renderBlameHeader),
   ("panelsettle", renderPanelSettle),
   ("blamecomplete", renderBlameComplete),

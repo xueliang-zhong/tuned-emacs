@@ -22,6 +22,7 @@
 (require 'tuned-git-show) ; faces, `--show-commit' and, through it, the core
 (require 'tuned-async)    ; owned processes
 (require 'tuned-spinner)  ; the loader
+(eval-when-compile (require 'tuned-tel))
 (declare-function tuned-git-core-write "tuned-git-core" (job))
 (declare-function tuned-git-core-executable "tuned-git-core" ())
 
@@ -310,6 +311,8 @@ START, when given, is where WINDOW is about to start."
           (line-number-at-pos (or start (window-start window)))
           (line-number-at-pos (window-point window)))))
 
+(tel-type gblame-side (member source blame))
+
 (defun tuned-gblame--leader (seen source blame selected)
   "Return which window the other one follows: `source', `blame' or nil.
 SOURCE and BLAME are the two views now (see `tuned-gblame--view'), SEEN
@@ -317,13 +320,53 @@ is (SOURCE . BLAME) as they were last aligned, or nil, and SELECTED is
 `blame' when the GBlame window is selected.  The window that moved leads,
 the selected one when both did.  A GBlame window not aligned yet follows
 the source."
-  (if (or (null seen) (not (eq (car (cdr seen)) (car blame))))
+  (if (or (null seen) (not (equal (car (cdr seen)) (car blame))))
       'source
     (let ((source-moved (not (equal (car seen) source)))
           (blame-moved (not (equal (cdr seen) blame))))
       (cond ((and blame-moved (eq selected 'blame)) 'blame)
             (source-moved 'source)
             (blame-moved 'blame)))))
+
+(tel-declare tuned-gblame--leader
+  ((seen (or null (cons (list nat) (list nat))))
+   (source (list nat)) (blame (list nat)) (selected gblame-side))
+  (or null gblame-side)
+  :requires (and (consp source) (consp blame)
+                 (or (null seen) (consp (cdr seen)))))
+
+(tel-theorem blame-leader-settles
+    ((source (list nat)) (blame (list nat)) (selected gblame-side))
+  :prop (implies (and (consp source) (consp blame))
+                 (equal (tuned-gblame--leader (cons source blame) source blame selected)
+                        nil))
+  :by ((intro h) (unfold tuned-gblame--leader) (grind)))
+
+(tel-theorem blame-leader-blame-moved
+    ((s (list nat)) (b (list nat)) (blame (list nat)) (selected gblame-side))
+  :prop (implies (and (consp s) (consp b) (consp blame)
+                      (equal (car b) (car blame))
+                      (not (equal b blame)))
+                 (equal (tuned-gblame--leader (cons s b) s blame selected)
+                        'blame))
+  :by ((intro h) (unfold tuned-gblame--leader) (grind)))
+
+(tel-theorem blame-leader-source-moved
+    ((s (list nat)) (b (list nat)) (source (list nat)) (selected gblame-side))
+  :prop (implies (and (consp s) (consp b) (consp source)
+                      (not (equal s source)))
+                 (equal (tuned-gblame--leader (cons s b) source b selected)
+                        'source))
+  :by ((intro h) (unfold tuned-gblame--leader) (grind)))
+
+(tel-theorem blame-leader-new-window
+    ((s (list nat)) (b (list nat)) (source (list nat)) (blame (list nat))
+     (selected gblame-side))
+  :prop (implies (and (consp s) (consp b) (consp source) (consp blame)
+                      (not (equal (car b) (car blame))))
+                 (equal (tuned-gblame--leader (cons s b) source blame selected)
+                        'source))
+  :by ((intro h) (unfold tuned-gblame--leader) (grind)))
 
 (defun tuned-gblame--follow (window view)
   "Make WINDOW show the lines of VIEW, keeping its point's column."
