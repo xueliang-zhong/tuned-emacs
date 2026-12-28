@@ -193,35 +193,6 @@ The caller must delete the file."
               expected)))
     (tuned-pure-model--compare "lenspick" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-lens-verdict ()
-  "A declaration is called proved only where the model calls it so."
-  (tuned-pure-model--assert-source 'tuned-lean-lens)
-  (random "lean-lens-verdict")
-  (let ((pool ["propext" "Quot.sound" "Classical.choice" "sorryAx" "mine" "its"])
-        cases expected)
-    (dotimes (_ 1500)
-      (let* ((dirty (and (zerop (random 3)) (cons (1+ (random 5)) (random 5))))
-             (decl (tuned-pure-model--lens-span))
-             (axioms (cl-loop repeat (random 4)
-                              collect (aref pool (random (length pool)))))
-             (errors (and (zerop (random 3))
-                          (list (tuned-pure-model--lens-span))))
-             (got (tuned-lean-lens--verdict dirty errors decl axioms)))
-        (push (string-join
-               (append (list (if dirty
-                                 (format "%d %d" (car dirty) (cdr dirty))
-                               "-")
-                             (tuned-pure-model--lens-words decl)
-                             (string-join axioms " "))
-                       (mapcar #'tuned-pure-model--lens-words errors))
-               ";")
-              cases)
-        (push (if (consp got)
-                  (concat "assumes " (string-join (cdr got) " "))
-                (symbol-name got))
-              expected)))
-    (tuned-pure-model--compare "lensverdict" cases expected)))
-
 ;;; What the window says of a `rw', a `simp' and an `omega'
 
 (defun tuned-pure-model--pick-from (items)

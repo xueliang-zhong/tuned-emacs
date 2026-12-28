@@ -1337,21 +1337,6 @@ def renderLensPick (line : String) : String :=
     | _ => "?"
   | _ => "?"
 
-def renderLensVerdict (line : String) : String :=
-  match line.splitOn ";" with
-  | change :: decl :: axioms :: errors =>
-    let d : Option Tuned.LeanLens.Pos := match lensNums change with
-      | [l, c] => some ⟨l, c⟩
-      | _ => none
-    match Tuned.LeanLens.verdict d (errors.map lensSpan) (lensSpan decl)
-        ((axioms.splitOn " ").filter (· ≠ "")) with
-    | .unknown => "unknown"
-    | .failed => "failed"
-    | .holed => "holed"
-    | .proved => "proved"
-    | .assumes others => "assumes " ++ " ".intercalate others
-  | _ => "?"
-
 /-! ### What the window says of a `rw`, a `simp` and an `omega` -/
 
 /-- A text of lines for one line of cases: `|` between lines. -/
@@ -1544,7 +1529,6 @@ def commands : List (String × (String → String)) := [
   ("leanstring", renderLeanString),
   ("leanparts", renderLeanParts),
   ("lenspick", renderLensPick),
-  ("lensverdict", renderLensVerdict),
   ("lensstep", renderLensStep),
   ("lenslayout", renderLensLayout),
   ("lensgroups", renderLensGroups),

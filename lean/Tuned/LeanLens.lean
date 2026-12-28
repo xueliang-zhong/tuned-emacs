@@ -487,65 +487,6 @@ inductive Result | hidden | same | changed
 
 /-! ## Which goal lines are new -/
 
-/-! ## Whether a declaration is proved
-
-`no goals` after a tactic speaks of that tactic.  Of the whole declaration
-Lean says more: its errors, and the axioms it rests on, through every lemma
-it uses. -/
-
-def standardAxioms : List String := ["propext", "Classical.choice", "Quot.sound"]
-
-inductive Verdict
-  | unknown
-  | failed
-  | holed
-  | assumes (others : List String)
-  | proved
-  deriving DecidableEq, Repr
-
-def extra (axioms : List String) : List String :=
-  axioms.filter (fun a => !standardAxioms.contains a)
-
-def verdict (dirty : Option Pos) (errors : List Span) (decl : Span)
-    (axioms : List String) : Verdict :=
-  if !past dirty decl.stop then .unknown
-  else if errors.any (fun e => e.meets decl) then .failed
-  else if axioms.contains "sorryAx" then .holed
-  else if extra axioms = [] then .proved
-  else .assumes (extra axioms)
-
-/-- D1. -/
-theorem proved_sound (dirty : Option Pos) (errors : List Span) (decl : Span)
-    (axioms : List String) (h : verdict dirty errors decl axioms = .proved) :
-    past dirty decl.stop = true ∧ (∀ e ∈ errors, e.meets decl = false) ∧
-      "sorryAx" ∉ axioms ∧ ∀ a ∈ axioms, a ∈ standardAxioms := by
-  unfold verdict at h
-  split at h
-  · cases h
-  rename_i hp
-  split at h
-  · cases h
-  rename_i he
-  split at h
-  · cases h
-  rename_i hs
-  split at h
-  rotate_left
-  · cases h
-  rename_i hx
-  refine ⟨by simpa using hp, fun e m => ?_, by simpa using hs, fun a m => ?_⟩
-  · cases hm : e.meets decl with
-    | false => rfl
-    | true => exact absurd (List.any_eq_true.mpr ⟨e, m, hm⟩) he
-  · have := List.filter_eq_nil_iff.mp hx a m
-    simpa using this
-
-/-- A hole anywhere below is never passed over. -/
-theorem sorry_never_proved (dirty : Option Pos) (errors : List Span)
-    (decl : Span) (axioms : List String) (h : "sorryAx" ∈ axioms) :
-    verdict dirty errors decl axioms ≠ .proved :=
-  fun p => (proved_sound _ _ _ _ p).2.2.1 h
-
 /-! ## The animation of the window
 
 While Lean reads, the window shows the loader in place of the plain words. -/

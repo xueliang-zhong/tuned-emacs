@@ -586,26 +586,57 @@ finished; `same' when it changed nothing; else `changed'."
         simp_all
   ")
 
-(defconst tuned-lean-lens--standard-axioms
-  '("propext" "Classical.choice" "Quot.sound")
-  "The axioms of Lean's own logic, which a proof may rest on.")
-
 (defun tuned-lean-lens--verdict (dirty errors decl axioms)
   "Return whether the declaration of the span DECL is proved.
 DIRTY and the ERRORS spans are as for `tuned-lean-lens--after', AXIOMS
 those it rests on.  `unknown' after an edit, `failed' with an error,
 `holed' when a `sorry' is anywhere below, else `proved', or
-\(assumes . OTHERS) for axioms of its own.  Modelled by
-`Tuned.LeanLens.verdict'."
+\(assumes OTHERS) for axioms of its own."
   (cond
    ((not (tuned-lean-lens--past dirty (tuned-lean-lens--span-stop decl)))
     'unknown)
    ((seq-some (lambda (e) (tuned-lean-lens--meets e decl)) errors) 'failed)
    ((member "sorryAx" axioms) 'holed)
    (t (let ((others (seq-remove
-                     (lambda (a) (member a tuned-lean-lens--standard-axioms))
+                     (lambda (a) (member a '("propext" "Classical.choice" "Quot.sound")))
                      axioms)))
-        (if others (cons 'assumes others) 'proved)))))
+        (if others (list 'assumes others) 'proved)))))
+
+(tel-type lean-lens-verdict-result
+  (or proved failed holed unknown (assumes (list string))))
+
+(tel-declare tuned-lean-lens--verdict
+  ((dirty (or null (cons int int)))
+   (errors (list (cons int (cons int (cons int (cons int (list int)))))))
+   (decl (cons int (cons int (cons int (cons int (list int))))))
+   (axioms (list string)))
+  lean-lens-verdict-result)
+
+(tel-theorem lens-proved-sound
+    ((dirty (or null (cons int int)))
+     (errors (list (cons int (cons int (cons int (cons int (list int)))))))
+     (decl (cons int (cons int (cons int (cons int (list int))))))
+     (axioms (list string)))
+  :prop (implies (equal (tuned-lean-lens--verdict dirty errors decl axioms) 'proved)
+                 (and (tuned-lean-lens--past dirty (tuned-lean-lens--span-stop decl))
+                      (forall ((e (cons int (cons int (cons int (cons int (list int)))))))
+                        (implies (member e errors)
+                                 (not (tuned-lean-lens--meets e decl))))
+                      (not (member "sorryAx" axioms))
+                      (forall ((a string))
+                        (implies (member a axioms)
+                                 (member a (list "propext" "Classical.choice" "Quot.sound"))))))
+  :by ((intro h) (unfold tuned-lean-lens--verdict :at h) (grind)))
+
+(tel-theorem lens-sorry-never-proved
+    ((dirty (or null (cons int int)))
+     (errors (list (cons int (cons int (cons int (cons int (list int)))))))
+     (decl (cons int (cons int (cons int (cons int (list int))))))
+     (axioms (list string)))
+  :prop (implies (member "sorryAx" axioms)
+                 (not (equal (tuned-lean-lens--verdict dirty errors decl axioms)
+                             'proved)))
+  :by ((intro h) (unfold tuned-lean-lens--verdict) (grind)))
 
 (defun tuned-lean-lens--declaration (line decls)
   "Return the declaration of DECLS around LINE, or nil.
@@ -1248,7 +1279,7 @@ Nothing for a proved one: the words where its proof ends say that."
                      (cons (format "✗ %s is not %s: it rests on sorry."
                                    name (if theorem "proved" "complete"))
                            'error))
-                    (`(assumes . ,others)
+                    (`(assumes ,others)
                      (cons (format "! %s also rests on: %s" name
                                    (string-join others ", "))
                            'warning)))))

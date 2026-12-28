@@ -167,7 +167,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--pick-macro` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--result` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--mix` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
-| `tuned-lean-lens--verdict` (whether a declaration is proved) | `Tuned.LeanLens.verdict` | `proved_sound` | diff |
+| `tuned-lean-lens--verdict` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--closes` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--mark` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--starts-on-visit` | proved in `lisp/tuned-lean-lens.el` | tel | tel |

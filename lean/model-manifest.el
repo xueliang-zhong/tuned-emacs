@@ -1071,16 +1071,7 @@
  (:lisp "tuned-lean-lens--fresh" :level "tel")
  (:lisp "tuned-lean-lens--result" :level "tel")
  (:lisp "tuned-lean-lens--mix" :level "tel")
- (:lisp "tuned-lean-lens--verdict" :lean "Tuned.LeanLens.verdict"
-	:theorem "Tuned.LeanLens.proved_sound" :spec
-	("Tuned.Spec.lens_proved_sound"
-	 "Tuned.Spec.lens_sorry_never_proved")
-	:level "diff" :deps
-	("tuned-lean-lens--verdict" "tuned-lean-lens--declaration"
-	 "tuned-lean-lens--verdict-text"
-	 "tuned-lean-lens--standard-axioms")
-	:fingerprint
-	"b67fe3bb2f6798118f41d077a52fb29444b605612a00e9e0ae9bc69d11180dbd")
+ (:lisp "tuned-lean-lens--verdict" :level "tel")
  (:lisp "tuned-lean-lens--closes" :level "tel")
  (:lisp "tuned-lean-lens--mark" :level "tel")
  (:lisp "tuned-lean-doc--hover-mute" :level "tel")

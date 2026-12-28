@@ -1786,20 +1786,6 @@ theorem lens_pick_sound (c : Cursor) (ts : List Span) (w : Where) (t : Span)
   Tuned.LeanLens.pick_sound c ts w t h
 
 open Tuned.LeanLens in
-theorem lens_proved_sound (dirty : Option Pos) (errors : List Span)
-    (decl : Span) (axioms : List String)
-    (h : verdict dirty errors decl axioms = .proved) :
-    past dirty decl.stop = true ∧ (∀ e ∈ errors, e.meets decl = false) ∧
-      "sorryAx" ∉ axioms ∧ ∀ a ∈ axioms, a ∈ standardAxioms :=
-  Tuned.LeanLens.proved_sound dirty errors decl axioms h
-
-open Tuned.LeanLens in
-theorem lens_sorry_never_proved (dirty : Option Pos) (errors : List Span)
-    (decl : Span) (axioms : List String) (h : "sorryAx" ∈ axioms) :
-    verdict dirty errors decl axioms ≠ .proved :=
-  Tuned.LeanLens.sorry_never_proved dirty errors decl axioms h
-
-open Tuned.LeanLens in
 theorem lens_start_reads (s : State) : reading (step s .start) = true :=
   Tuned.LeanLens.start_reads s
 
