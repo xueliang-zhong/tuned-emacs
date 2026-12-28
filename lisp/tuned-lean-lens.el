@@ -616,13 +616,42 @@ SUGGESTIONS are (LINE COLUMN TEXT).  Modelled by
 (defun tuned-lean-lens--steps (tactic steps)
   "Return the rewrite steps of STEPS that lie inside TACTIC, in order.
 STEPS are (L1 C1 L2 C2 RULE GOALS), as `tuned-lean-lens--parse' keeps
-them.  Modelled by `Tuned.LeanLens.stepsFor'."
+them."
   (seq-filter (lambda (step)
                 (and (tuned-lean-lens--le (tuned-lean-lens--span-start tactic)
                                          (tuned-lean-lens--span-start step))
                      (tuned-lean-lens--le (tuned-lean-lens--span-stop step)
                                           (tuned-lean-lens--span-stop tactic))))
               steps))
+
+(tel-declare tuned-lean-lens--steps
+  ((tactic (cons int (cons int (cons int (cons int (list int))))))
+   (steps (list (cons int (cons int (cons int (cons int (list int))))))))
+  (list (cons int (cons int (cons int (cons int (list int)))))))
+
+(tel-theorem lens-steps-sound
+    ((tactic (cons int (cons int (cons int (cons int (list int))))))
+     (ss (list (cons int (cons int (cons int (cons int (list int)))))))
+     (s (cons int (cons int (cons int (cons int (list int)))))))
+  :prop (implies (member s (tuned-lean-lens--steps tactic ss))
+                 (and (member s ss)
+                      (tuned-lean-lens--le (tuned-lean-lens--span-start tactic)
+                                           (tuned-lean-lens--span-start s))
+                      (tuned-lean-lens--le (tuned-lean-lens--span-stop s)
+                                           (tuned-lean-lens--span-stop tactic))))
+  :by ((intro h) (unfold tuned-lean-lens--steps :at h) (grind)))
+
+(tel-theorem lens-steps-complete
+    ((tactic (cons int (cons int (cons int (cons int (list int))))))
+     (ss (list (cons int (cons int (cons int (cons int (list int)))))))
+     (s (cons int (cons int (cons int (cons int (list int)))))))
+  :prop (implies (and (member s ss)
+                      (tuned-lean-lens--le (tuned-lean-lens--span-start tactic)
+                                           (tuned-lean-lens--span-start s))
+                      (tuned-lean-lens--le (tuned-lean-lens--span-stop s)
+                                           (tuned-lean-lens--span-stop tactic)))
+                 (member s (tuned-lean-lens--steps tactic ss)))
+  :by ((intro h) (unfold tuned-lean-lens--steps) (grind)))
 
 (defun tuned-lean-lens--hyp-for (name hypotheses)
   "Return the type of the first of HYPOTHESES that has NAME, or nil.

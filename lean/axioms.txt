@@ -311,9 +311,6 @@ Tuned.Spec.lens_role_kind_injective
 Tuned.Spec.lens_hidden_by_kind
 Tuned.Spec.lens_fold_isolated
 Tuned.Spec.lens_fold_hides_its_role
-Tuned.Spec.lens_steps_sound
-Tuned.Spec.lens_steps_complete
-Tuned.Spec.lens_steps_none
 Tuned.Spec.lens_groups_flatten
 Tuned.Spec.lens_groups_nonempty
 Tuned.Spec.lens_groups_tail_cont

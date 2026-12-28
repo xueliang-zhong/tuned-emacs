@@ -1160,14 +1160,7 @@
 	:fingerprint
 	"d1a65f6813f30fa73ca601b6dd6c842b0ca803a8ea4cf5419c7c6c82461266c2")
  (:lisp "tuned-dired--reveal-plan" :level "tel")
- (:lisp "tuned-lean-lens--steps" :lean "Tuned.LeanLens.stepsFor"
-	:theorem "Tuned.LeanLens.steps_for_sound" :spec
-	("Tuned.Spec.lens_steps_sound"
-	 "Tuned.Spec.lens_steps_complete" "Tuned.Spec.lens_steps_none")
-	:level "diff" :deps
-	("tuned-lean-lens--steps" "tuned-lean-lens--steps-text")
-	:fingerprint
-	"69484565ccfe3b4281b755c3bfb41a7173b8c58f0cbda9ac16c22b7489e93e5c")
+ (:lisp "tuned-lean-lens--steps" :level "tel")
  (:lisp "tuned-lean-lens--entries" :lean "Tuned.LeanLensOmega.groups"
 	:theorem "Tuned.LeanLensOmega.groups_flatten" :spec
 	("Tuned.Spec.lens_groups_flatten"

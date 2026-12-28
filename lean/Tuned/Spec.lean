@@ -1831,25 +1831,6 @@ theorem lens_no_suggestion_elsewhere (t : Span) (ss : List (Pos × List Char))
   Tuned.LeanLens.no_suggestion_elsewhere t ss h
 
 open Tuned.LeanLens in
-theorem lens_steps_sound (t : Span) (ss : List (Span × List Char))
-    (s : Span × List Char) (h : s ∈ stepsFor t ss) :
-    s ∈ ss ∧ t.start.le s.1.start = true ∧ s.1.stop.le t.stop = true :=
-  Tuned.LeanLens.steps_for_sound t ss s h
-
-open Tuned.LeanLens in
-theorem lens_steps_complete (t : Span) (ss : List (Span × List Char))
-    (s : Span × List Char) (hmem : s ∈ ss)
-    (hstart : t.start.le s.1.start = true) (hstop : s.1.stop.le t.stop = true) :
-    s ∈ stepsFor t ss :=
-  Tuned.LeanLens.steps_for_complete t ss s hmem hstart hstop
-
-open Tuned.LeanLens in
-theorem lens_steps_none (t : Span) (ss : List (Span × List Char))
-    (h : ∀ s ∈ ss, t.start.le s.1.start = false ∨ s.1.stop.le t.stop = false) :
-    stepsFor t ss = [] :=
-  Tuned.LeanLens.steps_for_none t ss h
-
-open Tuned.LeanLens in
 theorem lens_role_kind_injective : Function.Injective roleKind :=
   Tuned.LeanLens.roleKind_injective
 

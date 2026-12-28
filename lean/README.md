@@ -178,7 +178,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--reading-p` (the loader in the window runs while Lean reads) | `Tuned.LeanLens.reading` | `start_reads` | spec |
 | `tuned-lean-lens--statement-shown` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--suggestion` (the lemmas a `simp` used) | `Tuned.LeanLens.suggestionFor` | `suggestion_at_start` | diff |
-| `tuned-lean-lens--steps` (what each rule of a `rw` did) | `Tuned.LeanLens.stepsFor` | `steps_for_sound` | diff |
+| `tuned-lean-lens--steps` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--toggle-fold` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--toggle-all-folds` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--section-at` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
