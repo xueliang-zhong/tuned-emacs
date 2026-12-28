@@ -442,11 +442,42 @@ Modelled by `Tuned.LeanLens.closes'."
 (defun tuned-lean-lens--mark (indent length tactic)
   "Return (FROM . TO), the columns of the line shown that TACTIC takes.
 The line has LENGTH characters, INDENT of them cut off.  A tactic that goes
-on below is marked to the end.  Modelled by `Tuned.LeanLens.mark'."
+on below is marked to the end."
   (let* ((stop (if (= (nth 2 tactic) (nth 0 tactic)) (nth 3 tactic) length))
          (width (max 0 (- length indent)))
          (from (min (max 0 (- (nth 1 tactic) indent)) width)))
     (cons from (max from (min (max 0 (- stop indent)) width)))))
+
+(tel-declare tuned-lean-lens--mark
+  ((indent int) (length int) (tactic (list int)))
+  (cons int int)
+  :requires (<= 4 (length tactic)))
+
+(tel-theorem lens-mark-within ((indent int) (length int) (tactic (list int)))
+  :prop (implies (<= 4 (length tactic))
+                 (and (<= (car (tuned-lean-lens--mark indent length tactic))
+                          (cdr (tuned-lean-lens--mark indent length tactic)))
+                      (<= (cdr (tuned-lean-lens--mark indent length tactic))
+                          (max 0 (- length indent)))))
+  :by ((intro h) (unfold tuned-lean-lens--mark) (grind)))
+
+(tel-theorem lens-mark-exact ((indent int) (length int) (tactic (list int)))
+  :prop (implies (and (<= 4 (length tactic))
+                      (equal (nth 2 tactic) (nth 0 tactic))
+                      (<= indent (nth 1 tactic))
+                      (<= (nth 1 tactic) (nth 3 tactic))
+                      (<= (nth 3 tactic) length))
+                 (equal (tuned-lean-lens--mark indent length tactic)
+                        (cons (- (nth 1 tactic) indent)
+                              (- (nth 3 tactic) indent))))
+  :by ((intro h) (unfold tuned-lean-lens--mark) (grind)))
+
+(tel-theorem lens-mark-below ((indent int) (length int) (tactic (list int)))
+  :prop (implies (and (<= 4 (length tactic))
+                      (not (equal (nth 2 tactic) (nth 0 tactic))))
+                 (= (cdr (tuned-lean-lens--mark indent length tactic))
+                    (max 0 (- length indent))))
+  :by ((intro h) (unfold tuned-lean-lens--mark) (grind)))
 
 (defun tuned-lean-lens--suggestion (tactic suggestions)
   "Return the suggestion of Lean that begins where TACTIC does, or nil.

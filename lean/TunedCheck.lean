@@ -1445,16 +1445,6 @@ def renderLensCloses (line : String) : String :=
     then "1" else "0"
   | _ => "?"
 
-def renderLensMark (line : String) : String :=
-  match line.splitOn ";" with
-  | [sizes, tactic] =>
-    match lensNums sizes with
-    | [indent, len] =>
-      let (a, b) := Tuned.LeanLens.mark indent len (lensSpan tactic)
-      s!"{a} {b}"
-    | _ => "?"
-  | _ => "?"
-
 /-- `TACTIC;L C TEXT;...`: the text of the suggestion that begins where the
 tactic does, or `-`. -/
 def renderLensSuggest (line : String) : String :=
@@ -1732,7 +1722,6 @@ def commands : List (String × (String → String)) := [
   ("lenschain", renderLensChain),
   ("lensverdict", renderLensVerdict),
   ("lenscloses", renderLensCloses),
-  ("lensmark", renderLensMark),
   ("lenssuggest", renderLensSuggest),
   ("lenssteps", renderLensSteps),
   ("lensfold", renderLensFold),

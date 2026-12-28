@@ -169,7 +169,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--mix` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--verdict` (whether a declaration is proved) | `Tuned.LeanLens.verdict` | `proved_sound` | diff |
 | `tuned-lean-lens--closes` (the tactic that ends a proof) | `Tuned.LeanLens.closes` | `closes_sound` | diff |
-| `tuned-lean-lens--mark` (the tactic in the source line on top) | `Tuned.LeanLens.mark` | `mark_within` | diff |
+| `tuned-lean-lens--mark` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--starts-on-visit` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--reruns-on-save` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean--jobs-begin` (the loader of the jobs of Lean runs) | proved in `lisp/tuned-lean.el` | tel | tel |

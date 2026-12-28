@@ -1157,13 +1157,7 @@
 	 "tuned-lean-lens--block-p" "tuned-lean-lens--short")
 	:fingerprint
 	"728230784499677624e21029a47db768f6ff5bc75bb746a771b2f78f0b2e26f5")
- (:lisp "tuned-lean-lens--mark" :lean "Tuned.LeanLens.mark" :theorem
-	"Tuned.LeanLens.mark_within" :spec
-	("Tuned.Spec.lens_mark_within" "Tuned.Spec.lens_mark_exact")
-	:level "diff" :deps
-	("tuned-lean-lens--mark" "tuned-lean-lens--line-text")
-	:fingerprint
-	"475773bb2e615ee6bdfd154bab5d306ba1e9130b5f346355c9e590416ffe0bb5")
+ (:lisp "tuned-lean-lens--mark" :level "tel")
  (:lisp "tuned-lean-doc--hover-mute" :level "tel")
  (:lisp "tuned-lean-lens--starts-on-visit" :level "tel")
  (:lisp "tuned-lean-lens--reruns-on-save" :level "tel")

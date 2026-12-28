@@ -1873,19 +1873,6 @@ theorem lens_one_end (v : Verdict) (decl t u : Span) (ts : List Span)
   Tuned.LeanLens.one_end v decl t u ts a b ht hu mt mu
 
 open Tuned.LeanLens in
-theorem lens_mark_within (indent len : Nat) (t : Span) :
-    (mark indent len t).1 ≤ (mark indent len t).2 ∧
-      (mark indent len t).2 ≤ len - indent :=
-  Tuned.LeanLens.mark_within indent len t
-
-open Tuned.LeanLens in
-theorem lens_mark_exact (indent len : Nat) (t : Span)
-    (one : t.stop.line = t.start.line) (hi : indent ≤ t.start.col)
-    (hs : t.start.col ≤ t.stop.col) (hl : t.stop.col ≤ len) :
-    mark indent len t = (t.start.col - indent, t.stop.col - indent) :=
-  Tuned.LeanLens.mark_exact indent len t one hi hs hl
-
-open Tuned.LeanLens in
 theorem lens_start_reads (s : State) : reading (step s .start) = true :=
   Tuned.LeanLens.start_reads s
 

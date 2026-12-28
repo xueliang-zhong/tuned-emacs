@@ -295,22 +295,6 @@ The caller must delete the file."
               expected)))
     (tuned-pure-model--compare "lenscloses" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-lens-mark ()
-  "The columns marked in the source line are the model's."
-  (tuned-pure-model--assert-source 'tuned-lean-lens)
-  (random "lean-lens-mark")
-  (let (cases expected)
-    (dotimes (_ 1000)
-      (let* ((indent (random 5))
-             (length (random 8))
-             (tactic (tuned-pure-model--lens-span))
-             (mark (tuned-lean-lens--mark indent length tactic)))
-        (push (format "%d %d;%s" indent length
-                      (tuned-pure-model--lens-words tactic))
-              cases)
-        (push (format "%d %d" (car mark) (cdr mark)) expected)))
-    (tuned-pure-model--compare "lensmark" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-lens-suggest ()
   "The suggestion that goes with a tactic is the model's."
   (tuned-pure-model--assert-source 'tuned-lean-lens)

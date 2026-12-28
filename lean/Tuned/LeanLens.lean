@@ -757,34 +757,6 @@ theorem one_end (v : Verdict) (decl t u : Span) (ts : List Span)
   exact Pos.eq_of_not_lt _ _ (x.2.2.2.2 u mu y.2.2.1)
     (y.2.2.2.2 t mt x.2.2.1)
 
-/-! ## The source line on top
-
-The window repeats the line it speaks about, without its indentation, and
-marks the tactic in it. -/
-
-/-- From and to which column of a line of `len` characters, `indent` of them
-cut off, the tactic `t` is marked.  One that goes on below is marked to the
-end. -/
-def mark (indent len : Nat) (t : Span) : Nat × Nat :=
-  let stop := if t.stop.line = t.start.line then t.stop.col else len
-  let lo := min (t.start.col - indent) (len - indent)
-  (lo, max lo (min (stop - indent) (len - indent)))
-
-/-- H1: the mark stays in the line shown. -/
-theorem mark_within (indent len : Nat) (t : Span) :
-    (mark indent len t).1 ≤ (mark indent len t).2 ∧
-      (mark indent len t).2 ≤ len - indent := by
-  simp only [mark]
-  omega
-
-/-- H1: on one line it covers the tactic and nothing else. -/
-theorem mark_exact (indent len : Nat) (t : Span)
-    (one : t.stop.line = t.start.line) (hi : indent ≤ t.start.col)
-    (hs : t.start.col ≤ t.stop.col) (hl : t.stop.col ≤ len) :
-    mark indent len t = (t.start.col - indent, t.stop.col - indent) := by
-  simp only [mark, ite_eq_left one, Prod.mk.injEq]
-  omega
-
 /-! ## The animation of the window
 
 While Lean reads, the window shows the loader in place of the plain words. -/
