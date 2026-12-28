@@ -1685,6 +1685,8 @@ over several lines said by its first line only.  A blank line follows."
                   steps "")
        "\n")))))
 
+(tel-type lean-lens-part (member prove before steps suggestion after next note failed))
+
 (defun tuned-lean-lens--layout (above state result steps said)
   "Return the parts of the text of a tactic, in order.
 ABOVE is non-nil for a tactic above the cursor, STATE what of it may be shown
@@ -1707,6 +1709,107 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
                    ('hidden (append stp sug))
                    ('same (cons 'note sug))
                    (_ (append stp sug '(after)))))))))))
+
+(tel-declare tuned-lean-lens--layout
+  ((above bool) (state lean-lens-after) (result lean-lens-result)
+   (steps bool) (said bool))
+  (list lean-lens-part))
+
+(tel-theorem lens-layout-no-duplicate
+  ((above bool) (state lean-lens-after) (result lean-lens-result)
+   (steps bool) (said bool))
+  :prop (distinct-p (tuned-lean-lens--layout above state result steps said))
+  :by-lean "
+    cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
+      simp [tuned_lean_lens__layout]
+  ")
+
+(tel-theorem lens-layout-suggestion-needs-goals
+  ((above bool) (state lean-lens-after) (result lean-lens-result)
+   (steps bool) (said bool))
+  :prop (implies (member 'suggestion
+                         (tuned-lean-lens--layout above state result steps said))
+                 (and (equal state 'goals) said))
+  :by-lean "
+    intro h
+    cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
+      simp_all [tuned_lean_lens__layout]
+  ")
+
+(tel-theorem lens-layout-after-needs-change
+  ((above bool) (state lean-lens-after) (result lean-lens-result)
+   (steps bool) (said bool))
+  :prop (implies (member 'after
+                         (tuned-lean-lens--layout above state result steps said))
+                 (and (equal state 'goals) (equal result 'changed)))
+  :by-lean "
+    intro h
+    cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
+      simp_all [tuned_lean_lens__layout]
+  ")
+
+(tel-theorem lens-layout-unread-stale-failed
+  ((above bool) (result lean-lens-result) (steps bool) (said bool))
+  :prop (and (equal (tuned-lean-lens--layout above 'unread result steps said)
+                    (list 'note))
+             (equal (tuned-lean-lens--layout above 'stale result steps said)
+                    (list 'before 'note))
+             (equal (tuned-lean-lens--layout above 'failed result steps said)
+                    (list 'before 'failed)))
+  :by-lean "
+    cases above <;> cases result <;> cases steps <;> cases said <;>
+      simp [tuned_lean_lens__layout]
+  ")
+
+(tel-theorem lens-layout-next-above
+  ((above bool) (state lean-lens-after) (result lean-lens-result)
+   (steps bool) (said bool))
+  :prop (implies (and above (equal state 'goals))
+                 (member 'next
+                         (tuned-lean-lens--layout above state result steps said)))
+  :by-lean "
+    intro h
+    cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
+      simp_all [tuned_lean_lens__layout]
+  ")
+
+(tel-theorem lens-layout-steps-shown
+  ((above bool) (state lean-lens-after) (result lean-lens-result)
+   (steps bool) (said bool))
+  :prop (implies (and (not above) (equal state 'goals)
+                      (equal result 'changed) steps)
+                 (member 'steps
+                         (tuned-lean-lens--layout above state result steps said)))
+  :by-lean "
+    intro h
+    cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
+      simp_all [tuned_lean_lens__layout]
+  ")
+
+(tel-theorem lens-layout-suggestion-shown
+  ((above bool) (state lean-lens-after) (result lean-lens-result)
+   (steps bool) (said bool))
+  :prop (implies (and (equal state 'goals) (equal result 'changed) said)
+                 (member 'suggestion
+                         (tuned-lean-lens--layout above state result steps said)))
+  :by-lean "
+    intro h
+    cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
+      simp_all [tuned_lean_lens__layout]
+  ")
+
+(tel-theorem lens-layout-changed-order ()
+  :prop (and (equal (tuned-lean-lens--layout nil 'goals 'changed nil nil)
+                    (list 'before 'after))
+             (equal (tuned-lean-lens--layout nil 'goals 'changed t nil)
+                    (list 'before 'steps 'after))
+             (equal (tuned-lean-lens--layout nil 'goals 'changed nil t)
+                    (list 'before 'suggestion 'after))
+             (equal (tuned-lean-lens--layout nil 'goals 'changed t t)
+                    (list 'before 'steps 'suggestion 'after)))
+  :by-lean "
+    simp [tuned_lean_lens__layout]
+  ")
 
 (defun tuned-lean-lens--tactic-text (picked dirty errors tactics
                                      &optional steps suggestions)

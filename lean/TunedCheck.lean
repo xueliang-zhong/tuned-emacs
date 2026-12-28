@@ -1401,28 +1401,6 @@ def renderLensOmega (line : String) : String :=
     | none => "-"
   | _ => "?"
 
-def lensPartName : Tuned.LeanLensOmega.Part → String
-  | .prove => "prove" | .before => "before" | .steps => "steps"
-  | .suggestion => "suggestion" | .after => "after" | .next => "next"
-  | .note => "note" | .failed => "failed"
-
-/-- `ABOVE STATE RESULT STEPS SAID`: the parts of a tactic, in order. -/
-def renderLensLayout (line : String) : String :=
-  match line.splitOn " " with
-  | [above, state, result, steps, said] =>
-    let st : Option Tuned.LeanLens.After := match state with
-      | "goals" => some .goals | "stale" => some .stale
-      | "failed" => some .failed | "unread" => some .unread | _ => none
-    let res : Option Tuned.LeanLens.Result := match result with
-      | "hidden" => some .hidden | "same" => some .same
-      | "changed" => some .changed | _ => none
-    match st, res with
-    | some st, some res =>
-      ",".intercalate ((Tuned.LeanLensOmega.layout (above == "1") st res
-        (steps == "1") (said == "1")).map lensPartName)
-    | _, _ => "?"
-  | _ => "?"
-
 /-- Events: `e<offset>` inserts a character there, `s` starts a run, `d<n>+`
 and `d<n>-` end run `n` well or badly.  Every edit makes the text one longer,
 so a snapshot's length says how many edits came before it. -/
@@ -1506,7 +1484,6 @@ def commands : List (String × (String → String)) := [
   ("leanparts", renderLeanParts),
   ("lenspick", renderLensPick),
   ("lensstep", renderLensStep),
-  ("lenslayout", renderLensLayout),
   ("lensgroups", renderLensGroups),
   ("lensdiffer", renderLensDiffer),
   ("lensnumber", renderLensNumber),

@@ -1187,19 +1187,7 @@
 	 "tuned-lean-lens--split-top")
 	:fingerprint
 	"9e541769981c7345d3ca908d386742a985e0db43d6ddb97a63552d84f3a27aed")
- (:lisp "tuned-lean-lens--layout" :lean "Tuned.LeanLensOmega.layout"
-	:theorem "Tuned.LeanLensOmega.layout_ordered" :spec
-	("Tuned.Spec.lens_layout_ordered"
-	 "Tuned.Spec.lens_layout_nodup"
-	 "Tuned.Spec.lens_layout_suggestion_needs_goals"
-	 "Tuned.Spec.lens_layout_after_needs_change"
-	 "Tuned.Spec.lens_layout_unread_stale_failed")
-	:level "diff" :deps
-	("tuned-lean-lens--layout" "tuned-lean-lens--tactic-text"
-	 "tuned-lean-lens--steps-text"
-	 "tuned-lean-lens--suggestion-text")
-	:fingerprint
-	"44b6d68756afe6e51382a9407b9cb02a9860328ab7ea68db7dc4d824f47618cb")
+ (:lisp "tuned-lean-lens--layout" :level "tel")
  (:lisp "tuned-windows-buffer-role" :lean "Tuned.WindowRole.role"
 	:theorem "Tuned.WindowRole.role_of_first" :spec
 	("Tuned.Spec.window_role_of_first"

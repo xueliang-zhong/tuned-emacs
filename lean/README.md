@@ -196,7 +196,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--omega-facts` (`assumption N` as the fact it names) | `Tuned.LeanLensOmega.factsOf` | `facts_named` | diff |
 | `tuned-lean-lens--enter` (what a case of an `omega` adds is forgotten when it ends) | `Tuned.LeanLensOmega.enter` | `case_forgotten` | diff |
 | `tuned-lean-lens--omega-text-of` (what an `omega` did, from Lean's trace) | `Tuned.LeanLensOmega.omegaText` | `step_out_prefix` | diff |
-| `tuned-lean-lens--layout` (the sections of a tactic, in order) | `Tuned.LeanLensOmega.layout` | `layout_ordered` | diff |
+| `tuned-lean-lens--layout` (the sections of a tactic, in order) | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-context--walk` | `Tuned.Context.jumps` | `jumps_are_the_walk` | diff |
 | `tuned-context--fit` | `Tuned.Context.pass` | `three_passes_settle` | spec |
 | `tuned-context--after-change` | `Tuned.Context.Kept.step` | `a_look_is_current` | diff |

@@ -1938,35 +1938,6 @@ theorem lens_omega_step_keeps_out (ok : Char → Bool) (st : St) (g : List Strin
     st.out <+: (step ok st g).out :=
   Tuned.LeanLensOmega.step_out_prefix ok st g
 
-open Tuned.LeanLensOmega Tuned.LeanLens in
-theorem lens_layout_ordered (above : Bool) (st : After) (res : Result) (steps said : Bool) :
-    (layout above st res steps said).Pairwise (fun a b => rank a ≤ rank b) :=
-  Tuned.LeanLensOmega.layout_ordered above st res steps said
-
-open Tuned.LeanLensOmega Tuned.LeanLens in
-theorem lens_layout_nodup (above : Bool) (st : After) (res : Result) (steps said : Bool) :
-    (layout above st res steps said).Nodup :=
-  Tuned.LeanLensOmega.layout_nodup above st res steps said
-
-open Tuned.LeanLensOmega Tuned.LeanLens in
-theorem lens_layout_suggestion_needs_goals (above : Bool) (st : After) (res : Result)
-    (steps said : Bool) (h : Part.suggestion ∈ layout above st res steps said) :
-    st = .goals ∧ said = true :=
-  Tuned.LeanLensOmega.layout_suggestion_needs_goals above st res steps said h
-
-open Tuned.LeanLensOmega Tuned.LeanLens in
-theorem lens_layout_after_needs_change (above : Bool) (st : After) (res : Result)
-    (steps said : Bool) (h : Part.after ∈ layout above st res steps said) :
-    st = .goals ∧ res = .changed :=
-  Tuned.LeanLensOmega.layout_after_needs_change above st res steps said h
-
-open Tuned.LeanLensOmega Tuned.LeanLens in
-theorem lens_layout_unread_stale_failed (above : Bool) (res : Result) (steps said : Bool) :
-    layout above .unread res steps said = [.note] ∧
-    layout above .stale res steps said = [.before, .note] ∧
-    layout above .failed res steps said = [.before, .failed] :=
-  Tuned.LeanLensOmega.layout_unread_stale_failed above res steps said
-
 /-! ## The role of a buffer -/
 
 theorem window_role_of_first (b : Tuned.WindowRole.Buffer)
