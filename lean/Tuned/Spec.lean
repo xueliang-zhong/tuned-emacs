@@ -1876,11 +1876,6 @@ theorem lens_pick_sound (c : Cursor) (ts : List Span) (w : Where) (t : Span)
   Tuned.LeanLens.pick_sound c ts w t h
 
 open Tuned.LeanLens in
-theorem lens_mix_between (bg tint p : Nat) (h : p ≤ 100) :
-    min bg tint ≤ mix bg tint p ∧ mix bg tint p ≤ max bg tint :=
-  Tuned.LeanLens.mix_between bg tint p h
-
-open Tuned.LeanLens in
 theorem lens_proved_sound (dirty : Option Pos) (errors : List Span)
     (decl : Span) (axioms : List String)
     (h : verdict dirty errors decl axioms = .proved) :

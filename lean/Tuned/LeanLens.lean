@@ -684,26 +684,6 @@ theorem fresh_iff (before after : List String) (i : Nat)
       after[i] ∉ before := by
   simp [fresh]
 
-/-! ## The backgrounds of the two sections -/
-
-/-- One channel of `tint` laid over `bg` at `p` percent. -/
-def mix (bg tint p : Nat) : Nat := (bg * (100 - p) + tint * p) / 100
-
-/-- C1. -/
-theorem mix_between (bg tint p : Nat) (h : p ≤ 100) :
-    min bg tint ≤ mix bg tint p ∧ mix bg tint p ≤ max bg tint := by
-  have split (k : Nat) : k * (100 - p) + k * p = k * 100 := by
-    rw [← Nat.mul_add, Nat.sub_add_cancel h]
-  unfold mix
-  constructor
-  · rw [Nat.le_div_iff_mul_le (by decide), ← split (min bg tint)]
-    exact Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.min_le_left _ _))
-      (Nat.mul_le_mul_right _ (Nat.min_le_right _ _))
-  · apply Nat.div_le_of_le_mul
-    rw [Nat.mul_comm 100, ← split (max bg tint)]
-    exact Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.le_max_left _ _))
-      (Nat.mul_le_mul_right _ (Nat.le_max_right _ _))
-
 /-! ## Whether a declaration is proved
 
 `no goals` after a tactic speaks of that tactic.  Of the whole declaration

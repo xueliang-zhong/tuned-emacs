@@ -27,6 +27,8 @@
 
 ;;; Code:
 
+(eval-when-compile (require 'tuned-tel))
+
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
@@ -481,9 +483,33 @@ failed.  Modelled by `Tuned.LeanLens.step'."
         (mapcar (lambda (v) (/ v 257)) values)))))
 
 (defun tuned-lean-lens--mix (background tint percent)
-  "Return the channel TINT laid over BACKGROUND at PERCENT.
-Modelled by `Tuned.LeanLens.mix'."
+  "Return the channel TINT laid over BACKGROUND at PERCENT."
   (/ (+ (* background (- 100 percent)) (* tint percent)) 100))
+
+(tel-declare tuned-lean-lens--mix
+  ((background nat) (tint nat) (percent nat)) nat
+  :requires (<= percent 100))
+
+(tel-theorem lens-mix-between ((background nat) (tint nat) (percent nat))
+  :prop (implies (<= percent 100)
+                 (and (<= (min background tint)
+                          (tuned-lean-lens--mix background tint percent))
+                      (<= (tuned-lean-lens--mix background tint percent)
+                          (max background tint))))
+  :by-lean "
+    intro h
+    have split (k : Nat) : k * (100 - percent) + k * percent = k * 100 := by
+      rw [← Nat.mul_add, Nat.sub_add_cancel h]
+    unfold tuned_lean_lens__mix
+    constructor
+    · rw [Nat.le_div_iff_mul_le (by decide), ← split (min background tint)]
+      exact Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.min_le_left _ _))
+        (Nat.mul_le_mul_right _ (Nat.min_le_right _ _))
+    · apply Nat.div_le_of_le_mul
+      rw [Nat.mul_comm 100, ← split (max background tint)]
+      exact Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.le_max_left _ _))
+        (Nat.mul_le_mul_right _ (Nat.le_max_right _ _))
+  ")
 
 (defun tuned-lean-lens--paint ()
   "Give the faces of the goals backgrounds that suit the theme.

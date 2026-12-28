@@ -312,7 +312,6 @@ Tuned.Spec.lens_pick_macro_sound
 Tuned.Spec.lens_fresh_iff
 Tuned.Spec.lens_hidden_iff
 Tuned.Spec.lens_changed_differs
-Tuned.Spec.lens_mix_between
 Tuned.Spec.lens_proved_sound
 Tuned.Spec.lens_sorry_never_proved
 Tuned.Spec.lens_closes_sound

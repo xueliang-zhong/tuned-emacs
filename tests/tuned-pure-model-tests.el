@@ -266,18 +266,6 @@ The caller must delete the file."
               expected)))
     (tuned-pure-model--compare "lensresult" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-lens-mix ()
-  "A background is mixed as the model mixes it."
-  (tuned-pure-model--assert-source 'tuned-lean-lens)
-  (random "lean-lens-mix")
-  (let (cases expected)
-    (dotimes (_ 500)
-      (let ((numbers (list (random 256) (random 256) (random 101))))
-        (push (tuned-pure-model--lens-words numbers) cases)
-        (push (number-to-string (apply #'tuned-lean-lens--mix numbers))
-              expected)))
-    (tuned-pure-model--compare "lensmix" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-lens-verdict ()
   "A declaration is called proved only where the model calls it so."
   (tuned-pure-model--assert-source 'tuned-lean-lens)

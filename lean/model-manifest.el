@@ -1146,11 +1146,7 @@
 	 "tuned-lean-lens--tactic-text")
 	:fingerprint
 	"cf3855209eaf1fe8b9d3b128d8294993b0b921d289d67cb92e3361c2b7cc1510")
- (:lisp "tuned-lean-lens--mix" :lean "Tuned.LeanLens.mix" :theorem
-	"Tuned.LeanLens.mix_between" :spec
-	("Tuned.Spec.lens_mix_between") :level "diff" :deps
-	("tuned-lean-lens--mix" "tuned-lean-lens--paint") :fingerprint
-	"db40857028ee5bcc99008a799cb4868f9dba8d90902f8548742d2f7d7ce39e02")
+ (:lisp "tuned-lean-lens--mix" :level "tel")
  (:lisp "tuned-lean-lens--verdict" :lean "Tuned.LeanLens.verdict"
 	:theorem "Tuned.LeanLens.proved_sound" :spec
 	("Tuned.Spec.lens_proved_sound"

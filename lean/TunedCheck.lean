@@ -1685,11 +1685,6 @@ def renderLensLocal (line : String) : String :=
     | none => "-"
   | _ => "?"
 
-def renderLensMix (line : String) : String :=
-  match lensNums line with
-  | [bg, tint, p] => toString (Tuned.LeanLens.mix bg tint p)
-  | _ => "?"
-
 def renderLensFresh (line : String) : String :=
   match line.splitOn ";" with
   | [before, after] =>
@@ -1808,7 +1803,6 @@ def commands : List (String × (String → String)) := [
   ("lensfold", renderLensFold),
   ("lenssection", renderLensSection),
   ("lenslocal", renderLensLocal),
-  ("lensmix", renderLensMix),
   ("lensfresh", renderLensFresh),
   ("lensstep", renderLensStep),
   ("lenslayout", renderLensLayout),
