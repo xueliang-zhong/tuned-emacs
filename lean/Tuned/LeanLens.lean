@@ -824,47 +824,6 @@ def folded (c : Folds) (k : Kind) : Bool := c.contains k
 def toggleFold (c : Folds) (k : Kind) : Folds :=
   if c.contains k then c.filter (· != k) else k :: c
 
-/-! ## The section at the cursor
-
-Sections are the runs of the window's text that belong to one kind, each from
-`start` up to `stop`, as the folding finds them. -/
-
-structure Sec where
-  start : Nat
-  stop : Nat
-  kind : Kind
-
-def sectionAt (ss : List Sec) (p : Nat) : Option Sec :=
-  ss.find? (fun s => decide (s.start ≤ p ∧ p < s.stop))
-
-/-- C2. -/
-theorem sectionAt_contains (ss : List Sec) (p : Nat) (s : Sec)
-    (h : sectionAt ss p = some s) : s ∈ ss ∧ s.start ≤ p ∧ p < s.stop := by
-  have := List.find?_some h
-  have hm := List.mem_of_find?_eq_some h
-  simp only [decide_eq_true_eq] at this
-  exact ⟨hm, this.1, this.2⟩
-
-/-- C2: and none where the cursor is in no section. -/
-theorem sectionAt_none (ss : List Sec) (p : Nat)
-    (h : ∀ s ∈ ss, ¬(s.start ≤ p ∧ p < s.stop)) : sectionAt ss p = none := by
-  unfold sectionAt
-  apply List.find?_eq_none.mpr
-  intro s hs
-  simpa using h s hs
-
-/-! ## What a name under the cursor is
-
-A hypothesis is a list of names and a type: `w w' : Win` is one.  The note
-of a name that is no syntax and no definition of the project says its type. -/
-
-/-! ## What a fold means after the window is drawn again
-
-The window is drawn again as the cursor goes to another tactic.  The folds
-are kept by the kind of the section, so that whoever folded the goals before
-has them folded at the next tactic too.  Which kind a section has is by what
-it says. -/
-
 /-- What a section says. -/
 inductive Role
   /-- What is to be proved: the statement, and the `by` that begins its proof. -/

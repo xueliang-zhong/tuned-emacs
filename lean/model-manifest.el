@@ -1145,14 +1145,7 @@
 	"5167dbd260c197d7fb344c490701004121b1a86db2a9eebaba490926a1fa47a2")
  (:lisp "tuned-lean-lens--toggle-fold" :level "tel")
  (:lisp "tuned-lean-lens--toggle-all-folds" :level "tel")
- (:lisp "tuned-lean-lens--section-at" :lean "Tuned.LeanLens.sectionAt"
-	:theorem "Tuned.LeanLens.sectionAt_contains" :spec
-	("Tuned.Spec.lens_section_at_contains"
-	 "Tuned.Spec.lens_section_at_none")
-	:level "diff" :deps
-	("tuned-lean-lens--section-at" "tuned-lean-lens--highlight")
-	:fingerprint
-	"0624f64119deda787fa4b42cbacb48c29d36f11a0fa021ce7ad8f7371e8e39c8")
+ (:lisp "tuned-lean-lens--section-at" :level "tel")
  (:lisp "tuned-lean-doc--uses-popup" :level "tel")
  (:lisp "tuned-lean-lens--local-type" :level "tel")
  (:lisp "tuned-lean-lens--hyp-for" :level "tel")

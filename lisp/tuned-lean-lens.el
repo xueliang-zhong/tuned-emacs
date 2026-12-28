@@ -1874,11 +1874,44 @@ the tactic at point, else from the statement of the declaration."
   :by ((intro h) (unfold tuned-lean-lens--toggle-all-folds) (grind)))
 
 (defun tuned-lean-lens--section-at (sections position)
-  "Return the first of SECTIONS, (START STOP KIND), that holds POSITION.
-Modelled by `Tuned.LeanLens.sectionAt'."
+  "Return the first of SECTIONS, (START STOP KIND), that holds POSITION."
   (seq-find (lambda (section)
-              (and (<= (nth 0 section) position) (< position (nth 1 section))))
+              (and (<= (car section) position) (< position (cadr section))))
             sections))
+
+(tel-declare tuned-lean-lens--section-at
+  ((sections (list (cons int (cons int (list int))))) (position int))
+  (or null (cons int (cons int (list int)))))
+
+(tel-theorem lens-section-at-contains
+    ((ss (list (cons int (cons int (list int))))) (p int)
+     (s (cons int (cons int (list int)))))
+  :prop (implies (equal (tuned-lean-lens--section-at ss p) s)
+                 (and (member s ss)
+                      (<= (car s) p)
+                      (< p (cadr s))))
+  :by ((intro h) (unfold tuned-lean-lens--section-at :at h) (grind)))
+
+(tel-theorem lens-section-at-none
+    ((ss (list (cons int (cons int (list int))))) (p int))
+  :prop (implies (forall ((s (cons int (cons int (list int)))))
+                   (implies (member s ss)
+                            (not (and (<= (car s) p) (< p (cadr s))))))
+                 (equal (tuned-lean-lens--section-at ss p) nil))
+  :by ((intro h) (unfold tuned-lean-lens--section-at) (grind)))
+
+(tel-theorem lens-section-at-step
+    ((s (cons int (cons int (list int))))
+     (rest (list (cons int (cons int (list int))))) (p int))
+  :prop (equal (tuned-lean-lens--section-at (cons s rest) p)
+               (if (and (<= (car s) p) (< p (cadr s)))
+                   s
+                 (tuned-lean-lens--section-at rest p)))
+  :by ((unfold tuned-lean-lens--section-at) (grind)))
+
+(tel-theorem lens-section-at-nil ((p int))
+  :prop (equal (tuned-lean-lens--section-at nil p) nil)
+  :by ((unfold tuned-lean-lens--section-at) (grind)))
 
 (defun tuned-lean-lens--sections ()
   "Return the sections of this buffer, each (START STOP KIND), in order."

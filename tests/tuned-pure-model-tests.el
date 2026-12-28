@@ -638,25 +638,6 @@ The caller must delete the file."
                     expected))))))
     (tuned-pure-model--compare "lenslayout" (nreverse cases) (nreverse expected))))
 
-(ert-deftest tuned-pure-model-lean-lens-section ()
-  "The section at a place is the model's."
-  (tuned-pure-model--assert-source 'tuned-lean-lens)
-  (random "lean-lens-section")
-  (let (cases expected)
-    (dotimes (_ 500)
-      (let* ((sections (cl-loop repeat (random 5)
-                                collect (let ((a (random 8)))
-                                          (list a (+ a (random 5)) (random 4)))))
-             (p (random 12))
-             (found (tuned-lean-lens--section-at sections p)))
-        (push (string-join (cons (number-to-string p)
-                                 (mapcar (lambda (s) (mapconcat #'number-to-string s " "))
-                                         sections))
-                           ";")
-              cases)
-        (push (if found (mapconcat #'number-to-string found " ") "-") expected)))
-    (tuned-pure-model--compare "lenssection" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-lens-step ()
   "Edits and runs, in any order, leave the state the model leaves."
   (tuned-pure-model--assert-source 'tuned-lean-lens)

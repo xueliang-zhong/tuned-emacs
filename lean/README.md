@@ -181,7 +181,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--steps` (what each rule of a `rw` did) | `Tuned.LeanLens.stepsFor` | `steps_for_sound` | diff |
 | `tuned-lean-lens--toggle-fold` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--toggle-all-folds` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
-| `tuned-lean-lens--section-at` (the section drawn brighter) | `Tuned.LeanLens.sectionAt` | `sectionAt_contains` | diff |
+| `tuned-lean-lens--section-at` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--local-type` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--hyp-for` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--roles` (a kind for each thing a section says, folded alone) | `Tuned.LeanLens.roleKind` | `roleKind_injective` | spec |

@@ -1522,22 +1522,6 @@ def renderLensLayout (line : String) : String :=
     | _, _ => "?"
   | _ => "?"
 
-/-- `POSITION;START STOP KIND;...` -/
-def renderLensSection (line : String) : String :=
-  match line.splitOn ";" with
-  | p :: rest =>
-    let ss : List Tuned.LeanLens.Sec := rest.filterMap fun r =>
-      match lensNums r with
-      | [a, b, k] => some ⟨a, b, k⟩
-      | _ => none
-    match p.toNat? with
-    | some p =>
-      match Tuned.LeanLens.sectionAt ss p with
-      | some s => s!"{s.start} {s.stop} {s.kind}"
-      | none => "-"
-    | none => "?"
-  | _ => "?"
-
 /-- Events: `e<offset>` inserts a character there, `s` starts a run, `d<n>+`
 and `d<n>-` end run `n` well or badly.  Every edit makes the text one longer,
 so a snapshot's length says how many edits came before it. -/
@@ -1631,7 +1615,6 @@ def commands : List (String × (String → String)) := [
   ("lensverdict", renderLensVerdict),
   ("lenssuggest", renderLensSuggest),
   ("lenssteps", renderLensSteps),
-  ("lenssection", renderLensSection),
   ("lensstep", renderLensStep),
   ("lenslayout", renderLensLayout),
   ("lensgroups", renderLensGroups),

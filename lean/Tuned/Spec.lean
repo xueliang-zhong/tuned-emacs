@@ -1850,16 +1850,6 @@ theorem lens_steps_none (t : Span) (ss : List (Span × List Char))
   Tuned.LeanLens.steps_for_none t ss h
 
 open Tuned.LeanLens in
-theorem lens_section_at_contains (ss : List Sec) (p : Nat) (s : Sec)
-    (h : sectionAt ss p = some s) : s ∈ ss ∧ s.start ≤ p ∧ p < s.stop :=
-  Tuned.LeanLens.sectionAt_contains ss p s h
-
-open Tuned.LeanLens in
-theorem lens_section_at_none (ss : List Sec) (p : Nat)
-    (h : ∀ s ∈ ss, ¬(s.start ≤ p ∧ p < s.stop)) : sectionAt ss p = none :=
-  Tuned.LeanLens.sectionAt_none ss p h
-
-open Tuned.LeanLens in
 theorem lens_role_kind_injective : Function.Injective roleKind :=
   Tuned.LeanLens.roleKind_injective
 
