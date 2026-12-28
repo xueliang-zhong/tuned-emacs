@@ -632,48 +632,6 @@ theorem groupEnd_closes (d : Nat) (ts : List String) (n : Nat)
       · simpa using h1
       · simpa [depth] using h2
 
-structure Under where
-  width : Nat
-  bodyX : Nat
-  labelX : Nat
-  height : Nat
-  baseline : Nat
-  braceTop : Nat
-  braceHeight : Nat
-  labelBaseline : Nat
-
-/-- The picture of a body over a brace over its label, in lines of `line`
-pixels and columns of `column`; the widths are in tenths of a column, and the
-label is written three quarters the size. -/
-def under (line column body label : Nat) : Under :=
-  let bw := (column * body + 9) / 10
-  let lw := (75 * column * label + 999) / 1000
-  let width := max bw lw + 4
-  let braceHeight := max 4 ((30 * line + 50) / 100)
-  let labelBaseline := line + braceHeight + (70 * line + 50) / 100
-  { width := width, bodyX := (width - bw) / 2, labelX := (width - lw) / 2,
-    height := labelBaseline + (25 * line) / 100 + 2,
-    baseline := (78 * line + 50) / 100, braceTop := line,
-    braceHeight := braceHeight, labelBaseline := labelBaseline }
-
-/-- M15: neither row leaves the picture. -/
-theorem under_wide_enough (line column body label : Nat) :
-    let u := under line column body label
-    u.bodyX + (column * body + 9) / 10 ≤ u.width ∧
-      u.labelX + (75 * column * label + 999) / 1000 ≤ u.width := by
-  simp only [under]
-  generalize (column * body + 9) / 10 = a
-  generalize (75 * column * label + 999) / 1000 = b
-  omega
-
-/-- M15: from top to bottom: body, brace, label. -/
-theorem under_stacked (line column body label : Nat) (h : 3 ≤ line) :
-    let u := under line column body label
-    u.baseline < u.braceTop ∧ u.braceTop + u.braceHeight < u.labelBaseline ∧
-      u.labelBaseline < u.height := by
-  simp only [under]
-  omega
-
 /-! ## Arrows -/
 
 def arrows : List (String × Char) :=

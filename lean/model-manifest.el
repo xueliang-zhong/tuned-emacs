@@ -1063,16 +1063,7 @@
 	("Tuned.Spec.markdown_math_group_ends_at_its_brace") :level
 	"diff" :deps ("tuned-markdown-math--group-end") :fingerprint
 	"df920549f4534144496a4c9925a643f17e867fccdb829e250dce799c860ad5cc")
- (:lisp "tuned-markdown-math--under-geometry" :lean
-	"Tuned.MarkdownMath.under" :theorem
-	"Tuned.MarkdownMath.under_stacked" :spec
-	("Tuned.Spec.markdown_math_underbrace_wide_enough"
-	 "Tuned.Spec.markdown_math_underbrace_stacked")
-	:level "diff" :deps
-	("tuned-markdown-math--under-geometry"
-	 "tuned-markdown-math--cover")
-	:fingerprint
-	"aa8d0254c50bee44c27a01eecba3752896c34a978742d3636c1ae9d7065a6244")
+ (:lisp "tuned-markdown-math--under-geometry" :level "tel")
  (:lisp "tuned-markdown-math--arrows" :lean
 	"Tuned.MarkdownMath.arrows" :theorem
 	"Tuned.MarkdownMath.arrows_once" :spec

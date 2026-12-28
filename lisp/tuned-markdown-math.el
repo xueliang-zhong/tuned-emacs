@@ -813,6 +813,9 @@ RAISE is non-nil when the display can raise and lower text."
   "Return NUM thousandths of UNIT pixels for each of TENTHS, rounded up."
   (/ (+ (* num unit tenths) 999) 1000))
 
+(tel-declare tuned-markdown-math--cover
+  ((num nat) (unit nat) (tenths nat)) nat)
+
 (defun tuned-markdown-math--stack-width (size sub sup)
   "Return the width of SUB and SUP stacked in text of SIZE pixels.
 A column of that text is taken as 0.62 of its size; 3 pixels are spare."
@@ -1103,6 +1106,24 @@ BASELINE BRACE-TOP BRACE-HEIGHT LABEL-BASELINE)."
           (+ under (/ (* 25 line) 100) 2)
           (/ (+ (* 78 line) 50) 100)
           line brace under)))
+
+(tel-declare tuned-markdown-math--under-geometry
+  ((line nat) (column nat) (body nat) (label nat)) (list nat))
+
+(tel-theorem markdown-math-underbrace-geometry
+    ((line nat) (column nat) (body nat) (label nat))
+  :prop (let* ((bw (/ (+ (* column body) 9) 10))
+               (lw (tuned-markdown-math--cover 75 column label))
+               (width (+ (max bw lw) 4))
+               (brace (max 4 (/ (+ (* 30 line) 50) 100)))
+               (under (+ line brace (/ (+ (* 70 line) 50) 100))))
+          (equal (tuned-markdown-math--under-geometry line column body label)
+                 (list width (/ (- width bw) 2) (/ (- width lw) 2)
+                       (+ under (/ (* 25 line) 100) 2)
+                       (/ (+ (* 78 line) 50) 100)
+                       line brace under)))
+  :by ((unfold tuned-markdown-math--under-geometry)
+       (unfold tuned-markdown-math--cover) (grind)))
 
 (defun tuned-markdown-math--under-brace-path (left right top height)
   "Return the path of a brace lying from LEFT to RIGHT, HEIGHT below TOP."

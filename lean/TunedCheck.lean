@@ -1302,14 +1302,6 @@ def renderMathGroup (line : String) : String :=
   | some n => toString n
   | none => "-"
 
-def renderMathUnder (line : String) : String :=
-  match ((line.splitOn " ").filter (!·.isEmpty)).map String.toNat! with
-  | [l, c, b, a] =>
-    let u := Tuned.MarkdownMath.under l c b a
-    ",".intercalate ([u.width, u.bodyX, u.labelX, u.height, u.baseline,
-      u.braceTop, u.braceHeight, u.labelBaseline].map toString)
-  | _ => "?"
-
 def renderMathArrow (line : String) : String :=
   match Tuned.MarkdownMath.arrows.find? (·.1 == line) with
   | some p => String.singleton p.2
@@ -1720,7 +1712,6 @@ def commands : List (String × (String → String)) := [
   ("mathaligned", ("=" ++ renderMathAligned ·)),
   ("matharrow", ("=" ++ renderMathArrow ·)),
   ("mathgroup", ("=" ++ renderMathGroup ·)),
-  ("mathunder", ("=" ++ renderMathUnder ·)),
   ("orgkind", ("=" ++ renderOrgKind ·)),
   ("orgmarks", ("=" ++ renderOrgMarks ·)),
   ("mathcells", ("=" ++ renderMathCells ·)),

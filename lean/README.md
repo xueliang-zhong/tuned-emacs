@@ -156,7 +156,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean--signature-length` | `Tuned.LeanJump.sigLen` | `sigLen_stops` | diff |
 | `tuned-lean--use-syntax` (`'"'` opens no string) | `Tuned.LeanJump.inString` | `char_literal_opens_nothing` | diff |
 | `tuned-markdown-math--group-end` | `Tuned.MarkdownMath.groupEnd` | `groupEnd_closes` | diff |
-| `tuned-markdown-math--under-geometry` | `Tuned.MarkdownMath.under` | `under_stacked` | diff |
+| `tuned-markdown-math--under-geometry` | proved in `lisp/tuned-markdown-math.el` | tel | tel |
 | `tuned-markdown-math--arrows` | `Tuned.MarkdownMath.arrows` | `arrows_once` | diff |
 | `tuned-lean--meaning` (`C-]` and the note: definition or syntax) | proved in `lisp/tuned-lean.el` | tel | tel |
 | `tuned-lean-lens--pick` (`F8`: which tactic is shown) | `Tuned.LeanLens.pick` | `pick_sound` | diff |

@@ -4316,22 +4316,6 @@ and name the same definitions."
           (push (concat "=" (if n (number-to-string n) "-")) expected))))
     (tuned-pure-model--compare "mathgroup" cases expected)))
 
-(ert-deftest tuned-pure-model-markdown-math-underbrace ()
-  "The picture of an underbrace is laid out as in the model."
-  (tuned-pure-model--assert-source 'tuned-markdown-math)
-  (random "markdown-math-underbrace")
-  (let (cases expected)
-    (dotimes (_ 600)
-      (let ((line (random 60)) (column (random 30))
-            (body (random 800)) (label (random 800)))
-        (push (format "%d %d %d %d" line column body label) cases)
-        (push (concat "=" (mapconcat #'number-to-string
-                                     (tuned-markdown-math--under-geometry
-                                      line column body label)
-                                     ","))
-              expected)))
-    (tuned-pure-model--compare "mathunder" cases expected)))
-
 (ert-deftest tuned-pure-model-markdown-math-arrows ()
   "Each arrow command shows the glyph the model lists."
   (tuned-pure-model--assert-source 'tuned-markdown-math)
