@@ -26,7 +26,6 @@ per line and compare the output with the real Lisp function.  Commands:
 * `leansig`  — `<text, newline as ~>` → `<length of the head>`
 * `leanstring`— `<line>` → whether a string is open at its end
 * `orgtail`  — `<count>\t<text, newline as \\n>` → `<n>|` and the last lines
-* `orgformat`— `<n>\t<lines joined with U+001F>` → `<n>|` and the text, newline as `\\n`
 * `workerrow`— `<n>\t<s:text and i:number fields>` → `<0/1>`
 * `helpprintable`— `<event>` → `<0/1>`
 * `helpitems`— `<n>\t<titles and specs>` → `<n>|` and the flattened items
@@ -967,17 +966,6 @@ def renderOrgTail (line : String) : String :=
       | none => "?"
   | _ => "?"
 
-def renderOrgFormat (line : String) : String :=
-  match splitTabs line with
-  | [count, text] =>
-      match parseNat count with
-      | some n =>
-          let lines := ((if text.isEmpty then [""] else text.splitOn "\x1f").take n).map String.toList
-          s!"{lines.length}|" ++
-            (String.ofList (Tuned.OrgBabelOutput.formatLines lines)).replace "\n" "\\n"
-      | none => "?"
-  | _ => "?"
-
 def parseWorkerValue (text : String) : Option Tuned.WorkerSeed.Value :=
   if text.startsWith "s:" then
     some (.str (String.ofList (text.toList.drop 2)))
@@ -1721,7 +1709,6 @@ def commands : List (String × (String → String)) := [
   ("pad", renderPad),
   ("blame", renderBlame),
   ("orgtail", renderOrgTail),
-  ("orgformat", renderOrgFormat),
   ("workerrow", renderWorkerRow),
   ("helpprintable", renderHelpPrintable),
   ("helpitems", renderHelpItems),

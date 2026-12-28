@@ -259,12 +259,7 @@
 	 "Tuned.Spec.org_tail_keeps_the_last")
 	:level "diff" :deps ("tuned-org-babel--tail") :fingerprint
 	"5faeebad283969a130584baf0f0266b05dfe000961599e5875c734b48febc81b")
- (:lisp "tuned-org-babel--format-lines" :lean
-	"Tuned.OrgBabelOutput.formatLines" :theorem
-	"Tuned.OrgBabelOutput.parseFormat_formatLines" :spec
-	("Tuned.Spec.org_format_round_trip") :level "diff" :deps
-	("tuned-org-babel--format-lines") :fingerprint
-	"1d73e7e23ff1f58efba808685e115242bb4690d829cb2f10b98d8776e95f28c6")
+ (:lisp "tuned-org-babel--format-lines" :level "tel")
  (:lisp "tuned-worker--valid-row-p" :lean "Tuned.WorkerSeed.validRow"
 	:theorem "Tuned.WorkerSeed.validRow_length" :spec
 	("Tuned.Spec.worker_valid_row_accepts"

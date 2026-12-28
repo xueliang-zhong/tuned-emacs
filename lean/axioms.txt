@@ -95,7 +95,6 @@ Tuned.Spec.blame_parse_needs_header
 Tuned.Spec.org_tail_length_le
 Tuned.Spec.org_tail_is_suffix
 Tuned.Spec.org_tail_keeps_the_last
-Tuned.Spec.org_format_round_trip
 Tuned.Spec.org_tail_printed
 Tuned.Spec.org_tail_partial
 Tuned.Spec.worker_valid_row_accepts

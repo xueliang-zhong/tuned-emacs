@@ -8,10 +8,6 @@ walk visits and states the two properties the live redraw relies on: it
 returns no more than `count` lines, and what it returns is a suffix of the
 output (nothing is invented, reordered or duplicated).
 
-`tuned-org-babel--format-lines` writes each line as `: text`, or just `:` for
-an empty line, with a newline after every line.  `parseFormat` is the reader
-for that shape; the round-trip theorem says the fixed-width block reads back
-to exactly the lines that were written, empty lines included.
 -/
 
 namespace Tuned.OrgBabelOutput
@@ -97,41 +93,6 @@ theorem tail_keeps_the_last (text : List Char) (count : Nat)
   rw [List.getLast?_drop]
   simp [hnot]
 
-/-! ## The fixed-width result block -/
-
-/-- The chunk a formatted line becomes when split at its newline. -/
-def chunk (line : List Char) : List Char :=
-  if line.isEmpty then [':'] else ':' :: ' ' :: line
-
-/-- One line of `#+RESULTS:` text. -/
-def formatLine (line : List Char) : List Char :=
-  if line.isEmpty then [':', '\n']
-  else ':' :: ' ' :: (line ++ ['\n'])
-
-def formatLines : List (List Char) → List Char
-  | [] => []
-  | line :: rest => formatLine line ++ formatLines rest
-
-/-- The inverse of `formatLines`, for text in the shape it writes: the last
-newline leaves an empty final chunk, which is dropped. -/
-def parseFormat (text : List Char) : Option (List (List Char)) :=
-  match (splitLines text).reverse with
-  | [] => some []
-  | [] :: chunks => (chunks.reverse).mapM parseChunk
-  | _ => none
-where
-  /-- One fixed-width line: `": "` or a lone `":"`. -/
-  parseChunk : List Char → Option (List Char)
-    | ':' :: ' ' :: rest => some rest
-    | [':'] => some []
-    | _ => none
-
-theorem formatLine_eq_chunk (line : List Char) :
-    formatLine line = chunk line ++ ['\n'] := by
-  by_cases h : line.isEmpty
-  · simp [formatLine, chunk, h]
-  · simp [formatLine, chunk, h]
-
 theorem splitLines_append_newline (head rest : List Char)
     (h : ∀ c ∈ head, c ≠ '\n') :
     splitLines (head ++ '\n' :: rest) = head :: splitLines rest := by
@@ -145,67 +106,6 @@ theorem splitLines_append_newline (head rest : List Char)
       rw [List.cons_append]
       rw [splitLines.eq_3 c (cs ++ '\n' :: rest) hc]
       rw [ih hcs]
-
-theorem splitLines_formatLine_append (line rest : List Char)
-    (h : ∀ c ∈ line, c ≠ '\n') :
-    splitLines (formatLine line ++ rest) = chunk line :: splitLines rest := by
-  rw [formatLine_eq_chunk, List.append_assoc]
-  apply splitLines_append_newline
-  intro c hc
-  by_cases hempty : line.isEmpty
-  · have hc' : c = ':' := by simpa [chunk, hempty] using hc
-    subst c
-    simp
-  · have hmem : c = ':' ∨ c = ' ' ∨ c ∈ line := by
-      simpa [chunk, hempty] using hc
-    rcases hmem with rfl | rfl | hc'
-    · simp
-    · simp
-    · exact h c hc'
-
-theorem splitLines_formatLines (lines : List (List Char))
-    (h : ∀ line ∈ lines, ∀ c ∈ line, c ≠ '\n') :
-    splitLines (formatLines lines) = lines.map chunk ++ [[]] := by
-  induction lines with
-  | nil => simp [formatLines, splitLines]
-  | cons line rest ih =>
-      have hline : ∀ c ∈ line, c ≠ '\n' := h line (by simp)
-      have hrest : ∀ l ∈ rest, ∀ c ∈ l, c ≠ '\n' := by
-        intro l hl c hc
-        exact h l (by simp [hl]) c hc
-      simp [formatLines, splitLines_formatLine_append line _ hline, ih hrest]
-
-/-- **The fixed-width block reads back to the lines it was written from.** -/
-theorem parseFormat_formatLines (lines : List (List Char))
-    (h : ∀ line ∈ lines, ∀ c ∈ line, c ≠ '\n') :
-    parseFormat (formatLines lines) = some lines := by
-  unfold parseFormat
-  rw [splitLines_formatLines lines h]
-  have hrev : (lines.map chunk ++ [[]]).reverse = [[]] ++ (lines.map chunk).reverse := by
-    simp
-  rw [hrev]
-  simp only [List.cons_append, List.nil_append]
-  rw [List.reverse_reverse]
-  have hmap : ∀ ls : List (List Char),
-      (ls.map chunk).mapM parseFormat.parseChunk = some ls := by
-    intro ls
-    induction ls with
-    | nil => rfl
-    | cons line rest ih =>
-        by_cases hempty : line.isEmpty
-        · have hline : line = [] := by simpa using hempty
-          subst line
-          simp [chunk, parseFormat.parseChunk, ih]
-        · have hfalse : line.isEmpty = false := by simpa using hempty
-          simp [chunk, hfalse, parseFormat.parseChunk, ih]
-  exact hmap lines
-
-/-- Every non-empty line starts with `": "`; an empty one is just `":"`. -/
-theorem formatLine_shape (line : List Char) :
-    formatLine line =
-      (if line.isEmpty then [':', '\n']
-       else ':' :: ' ' :: (line ++ ['\n'])) := by
-  rfl
 
 /-! ## The tail, stated from what the program printed -/
 

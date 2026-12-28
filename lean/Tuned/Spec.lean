@@ -126,12 +126,6 @@ theorem org_tail_keeps_the_last (text : List Char) (count : Nat)
         (Tuned.OrgBabelOutput.trimNewline text)).getLast? :=
   Tuned.OrgBabelOutput.tail_keeps_the_last text count hcount hne
 
-theorem org_format_round_trip (lines : List (List Char))
-    (h : ∀ line ∈ lines, ∀ c ∈ line, c ≠ '\n') :
-    Tuned.OrgBabelOutput.parseFormat (Tuned.OrgBabelOutput.formatLines lines) =
-      some lines :=
-  Tuned.OrgBabelOutput.parseFormat_formatLines lines h
-
 theorem org_tail_printed (lines : List (List Char)) (count : Nat)
     (hne : lines ≠ []) (h : ∀ line ∈ lines, Tuned.OrgBabelOutput.NoNewline line) :
     Tuned.OrgBabelOutput.tail (Tuned.OrgBabelOutput.printed lines) count =

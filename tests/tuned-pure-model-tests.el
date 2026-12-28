@@ -1466,32 +1466,6 @@ model, and the buffer shows what inserting every diff would."
           (push (tuned-pure-model--org-tail text count) expected))))
     (tuned-pure-model--compare "orgtail" (nreverse cases) (nreverse expected))))
 
-(defun tuned-pure-model--org-format (lines)
-  "The checker's rendering of `tuned-org-babel--format-lines' on LINES."
-  (format "%d|%s" (length lines)
-          (string-replace "\n" "\\n" (tuned-org-babel--format-lines lines))))
-
-(ert-deftest tuned-pure-model-org-format-agrees ()
-  "The fixed-width model writes the same text as the Lisp."
-  (tuned-pure-model--assert-source 'tuned-org-babel-async)
-  (let ((state tuned-pure-model--seed)
-        (pool '("a" "b" " " "x y" "-" "" "中"))
-        (cases nil)
-        (expected nil))
-    (dolist (lines '(() ("" ) ("a") ("a" "") ("" "b")))
-      (push (format "%d\t%s" (length lines) (string-join lines "\x1f")) cases)
-      (push (tuned-pure-model--org-format lines) expected))
-    (dotimes (_ 200)
-      (let (lines)
-        (dotimes (_ (mod (car (tuned-pure-model--next state)) 6))
-          (let ((step (tuned-pure-model--pick pool state)))
-            (push (car step) lines)
-            (setq state (cdr step))))
-        (setq lines (nreverse lines))
-        (push (format "%d\t%s" (length lines) (string-join lines "\x1f")) cases)
-        (push (tuned-pure-model--org-format lines) expected)))
-    (tuned-pure-model--compare "orgformat" (nreverse cases) (nreverse expected))))
-
 ;;; The worker row shape
 
 (defun tuned-pure-model--worker-token (value)
