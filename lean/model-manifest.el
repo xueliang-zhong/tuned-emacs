@@ -1183,25 +1183,8 @@
 	 "tuned-lean-lens--suggestion-text")
 	:fingerprint
 	"5167dbd260c197d7fb344c490701004121b1a86db2a9eebaba490926a1fa47a2")
- (:lisp "tuned-lean-lens--toggle-fold" :lean
-	"Tuned.LeanLens.toggleFold" :theorem
-	"Tuned.LeanLens.toggle_flips" :spec
-	("Tuned.Spec.lens_toggle_flips" "Tuned.Spec.lens_toggle_other"
-	 "Tuned.Spec.lens_toggle_twice")
-	:level "diff" :deps
-	("tuned-lean-lens--toggle-fold" "tuned-lean-lens-toggle")
-	:fingerprint
-	"bbcfccb71711a6110fe145df7775b1572c715cffaec99aa70d48fa829c3c0e9f")
- (:lisp "tuned-lean-lens--toggle-all-folds" :lean
-	"Tuned.LeanLens.toggleAllFolds" :theorem
-	"Tuned.LeanLens.all_open" :spec
-	("Tuned.Spec.lens_all_open" "Tuned.Spec.lens_all_shut"
-	 "Tuned.Spec.lens_all_other")
-	:level "diff" :deps
-	("tuned-lean-lens--toggle-all-folds"
-	 "tuned-lean-lens-toggle-all")
-	:fingerprint
-	"3d51392602bb409d5f02d9c16d1700e3b2105259da789a072b592787763357c9")
+ (:lisp "tuned-lean-lens--toggle-fold" :level "tel")
+ (:lisp "tuned-lean-lens--toggle-all-folds" :level "tel")
  (:lisp "tuned-lean-lens--section-at" :lean "Tuned.LeanLens.sectionAt"
 	:theorem "Tuned.LeanLens.sectionAt_contains" :spec
 	("Tuned.Spec.lens_section_at_contains"

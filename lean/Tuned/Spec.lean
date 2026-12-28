@@ -1917,39 +1917,6 @@ theorem lens_steps_none (t : Span) (ss : List (Span × List Char))
   Tuned.LeanLens.steps_for_none t ss h
 
 open Tuned.LeanLens in
-theorem lens_toggle_flips (c : Folds) (k : Kind) :
-    folded (toggleFold c k) k = !folded c k :=
-  Tuned.LeanLens.toggle_flips c k
-
-open Tuned.LeanLens in
-theorem lens_toggle_other (c : Folds) (k j : Kind) (h : j ≠ k) :
-    folded (toggleFold c k) j = folded c j :=
-  Tuned.LeanLens.toggle_other c k j h
-
-open Tuned.LeanLens in
-theorem lens_toggle_twice (c : Folds) (k j : Kind) :
-    folded (toggleFold (toggleFold c k) k) j = folded c j :=
-  Tuned.LeanLens.toggle_twice c k j
-
-open Tuned.LeanLens in
-theorem lens_all_open (c : Folds) (present : List Kind)
-    (h : present.any c.contains = true) (k : Kind) (hk : k ∈ present) :
-    folded (toggleAllFolds c present) k = false :=
-  Tuned.LeanLens.all_open c present h k hk
-
-open Tuned.LeanLens in
-theorem lens_all_shut (c : Folds) (present : List Kind)
-    (h : present.any c.contains = false) (k : Kind) (hk : k ∈ present) :
-    folded (toggleAllFolds c present) k = true :=
-  Tuned.LeanLens.all_shut c present h k hk
-
-open Tuned.LeanLens in
-theorem lens_all_other (c : Folds) (present : List Kind) (k : Kind)
-    (hk : k ∉ present) :
-    folded (toggleAllFolds c present) k = folded c k :=
-  Tuned.LeanLens.all_other c present k hk
-
-open Tuned.LeanLens in
 theorem lens_section_at_contains (ss : List Sec) (p : Nat) (s : Sec)
     (h : sectionAt ss p = some s) : s ∈ ss ∧ s.start ≤ p ∧ p < s.stop :=
   Tuned.LeanLens.sectionAt_contains ss p s h

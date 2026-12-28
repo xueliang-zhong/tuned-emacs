@@ -1583,22 +1583,6 @@ def renderLensLayout (line : String) : String :=
     | _, _ => "?"
   | _ => "?"
 
-/-- Ops `t<kind>` and `a<kind,kind,...>`; after each, which of the kinds 1 to
-4 are folded. -/
-def renderLensFold (line : String) : String :=
-  let ops := (line.splitOn " ").filterMap fun w =>
-    if w.startsWith "t" then (w.drop 1).toString.toNat?.map (Sum.inl ·)
-    else if w.startsWith "a" then
-      some (Sum.inr (((w.drop 1).toString.splitOn ",").filterMap (·.toNat?)))
-    else none
-  let step (acc : Tuned.LeanLens.Folds × List String) op :=
-    let c := match op with
-      | Sum.inl k => Tuned.LeanLens.toggleFold acc.1 k
-      | Sum.inr present => Tuned.LeanLens.toggleAllFolds acc.1 present
-    (c, "".intercalate ([1, 2, 3, 4].map fun k =>
-      renderBit (Tuned.LeanLens.folded c k)) :: acc.2)
-  "=" ++ "/".intercalate (ops.foldl step ([], [])).2.reverse
-
 /-- `POSITION;START STOP KIND;...` -/
 def renderLensSection (line : String) : String :=
   match line.splitOn ";" with
@@ -1724,7 +1708,6 @@ def commands : List (String × (String → String)) := [
   ("lenscloses", renderLensCloses),
   ("lenssuggest", renderLensSuggest),
   ("lenssteps", renderLensSteps),
-  ("lensfold", renderLensFold),
   ("lenssection", renderLensSection),
   ("lensfresh", renderLensFresh),
   ("lensstep", renderLensStep),

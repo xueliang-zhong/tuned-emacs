@@ -1674,17 +1674,64 @@ the tactic at point, else from the statement of the declaration."
 ;; folded is kept by kind, and so stays folded as the window is drawn again.
 ;; lean/Tuned/LeanLens.lean models the folds and the section at a place.
 
+(tel-type lens-kind (member prove before after next suggestion rewrite expansion))
+
 (defun tuned-lean-lens--toggle-fold (folds kind)
-  "Return FOLDS with KIND folded if it was open, open if it was folded.
-Modelled by `Tuned.LeanLens.toggleFold'."
+  "Return FOLDS with KIND folded if it was open, open if it was folded."
   (if (memq kind folds) (remq kind folds) (cons kind folds)))
 
+(tel-declare tuned-lean-lens--toggle-fold
+  ((folds (list lens-kind)) (kind lens-kind)) (list lens-kind))
+
+(tel-theorem lens-toggle-flips ((folds (list lens-kind)) (kind lens-kind))
+  :prop (iff (member kind (tuned-lean-lens--toggle-fold folds kind))
+             (not (member kind folds)))
+  :by ((unfold tuned-lean-lens--toggle-fold) (grind)))
+
+(tel-theorem lens-toggle-other ((folds (list lens-kind)) (kind lens-kind)
+                               (other lens-kind))
+  :prop (implies (not (equal other kind))
+                 (iff (member other (tuned-lean-lens--toggle-fold folds kind))
+                      (member other folds)))
+  :by ((intro h) (unfold tuned-lean-lens--toggle-fold) (grind)))
+
+(tel-theorem lens-toggle-twice ((folds (list lens-kind)) (kind lens-kind)
+                               (other lens-kind))
+  :prop (iff (member other
+                     (tuned-lean-lens--toggle-fold
+                      (tuned-lean-lens--toggle-fold folds kind) kind))
+             (member other folds))
+  :by ((unfold tuned-lean-lens--toggle-fold) (grind)))
+
 (defun tuned-lean-lens--toggle-all-folds (folds present)
-  "Return FOLDS with every kind of PRESENT open if any is folded, else folded.
-Modelled by `Tuned.LeanLens.toggleAllFolds'."
+  "Return FOLDS with every kind of PRESENT open if any is folded, else folded."
   (if (seq-some (lambda (kind) (memq kind folds)) present)
       (seq-remove (lambda (kind) (memq kind present)) folds)
     (append present folds)))
+
+(tel-declare tuned-lean-lens--toggle-all-folds
+  ((folds (list lens-kind)) (present (list lens-kind))) (list lens-kind))
+
+(tel-theorem lens-all-open ((folds (list lens-kind)) (present (list lens-kind))
+                            (kind lens-kind))
+  :prop (implies (and (exists ((k lens-kind)) (and (member k present) (member k folds)))
+                      (member kind present))
+                 (not (member kind (tuned-lean-lens--toggle-all-folds folds present))))
+  :by ((intro h) (unfold tuned-lean-lens--toggle-all-folds) (grind)))
+
+(tel-theorem lens-all-shut ((folds (list lens-kind)) (present (list lens-kind))
+                            (kind lens-kind))
+  :prop (implies (and (forall ((k lens-kind)) (implies (member k present) (not (member k folds))))
+                      (member kind present))
+                 (member kind (tuned-lean-lens--toggle-all-folds folds present)))
+  :by ((intro h) (unfold tuned-lean-lens--toggle-all-folds) (grind)))
+
+(tel-theorem lens-all-other ((folds (list lens-kind)) (present (list lens-kind))
+                             (kind lens-kind))
+  :prop (implies (not (member kind present))
+                 (iff (member kind (tuned-lean-lens--toggle-all-folds folds present))
+                      (member kind folds)))
+  :by ((intro h) (unfold tuned-lean-lens--toggle-all-folds) (grind)))
 
 (defun tuned-lean-lens--section-at (sections position)
   "Return the first of SECTIONS, (START STOP KIND), that holds POSITION.

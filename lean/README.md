@@ -179,8 +179,8 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--statement-shown` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--suggestion` (the lemmas a `simp` used) | `Tuned.LeanLens.suggestionFor` | `suggestion_at_start` | diff |
 | `tuned-lean-lens--steps` (what each rule of a `rw` did) | `Tuned.LeanLens.stepsFor` | `steps_for_sound` | diff |
-| `tuned-lean-lens--toggle-fold` (TAB on a section of the window) | `Tuned.LeanLens.toggleFold` | `toggle_flips` | diff |
-| `tuned-lean-lens--toggle-all-folds` (S-TAB) | `Tuned.LeanLens.toggleAllFolds` | `all_open` | diff |
+| `tuned-lean-lens--toggle-fold` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
+| `tuned-lean-lens--toggle-all-folds` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--section-at` (the section drawn brighter) | `Tuned.LeanLens.sectionAt` | `sectionAt_contains` | diff |
 | `tuned-lean-lens--local-type` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--hyp-for` | proved in `lisp/tuned-lean-lens.el` | tel | tel |

@@ -880,43 +880,6 @@ def folded (c : Folds) (k : Kind) : Bool := c.contains k
 def toggleFold (c : Folds) (k : Kind) : Folds :=
   if c.contains k then c.filter (· != k) else k :: c
 
-/-- F1. -/
-theorem toggle_flips (c : Folds) (k : Kind) :
-    folded (toggleFold c k) k = !folded c k := by
-  by_cases h : k ∈ c <;> simp [folded, toggleFold, h]
-
-/-- F1. -/
-theorem toggle_other (c : Folds) (k j : Kind) (h : j ≠ k) :
-    folded (toggleFold c k) j = folded c j := by
-  by_cases hc : k ∈ c <;> simp [folded, toggleFold, hc, h]
-
-/-- F1. -/
-theorem toggle_twice (c : Folds) (k j : Kind) :
-    folded (toggleFold (toggleFold c k) k) j = folded c j := by
-  by_cases h : j = k
-  · subst h; simp [toggle_flips]
-  · rw [toggle_other _ _ _ h, toggle_other _ _ _ h]
-
-/-- Any of the `present` kinds is folded: unfold them all, else fold them all. -/
-def toggleAllFolds (c : Folds) (present : List Kind) : Folds :=
-  if present.any c.contains then c.filter (fun k => !present.contains k)
-  else present ++ c
-
-/-- F2: with one folded, all come open. -/
-theorem all_open (c : Folds) (present : List Kind) (h : present.any c.contains = true)
-    (k : Kind) (hk : k ∈ present) : folded (toggleAllFolds c present) k = false := by
-  simp [toggleAllFolds, h, folded, hk]
-
-/-- F2: with none folded, all fold. -/
-theorem all_shut (c : Folds) (present : List Kind) (h : present.any c.contains = false)
-    (k : Kind) (hk : k ∈ present) : folded (toggleAllFolds c present) k = true := by
-  simp [toggleAllFolds, h, folded, hk]
-
-/-- F2: the sections it does not list stay as they are. -/
-theorem all_other (c : Folds) (present : List Kind) (k : Kind) (hk : k ∉ present) :
-    folded (toggleAllFolds c present) k = folded c k := by
-  by_cases h : present.any c.contains = true <;> simp [toggleAllFolds, h, folded, hk]
-
 /-! ## The section at the cursor
 
 Sections are the runs of the window's text that belong to one kind, each from
@@ -1001,14 +964,14 @@ theorem hidden_by_kind (c : Folds) (r : Role) :
 /-- F4: folding what one says leaves what another says as it was. -/
 theorem fold_isolated (c : Folds) (r r' : Role) (h : r' ≠ r) :
     hidden (toggleFold c (roleKind r)) r' = hidden c r' := by
-  apply toggle_other
-  exact fun e => h (roleKind_injective e)
+  have hk : roleKind r' ≠ roleKind r := fun e => h (roleKind_injective e)
+  simp only [hidden, folded, toggleFold]
+  by_cases hc : roleKind r ∈ c <;> simp [hc, hk]
 
 /-- F3: and folding what one says hides exactly that, again and again. -/
 theorem fold_hides_its_role (c : Folds) (r : Role) (h : hidden c r = false) :
     hidden (toggleFold c (roleKind r)) r = true := by
-  have := toggle_flips c (roleKind r)
-  simp only [hidden] at h ⊢
-  rw [this, h]; rfl
+  simp only [hidden, folded] at h ⊢
+  by_cases hc : roleKind r ∈ c <;> simp [toggleFold, hc] at h ⊢
 
 end Tuned.LeanLens

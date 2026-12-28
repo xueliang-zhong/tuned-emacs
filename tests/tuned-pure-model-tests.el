@@ -664,30 +664,6 @@ The caller must delete the file."
                     expected))))))
     (tuned-pure-model--compare "lenslayout" (nreverse cases) (nreverse expected))))
 
-(ert-deftest tuned-pure-model-lean-lens-fold ()
-  "TAB and S-TAB fold what the model folds, at every step."
-  (tuned-pure-model--assert-source 'tuned-lean-lens)
-  (random "lean-lens-fold")
-  (let (cases expected)
-    (dotimes (_ 500)
-      (let (folds words states)
-        (dotimes (_ (1+ (random 12)))
-          (if (zerop (random 3))
-              (let ((present (cl-loop for k from 1 to 4
-                                      when (zerop (random 2)) collect k)))
-                (push (format "a%s" (mapconcat #'number-to-string present ","))
-                      words)
-                (setq folds (tuned-lean-lens--toggle-all-folds folds present)))
-            (let ((kind (1+ (random 4))))
-              (push (format "t%d" kind) words)
-              (setq folds (tuned-lean-lens--toggle-fold folds kind))))
-          (push (mapconcat (lambda (k) (if (memq k folds) "1" "0"))
-                           '(1 2 3 4) "")
-                states))
-        (push (string-join (reverse words) " ") cases)
-        (push (concat "=" (string-join (reverse states) "/")) expected)))
-    (tuned-pure-model--compare "lensfold" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-lens-section ()
   "The section at a place is the model's."
   (tuned-pure-model--assert-source 'tuned-lean-lens)
