@@ -176,7 +176,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean--jobs-finish` (and stops with the last of them) | proved in `lisp/tuned-lean.el` | tel | tel |
 | `tuned-lean--spinning-among` | proved in `lisp/tuned-lean.el` | tel | tel |
 | `tuned-lean-lens--reading-p` (the loader in the window runs while Lean reads) | `Tuned.LeanLens.reading` | `start_reads` | spec |
-| `tuned-lean-lens--statement-shown` (what a declaration says, where nothing else is) | `Tuned.LeanLens.statementShown` | `statement_only_when_nothing_else` | diff |
+| `tuned-lean-lens--statement-shown` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--suggestion` (the lemmas a `simp` used) | `Tuned.LeanLens.suggestionFor` | `suggestion_at_start` | diff |
 | `tuned-lean-lens--steps` (what each rule of a `rw` did) | `Tuned.LeanLens.stepsFor` | `steps_for_sound` | diff |
 | `tuned-lean-lens--toggle-fold` (TAB on a section of the window) | `Tuned.LeanLens.toggleFold` | `toggle_flips` | diff |

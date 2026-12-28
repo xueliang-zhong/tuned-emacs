@@ -1922,18 +1922,6 @@ theorem lens_edit_keeps_reading (s : State) (e : Edit) :
   Tuned.LeanLens.edit_keeps_reading s e
 
 open Tuned.LeanLens in
-theorem lens_statement_only_when_nothing_else (hasTactic hasMacro hasDecl readable : Bool)
-    (h : statementShown hasTactic hasMacro hasDecl readable = true) :
-    hasTactic = false ∧ hasMacro = false ∧ hasDecl = true ∧ readable = true :=
-  Tuned.LeanLens.statement_only_when_nothing_else hasTactic hasMacro hasDecl
-    readable h
-
-open Tuned.LeanLens in
-theorem lens_statement_when_nothing_else (hasDecl readable : Bool) :
-    statementShown false false hasDecl readable = (hasDecl && readable) :=
-  Tuned.LeanLens.statement_when_nothing_else hasDecl readable
-
-open Tuned.LeanLens in
 theorem lens_suggestion_at_start (t : Span) (ss : List (Pos × List Char))
     (x : List Char) (h : suggestionFor t ss = some x) : (t.start, x) ∈ ss :=
   Tuned.LeanLens.suggestion_at_start t ss x h

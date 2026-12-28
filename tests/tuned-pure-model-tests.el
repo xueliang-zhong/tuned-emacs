@@ -327,20 +327,6 @@ The caller must delete the file."
                 expected))))
     (tuned-pure-model--compare "lensauto" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-lens-statement ()
-  "The statement of a declaration shows where the model shows it."
-  (tuned-pure-model--assert-source 'tuned-lean-lens)
-  (let (cases expected)
-    (dolist (a '(nil t))
-      (dolist (b '(nil t))
-        (dolist (c '(nil t))
-          (dolist (d '(nil t))
-            (push (mapconcat (lambda (x) (if x "1" "0")) (list a b c d) ";")
-                  cases)
-            (push (if (tuned-lean-lens--statement-shown a b c d) "1" "0")
-                  expected)))))
-    (tuned-pure-model--compare "lensstatement" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-lens-suggest ()
   "The suggestion that goes with a tactic is the model's."
   (tuned-pure-model--assert-source 'tuned-lean-lens)

@@ -403,9 +403,24 @@ function lies inside the one it helps."
 (defun tuned-lean-lens--statement-shown (has-tactic has-macro has-decl readable)
   "Return non-nil when the statement of the declaration is to be shown.
 That is when there is a declaration, neither a tactic nor an expansion
-claims the cursor, and the text is as Lean read it.  Modelled by
-`Tuned.LeanLens.statementShown'."
+claims the cursor, and the text is as Lean read it."
   (and (not has-tactic) (not has-macro) has-decl readable t))
+
+(tel-declare tuned-lean-lens--statement-shown
+  ((has-tactic bool) (has-macro bool) (has-decl bool) (readable bool)) bool)
+
+(tel-theorem lens-statement-only-when-nothing-else
+    ((has-tactic bool) (has-macro bool) (has-decl bool) (readable bool))
+  :prop (implies (tuned-lean-lens--statement-shown
+                  has-tactic has-macro has-decl readable)
+                 (and (not has-tactic) (not has-macro) has-decl readable))
+  :by ((intro h) (unfold tuned-lean-lens--statement-shown :at h) (simp-all)))
+
+(tel-theorem lens-statement-when-nothing-else
+    ((has-decl bool) (readable bool))
+  :prop (iff (tuned-lean-lens--statement-shown nil nil has-decl readable)
+             (and has-decl readable))
+  :by ((unfold tuned-lean-lens--statement-shown) (simp-all)))
 
 (defun tuned-lean-lens--closes (verdict decl tactic tactics after)
   "Return non-nil when TACTIC of TACTICS ends the proof of DECL.

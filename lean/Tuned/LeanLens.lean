@@ -858,21 +858,6 @@ On a line with no tactic and no macro, in the hypotheses of a theorem, say,
 the window shows what Lean takes the declaration to say: what it assumes and
 what it claims. -/
 
-def statementShown (hasTactic hasMacro hasDecl readable : Bool) : Bool :=
-  !hasTactic && !hasMacro && hasDecl && readable
-
-/-- T1. -/
-theorem statement_only_when_nothing_else (hasTactic hasMacro hasDecl readable : Bool)
-    (h : statementShown hasTactic hasMacro hasDecl readable = true) :
-    hasTactic = false ∧ hasMacro = false ∧ hasDecl = true ∧ readable = true := by
-  simp only [statementShown, Bool.and_eq_true, Bool.not_eq_true'] at h
-  obtain ⟨⟨⟨ht, hm⟩, hd⟩, hr⟩ := h
-  exact ⟨ht, hm, hd, hr⟩
-
-theorem statement_when_nothing_else (hasDecl readable : Bool) :
-    statementShown false false hasDecl readable = (hasDecl && readable) := by
-  simp [statementShown]
-
 /-! ## What Lean suggests for a tactic
 
 With `tactic.simp.trace` every `simp` says which lemmas it used, as `simp?`

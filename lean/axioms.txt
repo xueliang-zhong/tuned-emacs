@@ -323,8 +323,6 @@ Tuned.Spec.lens_save_quiet_when_off_and_closed
 Tuned.Spec.lens_start_reads
 Tuned.Spec.lens_done_stops
 Tuned.Spec.lens_edit_keeps_reading
-Tuned.Spec.lens_statement_only_when_nothing_else
-Tuned.Spec.lens_statement_when_nothing_else
 Tuned.Spec.lens_suggestion_at_start
 Tuned.Spec.lens_no_suggestion_elsewhere
 Tuned.Spec.lens_toggle_flips

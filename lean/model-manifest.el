@@ -1195,16 +1195,7 @@
 	("tuned-lean-lens--reading-p" "tuned-lean-lens--animate")
 	:fingerprint
 	"00a198e91d5e916bac8599cb478cb65e89562f195bb496f6f3c1b8f3f6cf29e7")
- (:lisp "tuned-lean-lens--statement-shown" :lean
-	"Tuned.LeanLens.statementShown" :theorem
-	"Tuned.LeanLens.statement_only_when_nothing_else" :spec
-	("Tuned.Spec.lens_statement_only_when_nothing_else"
-	 "Tuned.Spec.lens_statement_when_nothing_else")
-	:level "diff" :deps
-	("tuned-lean-lens--statement-shown"
-	 "tuned-lean-lens--statement-text")
-	:fingerprint
-	"dd6c264f74b73432ea9672f1e9ee5a187ac0725b3af4889339769750a8f8a8c9")
+ (:lisp "tuned-lean-lens--statement-shown" :level "tel")
  (:lisp "tuned-lean-lens--suggestion" :lean
 	"Tuned.LeanLens.suggestionFor" :theorem
 	"Tuned.LeanLens.suggestion_at_start" :spec

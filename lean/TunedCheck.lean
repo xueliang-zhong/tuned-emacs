@@ -1462,14 +1462,6 @@ def renderLensAuto (line : String) : String :=
     s!"{renderBit (Tuned.LeanLens.startsOnVisit (bit auto) (bit state))};{renderBit (Tuned.LeanLens.rerunsOnSave (bit auto) (bit window) (bit state))}"
   | _ => "?"
 
-def renderLensStatement (line : String) : String :=
-  match line.splitOn ";" with
-  | [a, b, c, d] =>
-    let bit (s : String) := s == "1"
-    if Tuned.LeanLens.statementShown (bit a) (bit b) (bit c) (bit d)
-    then "1" else "0"
-  | _ => "?"
-
 /-- `TACTIC;L C TEXT;...`: the text of the suggestion that begins where the
 tactic does, or `-`. -/
 def renderLensSuggest (line : String) : String :=
@@ -1763,7 +1755,6 @@ def commands : List (String × (String → String)) := [
   ("lenscloses", renderLensCloses),
   ("lensmark", renderLensMark),
   ("lensauto", renderLensAuto),
-  ("lensstatement", renderLensStatement),
   ("lenssuggest", renderLensSuggest),
   ("lenssteps", renderLensSteps),
   ("lensfold", renderLensFold),
