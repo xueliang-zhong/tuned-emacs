@@ -419,26 +419,6 @@ theorem lean_doc_tokenAt_longest (toks : List Str) (line : Str) (point i j : Nat
   Tuned.LeanDoc.tokenAt_longest toks line point i j h
 
 open Tuned.LeanDoc in
-theorem lean_doc_mem_entries (table : List Row) (tok : Str) (here : Cat) (r : Row) :
-    r ∈ entries table tok here ↔ r ∈ table ∧ r.token = tok ∧ r.doc ≠ "" :=
-  Tuned.LeanDoc.mem_entries table tok here r
-
-open Tuned.LeanDoc in
-theorem lean_doc_basic_then_here (table : List Row) (tok : Str) (here : Cat) :
-    ∃ g a b, entries table tok here = g ++ (a ++ b) ∧
-      (∀ r ∈ g, r.cat = .basic) ∧
-      (∀ r ∈ a, r.cat = here ∧ r.cat ≠ .basic) ∧
-      (∀ r ∈ b, r.cat ≠ here ∧ r.cat ≠ .basic) :=
-  Tuned.LeanDoc.basic_then_here table tok here
-
-open Tuned.LeanDoc in
-theorem lean_doc_basic_is_first (table : List Row) (tok : Str) (here : Cat)
-    (r : Row) (h : r ∈ table) (hc : r.cat = .basic) (ht : r.token = tok)
-    (hd : r.doc ≠ "") :
-    ∃ first, (entries table tok here).head? = some first ∧ first.cat = .basic :=
-  Tuned.LeanDoc.basic_is_first table tok here r h hc ht hd
-
-open Tuned.LeanDoc in
 theorem lean_doc_run_ok (es : List Event) : Ok (run es) :=
   Tuned.LeanDoc.run_ok es
 

@@ -469,18 +469,6 @@ def parseDocRow (s : String) : Option Tuned.LeanDoc.Row :=
         ⟨cat, token.toList, n, if documented == "1" then "d" else ""⟩
   | _ => none
 
-def renderDocEntries (line : String) : String :=
-  match line.splitOn "\t" with
-  | [token, here, rows] =>
-      match parseDocRow (here ++ ",x,1,0") with
-      | some h =>
-          let table := (rows.splitOn " ").filterMap parseDocRow
-          -- Never an empty line: the test drops those.
-          String.intercalate " "
-            ("=" :: (Tuned.LeanDoc.entries table token.toList h.cat).map (·.kind))
-      | none => "?"
-  | _ => "?"
-
 def parseDocEvent (s : String) : Option Tuned.LeanDoc.Event :=
   match s.splitOn ":" with
   | ["a"] => some .ask
@@ -1515,7 +1503,6 @@ def commands : List (String × (String → String)) := [
   ("gutter", renderGutter),
   ("diffpath", renderDiffPath),
   ("leandoctoken", renderDocToken),
-  ("leandocentries", renderDocEntries),
   ("leandocrun", renderDocRun),
   ("leandocnav", renderDocNav),
   ("leandocfill", renderDocFill),

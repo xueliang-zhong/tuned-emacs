@@ -51,7 +51,7 @@ equivalent -- the differential tests are for that.
 | Lisp | Lean | Theorem | Level |
 | --- | --- | --- | --- |
 | `tuned-lean-doc--token-at` (`K` in Lean files) | `Tuned.LeanDoc.tokenAt` | `tokenAt_longest` | diff |
-| `tuned-lean-doc--entries` | `Tuned.LeanDoc.entries` | `mem_entries` | diff |
+| `tuned-lean-doc--entries` | proved in `lisp/tuned-lean-doc.el` | tel | tel |
 | `tuned-lean-doc--step` | `Tuned.LeanDoc.step` | `run_ok` | diff |
 | `tuned-lean-doc--nav-step` | `Tuned.LeanDocNav.step` | `follows_then_backs` | diff |
 | `tuned-lean-doc--fill` | `Tuned.LeanDocFill.join` | `no_line_is_lost` | diff |

@@ -157,15 +157,28 @@ the longest one.  Among equally long ones the leftmost wins."
 The explanation of a basic symbol comes first, then the rows of category
 HERE, then the others."
   (let* ((all (seq-filter (lambda (row)
-                            (and (equal (nth 1 row) token)
-                                 (not (equal (nth 3 row) ""))))
+                            (and (equal (cadr row) token)
+                                 (not (equal (cadddr row) ""))))
                           rows))
-         (basic-p (lambda (row) (equal (car row) "basic")))
-         (here-p (lambda (row) (equal (car row) here)))
-         (rest (seq-remove basic-p all)))
-    (append (seq-filter basic-p all)
-            (seq-filter here-p rest)
-            (seq-remove here-p rest))))
+         (rest (seq-remove (lambda (row) (equal (car row) "basic")) all)))
+    (append (seq-filter (lambda (row) (equal (car row) "basic")) all)
+            (seq-filter (lambda (row) (equal (car row) here)) rest)
+            (seq-remove (lambda (row) (equal (car row) here)) rest))))
+
+(tel-declare tuned-lean-doc--entries
+  ((rows (list (cons string (cons string (cons string (cons string (list string)))))))
+   (token string) (here string))
+  (list (cons string (cons string (cons string (cons string (list string)))))))
+
+(tel-theorem lean-doc-mem-entries
+    ((rows (list (cons string (cons string (cons string (cons string (list string)))))))
+     (token string) (here string)
+     (r (cons string (cons string (cons string (cons string (list string)))))))
+  :prop (iff (member r (tuned-lean-doc--entries rows token here))
+             (and (member r rows)
+                  (equal (cadr r) token)
+                  (not (equal (cadddr r) ""))))
+  :by ((unfold tuned-lean-doc--entries) (grind)))
 
 (defvar tuned-lean-doc--tables (make-hash-table :test #'equal)
   "Hash table from a table file to (ROWS TOKENS LONGEST).")

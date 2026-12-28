@@ -3363,32 +3363,6 @@ and name the same definitions."
                   expected)))))
     (tuned-pure-model--compare "leandoctoken" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-doc-entries ()
-  "The entries of a token, and their order, are the model's."
-  (random "lean-doc-entries")
-  (let ((cats ["tactic" "conv" "term" "command" "attr" "basic" "type"
-               "decl"])
-        cases expected)
-    (dotimes (_ 300)
-      (let ((rows (cl-loop for n below (1+ (random 8))
-                           collect (list (aref cats (random 8))
-                                         (if (zerop (random 3)) "b" "a")
-                                         (number-to-string n)
-                                         (if (zerop (random 4)) "" "d"))))
-            (here (aref cats (random 8))))
-        (push (format "a\t%s\t%s" here
-                      (mapconcat (pcase-lambda (`(,cat ,token ,n ,doc))
-                                   (format "%s,%s,%d,%s" cat token
-                                           (if (equal doc "") 0 1) n))
-                                 rows " "))
-              cases)
-        (push (string-join
-                 (cons "=" (mapcar (lambda (row) (nth 2 row))
-                                   (tuned-lean-doc--entries rows "a" here)))
-                 " ")
-              expected)))
-    (tuned-pure-model--compare "leandocentries" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-doc-commands ()
   "Any sequence of commands leaves the model's state."
   (random "lean-doc-commands")

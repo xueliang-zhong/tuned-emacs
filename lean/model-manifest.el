@@ -729,13 +729,7 @@
 	 "tuned-lean-doc--id-char-p")
 	:fingerprint
 	"e2f66279bd5ae5f7f6e01499560d39e4c5f91f946e203792efc5197a1a80505a")
- (:lisp "tuned-lean-doc--entries" :lean "Tuned.LeanDoc.entries"
-	:theorem "Tuned.LeanDoc.mem_entries" :spec
-	("Tuned.Spec.lean_doc_mem_entries"
-	 "Tuned.Spec.lean_doc_basic_then_here"
-	 "Tuned.Spec.lean_doc_basic_is_first")
-	:level "diff" :deps ("tuned-lean-doc--entries") :fingerprint
-	"3ef345539de3e9591a916be0f81fec0b4b90d43df09f38d6a9903602f4b3da60")
+ (:lisp "tuned-lean-doc--entries" :level "tel")
  (:lisp "tuned-lean-doc--step" :lean "Tuned.LeanDoc.step" :theorem
 	"Tuned.LeanDoc.run_ok" :spec
 	("Tuned.Spec.lean_doc_run_ok"

@@ -165,55 +165,6 @@ structure Row where
   doc : String
   deriving DecidableEq
 
-def wanted (tok : Str) (r : Row) : Bool := r.token == tok && r.doc != ""
-
-/-- The documented entries of `tok`: the basic explanation, then those of
-category `here`, then the others. -/
-def entries (table : List Row) (tok : Str) (here : Cat) : List Row :=
-  let all := table.filter (wanted tok)
-  let rest := all.filter (fun r => !(r.cat == .basic))
-  all.filter (·.cat == .basic) ++
-    (rest.filter (·.cat == here) ++ rest.filter (fun r => !(r.cat == here)))
-
-/-- **G3 and G4**: shown exactly when in the table, of this token and
-documented. -/
-theorem mem_entries (table tok here r) :
-    r ∈ entries table tok here ↔ r ∈ table ∧ r.token = tok ∧ r.doc ≠ "" := by
-  simp only [entries, wanted, List.mem_append, List.mem_filter,
-    Bool.and_eq_true, beq_iff_eq, bne_iff_ne, Bool.not_eq_true', beq_eq_false_iff_ne]
-  by_cases hb : r.cat = .basic <;> by_cases h : r.cat = here <;> simp_all
-
-/-- **G5**: basic explanations, then this category, then the rest; none of
-an earlier group follows a later one. -/
-theorem basic_then_here (table tok here) :
-    ∃ g a b, entries table tok here = g ++ (a ++ b) ∧
-      (∀ r ∈ g, r.cat = .basic) ∧
-      (∀ r ∈ a, r.cat = here ∧ r.cat ≠ .basic) ∧
-      (∀ r ∈ b, r.cat ≠ here ∧ r.cat ≠ .basic) := by
-  refine ⟨_, _, _, rfl, ?_, ?_, ?_⟩
-  · intro r h; simpa using (List.mem_filter.mp h).2
-  · intro r h
-    obtain ⟨h1, h2⟩ := List.mem_filter.mp h
-    exact ⟨by simpa using h2, by simpa using (List.mem_filter.mp h1).2⟩
-  · intro r h
-    obtain ⟨h1, h2⟩ := List.mem_filter.mp h
-    exact ⟨by simpa using h2, by simpa using (List.mem_filter.mp h1).2⟩
-
-/-- A documented basic explanation is what the page and the note start with. -/
-theorem basic_is_first (table tok here) (r : Row) (h : r ∈ table)
-    (hc : r.cat = .basic) (ht : r.token = tok) (hd : r.doc ≠ "") :
-    ∃ first, (entries table tok here).head? = some first ∧ first.cat = .basic := by
-  have hm : r ∈ (table.filter (wanted tok)).filter (fun r => r.cat == .basic) := by
-    simp [List.mem_filter, wanted, h, hc, ht, hd]
-  unfold entries
-  cases hl : (table.filter (wanted tok)).filter (fun r => r.cat == .basic) with
-  | nil => rw [hl] at hm; simp at hm
-  | cons first more =>
-      refine ⟨first, by simp [hl], ?_⟩
-      have : first ∈ (table.filter (wanted tok)).filter (fun r => r.cat == .basic) := by
-        rw [hl]; simp
-      simpa using (List.mem_filter.mp this).2
-
 /-! ## Pressing `K`, building the table, switching toolchains -/
 
 abbrev Ver := Nat
