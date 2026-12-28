@@ -193,27 +193,6 @@ The caller must delete the file."
               expected)))
     (tuned-pure-model--compare "lenspick" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-lens-chain ()
-  "Expansions are chained and cut as the model does."
-  (tuned-pure-model--assert-source 'tuned-lean-lens)
-  (random "lean-lens-chain")
-  (let ((pool ["a" "b" "c" "x % y" "50%" "f%" "binop% a" "%" "_%"])
-        cases expected)
-    (dotimes (_ 1500)
-      (let* ((word (lambda () (aref pool (random (if (zerop (random 3)) 9 3)))))
-             (source (funcall word))
-             (steps (cl-loop repeat (random 8)
-                             collect (cons (funcall word) (funcall word))))
-             (chain (tuned-lean-lens--chain source steps)))
-        (push (string-join
-               (cons source (mapcar (lambda (s) (concat (car s) "|" (cdr s)))
-                                    steps))
-               "\t")
-              cases)
-        (push (concat "=" (string-join chain "|"))
-              expected)))
-    (tuned-pure-model--compare "lenschain" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-lens-verdict ()
   "A declaration is called proved only where the model calls it so."
   (tuned-pure-model--assert-source 'tuned-lean-lens)

@@ -1337,18 +1337,6 @@ def renderLensPick (line : String) : String :=
     | _ => "?"
   | _ => "?"
 
-def renderLensChain (line : String) : String :=
-  match line.splitOn "\t" with
-  | source :: rows =>
-    let pairs := rows.filterMap fun r =>
-      match r.splitOn "|" with
-      | [i, o] => some (i.toList, o.toList)
-      | _ => none
-    let found := Tuned.LeanLens.chain source.toList pairs
-    let text (l : List (List Char)) := "|".intercalate (l.map String.ofList)
-    "=" ++ text found
-  | _ => "?"
-
 def renderLensVerdict (line : String) : String :=
   match line.splitOn ";" with
   | change :: decl :: axioms :: errors =>
@@ -1556,7 +1544,6 @@ def commands : List (String × (String → String)) := [
   ("leanstring", renderLeanString),
   ("leanparts", renderLeanParts),
   ("lenspick", renderLensPick),
-  ("lenschain", renderLensChain),
   ("lensverdict", renderLensVerdict),
   ("lensstep", renderLensStep),
   ("lenslayout", renderLensLayout),

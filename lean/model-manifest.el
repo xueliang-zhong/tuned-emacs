@@ -1065,12 +1065,7 @@
 	 "tuned-lean-lens--finish")
 	:fingerprint
 	"16b20c0129f3fe315a7d060b4264808dfc4451b30b4cfec37feaca6710201978")
- (:lisp "tuned-lean-lens--chain" :lean "Tuned.LeanLens.chain" :theorem
-	"Tuned.LeanLens.chain_connected" :spec
-	("Tuned.Spec.lens_chain_connected") :level "diff" :deps
-	("tuned-lean-lens--chain" "tuned-lean-lens--chains")
-	:fingerprint
-	"05b8be91915b3590cec244f2f70e4e0bb4a74565b7b2ab9a07781577c2065011")
+ (:lisp "tuned-lean-lens--chain" :level "tel")
  (:lisp "tuned-lean-lens--shown" :level "tel")
  (:lisp "tuned-lean-lens--pick-macro" :level "tel")
  (:lisp "tuned-lean-lens--fresh" :level "tel")

@@ -349,13 +349,69 @@ reported an error in it; `goals': those before and after."
   :by-lean "decide")
 
 (defun tuned-lean-lens--chain (from steps)
-  "Return the texts reached from FROM by STEPS, a list of (INPUT . OUTPUT).
-Modelled by `Tuned.LeanLens.chain'."
+  "Return the texts reached from FROM by STEPS, a list of (INPUT . OUTPUT)."
   (let (found)
     (dolist (step steps (nreverse found))
       (when (equal (car step) from)
         (setq from (cdr step))
         (push from found)))))
+
+(tel-declare tuned-lean-lens--chain
+  ((from string) (steps (list (cons string string)))) (list string)
+  :locals ((found (list string))))
+
+(tel-theorem lens-chain-nil ((from string))
+  :prop (equal (tuned-lean-lens--chain from nil) nil)
+  :by-lean "
+    unfold tuned_lean_lens__chain
+    simp [«tuned-lean-lens--chain/dolist-step»]
+  ")
+
+(tel-theorem lens-chain-step
+    ((from string) (step (cons string string))
+     (rest (list (cons string string))))
+  :prop (equal (tuned-lean-lens--chain from (cons step rest))
+               (if (equal (car step) from)
+                   (cons (cdr step) (tuned-lean-lens--chain (cdr step) rest))
+                 (tuned-lean-lens--chain from rest)))
+  :by-lean "
+    have ignore : ∀ (a b : List (String × String))
+        (rest : List (String × String)) (cur : String) (found : List String),
+        «tuned-lean-lens--chain/dolist-step» a rest cur found =
+          «tuned-lean-lens--chain/dolist-step» b rest cur found := by
+      intro a b rest
+      induction rest with
+      | nil => intro cur found; simp [«tuned-lean-lens--chain/dolist-step»]
+      | cons step more ih =>
+        intro cur found
+        simp only [«tuned-lean-lens--chain/dolist-step»]
+        split <;> exact ih _ _
+    have aux : ∀ (all rest : List (String × String))
+        (cur : String) (found : List String),
+        «tuned-lean-lens--chain/dolist-step» all rest cur found =
+          found.reverse ++ «tuned-lean-lens--chain/dolist-step» all rest cur [] := by
+      intro all rest
+      induction rest with
+      | nil => intro cur found; simp [«tuned-lean-lens--chain/dolist-step»]
+      | cons step more ih =>
+        intro cur found
+        by_cases h : step.1 = cur
+        · simp only [«tuned-lean-lens--chain/dolist-step», h, if_true]
+          rw [ih step.2 (step.2 :: found)]
+          simp only [List.reverse_cons, List.append_assoc, List.cons_append, List.nil_append]
+          rw [ih step.2 [step.2]]
+          simp
+        · simp only [«tuned-lean-lens--chain/dolist-step», h, if_false]
+          rw [ih cur found, ih cur []]
+    unfold tuned_lean_lens__chain
+    by_cases h : step.1 = «from»
+    · simp only [«tuned-lean-lens--chain/dolist-step», h, if_true]
+      rw [aux (step :: rest) rest step.2 [step.2]]
+      simp only [List.reverse_singleton, List.singleton_append, List.cons_append, List.nil_append]
+      rw [ignore (step :: rest) rest rest step.2 []]
+    · simp only [«tuned-lean-lens--chain/dolist-step», h, if_false]
+      exact ignore (step :: rest) rest rest «from» []
+  ")
 
 (defun tuned-lean-lens--shown (chain)
   "Return the texts of CHAIN to show.

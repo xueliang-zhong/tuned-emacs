@@ -162,7 +162,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--pick` (`F8`: which tactic is shown) | `Tuned.LeanLens.pick` | `pick_sound` | diff |
 | `tuned-lean-lens--after` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--step` (the table, edits and runs) | `Tuned.LeanLens.step` | `table_agrees` | diff |
-| `tuned-lean-lens--chain` | `Tuned.LeanLens.chain` | `chain_connected` | diff |
+| `tuned-lean-lens--chain` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--shown` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--pick-macro` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--result` | proved in `lisp/tuned-lean-lens.el` | tel | tel |

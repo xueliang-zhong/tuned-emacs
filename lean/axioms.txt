@@ -293,7 +293,6 @@ Tuned.Spec.lens_pick_sound
 Tuned.Spec.lens_pick_current
 Tuned.Spec.lens_line_wins
 Tuned.Spec.lens_table_agrees
-Tuned.Spec.lens_chain_connected
 Tuned.Spec.lens_proved_sound
 Tuned.Spec.lens_sorry_never_proved
 Tuned.Spec.lens_start_reads

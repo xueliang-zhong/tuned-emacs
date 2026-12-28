@@ -477,46 +477,6 @@ theorem table_agrees (text : List Char) (es : List Event) (b : List Char)
     Agree b (run (init text) es).text d :=
   (inv_run es _ (inv_init text)).1 b d h
 
-/-! ## Macro expansion chains -/
-
-/-- The outputs reached from `cur` by the steps of `rows`, which are
-`(input, output)` in the order Lean made them. -/
-def chain (cur : List Char) : List (List Char × List Char) → List (List Char)
-  | [] => []
-  | (i, o) :: rows =>
-    if i = cur then o :: chain o rows else chain cur rows
-
-/-- Each element expands the one before. -/
-def Connected (rows : List (List Char × List Char)) :
-    List Char → List (List Char) → Prop
-  | _, [] => True
-  | cur, o :: os => (cur, o) ∈ rows ∧ Connected rows o os
-
-theorem connected_mono (r : List Char × List Char)
-    (rows : List (List Char × List Char)) :
-    ∀ (os : List (List Char)) (cur : List Char),
-      Connected rows cur os → Connected (r :: rows) cur os := by
-  intro os
-  induction os with
-  | nil => simp [Connected]
-  | cons o os ih =>
-    intro cur h
-    exact ⟨List.mem_cons_of_mem _ h.1, ih _ h.2⟩
-
-/-- M1. -/
-theorem chain_connected (rows : List (List Char × List Char)) :
-    ∀ cur, Connected rows cur (chain cur rows) := by
-  induction rows with
-  | nil => simp [chain, Connected]
-  | cons r rows ih =>
-    obtain ⟨i, o⟩ := r
-    intro cur
-    simp only [chain]
-    split
-    · rename_i h; subst h
-      exact ⟨List.mem_cons_self, connected_mono _ _ _ _ (ih o)⟩
-    · exact connected_mono _ _ _ _ (ih cur)
-
 /-! ## What a tactic did
 
 A `by`, or an `induction`, holds other tactics.  That it leaves no goal says

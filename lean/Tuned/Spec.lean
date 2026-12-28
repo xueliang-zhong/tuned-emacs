@@ -1854,10 +1854,6 @@ theorem lens_table_agrees (text : List Char) (es : List Event) (b : List Char)
     Agree b (run (init text) es).text d :=
   Tuned.LeanLens.table_agrees text es b d h
 
-open Tuned.LeanLens in
-theorem lens_chain_connected (rows : List (List Char × List Char))
-    (cur : List Char) : Connected rows cur (chain cur rows) :=
-  Tuned.LeanLens.chain_connected rows cur
 
 /-! ### What the window says of a `rw`, a `simp` and an `omega` -/
 
