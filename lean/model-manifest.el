@@ -1242,17 +1242,7 @@
 	("tuned-lean-lens--section-at" "tuned-lean-lens--highlight")
 	:fingerprint
 	"0624f64119deda787fa4b42cbacb48c29d36f11a0fa021ce7ad8f7371e8e39c8")
- (:lisp "tuned-lean-doc--uses-popup" :lean
-	"Tuned.LeanDocHover.usesPopup" :theorem
-	"Tuned.LeanDocHover.echo_never_a_popup" :spec
-	("Tuned.Spec.lean_doc_hover_echo_never_a_popup"
-	 "Tuned.Spec.lean_doc_hover_popup_needs_all")
-	:level "diff" :deps
-	("tuned-lean-doc--uses-popup"
-	 "tuned-lean-doc--hover-positioned-p"
-	 "tuned-lean-doc--hover-echo-line")
-	:fingerprint
-	"712df57c2e20064b1822aaa2557e14b4931dc4974554580fb0e70d5ede9d9887")
+ (:lisp "tuned-lean-doc--uses-popup" :level "tel")
  (:lisp "tuned-lean-lens--local-type" :lean "Tuned.LeanLens.localType"
 	:theorem "Tuned.LeanLens.goals_hide_the_statement" :spec
 	("Tuned.Spec.lens_goals_hide_the_statement"

@@ -634,15 +634,6 @@ def renderDocHover (line : String) : String :=
   "=" ++ String.intercalate "/"
     (events.foldl step (Tuned.LeanDocHover.init, [])).2.reverse
 
-/-- `STYLE;GRAPHIC;POSFRAME`, each `1` or `0`; the style `1` is the popup. -/
-def renderDocDisplay (line : String) : String :=
-  match line.splitOn ";" with
-  | [style, graphic, posframe] =>
-    let bit (s : String) := s == "1"
-    let st : Tuned.LeanDocHover.Style := if bit style then .popup else .echo
-    renderBit (Tuned.LeanDocHover.usesPopup st (bit graphic) (bit posframe))
-  | _ => "?"
-
 /-- A line is `KNOWN<tab>TEXT`, `KNOWN` the known names, comma separated. -/
 def renderHighlight (line : String) : String :=
   match line.splitOn "\t" with
@@ -1760,7 +1751,6 @@ def commands : List (String × (String → String)) := [
   ("leandocweb", renderDocWeb),
   ("leandocsummary", renderDocSummary),
   ("leandochover", renderDocHover),
-  ("leandocdisplay", renderDocDisplay),
   ("leanhighlight", renderHighlight),
   ("leanvisible", renderLeanVisible),
   ("leansig", renderLeanSig),

@@ -1254,11 +1254,33 @@ TEXT may be the plist of a definition instead."
       (insert "\n" (propertize "K: the full documentation" 'face 'shadow))
       (buffer-string))))
 
+(tel-type hover-style (member echo popup))
+
 (defun tuned-lean-doc--uses-popup (style graphic posframe)
   "Return non-nil when a note of STYLE is a child frame at its word.
 GRAPHIC: the display is graphic.  POSFRAME: the package that draws it is
-there.  Modelled by `Tuned.LeanDocHover.usesPopup'."
+there."
   (and (eq style 'popup) graphic posframe t))
+
+(tel-declare tuned-lean-doc--uses-popup
+  ((style hover-style) (graphic bool) (posframe bool)) bool)
+
+(tel-theorem lean-doc-hover-echo-never-a-popup ((graphic bool) (posframe bool))
+  :prop (not (tuned-lean-doc--uses-popup 'echo graphic posframe))
+  :by ((unfold tuned-lean-doc--uses-popup) (simp)))
+
+(tel-theorem lean-doc-hover-popup-needs-all
+    ((style hover-style) (graphic bool) (posframe bool))
+  :prop (implies (tuned-lean-doc--uses-popup style graphic posframe)
+                 (and (equal style 'popup) graphic posframe))
+  :by ((intro h) (unfold tuned-lean-doc--uses-popup :at h) (simp-all)))
+
+(tel-theorem lean-doc-hover-popup-iff
+    ((style hover-style) (graphic bool) (posframe bool))
+  :prop (iff (tuned-lean-doc--uses-popup style graphic posframe)
+             (and (equal style 'popup) graphic posframe))
+  :by ((unfold tuned-lean-doc--uses-popup)
+       (cases style (echo (simp)) (popup (simp)))))
 
 (defun tuned-lean-doc--hover-positioned-p ()
   "Return non-nil when the note is a child frame at its word."

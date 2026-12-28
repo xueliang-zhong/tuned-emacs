@@ -4008,20 +4008,6 @@ and name the same definitions."
         (push (concat "=" (string-join (reverse states) "/")) expected)))
     (tuned-pure-model--compare "leandochover" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-doc-display ()
-  "The note is a popup where the model says."
-  (tuned-pure-model--assert-source 'tuned-lean-doc)
-  (let (cases expected)
-    (dolist (style '(echo popup))
-      (dolist (graphic '(nil t))
-        (dolist (posframe '(nil t))
-          (push (format "%d;%d;%d" (if (eq style 'popup) 1 0)
-                        (if graphic 1 0) (if posframe 1 0))
-                cases)
-          (push (if (tuned-lean-doc--uses-popup style graphic posframe) "1" "0")
-                expected))))
-    (tuned-pure-model--compare "leandocdisplay" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-highlight ()
   "The words of a Lean line colored as keywords are the model's."
   (random "lean-highlight")

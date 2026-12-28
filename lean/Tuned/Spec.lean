@@ -605,17 +605,6 @@ theorem lean_doc_hover_summary_short (limit : Nat) (cs : List Char) :
   Tuned.LeanDocHover.summary_short limit cs
 
 open Tuned.LeanDocHover in
-theorem lean_doc_hover_echo_never_a_popup (graphic posframe : Bool) :
-    usesPopup .echo graphic posframe = false :=
-  Tuned.LeanDocHover.echo_never_a_popup graphic posframe
-
-open Tuned.LeanDocHover in
-theorem lean_doc_hover_popup_needs_all (style : Style) (graphic posframe : Bool)
-    (h : usesPopup style graphic posframe = true) :
-    style = .popup ∧ graphic = true ∧ posframe = true :=
-  Tuned.LeanDocHover.popup_needs_all style graphic posframe h
-
-open Tuned.LeanDocHover in
 theorem lean_doc_hover_check_coherent {α : Type} [DecidableEq α]
     (s : State α) (now : Option α) (a : α)
     (h : (step s (.check now)).shown = some a) : now = some a :=
