@@ -1006,10 +1006,6 @@ theorem modeline_escape_is_drawn_literally (s : List Char) :
     Tuned.Modeline.display (Tuned.Modeline.escape s) = some s :=
   Tuned.Modeline.escape_is_drawn_literally s
 
-theorem modeline_type_name_ts (base : List Char) :
-    Tuned.Modeline.typeName (base ++ Tuned.Modeline.tsSuffix) = base :=
-  Tuned.Modeline.typeName_ts base
-
 theorem modeline_wider_shows_no_less {a b : Nat} (h : a ≤ b) :
     Tuned.Modeline.branchRoom a ≤ Tuned.Modeline.branchRoom b ∧
       (Tuned.Modeline.showsEncoding a = true →

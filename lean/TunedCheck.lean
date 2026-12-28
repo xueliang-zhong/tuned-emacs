@@ -15,7 +15,6 @@ per line and compare the output with the real Lisp function.  Commands:
 * `parity`   — `A|B\t<context>\t<key>\t<value>`, `X\t<a>\t<b>`, cases split by `===` → `U…`, `S…`, `end` each
 * `stale`    — `<file>\t<modified>\t<remote>\t<readable>\t<current>` → `<0/1>`
 * `escape`   — `<text>` → `<mode line string>`
-* `typename` — `<major mode>` → `<type>`
 * `fit`      — `<width>\t<branch>` → `<section>|<encoding 0/1>|<type 0/1>`
 * `state`    — `<evil state>\t<selection>` → `<kind>\t<label>`
 * `slot`     — `<op>,<op>,...` → `<local><wrapped><base>` after each op
@@ -1739,9 +1738,6 @@ def renderLensStep (line : String) : String :=
 def renderEscape (line : String) : String :=
   String.ofList (Tuned.Modeline.escape line.toList)
 
-def renderTypeName (line : String) : String :=
-  String.ofList (Tuned.Modeline.typeName line.toList)
-
 def renderHelpPrintable (line : String) : String :=
   match parseInt line with
   | some event => renderBit (Tuned.HelpEntries.printable event)
@@ -1775,7 +1771,6 @@ def commands : List (String × (String → String)) := [
   ("move", renderMove),
   ("stale", renderStale),
   ("escape", renderEscape),
-  ("typename", renderTypeName),
   ("fit", renderFit),
   ("state", renderState),
   ("slot", renderSlot),

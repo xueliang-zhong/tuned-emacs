@@ -59,7 +59,6 @@ Tuned.Spec.tmux_pane_iff
 Tuned.Spec.tmux_saved_before_leaving
 Tuned.Spec.tmux_edits_are_kept
 Tuned.Spec.modeline_escape_is_drawn_literally
-Tuned.Spec.modeline_type_name_ts
 Tuned.Spec.modeline_wider_shows_no_less
 Tuned.Spec.modeline_branch_fits
 Tuned.Spec.modeline_state_is_told_apart

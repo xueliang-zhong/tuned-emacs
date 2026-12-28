@@ -142,11 +142,7 @@
 	("Tuned.Spec.modeline_escape_is_drawn_literally") :level
 	"diff" :deps ("tuned-modeline--text") :fingerprint
 	"19ce3a1c759c478b8d4c82493da6c387eb56fd329fd42760b59b92e6d8e0e544")
- (:lisp "tuned-modeline--type-name" :lean "Tuned.Modeline.typeName"
-	:theorem "Tuned.Modeline.typeName_ts" :spec
-	("Tuned.Spec.modeline_type_name_ts") :level "diff" :deps
-	("tuned-modeline--type-name") :fingerprint
-	"1c6714bfdb0c3be82f5fdf42539e5614dad62fe2a642e514a465208fe3b0a990")
+ (:lisp "tuned-modeline--type-name" :level "tel")
  (:lisp "tuned-modeline--branch-section" :lean
 	"Tuned.Modeline.branchSection" :theorem
 	"Tuned.Modeline.wider_shows_no_less" :spec

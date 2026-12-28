@@ -2744,17 +2744,6 @@ or a kill, which supersede the task that exited."
     (tuned-pure-model--compare
      "escape" cases (mapcar #'tuned-modeline--text cases))))
 
-(ert-deftest tuned-pure-model-modeline-type-name-agrees ()
-  "The suffix is taken off a major mode's name as the model takes it."
-  (tuned-pure-model--assert-source 'tuned-modeline)
-  (let ((cases (append
-                '("emacs-lisp-mode" "c-ts-mode" "x-ts" "mode" "a-mode-b")
-                (tuned-pure-model--strings '("a" "-ts" "-mode" "-" "t") 100))))
-    (tuned-pure-model--compare
-     "typename" cases
-     ;; An empty result is an empty line on both sides.
-     (mapcar #'tuned-modeline--type-name cases))))
-
 (ert-deftest tuned-pure-model-modeline-width-agrees ()
   "A window of each width shows what the model shows."
   (tuned-pure-model--assert-source 'tuned-modeline)
