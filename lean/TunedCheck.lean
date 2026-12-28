@@ -1625,20 +1625,6 @@ def renderLensSection (line : String) : String :=
     | none => "?"
   | _ => "?"
 
-/-- `NAME;HYPS;HYPS`, a hypothesis `a,b:type`, joined by `|`. -/
-def renderLensLocal (line : String) : String :=
-  match line.splitOn ";" with
-  | [name, goals, statement] =>
-    let hyps (s : String) : List Tuned.LeanLens.Hyp :=
-      (s.splitOn "|").filterMap fun h =>
-        match h.splitOn ":" with
-        | [names, ty] => some ((names.splitOn ",").filter (· ≠ ""), ty)
-        | _ => none
-    match Tuned.LeanLens.localType name (hyps goals) (hyps statement) with
-    | some t => t
-    | none => "-"
-  | _ => "?"
-
 def renderLensFresh (line : String) : String :=
   match line.splitOn ";" with
   | [before, after] =>
@@ -1751,7 +1737,6 @@ def commands : List (String × (String → String)) := [
   ("lenssteps", renderLensSteps),
   ("lensfold", renderLensFold),
   ("lenssection", renderLensSection),
-  ("lenslocal", renderLensLocal),
   ("lensfresh", renderLensFresh),
   ("lensstep", renderLensStep),
   ("lenslayout", renderLensLayout),

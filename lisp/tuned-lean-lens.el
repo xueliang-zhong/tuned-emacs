@@ -470,16 +470,74 @@ them.  Modelled by `Tuned.LeanLens.stepsFor'."
 
 (defun tuned-lean-lens--hyp-for (name hypotheses)
   "Return the type of the first of HYPOTHESES that has NAME, or nil.
-Each is (NAMES . TYPE).  Modelled by `Tuned.LeanLens.hypFor'."
-  (cdr (seq-find (lambda (hypothesis) (member name (car hypothesis)))
-                 hypotheses)))
+Each is (NAMES . TYPE)."
+  (let ((hypothesis (seq-find (lambda (hypothesis) (member name (car hypothesis)))
+                              hypotheses)))
+    (and hypothesis (cdr hypothesis))))
+
+(tel-declare tuned-lean-lens--hyp-for
+  ((name string)
+   (hypotheses (list (cons (list string) string))))
+  (or null string))
+
+(tel-theorem lens-hyp-for-sound
+    ((name string) (hs (list (cons (list string) string))) (ty string))
+  :prop (implies (equal (tuned-lean-lens--hyp-for name hs) ty)
+                 (exists ((e (cons (list string) string)))
+                   (and (member e hs)
+                        (member name (car e))
+                        (equal (cdr e) ty))))
+  :by-lean "
+    intro h
+    unfold tuned_lean_lens__hyp_for at h
+    dsimp only at h
+    split at h
+    · rename_i hne
+      simp only [Option.some.injEq] at h
+      cases hf : hs.find? (fun p => decide (name ∈ p.1)) with
+      | none => rw [hf] at hne; simp at hne
+      | some e =>
+          rw [hf] at h
+          simp only [Option.getD_some] at h
+          refine ⟨e, List.mem_of_find?_eq_some hf, ?_, h⟩
+          have := List.find?_some hf
+          simpa using this
+    · simp at h
+  ")
+
+(tel-theorem lens-hyp-for-none
+    ((name string) (hs (list (cons (list string) string))))
+  :prop (implies (forall ((e (cons (list string) string)))
+                   (implies (member e hs) (not (member name (car e)))))
+                 (equal (tuned-lean-lens--hyp-for name hs) nil))
+  :by ((intro h) (unfold tuned-lean-lens--hyp-for) (grind)))
 
 (defun tuned-lean-lens--local-type (name goals statement)
   "Return the type of NAME among the hypotheses GOALS, else those of STATEMENT.
-What a proof introduced hides what the statement said.  Modelled by
-`Tuned.LeanLens.localType'."
+What a proof introduced hides what the statement said."
   (or (tuned-lean-lens--hyp-for name goals)
       (tuned-lean-lens--hyp-for name statement)))
+
+(tel-declare tuned-lean-lens--local-type
+  ((name string)
+   (goals (list (cons (list string) string)))
+   (statement (list (cons (list string) string))))
+  (or null string))
+
+(tel-theorem lens-goals-hide-the-statement
+    ((name string) (goals (list (cons (list string) string)))
+     (statement (list (cons (list string) string))) (ty string))
+  :prop (implies (equal (tuned-lean-lens--hyp-for name goals) ty)
+                 (equal (tuned-lean-lens--local-type name goals statement) ty))
+  :by ((intro h) (unfold tuned-lean-lens--local-type) (simp-all)))
+
+(tel-theorem lens-statement-when-goals-lack
+    ((name string) (goals (list (cons (list string) string)))
+     (statement (list (cons (list string) string))))
+  :prop (implies (equal (tuned-lean-lens--hyp-for name goals) nil)
+                 (equal (tuned-lean-lens--local-type name goals statement)
+                        (tuned-lean-lens--hyp-for name statement)))
+  :by ((intro h) (unfold tuned-lean-lens--local-type) (simp-all)))
 
 (defun tuned-lean-lens--hypotheses (text)
   "Return the hypotheses in the goals TEXT, each (NAMES . TYPE).

@@ -979,43 +979,6 @@ theorem sectionAt_none (ss : List Sec) (p : Nat)
 A hypothesis is a list of names and a type: `w w' : Win` is one.  The note
 of a name that is no syntax and no definition of the project says its type. -/
 
-abbrev Hyp := List String × String
-
-def hypFor (name : String) (hs : List Hyp) : Option String :=
-  (hs.find? (fun h => h.1.contains name)).map (·.2)
-
-/-- N1: what is found is the type of a hypothesis that has the name. -/
-theorem hypFor_sound (name : String) (hs : List Hyp) (t : String)
-    (h : hypFor name hs = some t) : ∃ e ∈ hs, name ∈ e.1 ∧ e.2 = t := by
-  simp only [hypFor, Option.map_eq_some_iff] at h
-  obtain ⟨e, hf, rfl⟩ := h
-  have hp := List.find?_some hf
-  exact ⟨e, List.mem_of_find?_eq_some hf, by simpa using hp, rfl⟩
-
-/-- N1: and nothing, where no hypothesis has it. -/
-theorem hypFor_none (name : String) (hs : List Hyp)
-    (h : ∀ e ∈ hs, name ∉ e.1) : hypFor name hs = none := by
-  simp only [hypFor, Option.map_eq_none_iff]
-  apply List.find?_eq_none.mpr
-  intro e he
-  simpa using h e he
-
-/-- The goals first, then the statement. -/
-def localType (name : String) (goals statement : List Hyp) : Option String :=
-  (hypFor name goals).or (hypFor name statement)
-
-/-- N1: a name the goals have is the goals' own, whatever the statement says. -/
-theorem goals_hide_the_statement (name : String) (goals statement : List Hyp)
-    (t : String) (h : hypFor name goals = some t) :
-    localType name goals statement = some t := by
-  simp [localType, h]
-
-/-- N1: the statement is asked only where the goals have no such name. -/
-theorem statement_when_goals_lack (name : String) (goals statement : List Hyp)
-    (h : hypFor name goals = none) :
-    localType name goals statement = hypFor name statement := by
-  simp [localType, h]
-
 /-! ## What a fold means after the window is drawn again
 
 The window is drawn again as the cursor goes to another tactic.  The folds

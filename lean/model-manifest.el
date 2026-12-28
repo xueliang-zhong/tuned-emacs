@@ -1217,21 +1217,8 @@
 	:fingerprint
 	"0624f64119deda787fa4b42cbacb48c29d36f11a0fa021ce7ad8f7371e8e39c8")
  (:lisp "tuned-lean-doc--uses-popup" :level "tel")
- (:lisp "tuned-lean-lens--local-type" :lean "Tuned.LeanLens.localType"
-	:theorem "Tuned.LeanLens.goals_hide_the_statement" :spec
-	("Tuned.Spec.lens_goals_hide_the_statement"
-	 "Tuned.Spec.lens_statement_when_goals_lack")
-	:level "diff" :deps
-	("tuned-lean-lens--local-type" "tuned-lean-lens--hyp-for"
-	 "tuned-lean-lens-local-at-point")
-	:fingerprint
-	"061710ec8379960c919e68d5b324a909859b8f6926e366c668023858ab533772")
- (:lisp "tuned-lean-lens--hyp-for" :lean "Tuned.LeanLens.hypFor"
-	:theorem "Tuned.LeanLens.hypFor_sound" :spec
-	("Tuned.Spec.lens_hyp_for_sound"
-	 "Tuned.Spec.lens_hyp_for_none")
-	:level "diff" :deps ("tuned-lean-lens--hyp-for") :fingerprint
-	"96ff23731b06cdfda02137f23a7311666dc62ace73dbaf03765e75f2d207f9c4")
+ (:lisp "tuned-lean-lens--local-type" :level "tel")
+ (:lisp "tuned-lean-lens--hyp-for" :level "tel")
  (:lisp "tuned-lean-lens--roles" :lean "Tuned.LeanLens.roleKind"
 	:theorem "Tuned.LeanLens.roleKind_injective" :spec
 	("Tuned.Spec.lens_role_kind_injective"

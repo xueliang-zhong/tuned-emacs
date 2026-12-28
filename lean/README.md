@@ -182,8 +182,8 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--toggle-fold` (TAB on a section of the window) | `Tuned.LeanLens.toggleFold` | `toggle_flips` | diff |
 | `tuned-lean-lens--toggle-all-folds` (S-TAB) | `Tuned.LeanLens.toggleAllFolds` | `all_open` | diff |
 | `tuned-lean-lens--section-at` (the section drawn brighter) | `Tuned.LeanLens.sectionAt` | `sectionAt_contains` | diff |
-| `tuned-lean-lens--local-type` (the note of a hypothesis under the cursor) | `Tuned.LeanLens.localType` | `goals_hide_the_statement` | diff |
-| `tuned-lean-lens--hyp-for` | `Tuned.LeanLens.hypFor` | `hypFor_sound` | diff |
+| `tuned-lean-lens--local-type` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
+| `tuned-lean-lens--hyp-for` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--roles` (a kind for each thing a section says, folded alone) | `Tuned.LeanLens.roleKind` | `roleKind_injective` | spec |
 | `tuned-lean-lens--fresh` (new goal lines) | `Tuned.LeanLens.fresh` | `fresh_iff` | diff |
 | `tuned-lean-lens--entries` (a goal's lines that go on from another, kept with it) | `Tuned.LeanLensOmega.groups` | `groups_flatten` | diff |
