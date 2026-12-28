@@ -5,7 +5,6 @@ import Tuned.RingBuffer
 import Tuned.AsyncAttempts
 import Tuned.AsyncQueue
 import Tuned.TextWidth
-import Tuned.WrapIndex
 import Tuned.DiredPreview
 import Tuned.OrgIndent
 import Tuned.GitShow
@@ -18,7 +17,6 @@ import Tuned.GitPorcelain
 import Tuned.DiredProbe
 import Tuned.DiredReveal
 import Tuned.OrgIndentRuns
-import Tuned.CompletionWindow
 import Tuned.OverlayMenu
 import Tuned.DiredBinary
 import Tuned.GitDiffPath

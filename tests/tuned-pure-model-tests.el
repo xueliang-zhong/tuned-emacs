@@ -943,46 +943,6 @@ The caller must delete the file."
     (setq expected (nreverse expected))
     (tuned-pure-model--compare "truncate" cases expected)))
 
-;;; Wrap index
-
-(ert-deftest tuned-pure-model-wrap-agrees ()
-  "The Lean wrap model and `tuned-completion--wrap-index' agree."
-  (tuned-pure-model--assert-source 'tuned-completion)
-  (let ((cases nil)
-        (expected nil))
-    (cl-loop for count from 1 to 8 do
-             (cl-loop for index from 0 below count do
-                      (cl-loop for delta from -5 to 5 do
-                               (push (format "%d\t%d\t%d" index delta count) cases)
-                               (push (number-to-string
-                                      (tuned-completion--wrap-index
-                                       index delta count))
-                                     expected))))
-    (setq cases (nreverse cases))
-    (setq expected (nreverse expected))
-    (tuned-pure-model--compare "wrap" cases expected)))
-
-;;; Completion window
-
-(ert-deftest tuned-pure-model-window-agrees ()
-  "The Lean window model and `tuned-completion--window' agree."
-  (tuned-pure-model--assert-source 'tuned-completion)
-  (let ((cases nil)
-        (expected nil))
-    (cl-loop for count from 1 to 10 do
-             (cl-loop for height from 0 to 12 do
-                      (cl-loop for index from 0 below count do
-                               (push (format "%d\t%d\t%d" index height count) cases)
-                               (let ((geometry
-                                      (tuned-completion--window
-                                       index height count)))
-                                 (push (format "%d\t%d"
-                                               (car geometry) (cdr geometry))
-                                       expected)))))
-    (setq cases (nreverse cases))
-    (setq expected (nreverse expected))
-    (tuned-pure-model--compare "window" cases expected)))
-
 ;;; Overlay menu
 
 (defun tuned-pure-model--random-texts (count alphabet max state)

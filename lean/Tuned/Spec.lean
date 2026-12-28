@@ -16,8 +16,6 @@ import Tuned.TextWidth
 import Tuned.DiredBinary
 import Tuned.DiredReveal
 import Tuned.IvyOrderless
-import Tuned.WrapIndex
-import Tuned.CompletionWindow
 import Tuned.OverlayMenu
 import Tuned.StartupRecent
 import Tuned.StartupPackages
@@ -896,24 +894,6 @@ theorem ivy_new_rejects_the_excluded_word :
       (Tuned.IvyOrderless.compileNew ["foo".toList, "!bar".toList])
       "foo-bar".toList = false :=
   Tuned.IvyOrderless.new_rejects_the_excluded_word
-
-/-! ## Wrapping -/
-
-theorem wrap_move_bounds {n : Nat} (hn : 0 < n) (index delta : Int) :
-    0 ≤ Tuned.WrapIndex.move index delta n ∧
-      Tuned.WrapIndex.move index delta n < (n : Int) :=
-  Tuned.WrapIndex.move_bounds hn index delta
-
-/-! ## Completion window -/
-
-theorem completion_rows_in_range (index menuHeight count : Int)
-    (hc : 0 < count) (hm : 0 < menuHeight) :
-    0 ≤ Tuned.CompletionWindow.firstRow index
-          (Tuned.CompletionWindow.menuRows menuHeight count) count ∧
-      Tuned.CompletionWindow.firstRow index
-          (Tuned.CompletionWindow.menuRows menuHeight count) count +
-        Tuned.CompletionWindow.menuRows menuHeight count ≤ count :=
-  Tuned.CompletionWindow.rows_in_range index menuHeight count hc hm
 
 /-! ## Completion menu over the text -/
 

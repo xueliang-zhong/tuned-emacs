@@ -7,8 +7,6 @@ The differential tests in `tests/tuned-pure-model-tests.el` write one case
 per line and compare the output with the real Lisp function.  Commands:
 
 * `truncate` — `<width>\t<text>` → `<result>\t<result-width>`
-* `wrap`     — `<index>\t<delta>\t<count>` → `<index>`
-* `window`   — `<index>\t<menu-height>\t<count>` → `<first>\t<rows>`
 * `binary`   — `<nul 0/1>\t<total>\t<controls>` → `<0/1>`
 * `recent`   — `<count>\t<kept 0/1 per entry>` → the chosen positions
 * `term`     — `<display>\t<daemon>\t<batch>\t<zero>\t<author>` → `<0/1>`
@@ -78,22 +76,6 @@ def renderTruncate (line : String) : String :=
           let out := Tuned.TextWidth.truncate text.toList width
           s!"{String.ofList out}\t{Tuned.TextWidth.textWidth out}"
       | none => "?"
-  | _ => "?"
-
-def renderWrap (line : String) : String :=
-  match splitTabs line with
-  | [index, delta, count] =>
-      match parseInt index, parseInt delta, parseNat count with
-      | some i, some d, some n => toString (Tuned.WrapIndex.move i d n)
-      | _, _, _ => "?"
-  | _ => "?"
-
-def renderWindow (line : String) : String :=
-  match (splitTabs line).mapM parseInt with
-  | some [index, height, count] =>
-      let rows := Tuned.CompletionWindow.menuRows height count
-      let first := Tuned.CompletionWindow.firstRow index rows count
-      s!"{first}\t{rows}"
   | _ => "?"
 
 def renderCompose (line : String) : String :=
@@ -1855,8 +1837,6 @@ def renderParity (text : String) : List String :=
 def commands : List (String × (String → String)) := [
   ("fkeys", fkeyRun),
   ("truncate", renderTruncate),
-  ("wrap", renderWrap),
-  ("window", renderWindow),
   ("compose", renderCompose),
   ("side", renderSide),
   ("expand", renderExpand),

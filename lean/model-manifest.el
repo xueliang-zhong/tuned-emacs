@@ -54,12 +54,7 @@
 	 "tuned-async-interrupt" "tuned-async-abort")
 	:fingerprint
 	"ab14ddc47924a3e69e5439ec0e2cde4e5c769c67fe138039fe693bb22fd1098d")
- (:lisp "tuned-completion--wrap-index" :lean "Tuned.WrapIndex.move"
-	:theorem "Tuned.WrapIndex.move_bounds" :spec
-	("Tuned.Spec.wrap_move_bounds") :level "diff" :deps
-	("tuned-completion--wrap-index" "tuned-completion--move")
-	:fingerprint
-	"20e4abfe860c4f387aefcb006bb67eda81ee8950b1edefa044a3ecfc41a171e1")
+ (:lisp "tuned-completion--wrap-index" :level "tel")
  (:lisp "tuned-completion--compose" :lean "Tuned.OverlayMenu.compose"
 	:theorem "Tuned.OverlayMenu.compose_width" :spec
 	("Tuned.Spec.completion_covered_line_width"
@@ -89,13 +84,7 @@
 	("Tuned.Spec.completion_expand_has_no_tab") :level "diff"
 	:deps ("tuned-completion--visible-text") :fingerprint
 	"2b7ff7e1c3d5aab0d97b336999082b0fc3355e953fb5e0b7e8bcce61055fbc9f")
- (:lisp "tuned-completion--window" :lean
-	"Tuned.CompletionWindow.firstRow" :theorem
-	"Tuned.CompletionWindow.rows_in_range" :spec
-	("Tuned.Spec.completion_rows_in_range") :level "diff" :deps
-	("tuned-completion--window" "tuned-completion--show")
-	:fingerprint
-	"4e32b024fdc58b4763d6fde252a3dc083523c8aaaa58ee283a7903f43451622f")
+ (:lisp "tuned-completion--window" :level "tel")
  (:lisp "tuned-home--recent-files" :lean "Tuned.StartupRecent.recent"
 	:theorem "Tuned.StartupRecent.screen_is_unchanged" :spec
 	("Tuned.Spec.startup_screen_is_unchanged"

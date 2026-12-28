@@ -47,6 +47,8 @@
 
 ;;; Code:
 
+(eval-when-compile (require 'tuned-tel))
+
 (declare-function posframe-show "posframe")
 (declare-function posframe-hide "posframe")
 (declare-function posframe-poshandler-point-bottom-left-corner "posframe")
@@ -396,8 +398,63 @@ the current buffer.  DEADLINE bounds the whole scan."
       (insert candidate))))
 
 (defun tuned-completion--wrap-index (index delta count)
-  "Return INDEX moved by DELTA modulo COUNT, as the menu wraps."
+  "Return INDEX moved by DELTA modulo COUNT, as the menu wraps.
+The result is in [0, COUNT) when COUNT is positive; moving by zero leaves
+an index in range alone, and two moves compose as one with the sum of
+their deltas."
   (mod (+ index delta) count))
+
+(tel-declare tuned-completion--wrap-index
+  ((index int) (delta int) (count nat)) int
+  :requires (> count 0))
+
+(tel-theorem wrap-index-bounds ((index int) (delta int) (count nat))
+  :prop (implies (> count 0)
+                 (and (<= 0 (tuned-completion--wrap-index index delta count))
+                      (< (tuned-completion--wrap-index index delta count)
+                         count)))
+  :by ((intro h)
+       (unfold tuned-completion--wrap-index)
+       (grind mod)))
+
+(tel-theorem wrap-index-zero ((index int) (count nat))
+  :prop (implies (and (> count 0) (<= 0 index) (< index count))
+                 (= (tuned-completion--wrap-index index 0 count) index))
+  :by ((intro h)
+       (unfold tuned-completion--wrap-index)
+       (lean "simpa using Int.emod_eq_of_lt h.2.1 h.2.2")))
+
+(tel-theorem wrap-index-compose
+    ((index int) (delta1 int) (delta2 int) (count nat))
+  :prop (implies (> count 0)
+                 (= (tuned-completion--wrap-index
+                     (tuned-completion--wrap-index index delta1 count)
+                     delta2 count)
+                    (tuned-completion--wrap-index index
+                                                 (+ delta1 delta2) count)))
+  :by ((intro h)
+       (unfold tuned-completion--wrap-index)
+       (grind mod)))
+
+(tel-theorem wrap-index-previous-from-zero ()
+  :prop (= (tuned-completion--wrap-index 0 -1 5) 4)
+  :by (decide))
+
+(tel-theorem wrap-index-next-from-last ()
+  :prop (= (tuned-completion--wrap-index 4 1 5) 0)
+  :by (decide))
+
+(tel-theorem wrap-index-one-element ((delta int))
+  :prop (= (tuned-completion--wrap-index 0 delta 1) 0)
+  :by ((unfold tuned-completion--wrap-index) (grind mod)))
+
+(tel-theorem wrap-index-full-turn ()
+  :prop (= (tuned-completion--wrap-index 3 5 5) 3)
+  :by (decide))
+
+(tel-theorem wrap-index-negative-delta ()
+  :prop (= (tuned-completion--wrap-index 0 -7 5) 3)
+  :by (decide))
 
 (defun tuned-completion--move (delta)
   "Move DELTA candidates, wrapping around, and insert the result."
@@ -476,10 +533,75 @@ move: an inline overlay would push them down and leave a gap."
 
 (defun tuned-completion--window (index height count)
   "Return (FIRST . ROWS) of the menu drawn around INDEX.
-HEIGHT is the configured menu height and COUNT the number of candidates."
+HEIGHT is the configured menu height and COUNT the number of candidates.
+Every drawn row is a candidate and the selected candidate is among them;
+a list that fits starts at the top, and moving the selection by one moves
+the window by at most one row."
   (let* ((rows (min height count))
          (first (max 0 (min (- index (/ rows 2)) (- count rows)))))
     (cons first rows)))
+
+(tel-declare tuned-completion--window
+  ((index int) (height int) (count int)) (cons int int))
+
+(tel-theorem window-rows-in-range ((index int) (height int) (count int))
+  :prop (implies (and (> count 0) (> height 0))
+                 (and (<= 0 (car (tuned-completion--window index height count)))
+                      (<= (+ (car (tuned-completion--window index height count))
+                             (cdr (tuned-completion--window index height count)))
+                          count)
+                      (= (cdr (tuned-completion--window index height count))
+                         (min height count))))
+  :by ((intro h)
+       (unfold tuned-completion--window)
+       (grind)))
+
+(tel-theorem window-selected-is-drawn ((index int) (height int) (count int))
+  :prop (implies (and (<= 0 index) (< index count) (> height 0))
+                 (and (<= (car (tuned-completion--window index height count)) index)
+                      (< index (+ (car (tuned-completion--window index height count))
+                                  (cdr (tuned-completion--window index height count))))))
+  :by ((intro h)
+       (unfold tuned-completion--window)
+       (grind)))
+
+(tel-theorem window-short-list-starts-at-zero ((index int) (height int) (count int))
+  :prop (implies (and (<= 0 index) (< index count) (<= count height))
+                 (= (car (tuned-completion--window index height count)) 0))
+  :by ((intro h)
+       (unfold tuned-completion--window)
+       (grind)))
+
+(tel-theorem window-first-candidate-at-top ((height int) (count int))
+  :prop (implies (and (> count 0) (> height 0))
+                 (= (car (tuned-completion--window 0 height count)) 0))
+  :by ((intro h)
+       (unfold tuned-completion--window)
+       (grind)))
+
+(tel-theorem window-last-candidate-at-bottom ((height int) (count int))
+  :prop (implies (and (> count 0) (> height 0))
+                 (= (+ (car (tuned-completion--window (- count 1) height count))
+                       (cdr (tuned-completion--window (- count 1) height count)))
+                    count))
+  :by ((intro h)
+       (unfold tuned-completion--window)
+       (grind)))
+
+(tel-theorem window-centre-example ()
+  :prop (= (car (tuned-completion--window 5 4 10)) 3)
+  :by (decide))
+
+(tel-theorem window-scroll-step-at-most-one ((index int) (height int) (count int))
+  :prop (implies (and (<= 0 index) (< (+ index 1) count) (> height 0))
+                 (and (<= 0 (- (car (tuned-completion--window (+ index 1) height count))
+                               (car (tuned-completion--window index height count))))
+                      (<= (- (car (tuned-completion--window (+ index 1) height count))
+                             (car (tuned-completion--window index height count)))
+                          1)))
+  :by ((intro h)
+       (unfold tuned-completion--window)
+       (grind)))
 
 ;; ============================================================
 ;; Overlay menu, drawn over the text
