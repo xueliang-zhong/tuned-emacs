@@ -269,27 +269,6 @@ The caller must delete the file."
               expected)))
     (tuned-pure-model--compare "lensverdict" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-lens-suggest ()
-  "The suggestion that goes with a tactic is the model's."
-  (tuned-pure-model--assert-source 'tuned-lean-lens)
-  (random "lean-lens-suggest")
-  (let (cases expected)
-    (dotimes (_ 500)
-      (let* ((tactic (tuned-pure-model--lens-span))
-             (suggestions (cl-loop repeat (random 5)
-                                   collect (list (1+ (random 4)) (random 4)
-                                                 (format "s%d" (random 9))))))
-        (push (string-join
-               (cons (tuned-pure-model--lens-words tactic)
-                     (mapcar (lambda (s) (format "%d %d %s" (nth 0 s) (nth 1 s)
-                                                 (nth 2 s)))
-                             suggestions))
-               ";")
-              cases)
-        (push (or (tuned-lean-lens--suggestion tactic suggestions) "-")
-              expected)))
-    (tuned-pure-model--compare "lenssuggest" cases expected)))
-
 ;;; What the window says of a `rw', a `simp' and an `omega'
 
 (defun tuned-pure-model--pick-from (items)

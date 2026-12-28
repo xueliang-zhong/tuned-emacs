@@ -1384,21 +1384,6 @@ def renderLensVerdict (line : String) : String :=
     | .assumes others => "assumes " ++ " ".intercalate others
   | _ => "?"
 
-/-- `TACTIC;L C TEXT;...`: the text of the suggestion that begins where the
-tactic does, or `-`. -/
-def renderLensSuggest (line : String) : String :=
-  match line.splitOn ";" with
-  | tactic :: rest =>
-    let ss : List (Tuned.LeanLens.Pos × List Char) := rest.filterMap fun r =>
-      match r.splitOn " " with
-      | [l, c, text] => (l.toNat?).bind fun l => (c.toNat?).map fun c =>
-          (⟨l, c⟩, text.toList)
-      | _ => none
-    match Tuned.LeanLens.suggestionFor (lensSpan tactic) ss with
-    | some x => String.ofList x
-    | none => "-"
-  | _ => "?"
-
 /-! ### What the window says of a `rw`, a `simp` and an `omega` -/
 
 /-- A text of lines for one line of cases: `|` between lines. -/
@@ -1594,7 +1579,6 @@ def commands : List (String × (String → String)) := [
   ("lensafter", renderLensAfter),
   ("lenschain", renderLensChain),
   ("lensverdict", renderLensVerdict),
-  ("lenssuggest", renderLensSuggest),
   ("lensstep", renderLensStep),
   ("lenslayout", renderLensLayout),
   ("lensgroups", renderLensGroups),

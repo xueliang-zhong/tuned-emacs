@@ -740,37 +740,6 @@ On a line with no tactic and no macro, in the hypotheses of a theorem, say,
 the window shows what Lean takes the declaration to say: what it assumes and
 what it claims. -/
 
-/-! ## What Lean suggests for a tactic
-
-With `tactic.simp.trace` every `simp` says which lemmas it used, as `simp?`
-does, and `exact?` and its like say what they found.  The message stands on
-the word of the tactic, not on all of it. -/
-
-/-- The suggestion that begins where `t` does. -/
-def suggestionFor (t : Span) (ss : List (Pos × List Char)) : Option (List Char) :=
-  (ss.find? (fun s => s.1 == t.start)).map (·.2)
-
-/-- S3: what is found was made for this place. -/
-theorem suggestion_at_start (t : Span) (ss : List (Pos × List Char))
-    (x : List Char) (h : suggestionFor t ss = some x) :
-    (t.start, x) ∈ ss := by
-  simp only [suggestionFor, Option.map_eq_some_iff] at h
-  obtain ⟨⟨p, y⟩, hf, e⟩ := h
-  have hp := List.find?_some hf
-  have hmem := List.mem_of_find?_eq_some hf
-  simp only [beq_iff_eq] at hp
-  simp only at e hp
-  subst e hp
-  exact hmem
-
-/-- S3: and nothing is found where no suggestion begins. -/
-theorem no_suggestion_elsewhere (t : Span) (ss : List (Pos × List Char))
-    (h : ∀ s ∈ ss, s.1 ≠ t.start) : suggestionFor t ss = none := by
-  simp only [suggestionFor, Option.map_eq_none_iff]
-  apply List.find?_eq_none.mpr
-  intro s hs
-  simpa using h s hs
-
 /-! ## Folding the sections
 
 The window is drawn again at every move of the cursor, so what is folded is

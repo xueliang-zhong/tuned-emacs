@@ -1133,16 +1133,7 @@
 	:fingerprint
 	"00a198e91d5e916bac8599cb478cb65e89562f195bb496f6f3c1b8f3f6cf29e7")
  (:lisp "tuned-lean-lens--statement-shown" :level "tel")
- (:lisp "tuned-lean-lens--suggestion" :lean
-	"Tuned.LeanLens.suggestionFor" :theorem
-	"Tuned.LeanLens.suggestion_at_start" :spec
-	("Tuned.Spec.lens_suggestion_at_start"
-	 "Tuned.Spec.lens_no_suggestion_elsewhere")
-	:level "diff" :deps
-	("tuned-lean-lens--suggestion"
-	 "tuned-lean-lens--suggestion-text")
-	:fingerprint
-	"5167dbd260c197d7fb344c490701004121b1a86db2a9eebaba490926a1fa47a2")
+ (:lisp "tuned-lean-lens--suggestion" :level "tel")
  (:lisp "tuned-lean-lens--toggle-fold" :level "tel")
  (:lisp "tuned-lean-lens--toggle-all-folds" :level "tel")
  (:lisp "tuned-lean-lens--section-at" :level "tel")

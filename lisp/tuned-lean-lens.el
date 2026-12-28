@@ -606,12 +606,42 @@ on below is marked to the end."
 
 (defun tuned-lean-lens--suggestion (tactic suggestions)
   "Return the suggestion of Lean that begins where TACTIC does, or nil.
-SUGGESTIONS are (LINE COLUMN TEXT).  Modelled by
-`Tuned.LeanLens.suggestionFor'."
-  (nth 2 (seq-find (lambda (s)
-                     (and (= (nth 0 s) (nth 0 tactic))
-                          (= (nth 1 s) (nth 1 tactic))))
-                   suggestions)))
+SUGGESTIONS are (LINE COLUMN TEXT)."
+  (let ((found (seq-find (lambda (s)
+                           (and (= (car s) (car tactic))
+                                (= (cadr s) (cadr tactic))))
+                         suggestions)))
+    (if found (caddr found) nil)))
+
+(tel-declare tuned-lean-lens--suggestion
+  ((tactic (cons int (cons int (list int))))
+   (suggestions (list (cons int (cons int (cons string (list string)))))))
+  (or null string))
+
+(tel-theorem lens-no-suggestion-elsewhere
+    ((tactic (cons int (cons int (list int))))
+     (ss (list (cons int (cons int (cons string (list string)))))))
+  :prop (implies (forall ((s (cons int (cons int (cons string (list string))))))
+                   (implies (member s ss)
+                            (not (and (= (car s) (car tactic))
+                                      (= (cadr s) (cadr tactic))))))
+                 (equal (tuned-lean-lens--suggestion tactic ss) nil))
+  :by ((intro h) (unfold tuned-lean-lens--suggestion) (grind)))
+
+(tel-theorem lens-suggestion-step
+    ((s (cons int (cons int (cons string (list string)))))
+     (rest (list (cons int (cons int (cons string (list string))))))
+     (tactic (cons int (cons int (list int)))))
+  :prop (equal (tuned-lean-lens--suggestion tactic (cons s rest))
+               (if (and (= (car s) (car tactic)) (= (cadr s) (cadr tactic)))
+                   (caddr s)
+                 (tuned-lean-lens--suggestion tactic rest)))
+  :by ((unfold tuned-lean-lens--suggestion) (grind)))
+
+(tel-theorem lens-suggestion-nil
+    ((tactic (cons int (cons int (list int)))))
+  :prop (equal (tuned-lean-lens--suggestion tactic nil) nil)
+  :by ((unfold tuned-lean-lens--suggestion) (grind)))
 
 (defun tuned-lean-lens--steps (tactic steps)
   "Return the rewrite steps of STEPS that lie inside TACTIC, in order.

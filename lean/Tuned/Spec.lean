@@ -1821,16 +1821,6 @@ theorem lens_edit_keeps_reading (s : State) (e : Edit) :
   Tuned.LeanLens.edit_keeps_reading s e
 
 open Tuned.LeanLens in
-theorem lens_suggestion_at_start (t : Span) (ss : List (Pos × List Char))
-    (x : List Char) (h : suggestionFor t ss = some x) : (t.start, x) ∈ ss :=
-  Tuned.LeanLens.suggestion_at_start t ss x h
-
-open Tuned.LeanLens in
-theorem lens_no_suggestion_elsewhere (t : Span) (ss : List (Pos × List Char))
-    (h : ∀ s ∈ ss, s.1 ≠ t.start) : suggestionFor t ss = none :=
-  Tuned.LeanLens.no_suggestion_elsewhere t ss h
-
-open Tuned.LeanLens in
 theorem lens_role_kind_injective : Function.Injective roleKind :=
   Tuned.LeanLens.roleKind_injective
 
