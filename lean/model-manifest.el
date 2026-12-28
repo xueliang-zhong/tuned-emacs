@@ -1333,16 +1333,7 @@
 	("tuned-lean-lens--roles" "tuned-lean-lens--role-kind")
 	:fingerprint
 	"d1a65f6813f30fa73ca601b6dd6c842b0ca803a8ea4cf5419c7c6c82461266c2")
- (:lisp "tuned-dired--reveal-plan" :lean "Tuned.DiredReveal.plan"
-	:theorem "Tuned.DiredReveal.unlisted_focuses" :spec
-	("Tuned.Spec.reveal_unlisted_focuses"
-	 "Tuned.Spec.reveal_listed_found_gotos"
-	 "Tuned.Spec.reveal_listed_missing_leaves_point"
-	 "Tuned.Spec.reveal_plan_sound"
-	 "Tuned.Spec.reveal_missing_never_acts"
-	 "Tuned.Spec.reveal_center_only_with_an_action")
-	:level "diff" :deps ("tuned-dired--reveal-plan") :fingerprint
-	"aa15777a81e873b16181a4903a6ba97f6c5d15ea268724db662b35b402206b3a")
+ (:lisp "tuned-dired--reveal-plan" :level "tel")
  (:lisp "tuned-lean-lens--steps" :lean "Tuned.LeanLens.stepsFor"
 	:theorem "Tuned.LeanLens.steps_for_sound" :spec
 	("Tuned.Spec.lens_steps_sound"

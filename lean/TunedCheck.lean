@@ -304,19 +304,6 @@ def renderCenter (line : String) : String :=
       s!"{Tuned.CenterLoader.pad width text}\t{Tuned.CenterLoader.row height}"
   | _ => "?"
 
-/-- `LISTED;FOUND;CENTER`, each `0` or `1`; where reveal puts point. -/
-def renderReveal (line : String) : String :=
-  match line.splitOn ";" with
-  | [listed, found, center] =>
-      let bit (s : String) := s == "1"
-      match Tuned.DiredReveal.plan (bit listed) (bit found) (bit center) with
-      | some .focus => "focus"
-      | some .focusCenter => "focus-center"
-      | some .goto => "goto"
-      | some .gotoCenter => "goto-center"
-      | none => "-"
-  | _ => "?"
-
 def parseSrc (text : String) : Option Tuned.PanelAdopt.Src :=
   match text.splitOn "," with
   | [kind, sel] =>
@@ -1907,7 +1894,6 @@ def commands : List (String × (String → String)) := [
   ("open", renderOpen),
   ("role", renderRole),
   ("center", renderCenter),
-  ("reveal", renderReveal),
   ("adopt", renderAdopt),
   ("left", renderLeft),
   ("qf", renderQf),

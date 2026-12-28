@@ -15,7 +15,6 @@ import Tuned.Context
 import Tuned.JobsAge
 import Tuned.GitPorcelain
 import Tuned.DiredProbe
-import Tuned.DiredReveal
 import Tuned.OrgIndentRuns
 import Tuned.OverlayMenu
 import Tuned.DiredBinary

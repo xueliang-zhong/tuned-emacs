@@ -45,6 +45,8 @@
 
 ;;; Code:
 
+(eval-when-compile (require 'tuned-tel))
+
 (require 'tuned-help) ; the ? key
 (require 'cl-lib)        ; cl-letf around `insert-directory'
 (require 'dired)
@@ -634,6 +636,73 @@ listing is ready and has the file, and nil otherwise."
    ((not listed) (if center 'focus-center 'focus))
    (found (if center 'goto-center 'goto))
    (t nil)))
+
+(tel-type reveal-plan (member focus focus-center goto goto-center))
+
+(tel-declare tuned-dired--reveal-plan
+  ((listed bool) (found bool) (center bool)) (or null reveal-plan))
+
+(tel-theorem reveal-unlisted-focuses ((found bool) (center bool))
+  :prop (equal (tuned-dired--reveal-plan nil found center)
+               (if center 'focus-center 'focus))
+  :by ((unfold tuned-dired--reveal-plan) (simp)))
+
+(tel-theorem reveal-listed-found-gotos ((center bool))
+  :prop (equal (tuned-dired--reveal-plan t t center)
+               (if center 'goto-center 'goto))
+  :by ((unfold tuned-dired--reveal-plan) (simp)))
+
+(tel-theorem reveal-listed-missing-leaves-point ((center bool))
+  :prop (equal (tuned-dired--reveal-plan t nil center) nil)
+  :by ((unfold tuned-dired--reveal-plan) (simp)))
+
+(tel-theorem reveal-plan-sound ((listed bool) (found bool) (center bool)
+                               (p reveal-plan))
+  :prop (implies (equal (tuned-dired--reveal-plan listed found center) p)
+                 (or (and (equal listed nil)
+                          (or (equal p 'focus) (equal p 'focus-center))
+                          (iff (equal p 'focus-center) (equal center t)))
+                     (and (equal listed t)
+                          (equal found t)
+                          (or (equal p 'goto) (equal p 'goto-center))
+                          (iff (equal p 'goto-center) (equal center t)))))
+  :by ((intro h)
+       (unfold tuned-dired--reveal-plan :at h)
+       (cases listed
+         (t (cases found
+              (t (cases center
+                   (t (cases p
+                        (focus (grind)) (focus-center (grind))
+                        (goto (grind)) (goto-center (grind))))
+                   (nil (cases p
+                          (focus (grind)) (focus-center (grind))
+                          (goto (grind)) (goto-center (grind))))))
+              (nil (cases center
+                     (t (cases p
+                          (focus (grind)) (focus-center (grind))
+                          (goto (grind)) (goto-center (grind))))
+                     (nil (cases p
+                            (focus (grind)) (focus-center (grind))
+                            (goto (grind)) (goto-center (grind))))))))
+         (nil (cases center
+                (t (cases p
+                     (focus (grind)) (focus-center (grind))
+                     (goto (grind)) (goto-center (grind))))
+                (nil (cases p
+                       (focus (grind)) (focus-center (grind))
+                       (goto (grind)) (goto-center (grind)))))))))
+
+(tel-theorem reveal-missing-never-acts ((center bool) (p reveal-plan))
+  :prop (not (equal (tuned-dired--reveal-plan t nil center) p))
+  :by ((unfold tuned-dired--reveal-plan) (simp)))
+
+(tel-theorem reveal-center-only-with-an-action ((listed bool) (found bool))
+  :prop (iff (equal (tuned-dired--reveal-plan listed found t) nil)
+             (equal (tuned-dired--reveal-plan listed found nil) nil))
+  :by ((cases listed
+         (t (cases found (t (simp tuned-dired--reveal-plan))
+                     (nil (simp tuned-dired--reveal-plan))))
+         (nil (simp tuned-dired--reveal-plan)))))
 
 (defun tuned-dired-reveal (file &optional center)
   "Put point on FILE's line in this Dired buffer, and return non-nil.
