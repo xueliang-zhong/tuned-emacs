@@ -1440,18 +1440,6 @@ def renderLensChain (line : String) : String :=
     "=" ++ text found ++ "\t" ++ text (Tuned.LeanLens.shown found)
   | _ => "?"
 
-def renderLensResult (line : String) : String :=
-  match line.splitOn ";" with
-  | tactic :: before :: after :: others =>
-    let lines (s : String) := s.splitOn "|"
-    let t := lensSpan tactic
-    let isBlock := Tuned.LeanLens.block t (others.map lensSpan)
-    match Tuned.LeanLens.result isBlock (lines before) (lines after) with
-    | .hidden => "hidden"
-    | .same => "same"
-    | .changed => "changed"
-  | _ => "?"
-
 def renderLensVerdict (line : String) : String :=
   match line.splitOn ";" with
   | change :: decl :: axioms :: errors =>
@@ -1792,7 +1780,6 @@ def commands : List (String × (String → String)) := [
   ("lenspick", renderLensPick),
   ("lensafter", renderLensAfter),
   ("lenschain", renderLensChain),
-  ("lensresult", renderLensResult),
   ("lensverdict", renderLensVerdict),
   ("lenscloses", renderLensCloses),
   ("lensmark", renderLensMark),

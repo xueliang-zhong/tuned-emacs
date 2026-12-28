@@ -240,32 +240,6 @@ The caller must delete the file."
               expected)))
     (tuned-pure-model--compare "lenschain" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-lens-result ()
-  "A block, its end and an idle tactic are told apart as the model does."
-  (tuned-pure-model--assert-source 'tuned-lean-lens)
-  (random "lean-lens-result")
-  (let ((goals (lambda ()
-                 (nth (random 3) '(("no goals") ("a") ("a" "b")))))
-        cases expected)
-    (dotimes (_ 1000)
-      (let ((tactic (tuned-pure-model--lens-span))
-            (others (cl-loop repeat (random 4)
-                             collect (tuned-pure-model--lens-span)))
-            (before (funcall goals))
-            (after (funcall goals)))
-        (push (string-join
-               (append (list (tuned-pure-model--lens-words tactic)
-                             (string-join before "|")
-                             (string-join after "|"))
-                       (mapcar #'tuned-pure-model--lens-words others))
-               ";")
-              cases)
-        (push (symbol-name (tuned-lean-lens--result
-                            (tuned-lean-lens--block-p tactic others)
-                            before after))
-              expected)))
-    (tuned-pure-model--compare "lensresult" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-lens-verdict ()
   "A declaration is called proved only where the model calls it so."
   (tuned-pure-model--assert-source 'tuned-lean-lens)

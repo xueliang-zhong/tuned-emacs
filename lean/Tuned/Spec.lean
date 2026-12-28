@@ -2132,17 +2132,6 @@ theorem lens_pick_macro_sound (c : Pos) (ms : List Span) (m : Span)
   Tuned.LeanLens.pickMacro_sound c ms m h
 
 open Tuned.LeanLens in
-theorem lens_hidden_iff (isBlock : Bool) (before after : List String) :
-    result isBlock before after = .hidden ↔
-      isBlock = true ∧ after = ["no goals"] :=
-  Tuned.LeanLens.hidden_iff isBlock before after
-
-open Tuned.LeanLens in
-theorem lens_changed_differs (isBlock : Bool) (before after : List String)
-    (h : result isBlock before after = .changed) : after ≠ before :=
-  Tuned.LeanLens.changed_differs isBlock before after h
-
-open Tuned.LeanLens in
 theorem lens_fresh_iff (before after : List String) (i : Nat)
     (h : i < after.length) :
     (fresh before after)[i]'(by simpa [fresh_length] using h) = true ↔

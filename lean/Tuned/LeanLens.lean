@@ -643,31 +643,6 @@ def block (t : Span) (ts : List Span) : Bool :=
 inductive Result | hidden | same | changed
   deriving DecidableEq, Repr
 
-def result (isBlock : Bool) (before after : List String) : Result :=
-  if isBlock && after == ["no goals"] then .hidden
-  else if after == before then .same
-  else .changed
-
-/-- B1: nothing is left out but the empty end of a block. -/
-theorem hidden_iff (isBlock : Bool) (before after : List String) :
-    result isBlock before after = .hidden ↔
-      isBlock = true ∧ after = ["no goals"] := by
-  unfold result
-  split
-  · rename_i h; simpa using h
-  · rename_i h
-    split <;> simpa using h
-
-/-- B2: what is said to have changed did. -/
-theorem changed_differs (isBlock : Bool) (before after : List String)
-    (h : result isBlock before after = .changed) : after ≠ before := by
-  unfold result at h
-  split at h
-  · cases h
-  · split at h
-    · cases h
-    · rename_i hne; simpa using hne
-
 /-! ## Which goal lines are new -/
 
 def fresh (before after : List String) : List Bool :=

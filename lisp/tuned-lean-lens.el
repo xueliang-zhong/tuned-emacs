@@ -301,14 +301,61 @@ The innermost containing PLACE.  Modelled by `Tuned.LeanLens.pickMacro'."
                                         (tuned-lean-lens--span-stop tactic))))
             tactics))
 
+(tel-type lean-lens-result (member hidden same changed))
+
 (defun tuned-lean-lens--result (block before after)
   "Return what to say of the goal lines AFTER a tactic, given those BEFORE.
 `hidden' for a BLOCK that leaves none, which says only that the proof is
-finished; `same' when it changed nothing; else `changed'.  Modelled by
-`Tuned.LeanLens.result'."
+finished; `same' when it changed nothing; else `changed'."
   (cond ((and block (equal after '("no goals"))) 'hidden)
         ((equal after before) 'same)
         (t 'changed)))
+
+(tel-declare tuned-lean-lens--result
+  ((block bool) (before (list string)) (after (list string))) lean-lens-result)
+
+(tel-theorem lens-hidden-iff ((block bool) (before (list string))
+                             (after (list string)))
+  :prop (iff (equal (tuned-lean-lens--result block before after) 'hidden)
+             (and block (equal after (list "no goals"))))
+  :by-lean "
+    unfold tuned_lean_lens__result
+    split
+    · rename_i h; simpa using h
+    · rename_i h
+      split <;> simpa using h
+  ")
+
+(tel-theorem lens-changed-differs ((block bool) (before (list string))
+                                  (after (list string)))
+  :prop (implies (equal (tuned-lean-lens--result block before after) 'changed)
+                 (not (equal after before)))
+  :by-lean "
+    intro h
+    unfold tuned_lean_lens__result at h
+    split at h
+    · cases h
+    · split at h
+      · cases h
+      · rename_i hne; simpa using hne
+  ")
+
+(tel-theorem lens-same-iff ((block bool) (before (list string))
+                           (after (list string)))
+  :prop (iff (equal (tuned-lean-lens--result block before after) 'same)
+             (and (not (and block (equal after (list "no goals"))))
+                  (equal after before)))
+  :by-lean "
+    unfold tuned_lean_lens__result
+    split
+    · simp_all
+    · rename_i h
+      split
+      · rename_i heq
+        simp_all
+      · rename_i hne
+        simp_all
+  ")
 
 (defconst tuned-lean-lens--standard-axioms
   '("propext" "Classical.choice" "Quot.sound")
