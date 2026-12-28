@@ -163,7 +163,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--after` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--step` (the table, edits and runs) | `Tuned.LeanLens.step` | `table_agrees` | diff |
 | `tuned-lean-lens--chain` | `Tuned.LeanLens.chain` | `chain_connected` | diff |
-| `tuned-lean-lens--shown` (the steps of an expansion shown) | `Tuned.LeanLens.shown` | `shown_internal` | diff |
+| `tuned-lean-lens--shown` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--pick-macro` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--result` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--mix` | proved in `lisp/tuned-lean-lens.el` | tel | tel |

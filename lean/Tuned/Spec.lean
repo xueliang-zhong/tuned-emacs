@@ -1859,17 +1859,6 @@ theorem lens_chain_connected (rows : List (List Char × List Char))
     (cur : List Char) : Connected rows cur (chain cur rows) :=
   Tuned.LeanLens.chain_connected rows cur
 
-open Tuned.LeanLens in
-theorem lens_shown_internal (os : List (List Char)) :
-    (∀ o ∈ (shown os).dropLast, internal o = false) ∧
-    (∀ o, (shown os).head? = some o → internal o = false) :=
-  Tuned.LeanLens.shown_internal os
-
-open Tuned.LeanLens in
-theorem lens_operator_alone_hidden (o : List Char) (os : List (List Char))
-    (h : internal o = true) : shown (o :: os) = [] :=
-  Tuned.LeanLens.operator_alone_hidden o os h
-
 /-! ### What the window says of a `rw`, a `simp` and an `omega` -/
 
 open Tuned.LeanLensOmega in

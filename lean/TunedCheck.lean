@@ -1346,7 +1346,7 @@ def renderLensChain (line : String) : String :=
       | _ => none
     let found := Tuned.LeanLens.chain source.toList pairs
     let text (l : List (List Char)) := "|".intercalate (l.map String.ofList)
-    "=" ++ text found ++ "\t" ++ text (Tuned.LeanLens.shown found)
+    "=" ++ text found
   | _ => "?"
 
 def renderLensVerdict (line : String) : String :=

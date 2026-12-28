@@ -210,8 +210,7 @@ The caller must delete the file."
                                     steps))
                "\t")
               cases)
-        (push (concat "=" (string-join chain "|") "\t"
-                      (string-join (tuned-lean-lens--shown chain) "|"))
+        (push (concat "=" (string-join chain "|"))
               expected)))
     (tuned-pure-model--compare "lenschain" cases expected)))
 

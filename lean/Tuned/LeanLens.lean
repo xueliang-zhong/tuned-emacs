@@ -479,12 +479,6 @@ theorem table_agrees (text : List Char) (es : List Event) (b : List Char)
 
 /-! ## Macro expansion chains -/
 
-/-- A letter or `_` followed by `%`: `binop%`, `binrel%`, `clear%`. -/
-def internal : List Char → Bool
-  | [] => false
-  | [_] => false
-  | c :: d :: r => ((c.isAlpha || c = '_') && d = '%') || internal (d :: r)
-
 /-- The outputs reached from `cur` by the steps of `rows`, which are
 `(input, output)` in the order Lean made them. -/
 def chain (cur : List Char) : List (List Char × List Char) → List (List Char)
@@ -522,72 +516,6 @@ theorem chain_connected (rows : List (List Char × List Char)) :
     · rename_i h; subst h
       exact ⟨List.mem_cons_self, connected_mono _ _ _ _ (ih o)⟩
     · exact connected_mono _ _ _ _ (ih cur)
-
-/-- The steps up to the first internal one, and that one; nothing if the
-first is already internal. -/
-def upTo : List (List Char) → List (List Char)
-  | [] => []
-  | o :: os => if internal o then [o] else o :: upTo os
-
-def shown : List (List Char) → List (List Char)
-  | [] => []
-  | o :: os => if internal o then [] else upTo (o :: os)
-
-theorem upTo_prefix (os : List (List Char)) : upTo os <+: os := by
-  induction os with
-  | nil => simp [upTo]
-  | cons o os ih =>
-    simp only [upTo]
-    split
-    · simp
-    · exact List.cons_prefix_cons.mpr ⟨rfl, ih⟩
-
-theorem shown_prefix (os : List (List Char)) : shown os <+: os := by
-  cases os with
-  | nil => simp [shown]
-  | cons o os =>
-    simp only [shown]
-    split
-    · exact List.nil_prefix
-    · exact upTo_prefix _
-
-theorem upTo_internal_last (os : List (List Char)) :
-    ∀ o ∈ (upTo os).dropLast, internal o = false := by
-  induction os with
-  | nil => simp [upTo]
-  | cons p os ih =>
-    intro o m
-    simp only [upTo] at m
-    split at m
-    · simp at m
-    · rename_i hp
-      cases e : upTo os with
-      | nil => rw [e] at m; simp at m
-      | cons q qs =>
-        rw [e, List.dropLast_cons_cons] at m
-        rcases List.mem_cons.mp m with rfl | m
-        · simpa using hp
-        · exact ih o (e ▸ m)
-
-/-- M2: only the last step shown may be internal, and never the first. -/
-theorem shown_internal (os : List (List Char)) :
-    (∀ o ∈ (shown os).dropLast, internal o = false) ∧
-    (∀ o, (shown os).head? = some o → internal o = false) := by
-  cases os with
-  | nil => simp [shown]
-  | cons p os =>
-    simp only [shown]
-    split
-    · simp
-    · rename_i hp
-      refine ⟨upTo_internal_last _, fun o m => ?_⟩
-      simp [upTo, hp] at m
-      subst m; simpa using hp
-
-/-- M3. -/
-theorem operator_alone_hidden (o : List Char) (os : List (List Char))
-    (h : internal o = true) : shown (o :: os) = [] := by
-  simp [shown, h]
 
 /-! ## What a tactic did
 

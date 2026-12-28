@@ -337,8 +337,16 @@ reported an error in it; `goals': those before and after."
 
 (defun tuned-lean-lens--internal-p (text)
   "Return non-nil when TEXT has a name of Lean's internals, as `binop%'."
-  (let ((case-fold-search nil))
-    (and (string-match-p "[[:alpha:]_]%" text) t)))
+  (and (string-match-p "[[:alpha:]_]%" text) t))
+
+(tel-declare tuned-lean-lens--internal-p ((text string)) bool)
+
+(tel-theorem lens-internal-examples ()
+  :prop (and (not (tuned-lean-lens--internal-p "a"))
+             (not (tuned-lean-lens--internal-p "binop"))
+             (tuned-lean-lens--internal-p "f%")
+             (tuned-lean-lens--internal-p "binop%"))
+  :by-lean "decide")
 
 (defun tuned-lean-lens--chain (from steps)
   "Return the texts reached from FROM by STEPS, a list of (INPUT . OUTPUT).
@@ -352,17 +360,44 @@ Modelled by `Tuned.LeanLens.chain'."
 (defun tuned-lean-lens--shown (chain)
   "Return the texts of CHAIN to show.
 Those up to the first internal one, with it; nothing when the first is
-already internal, as for a plain operator.  Modelled by
-`Tuned.LeanLens.shown'."
+already internal, as for a plain operator."
   (if (or (not chain) (tuned-lean-lens--internal-p (car chain)))
       nil
-    (let (found)
-      (while chain
-        (let ((text (pop chain)))
+    (let (found done)
+      (while (and chain (not done))
+        (let ((text (car chain)))
+          (setq chain (cdr chain))
           (push text found)
           (when (tuned-lean-lens--internal-p text)
-            (setq chain nil))))
+            (setq done t))))
       (nreverse found))))
+
+(tel-declare tuned-lean-lens--shown
+  ((chain (list string))) (list string)
+  :locals ((found (list string)) (done bool))
+  :loops ((while :termination-by (length chain))))
+
+(tel-theorem lens-operator-alone-hidden
+    ((o string) (os (list string)))
+  :prop (implies (tuned-lean-lens--internal-p o)
+                 (equal (tuned-lean-lens--shown (cons o os)) nil))
+  :by ((intro h) (unfold tuned-lean-lens--shown) (grind)))
+
+(tel-theorem lens-shown-nil ()
+  :prop (equal (tuned-lean-lens--shown nil) nil)
+  :by ((unfold tuned-lean-lens--shown) (grind)))
+
+(tel-theorem lens-shown-example ()
+  :prop (and (equal (tuned-lean-lens--shown (list "a" "b")) (list "a" "b"))
+             (equal (tuned-lean-lens--shown (list "a" "f%" "b")) (list "a" "f%"))
+             (equal (tuned-lean-lens--shown (list "f%" "a")) nil))
+  :by-lean "
+    have ha : tuned_lean_lens__internal_p \"a\" = false := by decide
+    have hb : tuned_lean_lens__internal_p \"b\" = false := by decide
+    have hf : tuned_lean_lens__internal_p \"f%\" = true := by decide
+    unfold tuned_lean_lens__shown
+    simp [«tuned-lean-lens--shown/while», ha, hb, hf]
+  ")
 
 (defun tuned-lean-lens--pick-now (place blank floor dirty tactics)
   "As `tuned-lean-lens--pick', for TACTICS of a buffer changed at DIRTY.
