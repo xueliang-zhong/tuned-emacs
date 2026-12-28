@@ -622,6 +622,44 @@ below when it fits there, otherwise on the side with more room."
   (let ((above (and (> wanted below) (> row below))))
     (cons above (max 1 (min wanted (if above row below))))))
 
+(tel-declare tuned-completion--side
+  ((wanted int) (row int) (below int)) (cons bool int))
+
+(tel-theorem completion-side-fits
+    ((wanted int) (row int) (below int))
+  :prop (implies (and (<= 0 row) (<= 0 below) (< 0 wanted)
+                      (or (< 0 row) (< 0 below)))
+                 (<= (cdr (tuned-completion--side wanted row below))
+                     (if (car (tuned-completion--side wanted row below))
+                         row below)))
+  :by ((intro h) (unfold tuned-completion--side) (split) (all-goals (grind))))
+
+(tel-theorem completion-side-rows ((wanted int) (row int) (below int))
+  :prop (implies (< 0 wanted)
+                 (and (< 0 (cdr (tuned-completion--side wanted row below)))
+                      (<= (cdr (tuned-completion--side wanted row below)) wanted)))
+  :by ((intro h) (unfold tuned-completion--side) (split) (all-goals (grind))))
+
+(tel-theorem completion-side-below ((wanted int) (row int) (below int))
+  :prop (implies (and (< 0 wanted) (<= wanted below))
+                 (equal (tuned-completion--side wanted row below)
+                        (cons nil wanted)))
+  :by ((intro h) (unfold tuned-completion--side) (split) (all-goals (grind))))
+
+(tel-theorem completion-side-level ((wanted int) (row int))
+  :prop (implies (< 0 wanted)
+                 (and (equal (car (tuned-completion--side wanted row row)) nil)
+                      (equal (cdr (tuned-completion--side wanted row row))
+                             (max 1 (min wanted row)))))
+  :by ((intro h) (unfold tuned-completion--side) (split) (all-goals (grind))))
+
+(tel-theorem completion-side-above-rows
+    ((wanted int) (row int) (below int))
+  :prop (implies (and (< 0 wanted) (< below wanted) (< below row))
+                 (equal (cdr (tuned-completion--side wanted row below))
+                        (max 1 (min wanted row))))
+  :by ((intro h) (unfold tuned-completion--side) (split) (all-goals (grind))))
+
 (defun tuned-completion--placement (wanted)
   "Return (ABOVE . ROWS) for a menu of WANTED rows next to point."
   (let* ((bol (save-excursion (vertical-motion 0) (point)))

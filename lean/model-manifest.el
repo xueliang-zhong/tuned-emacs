@@ -72,12 +72,7 @@
 	 "tuned-completion--make-overlay")
 	:fingerprint
 	"2c286d049a63785bd338a370ad38067aff02afdac4c31b8604be639ad7be9409")
- (:lisp "tuned-completion--side" :lean "Tuned.OverlayMenu.side"
-	:theorem "Tuned.OverlayMenu.side_fits" :spec
-	("Tuned.Spec.completion_side_fits") :level "diff" :deps
-	("tuned-completion--side" "tuned-completion--placement")
-	:fingerprint
-	"0e007b8329386fbcace720c6bdcfe87ba11a53045bd6b1b10651f2691257fbdf")
+ (:lisp "tuned-completion--side" :level "tel")
  (:lisp "tuned-completion--visible-text" :lean
 	"Tuned.OverlayMenu.expand" :theorem
 	"Tuned.OverlayMenu.expand_has_no_tab" :spec

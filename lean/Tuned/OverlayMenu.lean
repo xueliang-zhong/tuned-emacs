@@ -187,29 +187,6 @@ theorem draw_after (column first : Nat) (lines rows : List (List Char))
   have e : first + rows.length - first = rows.length := by omega
   rw [e, cover_after column _ _ hr, List.drop_drop]
 
-/-- `tuned-completion--side`: (above, rows). -/
-def side (wanted row below : Int) : Bool × Int :=
-  let above := decide (below < wanted) && decide (below < row)
-  (above, max 1 (min wanted (if above then row else below)))
-
-/-- With a line free on either side of point, the menu stays in the window. -/
-theorem side_fits (wanted row below : Int) (_hr : 0 ≤ row) (_hb : 0 ≤ below)
-    (_hw : 0 < wanted) (_room : 0 < row ∨ 0 < below) :
-    (side wanted row below).2 ≤
-      if (side wanted row below).1 then row else below := by
-  by_cases h1 : below < wanted <;> by_cases h2 : below < row <;>
-    simp [side, h1, h2] <;> omega
-
-theorem side_rows (wanted row below : Int) (_hw : 0 < wanted) :
-    0 < (side wanted row below).2 ∧ (side wanted row below).2 ≤ wanted := by
-  simp only [side]; omega
-
-/-- A menu that fits below point is drawn there, whole. -/
-theorem side_below (wanted row below : Int) (hw : 0 < wanted)
-    (h : wanted ≤ below) : side wanted row below = (false, wanted) := by
-  have h1 : ¬ below < wanted := by omega
-  simp [side, h1]; omega
-
 /-- A character of the buffer and whether it is invisible. -/
 abbrev Seen := Char × Bool
 

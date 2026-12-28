@@ -82,7 +82,7 @@ equivalent -- the differential tests are for that.
 | `tuned-completion--window` | proved in `lisp/tuned-completion.el` | tel | tel |
 | `tuned-completion--compose` | `Tuned.OverlayMenu.compose` | `compose_width` | diff |
 | `tuned-completion--draw-overlay` | `Tuned.OverlayMenu.draw` | `draw_moves_nothing` | diff |
-| `tuned-completion--side` | `Tuned.OverlayMenu.side` | `side_fits` | diff |
+| `tuned-completion--side` | proved in `lisp/tuned-completion.el` | tel | tel |
 | `tuned-completion--visible-text` | `Tuned.OverlayMenu.expand` | `expand_has_no_tab` | diff |
 | `tuned-home--recent-files` | `Tuned.StartupRecent.recent` | `screen_is_unchanged` | diff |
 | `tuned-install-missing-packages` | `Tuned.StartupPackages.new` | `same_installs` | spec |
@@ -275,7 +275,7 @@ mutation check.
 | `Tuned.DiredProbe` | `tuned-dired--probe` | The probe accepts exactly the folders of at most `max` entries (`.` and `..` accounted for), refuses `max + 1`, accepts an empty folder, accepts nothing at `max = 0`, and reads at most `max + 3` names. |
 | `Tuned.DiredBinary` | `tuned-dired-preview--binary-text-p` | A NUL byte is binary; otherwise "binary" is exactly "more than one control character in twenty": the floor in `total / 20` loses nothing, stopping the count early does not change the verdict, and exactly 5 % is still text. |
 | `Tuned.GitDiffPath` | `tuned-git-show--diff-path` | Every non-empty path round-trips through `a/X b/X`, spaces and `b/` included; what is returned is always the path named twice; differing names and the empty path give none. |
-| `Tuned.OverlayMenu` | `tuned-completion--draw-overlay`, `--compose`, `--side`, `--visible-text` | The terminal menu is drawn over the text: a covered line is as wide as before or ends where the menu ends, so it does not start to wrap; the row starts at the menu column after the line's own text; where there are lines to cover the line count and every line outside the menu are unchanged; the menu fits the side of point it is drawn on; no tab is left and each ends on a tab stop. |
+| `Tuned.OverlayMenu` | `tuned-completion--draw-overlay`, `--compose`, `--visible-text` | The terminal menu is drawn over the text: a covered line is as wide as before or ends where the menu ends, so it does not start to wrap; the row starts at the menu column after the line's own text; where there are lines to cover the line count and every line outside the menu are unchanged; the menu fits the side of point it is drawn on; no tab is left and each ends on a tab stop. |
 | `Tuned.FetchJobs` | `tuned-fetch--run` | The rounds cover every job; the old launch guard started nothing at a limit of 0 (budget `count + 1` timeouts); the new guard starts the first job for every setting and never runs more than `max 1 jobs`. |
 | `Tuned.OrgIndentRuns` | `tuned-org-indent-add-properties` | The runs of equal line pairs expand back to exactly the lines (none lost, duplicated or reordered); no run is empty; never more calls than lines; two slices flushed at their boundary cover the same lines as one pass. |
 | `Tuned.SpellLocate` | `tuned-spell--locate-words` | A found position is in range and the word is really there; the next search starts after the match; the old plain-text fallback found `foo` inside an earlier `snafoo` instead of in `foo-bar` (pinned by a theorem); the rule now tries the symbol, then the word, then plain text, and keeps every symbol match the old rule found. |

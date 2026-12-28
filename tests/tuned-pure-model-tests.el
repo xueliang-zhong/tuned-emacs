@@ -796,21 +796,6 @@ The caller must delete the file."
     (tuned-pure-model--compare "compose" (nreverse cases)
                                (nreverse expected))))
 
-(ert-deftest tuned-pure-model-side-agrees ()
-  "The Lean placement and `tuned-completion--side' agree."
-  (tuned-pure-model--assert-source 'tuned-completion)
-  (let (cases expected)
-    (cl-loop for wanted from 1 to 8 do
-             (cl-loop for row from 0 to 10 do
-                      (cl-loop for below from -1 to 10 do
-                               (push (format "%d\t%d\t%d" wanted row below) cases)
-                               (let ((side (tuned-completion--side
-                                            wanted row below)))
-                                 (push (format "%d\t%d" (if (car side) 1 0)
-                                               (cdr side))
-                                       expected)))))
-    (tuned-pure-model--compare "side" (nreverse cases) (nreverse expected))))
-
 (ert-deftest tuned-pure-model-expand-agrees ()
   "The Lean tab expansion and `tuned-completion--visible-text' agree.
 Some characters are invisible, and the text may start inside a line."

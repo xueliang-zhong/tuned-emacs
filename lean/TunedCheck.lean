@@ -83,16 +83,6 @@ def renderCompose (line : String) : String :=
       | none => "?"
   | _ => "?"
 
-def renderSide (line : String) : String :=
-  match splitTabs line with
-  | [wanted, row, below] =>
-      match parseInt wanted, parseInt row, parseInt below with
-      | some w, some r, some b =>
-          let (above, rows) := Tuned.OverlayMenu.side w r b
-          s!"{renderBit above}\t{rows}"
-      | _, _, _ => "?"
-  | _ => "?"
-
 /-- A case line cannot hold a tab, so `>` stands for one. -/
 def renderExpand (line : String) : String :=
   match splitTabs line with
@@ -1608,7 +1598,6 @@ def commands : List (String × (String → String)) := [
   ("fkeys", fkeyRun),
   ("truncate", renderTruncate),
   ("compose", renderCompose),
-  ("side", renderSide),
   ("expand", renderExpand),
   ("cover", renderCover),
   ("binary", renderBinary),

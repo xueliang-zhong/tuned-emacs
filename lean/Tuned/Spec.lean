@@ -883,12 +883,6 @@ theorem completion_draw_keeps_the_rest (column first : Nat)
       = lines.drop (first + rows.length) :=
   Tuned.OverlayMenu.draw_after column first lines rows h
 
-theorem completion_side_fits (wanted row below : Int) (hr : 0 ≤ row)
-    (hb : 0 ≤ below) (hw : 0 < wanted) (room : 0 < row ∨ 0 < below) :
-    (Tuned.OverlayMenu.side wanted row below).2 ≤
-      if (Tuned.OverlayMenu.side wanted row below).1 then row else below :=
-  Tuned.OverlayMenu.side_fits wanted row below hr hb hw room
-
 theorem completion_expand_has_no_tab (tab column : Nat)
     (text : List Tuned.OverlayMenu.Seen) :
     '\t' ∉ Tuned.OverlayMenu.expand tab column text :=
