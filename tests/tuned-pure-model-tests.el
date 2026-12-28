@@ -683,24 +683,6 @@ The caller must delete the file."
         (push (if found (mapconcat #'number-to-string found " ") "-") expected)))
     (tuned-pure-model--compare "lenssection" cases expected)))
 
-(ert-deftest tuned-pure-model-lean-lens-fresh ()
-  "The goal lines marked new are the model's."
-  (tuned-pure-model--assert-source 'tuned-lean-lens)
-  (random "lean-lens-fresh")
-  (let ((words (lambda ()
-                 (cl-loop repeat (random 6)
-                          collect (nth (random 4) '("a" "b" "c" "d")))))
-        cases expected)
-    (dotimes (_ 500)
-      (let ((before (funcall words))
-            (after (funcall words)))
-        (push (concat (string-join before " ") ";" (string-join after " "))
-              cases)
-        (push (concat "=" (mapconcat (lambda (new) (if new "1" "0"))
-                                     (tuned-lean-lens--fresh before after) ""))
-              expected)))
-    (tuned-pure-model--compare "lensfresh" cases expected)))
-
 (ert-deftest tuned-pure-model-lean-lens-step ()
   "Edits and runs, in any order, leave the state the model leaves."
   (tuned-pure-model--assert-source 'tuned-lean-lens)

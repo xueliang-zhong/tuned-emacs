@@ -1133,10 +1133,7 @@
 	 "tuned-lean-lens--span-stop")
 	:fingerprint
 	"57f041b639ab69d9a973866e819b566ec6c0df6ab0ef45e3ed853095780aa050")
- (:lisp "tuned-lean-lens--fresh" :lean "Tuned.LeanLens.fresh" :theorem
-	"Tuned.LeanLens.fresh_iff" :spec ("Tuned.Spec.lens_fresh_iff")
-	:level "diff" :deps ("tuned-lean-lens--fresh") :fingerprint
-	"e54d3ccda26e702ddbcfb2fb9839d6d209f91f48814b39a3c5ce35dfe56d9f7f")
+ (:lisp "tuned-lean-lens--fresh" :level "tel")
  (:lisp "tuned-lean-lens--result" :level "tel")
  (:lisp "tuned-lean-lens--mix" :level "tel")
  (:lisp "tuned-lean-lens--verdict" :lean "Tuned.LeanLens.verdict"

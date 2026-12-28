@@ -1999,13 +1999,6 @@ theorem lens_pick_macro_sound (c : Pos) (ms : List Span) (m : Span)
     (h : pickMacro c ms = some m) : m ∈ ms ∧ m.has c = true :=
   Tuned.LeanLens.pickMacro_sound c ms m h
 
-open Tuned.LeanLens in
-theorem lens_fresh_iff (before after : List String) (i : Nat)
-    (h : i < after.length) :
-    (fresh before after)[i]'(by simpa [fresh_length] using h) = true ↔
-      after[i] ∉ before :=
-  Tuned.LeanLens.fresh_iff before after i h
-
 /-! ### What the window says of a `rw`, a `simp` and an `omega` -/
 
 open Tuned.LeanLensOmega in

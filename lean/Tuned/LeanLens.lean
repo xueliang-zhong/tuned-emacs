@@ -645,20 +645,6 @@ inductive Result | hidden | same | changed
 
 /-! ## Which goal lines are new -/
 
-def fresh (before after : List String) : List Bool :=
-  after.map (fun l => !before.contains l)
-
-theorem fresh_length (before after : List String) :
-    (fresh before after).length = after.length := by
-  simp [fresh]
-
-/-- G1. -/
-theorem fresh_iff (before after : List String) (i : Nat)
-    (h : i < after.length) :
-    (fresh before after)[i]'(by simpa [fresh_length] using h) = true ↔
-      after[i] ∉ before := by
-  simp [fresh]
-
 /-! ## Whether a declaration is proved
 
 `no goals` after a tactic speaks of that tactic.  Of the whole declaration

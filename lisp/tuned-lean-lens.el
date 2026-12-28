@@ -592,6 +592,21 @@ with the one before.  A `case' line and the line of `⊢' are none."
   "Return for each line of AFTER whether the lines BEFORE lack it."
   (mapcar (lambda (line) (not (member line before))) after))
 
+(tel-declare tuned-lean-lens--fresh
+  ((before (list string)) (after (list string))) (list bool))
+
+(tel-theorem lens-fresh-length ((before (list string)) (after (list string)))
+  :prop (= (length (tuned-lean-lens--fresh before after)) (length after))
+  :by ((unfold tuned-lean-lens--fresh) (grind)))
+
+(tel-theorem lens-fresh-iff ((before (list string)) (after (list string))
+                             (i nat))
+  :prop (implies (and (< i (length after))
+                      (< i (length (tuned-lean-lens--fresh before after))))
+                 (iff (nth i (tuned-lean-lens--fresh before after))
+                      (not (member (nth i after) before))))
+  :by ((intro h) (unfold tuned-lean-lens--fresh) (grind)))
+
 (defun tuned-lean-lens--lower (dirty offset)
   "Return the first change after one at OFFSET, given DIRTY so far."
   (if dirty (min dirty offset) offset))

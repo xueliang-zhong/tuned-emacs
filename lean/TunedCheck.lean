@@ -1599,14 +1599,6 @@ def renderLensSection (line : String) : String :=
     | none => "?"
   | _ => "?"
 
-def renderLensFresh (line : String) : String :=
-  match line.splitOn ";" with
-  | [before, after] =>
-    let words (s : String) := (s.splitOn " ").filter (· ≠ "")
-    "=" ++ String.ofList ((Tuned.LeanLens.fresh (words before) (words after)).map
-      fun b => if b then '1' else '0')
-  | _ => "?"
-
 /-- Events: `e<offset>` inserts a character there, `s` starts a run, `d<n>+`
 and `d<n>-` end run `n` well or badly.  Every edit makes the text one longer,
 so a snapshot's length says how many edits came before it. -/
@@ -1709,7 +1701,6 @@ def commands : List (String × (String → String)) := [
   ("lenssuggest", renderLensSuggest),
   ("lenssteps", renderLensSteps),
   ("lenssection", renderLensSection),
-  ("lensfresh", renderLensFresh),
   ("lensstep", renderLensStep),
   ("lenslayout", renderLensLayout),
   ("lensgroups", renderLensGroups),

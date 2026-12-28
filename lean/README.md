@@ -185,7 +185,7 @@ equivalent -- the differential tests are for that.
 | `tuned-lean-lens--local-type` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--hyp-for` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--roles` (a kind for each thing a section says, folded alone) | `Tuned.LeanLens.roleKind` | `roleKind_injective` | spec |
-| `tuned-lean-lens--fresh` (new goal lines) | `Tuned.LeanLens.fresh` | `fresh_iff` | diff |
+| `tuned-lean-lens--fresh` | proved in `lisp/tuned-lean-lens.el` | tel | tel |
 | `tuned-lean-lens--entries` (a goal's lines that go on from another, kept with it) | `Tuned.LeanLensOmega.groups` | `groups_flatten` | diff |
 | `tuned-lean-lens--differing` (the lines a step of a `rw` changed) | `Tuned.LeanLensOmega.differing` | `differing_sub` | diff |
 | `tuned-lean-lens--number` (❶❷ or (1)(2) for a step or a fact) | `Tuned.LeanLensOmega.number` | `number_paren` | diff |

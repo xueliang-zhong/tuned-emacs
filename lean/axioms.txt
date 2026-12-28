@@ -309,7 +309,6 @@ Tuned.Spec.lens_chain_connected
 Tuned.Spec.lens_shown_internal
 Tuned.Spec.lens_operator_alone_hidden
 Tuned.Spec.lens_pick_macro_sound
-Tuned.Spec.lens_fresh_iff
 Tuned.Spec.lens_proved_sound
 Tuned.Spec.lens_sorry_never_proved
 Tuned.Spec.lens_closes_sound
