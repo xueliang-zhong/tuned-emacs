@@ -1226,10 +1226,6 @@ def renderMathWidth (line : String) : String :=
     s!"{Tuned.MarkdownMath.stackWidth mathCharWidth 14 size.toNat! sub.toList sup.toList},{Tuned.MarkdownMath.rootWidth mathCharWidth 14 size.toNat! sub.toList}"
   | _ => "?"
 
-def renderMathVector (line : String) : String :=
-  let l := line.toNat!
-  s!"{Tuned.MarkdownMath.head l},{Tuned.MarkdownMath.room l},{Tuned.MarkdownMath.letters l},{Tuned.MarkdownMath.baseline l}"
-
 def renderOrgKind (line : String) : String :=
   match Tuned.MarkdownMath.kind line.toList with
   | .markdown => "m" | .other => "o" | .close => "c" | .plain => "p"
@@ -1580,7 +1576,6 @@ def commands : List (String × (String → String)) := [
   ("mathspans", ("=" ++ renderMathSpans ·)),
   ("mathcolumn", ("=" ++ renderMathColumn ·)),
   ("mathwidth", ("=" ++ renderMathWidth ·)),
-  ("mathvector", ("=" ++ renderMathVector ·)),
   ("mathaligned", ("=" ++ renderMathAligned ·)),
   ("matharrow", ("=" ++ renderMathArrow ·)),
   ("mathgroup", ("=" ++ renderMathGroup ·)),

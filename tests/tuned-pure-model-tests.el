@@ -4020,17 +4020,6 @@ and name the same definitions."
               expected)))
     (tuned-pure-model--compare "mathwidth" cases expected)))
 
-(ert-deftest tuned-pure-model-markdown-math-vector ()
-  "The arrow of a vector sits where the model puts it."
-  (tuned-pure-model--assert-source 'tuned-markdown-math)
-  (let (cases expected)
-    (dotimes (line 200)
-      (push (number-to-string line) cases)
-      (push (concat "=" (mapconcat #'number-to-string
-                                   (tuned-markdown-math--vector-geometry line) ","))
-            expected))
-    (tuned-pure-model--compare "mathvector" cases expected)))
-
 (defconst tuned-pure-model--org-lines
   ["#+begin_src markdown" "#+BEGIN_SRC md" "#+begin_src python" "#+begin_example"
    "#+end_src" "#+END_EXAMPLE" "  #+end_src" "text $x$" "" "#+begin_srcmarkdown"

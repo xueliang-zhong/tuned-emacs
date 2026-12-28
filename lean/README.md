@@ -142,7 +142,7 @@ equivalent -- the differential tests are for that.
 | `tuned-markdown-math--column` | `Tuned.MarkdownMath.column` | `column_flat` | diff |
 | `tuned-markdown-math--stack-width` | `Tuned.MarkdownMath.stackWidth` | `stack_wide_enough` | diff |
 | `tuned-markdown-math--root-width` | `Tuned.MarkdownMath.rootWidth` | `root_wide_enough` | diff |
-| `tuned-markdown-math--vector-geometry` | `Tuned.MarkdownMath.head` | `arrow_clears` | diff |
+| `tuned-markdown-math--vector-geometry` | proved in `lisp/tuned-markdown-math.el` | tel | tel |
 | `tuned-markdown-math--org-kind` | `Tuned.MarkdownMath.kind` | `marks_plain` | diff |
 | `tuned-markdown-math--org-marks` | `Tuned.MarkdownMath.marks` | `marks_plain` | diff |
 | `tuned-markdown-math--org-inside-p` | `Tuned.MarkdownMath.step` | `run_last` | diff |

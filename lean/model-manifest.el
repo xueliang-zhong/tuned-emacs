@@ -926,13 +926,7 @@
 	 "tuned-markdown-math--tenths" "tuned-markdown-math--cover")
 	:fingerprint
 	"de20ed286509f9301a0be9597dee279b251a28efb5bd19fd8e2baba1ee4d6e7b")
- (:lisp "tuned-markdown-math--vector-geometry" :lean
-	"Tuned.MarkdownMath.head" :theorem
-	"Tuned.MarkdownMath.arrow_clears" :spec
-	("Tuned.Spec.markdown_math_arrow_clears_the_letters") :level
-	"diff" :deps ("tuned-markdown-math--vector-geometry")
-	:fingerprint
-	"c6d5da39ee73008e60ba701fa9dd270aeacd381cd071682cd9ec9ba96fb24f8c")
+ (:lisp "tuned-markdown-math--vector-geometry" :level "tel")
  (:lisp "tuned-markdown-math--org-marks" :lean
 	"Tuned.MarkdownMath.marks" :theorem
 	"Tuned.MarkdownMath.marks_plain" :spec

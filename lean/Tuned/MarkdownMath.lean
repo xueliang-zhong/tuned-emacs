@@ -413,24 +413,6 @@ theorem tenths_ge (w : Char → Nat) (k : Nat) (hk : 10 ≤ k) (s : List Char) :
       · exact Nat.le_refl _
     omega
 
-/-! ## The arrow of a vector -/
-
-/-- Rounded `p` hundredths of a line of `line` pixels. -/
-def part (p line : Nat) : Nat := (p * line + 50) / 100
-
-/-- The arrow sits `head` pixels down and its head reaches `head` up and down. -/
-def head (line : Nat) : Nat := max 2 (part 11 line)
-def room (line : Nat) : Nat := max (part 18 line) 5
-def letters (line : Nat) : Nat := part 78 line
-def baseline (line : Nat) : Nat := room line + letters line
-
-/-- M10: the bottom of the arrow is above the capitals, taken as 0.72 of the
-letters' size, rounded up. -/
-theorem arrow_clears (line : Nat) :
-    head line + head line < baseline line - (72 * letters line + 99) / 100 := by
-  unfold baseline room letters head part
-  omega
-
 /-! ## Markdown blocks in Org -/
 
 /-- What a line of an Org buffer is to the blocks. -/

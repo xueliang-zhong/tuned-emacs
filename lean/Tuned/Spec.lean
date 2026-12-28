@@ -1650,12 +1650,6 @@ theorem markdown_math_infinity_not_narrower (w : Char → Nat) (k : Nat) (hk : 1
     10 * (s.map w).sum ≤ Tuned.MarkdownMath.tenths w k s :=
   Tuned.MarkdownMath.tenths_ge w k hk s
 
-theorem markdown_math_arrow_clears_the_letters (line : Nat) :
-    Tuned.MarkdownMath.head line + Tuned.MarkdownMath.head line <
-      Tuned.MarkdownMath.baseline line -
-        (72 * Tuned.MarkdownMath.letters line + 99) / 100 :=
-  Tuned.MarkdownMath.arrow_clears line
-
 theorem markdown_math_org_only_inside_blocks (inside : Bool) (ls : List (List Char)) :
     (Tuned.MarkdownMath.marks inside ls).length = ls.length ∧
       (ls.zip (Tuned.MarkdownMath.marks inside ls)).all

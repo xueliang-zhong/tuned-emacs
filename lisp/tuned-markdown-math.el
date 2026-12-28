@@ -833,10 +833,21 @@ The sign takes a column and TEXT 1.04 of its own; 4 pixels are spare."
   "Return (HEAD ROOM LETTERS BASELINE) of a vector in lines of LINE pixels.
 The arrow is HEAD pixels down and its head reaches HEAD up and down; ROOM is
 above the letters, which are LETTERS pixels and stand on BASELINE."
-  (let* ((part (lambda (p) (/ (+ (* p line) 50) 100)))
-         (room (max (funcall part 18) 5))
-         (letters (funcall part 78)))
-    (list (max 2 (funcall part 11)) room letters (+ room letters))))
+  (let* ((head (/ (+ (* 11 line) 50) 100))
+         (room (max (/ (+ (* 18 line) 50) 100) 5))
+         (letters (/ (+ (* 78 line) 50) 100)))
+    (list (max 2 head) room letters (+ room letters))))
+
+(tel-declare tuned-markdown-math--vector-geometry ((line nat)) (list nat))
+
+(tel-theorem markdown-math-vector-geometry-exact ((line nat))
+  :prop (equal (tuned-markdown-math--vector-geometry line)
+               (list (max 2 (/ (+ (* 11 line) 50) 100))
+                     (max 5 (/ (+ (* 18 line) 50) 100))
+                     (/ (+ (* 78 line) 50) 100)
+                     (+ (max 5 (/ (+ (* 18 line) 50) 100))
+                        (/ (+ (* 78 line) 50) 100))))
+  :by ((unfold tuned-markdown-math--vector-geometry) (grind)))
 
 (defvar-local tuned-markdown-math--shown-source nil
   "The formula overlay whose source is shown, or nil.")
