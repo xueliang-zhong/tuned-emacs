@@ -12,12 +12,12 @@
 ;; is on in every Emacs Lisp file, and changes nothing in one without tel
 ;; forms.
 ;;
-;; - The tel forms, their names, options, types, statement words and tactics
-;;   are highlighted.
+;; - The tel forms, their names, options, types, statement words, tactics and
+;;   the constructors that name the cases of a proof are highlighted.
 ;; - Imenu lists the theorems, types and relations beside the definitions.
 ;; - F8 shows the Lean 4 that `tel emit' makes of the buffer, at the form
 ;;   point is in.  F8 or q closes it.
-;; - K on a tactic of a proof, or on a type, opens its page in the online
+;; - K on a tactic or a case of a proof, or on a type, opens its page in the online
 ;;   Lean reference manual.  On another word of tel, K opens tel's own
 ;;   documentation at that word.
 ;; - When the cursor rests on a word of tel, a line in the echo area says
@@ -81,13 +81,13 @@
 (defun tuned-tel-mode--types ()
   "Return the type names of tel."
   (list "nat" "int" "bool" "string" "list" "cons" "null" "function" "prop"
-        "expr"))
+        "expr" "struct"))
 (tel-declare tuned-tel-mode--types () (list string))
 
 (defun tuned-tel-mode--operators ()
   "Return the words that only statements have."
   (list "implies" "iff" "forall" "exists" "divides" "distinct-p" "sorted-p"
-        "permutation-p" "prefix-p" "suffix-p" "subsequence-p"))
+        "permutation-p" "prefix-p" "suffix-p" "subsequence-p" "the" "lean"))
 (tel-declare tuned-tel-mode--operators () (list string))
 
 (defun tuned-tel-mode--forms ()
@@ -98,10 +98,16 @@
 (defun tuned-tel-mode--options ()
   "Return the options of tel's forms and tactics."
   (list ":prop" ":by" ":by-lean" ":requires" ":termination-by" ":using"
-        ":types" ":loops" ":locals" ":generalizing" ":at" ":as" ":other"))
+        ":types" ":loops" ":locals" ":generalizing" ":at" ":as" ":other" "<-"))
 (tel-declare tuned-tel-mode--options () (list string))
 
-(tel-type tel-role (member tactic hole type operator form option))
+(defun tuned-tel-mode--constructors ()
+  "Return the constructors of Lean's types that name the cases of a proof."
+  (list "inl" "inr" "zero" "succ" "nil" "cons" "some" "t"))
+(tel-declare tuned-tel-mode--constructors () (list string))
+
+(tel-type tel-role
+  (member tactic hole type operator form option constructor))
 
 (defun tuned-tel-mode--role (word head proof)
   "Return what WORD is inside a tel form, or nil.
@@ -109,11 +115,14 @@ HEAD says that WORD follows an open parenthesis, PROOF that it comes
 after a :by."
   (cond ((and proof head (equal word "hole")) 'hole)
         ((and proof head (member word (tuned-tel-mode--tactics))) 'tactic)
+        ((and proof head (member word (tuned-tel-mode--constructors)))
+         'constructor)
         ((member word (tuned-tel-mode--options)) 'option)
         ((and head (member word (tuned-tel-mode--forms))) 'form)
+        ;; A proof states facts too, as in (have h (divides a b) ...).
+        ((and head (member word (tuned-tel-mode--operators))) 'operator)
         (proof nil)
-        ((member word (tuned-tel-mode--types)) 'type)
-        ((and head (member word (tuned-tel-mode--operators))) 'operator)))
+        ((member word (tuned-tel-mode--types)) 'type)))
 (tel-declare tuned-tel-mode--role ((word string) (head bool) (proof bool))
   (or null tel-role))
 
@@ -124,9 +133,20 @@ after a :by."
   :by ((unfold tuned-tel-mode--role) (grind)))
 
 (tel-theorem tel-mode-no-type-in-a-proof ((word string) (head bool))
-  :prop (and (not (eq (tuned-tel-mode--role word head t) 'type))
-             (not (eq (tuned-tel-mode--role word head t) 'operator)))
+  :prop (not (eq (tuned-tel-mode--role word head t) 'type))
   :by ((unfold tuned-tel-mode--role) (grind)))
+
+(tel-theorem tel-mode-constructor-only-heads-a-proof
+    ((word string) (head bool) (proof bool))
+  :prop (implies (eq (tuned-tel-mode--role word head proof) 'constructor)
+                 (and head proof))
+  :by ((unfold tuned-tel-mode--role) (grind)))
+
+(tel-theorem tel-mode-cases-and-facts-of-a-proof ()
+  :prop (and (eq (tuned-tel-mode--role "inl" t t) 'constructor)
+             (eq (tuned-tel-mode--role "inr" t t) 'constructor)
+             (eq (tuned-tel-mode--role "divides" t t) 'operator))
+  :by (decide))
 
 (tel-theorem tel-mode-hole-stands-out ()
   :prop (eq (tuned-tel-mode--role "hole" t t) 'hole)
@@ -220,12 +240,31 @@ after a :by."
                (list "same-eval" "lean" "hole"))
   :by (decide))
 
+(defun tuned-tel-mode--constructor-pages ()
+  "Return the declaration in Lean's manual of each constructor."
+  (list (cons "inl" "Or.inl") (cons "inr" "Or.inr")
+        (cons "zero" "Nat.zero") (cons "succ" "Nat.succ")
+        (cons "nil" "List.nil") (cons "cons" "List.cons")
+        (cons "some" "Option.some") (cons "t" "Bool.true")))
+(tel-declare tuned-tel-mode--constructor-pages () (list (cons string string)))
+
+(tel-theorem tel-mode-every-constructor-has-a-page ()
+  :prop (equal (seq-remove (lambda (w)
+                             (assoc w (tuned-tel-mode--constructor-pages)))
+                           (tuned-tel-mode--constructors))
+               nil)
+  :by (decide))
+
 (defun tuned-tel-mode--opens (word head proof)
   "Return the manual's name that K opens for WORD, or nil.
 HEAD and PROOF are as for `tuned-tel-mode--role'."
   (let ((role (tuned-tel-mode--role word head proof)))
-    (if (or (eq role 'tactic) (eq role 'type))
-        (tuned-tel-mode--page word))))
+    (cond ((or (eq role 'tactic) (eq role 'type))
+           (tuned-tel-mode--page word))
+          ;; `cons' is a type and a constructor, with a page for each.
+          ((eq role 'constructor)
+           (let ((entry (assoc word (tuned-tel-mode--constructor-pages))))
+             (and entry (cdr entry)))))))
 (tel-declare tuned-tel-mode--opens ((word string) (head bool) (proof bool))
   (or null string))
 
@@ -320,6 +359,10 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
    (cons "function" "(function (A ...) R), called with funcall")
    (cons "prop" "a proposition, in theorems only")
    (cons "expr" "a program, in theorems only")
+   (cons "struct" "(struct (SLOT TYPE)...), a cl-defstruct of the file")
+   (cons "the" "(the T X) says that X has type T")
+   (cons "lean" "(lean \"Name\" X...) applies something of Lean")
+   (cons "<-" "use the fact from right to left")
    (cons "implies" "if the first holds, so does the last")
    (cons "iff" "each holds exactly when the other does")
    (cons "forall" "for all values of the variables")
@@ -340,6 +383,27 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
 (tel-declare tuned-tel-mode--lookup-in
   ((word string) (table (list (cons string string)))) (or null string))
 
+(defun tuned-tel-mode--constructor-help ()
+  "Return the line of help of each constructor."
+  (list
+   (cons "inl" "Or.inl, the left side of an or holds; (inl h) names it")
+   (cons "inr" "Or.inr, the right side of an or holds; (inr h) names it")
+   (cons "zero" "the case of the natural number 0")
+   (cons "succ" "the case n + 1; (succ n ih) names n and the hypothesis")
+   (cons "nil" "the case of the empty list, of none or of false")
+   (cons "cons" "the case of a list with a head and a tail")
+   (cons "some" "the case of a value that is there, not nil")
+   (cons "t" "the case where it is true")))
+(tel-declare tuned-tel-mode--constructor-help () (list (cons string string)))
+
+(tel-theorem tel-mode-every-constructor-has-help ()
+  :prop (equal (seq-remove (lambda (w)
+                             (tuned-tel-mode--lookup-in
+                              w (tuned-tel-mode--constructor-help)))
+                           (tuned-tel-mode--constructors))
+               nil)
+  :by (decide))
+
 (defun tuned-tel-mode--help (word head proof)
   "Return the line of help of WORD where it stands, or nil.
 HEAD and PROOF are as for `tuned-tel-mode--role'."
@@ -347,6 +411,8 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
     (cond ((null role) nil)
           ((or (eq role 'tactic) (eq role 'hole))
            (tuned-tel-mode--lookup-in word (tuned-tel-mode--tactic-help)))
+          ((eq role 'constructor)
+           (tuned-tel-mode--lookup-in word (tuned-tel-mode--constructor-help)))
           (t (tuned-tel-mode--lookup-in word (tuned-tel-mode--word-help))))))
 (tel-declare tuned-tel-mode--help ((word string) (head bool) (proof bool))
   (or null string))
@@ -478,6 +544,8 @@ nil outside a tel form."
   "Face of a type.")
 (defface tuned-tel-mode-operator '((t :inherit font-lock-constant-face))
   "Face of a word of statements.")
+(defface tuned-tel-mode-constructor '((t :inherit font-lock-constant-face))
+  "Face of a constructor that names a case of a proof.")
 (defface tuned-tel-mode-hole '((t :inherit font-lock-warning-face))
   "Face of a hole, which leaves its theorem incomplete.")
 
@@ -487,7 +555,8 @@ nil outside a tel form."
 (defun tuned-tel-mode--match-word (limit)
   "Find the next word before LIMIT that has a role in a tel form."
   (catch 'found
-    (while (re-search-forward "\\_<[a-z][a-z0-9-]*\\_>" limit t)
+    (while (re-search-forward "\\_<\\(?:<-\\|[a-z][a-z0-9-]*\\)\\_>"
+                              limit t)
       (when-let* ((word (save-match-data
                           (tuned-tel-mode--word-at (match-beginning 0)
                                                    (match-end 0))))

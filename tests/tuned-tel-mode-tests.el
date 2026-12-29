@@ -59,6 +59,25 @@
     ;; Outside a tel form nothing changes.
     (should-not (tuned-tel-mode-tests--face "(defun left (" "nat"))))
 
+(ert-deftest tuned-tel-mode-knows-the-words-inside-a-proof ()
+  (tuned-tel-mode-tests--with
+      "(tel-theorem two ((n nat))
+  :by ((have h (divides 1 n) :by (simp (<- one)))
+       (cases z ((inl c0) (grind)) ((inr c1) (grind)))))
+"
+    (should (eq (tuned-tel-mode-tests--face "((" "inl")
+                'tuned-tel-mode-constructor))
+    (should (eq (tuned-tel-mode-tests--face "((" "inr")
+                'tuned-tel-mode-constructor))
+    (should (eq (tuned-tel-mode-tests--face "(" "divides")
+                'tuned-tel-mode-operator))
+    (should (eq (tuned-tel-mode-tests--face "(" "<-")
+                'tuned-tel-mode-option))
+    (goto-char (point-min))
+    (search-forward "((in")
+    (should (equal (tuned-tel-mode--target) '(lean . "Or.inl")))
+    (should (string-match-p "left side" (nth 2 (tuned-tel-mode--at))))))
+
 (ert-deftest tuned-tel-mode-off-takes-its-highlighting-away ()
   (tuned-tel-mode-tests--with tuned-tel-mode-tests--text
     (tuned-tel-mode -1)
@@ -138,6 +157,7 @@
 
 (ert-deftest tuned-tel-mode-note-fits-a-line ()
   (dolist (entry (append (tuned-tel-mode--tactic-help)
+                         (tuned-tel-mode--constructor-help)
                          (tuned-tel-mode--word-help)))
     (should (< (+ (length (car entry)) (length (cdr entry))) 75))))
 
