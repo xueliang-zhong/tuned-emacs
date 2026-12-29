@@ -80,33 +80,6 @@ theorem branch_fits (room : Nat) (branch : List Char) (h : 0 < room) :
   · exact ⟨by assumption, fun _ => rfl⟩
   · exact ⟨by simp; omega, fun h' => absurd h' (by assumption)⟩
 
-/-! ## The state block -/
-
-inductive Kind | normal | insert | visual | replace | other
-  deriving DecidableEq
-
-inductive Evil | off | normal | insert | visual | replace | operator | motion | emacs
-  deriving DecidableEq
-
-inductive Selection | char | line | block
-  deriving DecidableEq
-
-def state : Evil → Selection → Kind × String
-  | .normal, _ => (.normal, "NORMAL")
-  | .insert, _ => (.insert, "INSERT")
-  | .visual, .line => (.visual, "V-LINE")
-  | .visual, .block => (.visual, "V-BLOCK")
-  | .visual, .char => (.visual, "VISUAL")
-  | .replace, _ => (.replace, "REPLACE")
-  | .operator, _ => (.other, "O-PENDING")
-  | .motion, _ => (.other, "MOTION")
-  | _, _ => (.other, "EMACS")
-
-/-- The block is never blank, and only the normal state looks normal. -/
-theorem state_is_told_apart (e : Evil) (s : Selection) :
-    (state e s).2 ≠ "" ∧ ((state e s).1 = .normal ↔ e = .normal) := by
-  cases e <;> cases s <;> decide
-
 /-! ## The loader slot -/
 
 /-- What a mode line is made of: the default before the mode, the mode's own

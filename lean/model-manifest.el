@@ -147,11 +147,7 @@
 	("tuned-modeline--branch-section" "tuned-modeline--file-info")
 	:fingerprint
 	"3b57cb97cb7c5537c110c29dc27d667d0e473e3838b975205f7dd28293a2418d")
- (:lisp "tuned-modeline--state" :lean "Tuned.Modeline.state" :theorem
-	"Tuned.Modeline.state_is_told_apart" :spec
-	("Tuned.Spec.modeline_state_is_told_apart") :level "diff"
-	:deps ("tuned-modeline--state") :fingerprint
-	"82eb4d3984b36904a4a3ce114425f4e6e4cd89262d15ec6844de490915d0f5c2")
+ (:lisp "tuned-modeline--state" :level "tel")
  (:lisp "tuned-modeline--adopt" :lean "Tuned.Modeline.adopt" :theorem
 	"Tuned.Modeline.at_most_one_slot" :spec
 	("Tuned.Spec.modeline_at_most_one_slot"

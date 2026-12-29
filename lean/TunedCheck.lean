@@ -159,35 +159,6 @@ def renderFit (line : String) : String :=
       | none => "?"
   | _ => "?"
 
-def parseEvil : String → Tuned.Modeline.Evil
-  | "normal" => .normal
-  | "insert" => .insert
-  | "visual" => .visual
-  | "replace" => .replace
-  | "operator" => .operator
-  | "motion" => .motion
-  | "emacs" => .emacs
-  | _ => .off
-
-def parseSelection : String → Tuned.Modeline.Selection
-  | "line" => .line
-  | "block" => .block
-  | _ => .char
-
-def kindName : Tuned.Modeline.Kind → String
-  | .normal => "normal"
-  | .insert => "insert"
-  | .visual => "visual"
-  | .replace => "replace"
-  | .other => "other"
-
-def renderState (line : String) : String :=
-  match splitTabs line with
-  | [evil, selection] =>
-      let out := Tuned.Modeline.state (parseEvil evil) (parseSelection selection)
-      s!"{kindName out.1}\t{out.2}"
-  | _ => "?"
-
 def parseOp : String → Option Tuned.Modeline.Op
   | "toggle" => some .toggle
   | "start" => some .start
@@ -1437,7 +1408,6 @@ def commands : List (String × (String → String)) := [
   ("stale", renderStale),
   ("escape", renderEscape),
   ("fit", renderFit),
-  ("state", renderState),
   ("slot", renderSlot),
   ("workerseed", renderWorkerSeed),
   ("helpcollect", renderCollect),

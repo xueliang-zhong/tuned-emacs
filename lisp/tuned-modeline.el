@@ -315,14 +315,16 @@ This follows a checkout made outside the buffer."
       "git-commit"
     (tuned-modeline--type-name (symbol-name major-mode))))
 
-(defun tuned-modeline--state ()
-  "A cons (KIND . LABEL) for the Evil state of the current buffer."
-  (pcase (if (bound-and-true-p evil-local-mode)
-             evil-state
-           tuned-modeline-pending-state)
+(tel-type modeline-evil (member off normal insert visual replace operator motion emacs))
+(tel-type modeline-select (member char line block))
+(tel-type modeline-kind (member normal insert visual replace other))
+
+(defun tuned-modeline--state-of (local-mode evil-state selection pending)
+  "Return (KIND . LABEL) for the Evil state inputs."
+  (pcase (if local-mode evil-state pending)
     ('normal '(normal . "NORMAL"))
     ('insert '(insert . "INSERT"))
-    ('visual (cons 'visual (pcase evil-visual-selection
+    ('visual (cons 'visual (pcase selection
                              ('line "V-LINE")
                              ('block "V-BLOCK")
                              (_ "VISUAL"))))
@@ -330,6 +332,39 @@ This follows a checkout made outside the buffer."
     ('operator '(other . "O-PENDING"))
     ('motion '(other . "MOTION"))
     (_ '(other . "EMACS"))))
+
+(tel-declare tuned-modeline--state-of
+  ((local-mode bool)
+   (evil-state modeline-evil)
+   (selection modeline-select)
+   (pending modeline-evil))
+  (cons modeline-kind string))
+
+(tel-theorem modeline-state-told-apart
+  ((local-mode bool)
+   (evil-state modeline-evil)
+   (selection modeline-select)
+   (pending modeline-evil))
+  :prop (and (not (equal (cdr (tuned-modeline--state-of
+                               local-mode evil-state selection pending))
+                         ""))
+             (iff (equal (car (tuned-modeline--state-of
+                               local-mode evil-state selection pending))
+                         'normal)
+                  (if local-mode
+                      (equal evil-state 'normal)
+                    (equal pending 'normal))))
+  :by-lean "
+    cases local_mode <;> cases evil_state <;> cases selection <;> cases pending <;>
+      decide
+  ")
+
+(defun tuned-modeline--state ()
+  "A cons (KIND . LABEL) for the Evil state of the current buffer."
+  (tuned-modeline--state-of (and (bound-and-true-p evil-local-mode) t)
+                            (or (bound-and-true-p evil-state) 'emacs)
+                            (or (bound-and-true-p evil-visual-selection) 'char)
+                            (or tuned-modeline-pending-state 'emacs)))
 
 (defun tuned-modeline--number ()
   "The window's `winum' number and a space, or an empty string.

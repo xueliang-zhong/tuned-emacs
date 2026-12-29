@@ -928,12 +928,6 @@ theorem modeline_branch_fits (room : Nat) (branch : List Char) (h : 0 < room) :
       (branch.length ≤ room → Tuned.Modeline.cut room branch = branch) :=
   Tuned.Modeline.branch_fits room branch h
 
-theorem modeline_state_is_told_apart (e : Tuned.Modeline.Evil)
-    (s : Tuned.Modeline.Selection) :
-    (Tuned.Modeline.state e s).2 ≠ "" ∧
-      ((Tuned.Modeline.state e s).1 = .normal ↔ e = .normal) :=
-  Tuned.Modeline.state_is_told_apart e s
-
 theorem modeline_at_most_one_slot {l : Tuned.Modeline.Line}
     (h : Tuned.Modeline.Reachable l) : Tuned.Modeline.slots l ≤ 1 :=
   Tuned.Modeline.at_most_one_slot h

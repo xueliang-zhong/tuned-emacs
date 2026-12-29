@@ -2261,20 +2261,6 @@ or a kill, which supersede the task that exited."
                   expected)))))
     (tuned-pure-model--compare "fit" (nreverse cases) (nreverse expected))))
 
-(ert-deftest tuned-pure-model-modeline-state-agrees ()
-  "Every Evil state has the block the model gives it."
-  (tuned-pure-model--assert-source 'tuned-modeline)
-  (let (cases expected)
-    (dolist (state '(nil normal insert visual replace operator motion emacs))
-      (dolist (selection '(char line block))
-        (let ((evil-local-mode (and state t))
-              (evil-state state)
-              (evil-visual-selection selection))
-          (pcase-let ((`(,kind . ,label) (tuned-modeline--state)))
-            (push (format "%s\t%s" (or state "off") selection) cases)
-            (push (format "%s\t%s" kind label) expected)))))
-    (tuned-pure-model--compare "state" (nreverse cases) (nreverse expected))))
-
 (defun tuned-pure-model--slot-observe (old)
   "The current buffer's mode line as the model prints it; OLD is the default."
   (let* ((wrapped (equal (car-safe mode-line-format)

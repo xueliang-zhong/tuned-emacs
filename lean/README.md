@@ -207,7 +207,7 @@ equivalent -- the differential tests are for that.
 | `tuned-modeline--text` | `Tuned.Modeline.escape` | `escape_is_drawn_literally` | diff |
 | `tuned-modeline--type-name` | proved in `lisp/tuned-modeline.el` | tel | tel |
 | `tuned-modeline--branch-section` | `Tuned.Modeline.branchSection` | `wider_shows_no_less` | diff |
-| `tuned-modeline--state` | `Tuned.Modeline.state` | `state_is_told_apart` | diff |
+| `tuned-modeline--state` | proved in `lisp/tuned-modeline.el` | tel | tel |
 | `tuned-modeline--adopt` | `Tuned.Modeline.adopt` | `at_most_one_slot` | diff |
 | `tuned-modeline--render` | `Tuned.Modeline.draw` | `all_drawn` | spec |
 | `tuned-modeline--blend` | `Tuned.Modeline.blend` | `blend_between` | spec |
@@ -304,7 +304,7 @@ mutation check.
 | `Tuned.GitLog` | `tuned-git-log.el` | However the pipe cuts the output, the lines drawn are those of the whole output; before the end only whole lines are on screen; output of an older run changes nothing, and the finished log is the newest run's alone.  Without the panel, showing it and closing it never changes an editing window and never makes a second bottom window. |
 | `Tuned.Context` | `tuned-context.el` | The walk up returns exactly the blocks still open at the top line, each indented less than the one before; jumping from hit to hit by regexp finds the same; a header kept under the text's version and the top line is never stale.  Showing the bar only when it names something settles in three redisplay passes, though the row it takes can scroll the window.  Nothing below the top line matters, and a header carried through edits there is still that of the present text. |
 | `Tuned.Composition` | loader slot, shared clock, async `:slot`, mode-line columns | Event sequences, not single calls: what holds in every order is proved, what does not is a shortest sequence that breaks it.  See [COMPOSITION.md](COMPOSITION.md). |
-| `Tuned.Modeline` | `tuned-modeline.el`, `tuned-spinner-mode-line-install` | A HEAD line gives back the branch that was written, or seven characters of a detached head; a name with `%` is drawn as it is; a wider window never shows less; through any order of the mode going on and off, loaders, major modes and Evil's copies, a buffer has at most one loader slot and a running loader is drawn (turning the mode off used to lose it, pinned by a theorem); the right part's list draws every element; a blended colour stays between its two colours. |
+| `Tuned.Modeline` | `tuned-modeline.el`, `tuned-spinner-mode-line-install` | A HEAD line gives back the branch that was written, or seven characters of a detached head; a name with `%` is drawn as it is; a wider window never shows less; the Evil state block is proved in `lisp/tuned-modeline.el`; through any order of the mode going on and off, loaders, major modes and Evil's copies, a buffer has at most one loader slot and a running loader is drawn (turning the mode off used to lose it, pinned by a theorem); the right part's list draws every element; a blended colour stays between its two colours. |
 
 `Tuned/LeanLens.lean` is the window `F8` opens in Lean files: which tactic
 and which expansion the cursor gets, what of a table may still be shown after
