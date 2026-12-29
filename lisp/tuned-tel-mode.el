@@ -8,9 +8,9 @@
 ;;; Commentary:
 
 ;; `tuned-tel-mode' is a minor mode for Emacs Lisp files with the theorems of
-;; tel (https://github.com/xueliangzhong/tuned-el-lean) beside the code.  It
-;; is on in every Emacs Lisp file, and changes nothing in one without tel
-;; forms.
+;; tel (https://github.com/xueliang-zhong/theorems-in-emacs-lisp) beside the
+;; code.  It is on in every Emacs Lisp file, and changes nothing in one
+;; without tel forms.
 ;;
 ;; - The tel forms, their names, options, types, statement words, tactics and
 ;;   the constructors that name the cases of a proof are highlighted.
@@ -59,7 +59,7 @@
   :type 'boolean)
 
 (defcustom tuned-tel-mode-program
-  (expand-file-name "~/workspace/tuned-el-lean/bin/tel")
+  (expand-file-name "~/workspace/theorems-in-emacs-lisp/bin/tel")
   "The `tel' command.  When there is no such file, `tel' on the path."
   :type 'file)
 
@@ -98,7 +98,8 @@
 (defun tuned-tel-mode--options ()
   "Return the options of tel's forms and tactics."
   (list ":prop" ":by" ":by-lean" ":requires" ":termination-by" ":using"
-        ":types" ":loops" ":locals" ":generalizing" ":at" ":as" ":other" "<-"))
+        ":types" ":loops" ":locals" ":generalizing" ":at" ":as" ":from"
+        ":then" ":other" "<-"))
 (tel-declare tuned-tel-mode--options () (list string))
 
 (defun tuned-tel-mode--constructors ()
@@ -348,6 +349,8 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
    (cons ":generalizing" "variables that stay general in an induction")
    (cons ":at" "the hypotheses a tactic works on")
    (cons ":as" "the name of the equation")
+   (cons ":from" "name an earlier fact without proving it again")
+   (cons ":then" "the conclusion after several premises")
    (cons ":other" "every symbol that the other variants do not name")
    (cons "nat" "natural number: (- a b) needs b <= a")
    (cons "int" "integer, unbounded")
@@ -448,6 +451,16 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
                     "give the witness of an exists")
              (equal (tuned-tel-mode--help "exists" t nil)
                     "there are values of the variables"))
+  :by (decide))
+
+;; `:from' and `:then' are used by the examples of theorems-in-emacs-lisp.
+(tel-theorem tel-mode-example-options-are-options ()
+  :prop (and (eq (tuned-tel-mode--role ":from" nil t) 'option)
+             (eq (tuned-tel-mode--role ":then" nil nil) 'option)
+             (equal (tuned-tel-mode--help ":from" nil t)
+                    "name an earlier fact without proving it again")
+             (equal (tuned-tel-mode--help ":then" nil nil)
+                    "the conclusion after several premises"))
   :by (decide))
 
 ;; ============================================================

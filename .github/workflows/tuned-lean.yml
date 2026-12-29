@@ -59,14 +59,14 @@ jobs:
       - name: Check out tel
         uses: actions/checkout@v5
         with:
-          repository: xueliang-zhong/tuned-el-lean
-          path: tuned-el-lean
+          repository: xueliang-zhong/theorems-in-emacs-lisp
+          path: theorems-in-emacs-lisp
 
       - name: Check the tel theorems in place
         run: |
           for file in lisp/*.el; do
             if grep -q '(tel-theorem[[:space:]]' "$file"; then
-              tuned-el-lean/bin/tel check "$file"
+              theorems-in-emacs-lisp/bin/tel check "$file"
             fi
           done
 

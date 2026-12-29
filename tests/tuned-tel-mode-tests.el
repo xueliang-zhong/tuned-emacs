@@ -78,6 +78,25 @@
     (should (equal (tuned-tel-mode--target) '(lean . "Or.inl")))
     (should (string-match-p "left side" (nth 2 (tuned-tel-mode--at))))))
 
+(ert-deftest tuned-tel-mode-knows-the-example-options ()
+  ;; Spoken by examples/handshaking.el and examples/triangle-sum.el of
+  ;; theorems-in-emacs-lisp.
+  (tuned-tel-mode-tests--with
+      "(tel-theorem t ((xs (list nat)) (a nat) (b nat) (c nat))
+  :prop (implies (= a 0) (= b 0) (= c 0) :then (= (+ a b c) 0))
+  :by ((intro ha hb hc)
+       (have p :from (parity xs))
+       (omega)))
+"
+    (should (eq (tuned-tel-mode-tests--face "" ":then")
+                'tuned-tel-mode-option))
+    (should (eq (tuned-tel-mode-tests--face "" ":from")
+                'tuned-tel-mode-option))
+    (goto-char (point-min))
+    (search-forward ":fro")
+    (should (string-match-p "earlier fact"
+                            (nth 2 (tuned-tel-mode--at))))))
+
 (ert-deftest tuned-tel-mode-off-takes-its-highlighting-away ()
   (tuned-tel-mode-tests--with tuned-tel-mode-tests--text
     (tuned-tel-mode -1)
