@@ -874,6 +874,35 @@ shows \"checking...\" until the answer arrives, so Emacs does not wait." t)
 (register-definition-prefixes "tuned-tagbar" '("tuned-tagbar-"))
 
 
+;;; Generated autoloads from tuned-tel-mode.el
+
+(autoload 'tuned-tel-mode "tuned-tel-mode"
+"Highlighting, imenu, Lean and manual for the tel theorems of a file.
+
+\\<tuned-tel-mode-map>`\\[tuned-tel-mode-emit]' shows the Lean that tel makes.
+K on a tactic or a type opens the Lean reference manual.
+
+This is a minor mode.  If called interactively, toggle the `Tuned-Tel
+mode' mode.  If the prefix argument is positive, enable the mode, and if
+it is zero or negative, disable the mode.
+
+If called from Lisp, toggle the mode if ARG is `toggle'.  Enable the
+mode if ARG is nil, omitted, or is a positive number.  Disable the mode
+if ARG is a negative number.
+
+To check whether the minor mode is enabled in the current buffer,
+evaluate the variable `tuned-tel-mode'.
+
+The mode's hook is called both when the mode is enabled and when it is
+disabled.
+
+(fn &optional ARG)" t)
+(autoload 'tuned-tel-mode-maybe "tuned-tel-mode"
+"Turn `tuned-tel-mode' on in a buffer that visits a file.")
+(add-hook 'emacs-lisp-mode-hook #'tuned-tel-mode-maybe)
+(register-definition-prefixes "tuned-tel-mode" '("tuned-tel-mode-"))
+
+
 ;;; Generated autoloads from tuned-themes.el
 
 (register-definition-prefixes "tuned-themes" '("tuned-themes--"))
