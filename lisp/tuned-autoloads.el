@@ -877,10 +877,11 @@ shows \"checking...\" until the answer arrives, so Emacs does not wait." t)
 ;;; Generated autoloads from tuned-tel-mode.el
 
 (autoload 'tuned-tel-mode "tuned-tel-mode"
-"Highlighting, imenu, Lean and manual for the tel theorems of a file.
+"Highlighting, imenu, Lean and help for the tel theorems of a file.
 
 \\<tuned-tel-mode-map>`\\[tuned-tel-mode-emit]' shows the Lean that tel makes.
-K on a tactic or a type opens the Lean reference manual.
+The cursor resting on a word of tel says what it is, and K opens its
+documentation.
 
 This is a minor mode.  If called interactively, toggle the `Tuned-Tel
 mode' mode.  If the prefix argument is positive, enable the mode, and if

@@ -317,11 +317,18 @@ A period that ends a sentence in a comment is not part of the name."
 ;; The popup, shared with Lean files
 ;; ============================================================
 
+(defvar tuned-elisp-doc-at-functions nil
+  "Functions that may have a note about point before Emacs Lisp has one.
+Each returns (SPAN NAME NOTE), NOTE the text to show, or nil.")
+
 (defun tuned-elisp-doc--at ()
   "Return (SPAN NAME NOTE) for the documented symbol at point, or nil.
 SPAN is the symbol's (START . END).  NOTE is (LABEL ARGUMENTS LINE),
-ARGUMENTS nil for what is not a function."
-  (pcase (tuned-elisp-doc--symbol)
+ARGUMENTS nil for what is not a function, or the text to show, from
+`tuned-elisp-doc-at-functions'."
+  (or
+   (run-hook-with-args-until-success 'tuned-elisp-doc-at-functions)
+   (pcase (tuned-elisp-doc--symbol)
     (`(,symbol ,start ,end)
      (when (and (<= start (point)) (< (point) end))
        (let* ((have (seq-filter
@@ -341,11 +348,13 @@ ARGUMENTS nil for what is not a function."
              (tuned-elisp-doc--cut
               tuned-lean-doc-hover-limit
               (substitute-command-keys
-               (tuned-elisp-doc--documentation symbol kind)))))))))))
+               (tuned-elisp-doc--documentation symbol kind))))))))))))
 
 (defun tuned-elisp-doc--body (name note)
   "Return the popup of the symbol NAME with NOTE, as `--at' gives it."
-  (pcase-let ((`(,label ,arguments ,line) note))
+  (if (stringp note)
+      note
+   (pcase-let ((`(,label ,arguments ,line) note))
     (with-temp-buffer
       (let ((fill-column 60)
             (part (lambda (text)
@@ -359,7 +368,7 @@ ARGUMENTS nil for what is not a function."
                          tuned-lean-doc-hover-limit arguments)))
         (funcall part line)
         (insert (propertize "K: the full documentation" 'face 'shadow))
-        (buffer-string)))))
+        (buffer-string))))))
 
 ;;;###autoload
 (define-minor-mode tuned-elisp-doc-hover-mode

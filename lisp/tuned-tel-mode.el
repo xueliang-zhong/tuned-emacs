@@ -18,7 +18,10 @@
 ;; - F8 shows the Lean 4 that `tel emit' makes of the buffer, at the form
 ;;   point is in.  F8 or q closes it.
 ;; - K on a tactic of a proof, or on a type, opens its page in the online
-;;   Lean reference manual.
+;;   Lean reference manual.  On another word of tel, K opens tel's own
+;;   documentation at that word.
+;; - When the cursor rests on a word of tel, a line in the echo area says
+;;   what it is and what K opens.
 ;;
 ;; In a file without tel forms F8 and K do what they did before.
 ;;
@@ -31,12 +34,20 @@
 (eval-when-compile (require 'tuned-tel))
 
 (require 'tuned-async)
+(require 'seq)
+(require 'eldoc)
 
 (declare-function tuned-lean-doc--open "tuned-lean-doc")
 (declare-function tuned-lean-mode "tuned-lean")
 (declare-function evil-define-key* "evil-core")
 (declare-function evil-normalize-keymaps "evil-core")
 (defvar imenu--index-alist)
+(defvar tuned-elisp-doc-at-functions)
+(defvar tuned-tel-mode)
+(defvar tuned-elisp-doc-hover-mode)
+(defvar tuned-lean-doc-hover-at-function)
+(defvar tuned-lean-doc-hover-body-function)
+(declare-function tuned-lean-doc-hover-mode "tuned-lean-doc")
 
 (defgroup tuned-tel-mode nil
   "Editing tel theorems."
@@ -79,7 +90,18 @@
         "permutation-p" "prefix-p" "suffix-p" "subsequence-p"))
 (tel-declare tuned-tel-mode--operators () (list string))
 
-(tel-type tel-role (member tactic hole type operator))
+(defun tuned-tel-mode--forms ()
+  "Return the forms of tel."
+  (list "tel-declare" "tel-theorem" "tel-type" "tel-relation" "tel-lean"))
+(tel-declare tuned-tel-mode--forms () (list string))
+
+(defun tuned-tel-mode--options ()
+  "Return the options of tel's forms and tactics."
+  (list ":prop" ":by" ":by-lean" ":requires" ":termination-by" ":using"
+        ":types" ":loops" ":locals" ":generalizing" ":at" ":as" ":other"))
+(tel-declare tuned-tel-mode--options () (list string))
+
+(tel-type tel-role (member tactic hole type operator form option))
 
 (defun tuned-tel-mode--role (word head proof)
   "Return what WORD is inside a tel form, or nil.
@@ -87,6 +109,8 @@ HEAD says that WORD follows an open parenthesis, PROOF that it comes
 after a :by."
   (cond ((and proof head (equal word "hole")) 'hole)
         ((and proof head (member word (tuned-tel-mode--tactics))) 'tactic)
+        ((member word (tuned-tel-mode--options)) 'option)
+        ((and head (member word (tuned-tel-mode--forms))) 'form)
         (proof nil)
         ((member word (tuned-tel-mode--types)) 'type)
         ((and head (member word (tuned-tel-mode--operators))) 'operator)))
@@ -117,6 +141,11 @@ after a :by."
 (tel-theorem tel-mode-operator-only-heads
     ((word string) (head bool) (proof bool))
   :prop (implies (eq (tuned-tel-mode--role word head proof) 'operator) head)
+  :by ((unfold tuned-tel-mode--role) (grind)))
+
+(tel-theorem tel-mode-form-only-heads
+    ((word string) (head bool) (proof bool))
+  :prop (implies (eq (tuned-tel-mode--role word head proof) 'form) head)
   :by ((unfold tuned-tel-mode--role) (grind)))
 
 ;; `exists' is both a tactic and a word of statements.
@@ -208,6 +237,151 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
 
 (tel-theorem tel-mode-k-opens-grind ()
   :prop (equal (tuned-tel-mode--opens "grind" t t) "Lean.Parser.Tactic.grind")
+  :by (decide))
+
+;; ============================================================
+;; What a word means, in one line
+;; ============================================================
+
+(defun tuned-tel-mode--tactic-help ()
+  "Return the line of help of each tactic."
+  (list
+   (cons "intro" "name the hypotheses and variables of the goal")
+   (cons "induction" "induction on a value, one case for each constructor")
+   (cons "cases" "one goal for each constructor of a value or hypothesis")
+   (cons "fun-induction" "induction that follows the recursion of a function")
+   (cons "fun-cases" "one goal for each branch of a function")
+   (cons "mutual-induction" "induction for functions that call each other")
+   (cons "by-cases" "one goal where a proposition holds, one where not")
+   (cons "have" "prove or name an intermediate fact")
+   (cons "obtain" "take a fact apart and name its parts")
+   (cons "split" "split the if or match of the goal")
+   (cons "unfold" "replace functions by their definitions")
+   (cons "generalize" "call a term by a new name from now on")
+   (cons "subst" "replace a variable by what a hypothesis says it equals")
+   (cons "revert" "move a hypothesis back into the goal")
+   (cons "funext" "prove functions equal at each argument")
+   (cons "show" "say which proposition the goal is")
+   (cons "simp" "rewrite the goal with simplification facts")
+   (cons "simp-only" "rewrite with the given facts only")
+   (cons "simp-all" "simplify the goal and every hypothesis")
+   (cons "simpa" "simplify the goal and a fact until they agree")
+   (cons "rw" "rewrite with an equation; (<- h) goes right to left")
+   (cons "grind" "general automation; give it the facts it needs")
+   (cons "omega" "linear arithmetic on integers and naturals")
+   (cons "decide" "compute the answer of a decidable goal")
+   (cons "exact" "close the goal with exactly this fact")
+   (cons "apply" "reduce the goal to the premises of a fact")
+   (cons "exists" "give the witness of an exists")
+   (cons "constructor" "split the goal into the parts of its constructor")
+   (cons "left" "prove the left side of an or")
+   (cons "right" "prove the right side of an or")
+   (cons "rfl" "both sides are the same by definition")
+   (cons "trivial" "close an easy goal")
+   (cons "assumption" "close the goal with a hypothesis")
+   (cons "contradiction" "close the goal from contradicting hypotheses")
+   (cons "exfalso" "prove False instead of the goal")
+   (cons "congr" "equal calls from equal arguments")
+   (cons "goal" "work on the first goal only")
+   (cons "all-goals" "run the tactics on every goal")
+   (cons "same-eval" "show that two programs behave alike")
+   (cons "lean" "Lean's own tactics, as text")
+   (cons "hole" "show the goal here; the theorem stays incomplete")))
+(tel-declare tuned-tel-mode--tactic-help () (list (cons string string)))
+
+(defun tuned-tel-mode--word-help ()
+  "Return the line of help of each word of tel that is not a tactic."
+  (list
+   (cons "tel-declare" "the types of a defun, so theorems can mention it")
+   (cons "tel-theorem" "a theorem; without :by it is incomplete")
+   (cons "tel-type" "a type: member, struct or variants")
+   (cons "tel-relation" "a relation: what its rules give, and no more")
+   (cons "tel-lean" "Lean text put in the file, as a last resort")
+   (cons ":prop" "the statement of the theorem")
+   (cons ":by" "the proof: a tactic or a list of tactics")
+   (cons ":by-lean" "a whole proof as Lean text")
+   (cons ":requires" "a precondition that every caller must meet")
+   (cons ":termination-by" "a nat that each recursive call makes smaller")
+   (cons ":using" "earlier theorems that side conditions need")
+   (cons ":types" "type parameters")
+   (cons ":loops" "types and measures of named-let and while loops")
+   (cons ":locals" "types of local variables that start as nil")
+   (cons ":generalizing" "variables that stay general in an induction")
+   (cons ":at" "the hypotheses a tactic works on")
+   (cons ":as" "the name of the equation")
+   (cons ":other" "every symbol that the other variants do not name")
+   (cons "nat" "natural number: (- a b) needs b <= a")
+   (cons "int" "integer, unbounded")
+   (cons "bool" "t or nil")
+   (cons "string" "string of Unicode characters")
+   (cons "list" "(list T), a proper list; nil is the empty one")
+   (cons "cons" "(cons A B), a pair")
+   (cons "null" "(or null T), a T or nil")
+   (cons "function" "(function (A ...) R), called with funcall")
+   (cons "prop" "a proposition, in theorems only")
+   (cons "expr" "a program, in theorems only")
+   (cons "implies" "if the first holds, so does the last")
+   (cons "iff" "each holds exactly when the other does")
+   (cons "forall" "for all values of the variables")
+   (cons "exists" "there are values of the variables")
+   (cons "divides" "the first divides the second")
+   (cons "distinct-p" "no element occurs twice")
+   (cons "sorted-p" "each element is related to every later one")
+   (cons "permutation-p" "the same elements, equally often")
+   (cons "prefix-p" "the first list is how the second begins")
+   (cons "suffix-p" "the first list is how the second ends")
+   (cons "subsequence-p" "the second list with some elements left out")))
+(tel-declare tuned-tel-mode--word-help () (list (cons string string)))
+
+(defun tuned-tel-mode--lookup-in (word table)
+  "Return what TABLE has for WORD, or nil."
+  (let ((entry (assoc word table)))
+    (and entry (cdr entry))))
+(tel-declare tuned-tel-mode--lookup-in
+  ((word string) (table (list (cons string string)))) (or null string))
+
+(defun tuned-tel-mode--help (word head proof)
+  "Return the line of help of WORD where it stands, or nil.
+HEAD and PROOF are as for `tuned-tel-mode--role'."
+  (let ((role (tuned-tel-mode--role word head proof)))
+    (cond ((null role) nil)
+          ((or (eq role 'tactic) (eq role 'hole))
+           (tuned-tel-mode--lookup-in word (tuned-tel-mode--tactic-help)))
+          (t (tuned-tel-mode--lookup-in word (tuned-tel-mode--word-help))))))
+(tel-declare tuned-tel-mode--help ((word string) (head bool) (proof bool))
+  (or null string))
+
+(tel-theorem tel-mode-every-tactic-has-help ()
+  :prop (equal (seq-remove (lambda (w)
+                             (tuned-tel-mode--lookup-in
+                              w (tuned-tel-mode--tactic-help)))
+                           (tuned-tel-mode--tactics))
+               nil)
+  :by (decide))
+
+(tel-theorem tel-mode-every-word-has-help ()
+  :prop (equal (seq-remove (lambda (w)
+                             (tuned-tel-mode--lookup-in
+                              w (tuned-tel-mode--word-help)))
+                           (append (tuned-tel-mode--forms)
+                                   (tuned-tel-mode--options)
+                                   (tuned-tel-mode--types)
+                                   (tuned-tel-mode--operators)))
+               nil)
+  :by (decide))
+
+(tel-theorem tel-mode-no-help-for-other-words
+    ((word string) (head bool) (proof bool))
+  :prop (implies (null (tuned-tel-mode--role word head proof))
+                 (null (tuned-tel-mode--help word head proof)))
+  :by ((intro h) (unfold tuned-tel-mode--help) (simp h)))
+
+;; The same word, and the help of the place it is in.
+(tel-theorem tel-mode-help-of-exists-by-place ()
+  :prop (and (equal (tuned-tel-mode--help "exists" t t)
+                    "give the witness of an exists")
+             (equal (tuned-tel-mode--help "exists" t nil)
+                    "there are values of the variables"))
   :by (decide))
 
 ;; ============================================================
@@ -495,11 +669,63 @@ When it is already shown, close it."
 ;; K: the reference manual
 ;; ============================================================
 
-(defun tuned-tel-mode--target ()
-  "Return the manual's name that K opens at point, or nil."
+(defun tuned-tel-mode--word-here ()
+  "Return (SPAN . (WORD HEAD PROOF)) for the symbol at point, or nil.
+nil outside a tel form."
   (when-let* ((bounds (bounds-of-thing-at-point 'symbol))
               (word (tuned-tel-mode--word-at (car bounds) (cdr bounds))))
-    (apply #'tuned-tel-mode--opens word)))
+    (cons bounds word)))
+
+(defun tuned-tel-mode--documents ()
+  "Return the files of tel's documentation that are there."
+  (when-let* ((root (tuned-tel-mode--root)))
+    (seq-filter #'file-readable-p
+                (list (expand-file-name "skills/tel/SKILL.md" root)
+                      (expand-file-name "README.md" root)))))
+
+(defun tuned-tel-mode--target-of (word)
+  "Return what K opens for WORD, a list (WORD HEAD PROOF), or nil.
+\(lean . PAGE) is a page of Lean's manual, (tel . WORD) tel's own
+documentation at WORD."
+  (let ((page (apply #'tuned-tel-mode--opens word)))
+    (cond (page (cons 'lean page))
+          ((and (apply #'tuned-tel-mode--role word)
+                (tuned-tel-mode--documents))
+           (cons 'tel (car word))))))
+
+(defun tuned-tel-mode--target ()
+  "Return what K opens at point, as `tuned-tel-mode--target-of' does."
+  (when-let* ((here (tuned-tel-mode--word-here)))
+    (tuned-tel-mode--target-of (cdr here))))
+
+(defun tuned-tel-mode--places (word)
+  "Return the regexps that find WORD in a document, the best first."
+  (let ((quoted (regexp-quote word)))
+    (list (concat "^| `(?" quoted "[ )`]")   ; the row of a table for it
+          (concat "^|.*`[^`\n]*" quoted "[ )`]") ; a row that shows it
+          (concat "`(?" quoted "[ )`]")
+          (concat "(" quoted "[ )\n]")
+          (concat quoted "\\_>"))))
+
+(defun tuned-tel-mode--find (word files)
+  "Return (FILE . POSITION) of the best place of WORD in FILES, or nil."
+  (catch 'found
+    (dolist (regexp (tuned-tel-mode--places word))
+      (dolist (file files)
+        (with-temp-buffer
+          (insert-file-contents file)
+          (let ((case-fold-search nil))
+            (when (re-search-forward regexp nil t)
+              (throw 'found (cons file (line-beginning-position))))))))))
+
+(defun tuned-tel-mode--open-document (word)
+  "Show tel's documentation at WORD in another window."
+  (let ((place (or (tuned-tel-mode--find word (tuned-tel-mode--documents))
+                   (user-error "tel's documentation does not mention `%s'"
+                               word))))
+    (find-file-other-window (car place))
+    (goto-char (cdr place))
+    (recenter 3)))
 
 (defun tuned-tel-mode--release ()
   "Return the Lean release tel uses, such as \"4.36.0\", or nil."
@@ -512,13 +738,75 @@ When it is already shown, close it."
         (match-string 1)))))
 
 (defun tuned-tel-mode-lookup ()
-  "Open the Lean reference manual at the tactic or type at point."
+  "Open the documentation of the word of tel at point."
   (interactive)
-  (let ((page (or (tuned-tel-mode--target)
-                  (user-error "No tactic or type at point"))))
-    (require 'tuned-lean-doc)
-    (tuned-lean-doc--open
-     (list (tuned-tel-mode--release) page (string-search "Tactic" page)))))
+  (pcase (or (tuned-tel-mode--target)
+             (user-error "No word of tel at point"))
+    (`(lean . ,page)
+     (require 'tuned-lean-doc)
+     (tuned-lean-doc--open
+      (list (tuned-tel-mode--release) page (string-search "Tactic" page))))
+    (`(tel . ,word)
+     (tuned-tel-mode--open-document word))))
+
+;; ============================================================
+;; The note under the cursor
+;; ============================================================
+
+(defun tuned-tel-mode--note (word)
+  "Return the note of WORD, a list (WORD HEAD PROOF), or nil."
+  (when-let* ((help (apply #'tuned-tel-mode--help word)))
+    (concat (propertize (car word) 'face 'bold) "  " help
+            (pcase (car (tuned-tel-mode--target-of word))
+              ('lean (propertize "\nK: Lean manual" 'face 'shadow))
+              ('tel (propertize "\nK: tel's documentation" 'face 'shadow))))))
+
+(defun tuned-tel-mode--at ()
+  "Return (SPAN WORD NOTE) for the word of tel at point, or nil."
+  (when-let* ((here (tuned-tel-mode--word-here))
+              (note (tuned-tel-mode--note (cdr here))))
+    (list (car here) (cadr here) note)))
+
+(defun tuned-tel-mode--body (_word note)
+  "Return NOTE, which is ready to show."
+  note)
+
+(defun tuned-tel-mode--quiet-eldoc (&rest _)
+  "Return t where this mode's note is the one to show, else nil.
+It runs before ElDoc's strategy, which would put the arguments of
+`tel-theorem' or of `list' over the note.  t tells ElDoc to leave the echo
+area as it is; nil from the strategy would clear it."
+  (and (bound-and-true-p tuned-lean-doc-hover-mode)
+       (or (not (bound-and-true-p evil-local-mode))
+           (eq (bound-and-true-p evil-state) 'normal))
+       (tuned-tel-mode--at)
+       t))
+
+(defvar-local tuned-tel-mode--hovering nil
+  "Non-nil when this mode turned the note under the cursor on.")
+
+(defun tuned-tel-mode--hover-on (buffer)
+  "Turn the note under the cursor on in BUFFER, if it has tel forms.
+Where `tuned-elisp-doc' shows its own note, that one asks this mode first."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (when (and tuned-tel-mode
+                 (not (bound-and-true-p tuned-elisp-doc-hover-mode))
+                 (tuned-tel-mode--has-forms-p))
+        (require 'tuned-lean-doc)
+        (setq-local tuned-lean-doc-hover-at-function #'tuned-tel-mode--at
+                    tuned-lean-doc-hover-body-function #'tuned-tel-mode--body)
+        (setq tuned-tel-mode--hovering t)
+        (tuned-lean-doc-hover-mode 1)))))
+
+(defun tuned-tel-mode--hover-off ()
+  "Turn off the note that `tuned-tel-mode--hover-on' turned on."
+  (when tuned-tel-mode--hovering
+    (setq tuned-tel-mode--hovering nil)
+    (unless (bound-and-true-p tuned-elisp-doc-hover-mode)
+      (tuned-lean-doc-hover-mode -1)
+      (kill-local-variable 'tuned-lean-doc-hover-at-function)
+      (kill-local-variable 'tuned-lean-doc-hover-body-function))))
 
 ;; ============================================================
 ;; The mode
@@ -550,9 +838,10 @@ When it is already shown, close it."
 
 ;;;###autoload
 (define-minor-mode tuned-tel-mode
-  "Highlighting, imenu, Lean and manual for the tel theorems of a file.
+  "Highlighting, imenu, Lean and help for the tel theorems of a file.
 \\<tuned-tel-mode-map>`\\[tuned-tel-mode-emit]' shows the Lean that tel makes.
-K on a tactic or a type opens the Lean reference manual."
+The cursor resting on a word of tel says what it is, and K opens its
+documentation."
   :lighter nil
   :keymap tuned-tel-mode-map
   (require 'imenu)
@@ -560,7 +849,19 @@ K on a tactic or a type opens the Lean reference manual."
       (progn
         (font-lock-add-keywords nil tuned-tel-mode--keywords 'append)
         (setq-local imenu-generic-expression
-                    (append imenu-generic-expression tuned-tel-mode--imenu)))
+                    (append imenu-generic-expression tuned-tel-mode--imenu))
+        (add-hook 'tuned-elisp-doc-at-functions #'tuned-tel-mode--at nil t)
+        (add-function :before-until (local 'eldoc-documentation-strategy)
+                      #'tuned-tel-mode--quiet-eldoc)
+        ;; Once Emacs is idle: the file may not be read yet, and the note's
+        ;; code should not slow opening it.
+        (unless noninteractive
+          (run-with-idle-timer 0.5 nil #'tuned-tel-mode--hover-on
+                               (current-buffer))))
+    (remove-hook 'tuned-elisp-doc-at-functions #'tuned-tel-mode--at t)
+    (remove-function (local 'eldoc-documentation-strategy)
+                     #'tuned-tel-mode--quiet-eldoc)
+    (tuned-tel-mode--hover-off)
     (font-lock-remove-keywords nil tuned-tel-mode--keywords)
     (dolist (entry tuned-tel-mode--imenu)
       (setq-local imenu-generic-expression

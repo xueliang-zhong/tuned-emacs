@@ -6,6 +6,8 @@
 (require 'ert)
 (require 'cl-lib)
 (require 'imenu)
+;; A checkout may hold byte code older than its source.
+(setq load-prefer-newer t)
 (add-to-list 'load-path
              (expand-file-name "../lisp" (file-name-directory
                                           (or load-file-name buffer-file-name))))
@@ -79,17 +81,86 @@
 (ert-deftest tuned-tel-mode-k-knows-the-tactic-at-point ()
   (tuned-tel-mode-tests--with tuned-tel-mode-tests--text
     (search-forward "(gri")
-    (should (equal (tuned-tel-mode--target) "Lean.Parser.Tactic.grind"))
+    (should (equal (tuned-tel-mode--target)
+                   '(lean . "Lean.Parser.Tactic.grind")))
     (goto-char (point-min))
     (search-forward "(n na")
-    (should (equal (tuned-tel-mode--target) "Nat"))
+    (should (equal (tuned-tel-mode--target) '(lean . "Nat")))
     ;; `exists' in a statement is not the tactic, and `left' is a function.
     (goto-char (point-min))
     (search-forward "(exis")
-    (should-not (tuned-tel-mode--target))
+    (cl-letf (((symbol-function 'tuned-tel-mode--documents)
+               (lambda () '("x"))))
+      (should (equal (tuned-tel-mode--target) '(tel . "exists"))))
     (goto-char (point-min))
     (search-forward "lef")
     (should-not (tuned-tel-mode--target))))
+
+(ert-deftest tuned-tel-mode-note-says-what-a-word-is-and-what-k-opens ()
+  (cl-letf (((symbol-function 'tuned-tel-mode--documents) (lambda () '("x"))))
+    (tuned-tel-mode-tests--with tuned-tel-mode-tests--text
+      (search-forward "(gri")
+      (pcase-let ((`(,span ,word ,note) (tuned-tel-mode--at)))
+        (should (equal (buffer-substring (car span) (cdr span)) "grind"))
+        (should (equal word "grind"))
+        (should (string-match-p "automation" note))
+        (should (string-suffix-p "K: Lean manual" note)))
+      (goto-char (point-min))
+      (search-forward ":pro")
+      (should (string-suffix-p "K: tel's documentation"
+                               (nth 2 (tuned-tel-mode--at))))
+      (goto-char (point-min))
+      (search-forward "lef")
+      (should-not (tuned-tel-mode--at)))))
+
+(ert-deftest tuned-tel-mode-note-comes-before-the-elisp-one ()
+  (require 'tuned-elisp-doc)
+  (tuned-tel-mode-tests--with tuned-tel-mode-tests--text
+    (search-forward "((gri")
+    (pcase-let ((`(,_ ,name ,note) (tuned-elisp-doc--at)))
+      (should (equal (tuned-elisp-doc--body name note) note))
+      (should (string-prefix-p "grind" note)))
+    (tuned-tel-mode -1)
+    (should-not (tuned-elisp-doc--at))))
+
+(ert-deftest tuned-tel-mode-eldoc-gives-way-only-on-words-of-tel ()
+  (tuned-tel-mode-tests--with tuned-tel-mode-tests--text
+    (setq-local tuned-lean-doc-hover-mode t)
+    (search-forward "((gri")
+    (should (eq (funcall eldoc-documentation-strategy) t))
+    (goto-char (point-min))
+    (search-forward "lef")
+    (should-not (tuned-tel-mode--quiet-eldoc))
+    (search-forward "((gri")
+    (tuned-tel-mode -1)
+    (should-not (advice-function-member-p #'tuned-tel-mode--quiet-eldoc
+                                          eldoc-documentation-strategy))))
+
+(ert-deftest tuned-tel-mode-note-fits-a-line ()
+  (dolist (entry (append (tuned-tel-mode--tactic-help)
+                         (tuned-tel-mode--word-help)))
+    (should (< (+ (length (car entry)) (length (cdr entry))) 75))))
+
+(ert-deftest tuned-tel-mode-k-finds-the-row-of-a-table-first ()
+  (let ((file (make-temp-file "tel-doc" nil ".md")))
+    (unwind-protect
+        (progn
+          (write-region "Put `(hole)` here.\n| `(hole)` | Show the goal |\n"
+                        nil file nil 'silent)
+          (with-temp-buffer
+            (insert-file-contents file)
+            (goto-char (cdr (tuned-tel-mode--find "hole" (list file))))
+            (should (looking-at-p "| `(hole)`")))
+          (should-not (tuned-tel-mode--find "omega" (list file))))
+      (delete-file file))))
+
+(ert-deftest tuned-tel-mode-documents-mention-every-word ()
+  (let ((files (tuned-tel-mode--documents)))
+    (skip-unless files)
+    (should-not
+     (seq-remove (lambda (word) (tuned-tel-mode--find word files))
+                 (mapcar #'car (append (tuned-tel-mode--tactic-help)
+                                       (tuned-tel-mode--word-help)))))))
 
 (ert-deftest tuned-tel-mode-keys-are-there-only-for-tel ()
   (tuned-tel-mode-tests--with tuned-tel-mode-tests--text
