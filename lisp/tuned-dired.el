@@ -962,45 +962,34 @@ A line cut short gets an ellipsis.  A limit of 0 or less keeps nothing."
 
 (tel-theorem clip-lines-zero ((lines (list string)))
   :prop (equal (tuned-dired-preview--clip-lines lines 0) nil)
-  :by-lean "simp [tuned_dired_preview__clip_lines]")
+  :by ((unfold tuned-dired-preview--clip-lines) (simp)))
 
 (tel-theorem clip-lines-short ((lines (list string)) (limit nat))
   :prop (implies (<= (length lines) limit)
                  :then (equal (tuned-dired-preview--clip-lines lines limit) lines))
-  :by-lean "
-    intro h
-    unfold tuned_dired_preview__clip_lines
-    by_cases h0 : limit = 0
-    · have hl : lines = [] := by
-        have : lines.length = 0 := by omega
-        exact List.length_eq_zero_iff.mp this
-      subst hl
-      simp [h0]
-    · simp only [h0, ↓reduceIte]
-      have hnot : ¬ lines.length > limit := by omega
-      simp only [hnot, ↓reduceIte]
-      exact List.take_of_length_le h
-  ")
+  :by ((intro h)
+       (unfold tuned-dired-preview--clip-lines)
+       (by-cases h0 (equal limit 0)
+         (t (subst h0)
+            (cases lines
+              (nil (simp))
+              ((cons x xs) (simp :at h))))
+         (nil (by-cases hgt (> (length lines) limit)
+                (t (omega))
+                (nil (simp h0 hgt)
+                     (apply (lean "List.take_of_length_le"))
+                     (exact h)))))))
 
 (tel-theorem clip-lines-length ((lines (list string)) (limit nat))
   :prop (<= (length (tuned-dired-preview--clip-lines lines limit)) limit)
-  :by-lean "
-    unfold tuned_dired_preview__clip_lines
-    by_cases h0 : limit = 0
-    · simp [h0]
-    · simp only [h0, ↓reduceIte]
-      by_cases hgt : lines.length > limit
-      · simp only [hgt, ↓reduceIte]
-        have hlen : (lines.take limit).length = limit := by
-          rw [List.length_take]
-          omega
-        rw [List.length_append, List.length_dropLast, hlen]
-        simp
-        omega
-      · simp only [hgt, ↓reduceIte]
-        rw [List.length_take]
-        omega
-  ")
+  :by ((unfold tuned-dired-preview--clip-lines)
+       (by-cases h0 (equal limit 0)
+         (t (subst h0) (simp))
+         (nil (by-cases hgt (> (length lines) limit)
+                (t (simp h0 hgt)
+                   (omega))
+                (nil (simp h0 hgt)
+                     (omega)))))))
 
 (tel-theorem clip-lines-examples ()
   :prop (and (equal (tuned-dired-preview--clip-lines (list "a" "b" "c") 2)
@@ -1009,43 +998,45 @@ A line cut short gets an ellipsis.  A limit of 0 or less keeps nothing."
                     (list "a" "b"))
              (equal (tuned-dired-preview--clip-lines (list "a" "b") 0)
                     nil))
-  :by-lean "decide")
+  :by (decide))
 
 (tel-theorem clip-lines-keeps-prefix ((lines (list string)) (limit nat))
   :prop (implies (< 0 limit)
                  :then (equal (seq-take (tuned-dired-preview--clip-lines lines limit)
                                         (1- limit))
                               (seq-take lines (1- limit))))
-  :by-lean "
-    intro hpos
-    unfold tuned_dired_preview__clip_lines
-    have h0 : limit ≠ 0 := by omega
-    simp only [h0, ↓reduceIte]
-    by_cases hgt : lines.length > limit
-    · simp only [hgt, ↓reduceIte]
-      have hlen : (lines.take limit).length = limit := by
-        rw [List.length_take]
-        omega
-      have hdrop : (lines.take limit).dropLast = (lines.take limit).take (limit - 1) := by
-        rw [List.dropLast_eq_take]
-        congr 1
-        omega
-      rw [List.take_append, hdrop]
-      have hinner : List.take (limit - 1) (List.take (limit - 1) (List.take limit lines)) = List.take (limit - 1) lines := by
-        rw [List.take_take, List.take_take]
-        have hmin : min (min (limit - 1) (limit - 1)) limit = limit - 1 := by omega
-        rw [hmin]
-      rw [hinner]
-      have hlen1 : (List.take (limit - 1) (List.take limit lines)).length = limit - 1 := by
-        rw [List.length_take, List.length_take]
-        omega
-      rw [hlen1]
-      simp
-    · simp only [hgt, ↓reduceIte]
-      rw [List.take_take]
-      congr 1
-      omega
-  ")
+  :by ((intro hpos)
+       (unfold tuned-dired-preview--clip-lines)
+       (have h0 (not (equal limit 0)) :by (omega))
+       (by-cases hgt (> (length lines) limit)
+         (t (simp h0 hgt)
+            (have hlen (equal (length (seq-take lines limit)) limit)
+              :by ((rw (lean "List.length_take")) (omega)))
+            (have hdrop (equal (butlast (seq-take lines limit))
+                               (seq-take (seq-take lines limit) (1- limit)))
+              :by ((rw (lean "List.dropLast_eq_take") hlen)))
+            (rw (lean "List.take_append") hdrop)
+            (have hinner
+                (equal (seq-take (seq-take (seq-take lines limit) (1- limit))
+                                 (1- limit))
+                       (seq-take lines (1- limit)))
+              :by ((rw (lean "List.take_take") (lean "List.take_take"))
+                   (have hmin (equal (min (min (1- limit) (1- limit)) limit)
+                                     (1- limit))
+                     :by (omega))
+                   (rw hmin)))
+            (rw hinner)
+            (have hlen1
+                (equal (length (seq-take (seq-take lines limit) (1- limit)))
+                       (1- limit))
+              :by ((rw (lean "List.length_take") (lean "List.length_take"))
+                   (omega)))
+            (rw hlen1)
+            (simp))
+         (nil (simp h0 hgt)
+              (rw (lean "List.take_take"))
+              (congr)
+              (omega)))))
 
 (defun tuned-dired-preview--read-bytes (file count)
   "The first COUNT bytes of FILE, unibyte, read inside Emacs.
