@@ -112,6 +112,7 @@ its macros: turn this off to read only the buffers where F8 was pressed."
 
 (defun tuned-lean--jobs-begin (jobs job)
   "Return JOBS with JOB begun, once."
+  (declare (ftype (function (list cons) list)))
   (cons job (remove job jobs)))
 
 (tel-declare tuned-lean--jobs-begin
@@ -120,6 +121,7 @@ its macros: turn this off to read only the buffers where F8 was pressed."
 
 (defun tuned-lean--jobs-finish (jobs job)
   "Return JOBS without JOB."
+  (declare (ftype (function (list cons) list)))
   (remove job jobs))
 
 (tel-declare tuned-lean--jobs-finish
@@ -128,6 +130,7 @@ its macros: turn this off to read only the buffers where F8 was pressed."
 
 (defun tuned-lean--spinning-among (busy requested)
   "Return those of the buffers REQUESTED that are among those BUSY."
+  (declare (ftype (function (list list) list)))
   (seq-filter (lambda (buffer) (member buffer busy)) requested))
 
 (tel-declare tuned-lean--spinning-among
@@ -1242,6 +1245,7 @@ NAME: point is on a name.  DECLARING: a declaration keyword stands before
 it.  RESERVED: it is a keyword.  HEAD: it stands where a tactic begins.
 KNOWN: `K' has documentation for it.  VISIBLE: a definition of the project
 is visible under it."
+  (declare (ftype (function (boolean boolean boolean boolean boolean boolean) (member definition syntax))))
   (cond ((not name) 'syntax)
         (declaring 'definition)
         (reserved 'syntax)

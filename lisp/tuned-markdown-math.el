@@ -409,6 +409,7 @@ one of them, has no end or holds another environment."
 (defun tuned-markdown-math--radicand (source)
   "Return what is between the braces of the radicand SOURCE, or nil.
 SOURCE follows `\\sqrt'; nil when it is not one non-empty braced group."
+  (declare (ftype (function (string) (or null string))))
   (let ((inside (string-trim source)))
     (and (string-prefix-p "{" inside)
          (string-suffix-p "}" inside)
@@ -530,6 +531,7 @@ SOURCE follows `\\sqrt'; nil when it is not one non-empty braced group."
 (defun tuned-markdown-math--group-end (depth tokens)
   "Return how many of TOKENS end with the brace closing the group, or nil.
 TOKENS are strings, read with DEPTH braces already open."
+  (declare (ftype (function (natnum list) (or null natnum))))
   (let ((count 0) found)
     (while (and tokens (not found))
       (let ((token (pop tokens)))
@@ -916,6 +918,7 @@ RAISE is non-nil when the display can raise and lower text."
 
 (defun tuned-markdown-math--cover (num unit tenths)
   "Return NUM thousandths of UNIT pixels for each of TENTHS, rounded up."
+  (declare (ftype (function (natnum natnum natnum) natnum)))
   (/ (+ (* num unit tenths) 999) 1000))
 
 (tel-declare tuned-markdown-math--cover
@@ -938,6 +941,7 @@ The sign takes a column and TEXT 1.04 of its own; 4 pixels are spare."
   "Return (HEAD ROOM LETTERS BASELINE) of a vector in lines of LINE pixels.
 The arrow is HEAD pixels down and its head reaches HEAD up and down; ROOM is
 above the letters, which are LETTERS pixels and stand on BASELINE."
+  (declare (ftype (function (natnum) list)))
   (let* ((head (/ (+ (* 11 line) 50) 100))
          (room (max (/ (+ (* 18 line) 50) 100) 5))
          (letters (/ (+ (* 78 line) 50) 100)))
@@ -1213,6 +1217,7 @@ A right-aligned cell is drawn by its end, so the ends line up exactly."
 LINE and COLUMN are pixels; BODY and LABEL widths in tenths of a column, the
 label written three quarters the size.  Return (WIDTH BODY-X LABEL-X HEIGHT
 BASELINE BRACE-TOP BRACE-HEIGHT LABEL-BASELINE)."
+  (declare (ftype (function (natnum natnum natnum natnum) list)))
   (let* ((bw (/ (+ (* column body) 9) 10))
          (lw (tuned-markdown-math--cover 75 column label))
          (width (+ (max bw lw) 4))

@@ -107,6 +107,7 @@ The `#+RESULTS:' line is made if the block has none."
 
 (defun tuned-org-babel--format-lines (lines)
   "Return LINES as org fixed-width results, each ending in a newline."
+  (declare (ftype (function (list) string)))
   (mapconcat (lambda (line)
                (if (string-empty-p line) ":\n" (concat ": " line "\n")))
              lines ""))

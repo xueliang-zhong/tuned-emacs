@@ -69,6 +69,7 @@
 
 (defun tuned-tel-mode--tactics ()
   "Return the tactics of tel's proofs."
+  (declare (ftype (function () list)))
   (list "intro" "induction" "cases" "fun-induction" "fun-cases"
         "mutual-induction" "by-cases" "have" "obtain" "split" "unfold"
         "generalize" "subst" "revert" "funext" "show" "simp" "simp-only"
@@ -80,23 +81,27 @@
 
 (defun tuned-tel-mode--types ()
   "Return the type names of tel."
+  (declare (ftype (function () list)))
   (list "nat" "int" "bool" "string" "list" "cons" "null" "function" "prop"
         "expr" "struct"))
 (tel-declare tuned-tel-mode--types () (list string))
 
 (defun tuned-tel-mode--operators ()
   "Return the words that only statements have."
+  (declare (ftype (function () list)))
   (list "implies" "iff" "forall" "exists" "divides" "distinct-p" "sorted-p"
         "permutation-p" "prefix-p" "suffix-p" "subsequence-p" "the" "lean"))
 (tel-declare tuned-tel-mode--operators () (list string))
 
 (defun tuned-tel-mode--forms ()
   "Return the forms of tel."
+  (declare (ftype (function () list)))
   (list "tel-declare" "tel-theorem" "tel-type" "tel-relation" "tel-lean"))
 (tel-declare tuned-tel-mode--forms () (list string))
 
 (defun tuned-tel-mode--options ()
   "Return the options of tel's forms and tactics."
+  (declare (ftype (function () list)))
   (list ":prop" ":by" ":by-lean" ":requires" ":termination-by" ":using"
         ":types" ":loops" ":locals" ":generalizing" ":at" ":as" ":from"
         ":then" ":other" "<-"))
@@ -104,6 +109,7 @@
 
 (defun tuned-tel-mode--constructors ()
   "Return the constructors of Lean's types that name the cases of a proof."
+  (declare (ftype (function () list)))
   (list "inl" "inr" "zero" "succ" "nil" "cons" "some" "t"))
 (tel-declare tuned-tel-mode--constructors () (list string))
 
@@ -114,6 +120,7 @@
   "Return what WORD is inside a tel form, or nil.
 HEAD says that WORD follows an open parenthesis, PROOF that it comes
 after a :by."
+  (declare (ftype (function (string boolean boolean) (or null (member tactic hole type operator form option constructor)))))
   (cond ((and proof head (equal word "hole")) 'hole)
         ((and proof head (member word (tuned-tel-mode--tactics))) 'tactic)
         ((and proof head (member word (tuned-tel-mode--constructors)))
@@ -181,6 +188,7 @@ after a :by."
 
 (defun tuned-tel-mode--pages ()
   "Return the syntax kind or declaration in Lean's manual of each word."
+  (declare (ftype (function () list)))
   (list
    (cons "intro" "Lean.Parser.Tactic.intro")
    (cons "induction" "Lean.Parser.Tactic.induction")
@@ -230,6 +238,7 @@ after a :by."
 
 (defun tuned-tel-mode--page (word)
   "Return the manual's name for WORD, or nil."
+  (declare (ftype (function (string) (or null string))))
   (let ((entry (assoc word (tuned-tel-mode--pages))))
     (and entry (cdr entry))))
 (tel-declare tuned-tel-mode--page ((word string)) (or null string))
@@ -243,6 +252,7 @@ after a :by."
 
 (defun tuned-tel-mode--constructor-pages ()
   "Return the declaration in Lean's manual of each constructor."
+  (declare (ftype (function () list)))
   (list (cons "inl" "Or.inl") (cons "inr" "Or.inr")
         (cons "zero" "Nat.zero") (cons "succ" "Nat.succ")
         (cons "nil" "List.nil") (cons "cons" "List.cons")
@@ -259,6 +269,7 @@ after a :by."
 (defun tuned-tel-mode--opens (word head proof)
   "Return the manual's name that K opens for WORD, or nil.
 HEAD and PROOF are as for `tuned-tel-mode--role'."
+  (declare (ftype (function (string boolean boolean) (or null string))))
   (let ((role (tuned-tel-mode--role word head proof)))
     (cond ((or (eq role 'tactic) (eq role 'type))
            (tuned-tel-mode--page word))
@@ -285,6 +296,7 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
 
 (defun tuned-tel-mode--tactic-help ()
   "Return the line of help of each tactic."
+  (declare (ftype (function () list)))
   (list
    (cons "intro" "name the hypotheses and variables of the goal")
    (cons "induction" "induction on a value, one case for each constructor")
@@ -331,6 +343,7 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
 
 (defun tuned-tel-mode--word-help ()
   "Return the line of help of each word of tel that is not a tactic."
+  (declare (ftype (function () list)))
   (list
    (cons "tel-declare" "the types of a defun, so theorems can mention it")
    (cons "tel-theorem" "a theorem; without :by it is incomplete")
@@ -381,6 +394,7 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
 
 (defun tuned-tel-mode--lookup-in (word table)
   "Return what TABLE has for WORD, or nil."
+  (declare (ftype (function (string list) (or null string))))
   (let ((entry (assoc word table)))
     (and entry (cdr entry))))
 (tel-declare tuned-tel-mode--lookup-in
@@ -388,6 +402,7 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
 
 (defun tuned-tel-mode--constructor-help ()
   "Return the line of help of each constructor."
+  (declare (ftype (function () list)))
   (list
    (cons "inl" "Or.inl, the left side of an or holds; (inl h) names it")
    (cons "inr" "Or.inr, the right side of an or holds; (inr h) names it")
@@ -410,6 +425,7 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
 (defun tuned-tel-mode--help (word head proof)
   "Return the line of help of WORD where it stands, or nil.
 HEAD and PROOF are as for `tuned-tel-mode--role'."
+  (declare (ftype (function (string boolean boolean) (or null string))))
   (let ((role (tuned-tel-mode--role word head proof)))
     (cond ((null role) nil)
           ((or (eq role 'tactic) (eq role 'hole))
@@ -469,6 +485,7 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
 
 (defun tuned-tel-mode--lean-char (char)
   "Return what CHAR of a Lisp name is in the name `tel emit' gives it."
+  (declare (ftype (function (natnum) natnum)))
   (if (= char ?-) ?_ char))
 (tel-declare tuned-tel-mode--lean-char ((char nat)) nat)
 

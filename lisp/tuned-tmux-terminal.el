@@ -136,6 +136,7 @@
 (defun tuned-tmux--foreign-text (status text last)
   "TEXT when another program put it on the clipboard, else nil.
 STATUS is the exit of the paste command and LAST our own last copy."
+  (declare (ftype (function (integer string (or null string)) (or null string))))
   (and (eql status 0)
        (not (string-empty-p text))
        (not (equal text last))

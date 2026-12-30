@@ -320,6 +320,7 @@ is (SOURCE . BLAME) as they were last aligned, or nil, and SELECTED is
 `blame' when the GBlame window is selected.  The window that moved leads,
 the selected one when both did.  A GBlame window not aligned yet follows
 the source."
+  (declare (ftype (function ((or null cons) list list (member source blame)) (or null (member source blame)))))
   (if (or (null seen) (not (equal (car (cdr seen)) (car blame))))
       'source
     (let ((source-moved (not (equal (car seen) source)))

@@ -61,6 +61,7 @@
   "Return the quickfix buffer's name for SEARCH, or the plain name for nil.
 The search is quoted as in an ivy occur buffer's name, where swiper and
 counsel read it back."
+  (declare (ftype (function ((or null string)) string)))
   (if search (format "*quickfix \"%s\"*" search) "*quickfix*"))
 
 (tel-declare tuned-quickfix--name

@@ -228,12 +228,14 @@ HUNKS is a list of line lists, each starting with its `@@' line."
 
 (defun tuned-git-show--diff-path-header (rest)
   "Return PATH when REST is `a/PATH b/PATH' for a non-empty PATH, or nil."
+  (declare (ftype (function (string) (or null string))))
   (let* ((n (/ (max 0 (- (length rest) 5)) 2))
          (path (and (> n 0) (substring rest 2 (+ 2 n)))))
     (and path (string= rest (concat "a/" path " b/" path)) path)))
 
 (defun tuned-git-show--diff-path-rest (line)
   "Return LINE after its `diff --git ' prefix, or nil without one."
+  (declare (ftype (function (string) (or null string))))
   (when (string-prefix-p "diff --git " line)
     (substring line (length "diff --git "))))
 
@@ -242,6 +244,7 @@ HUNKS is a list of line lists, each starting with its `@@' line."
 A rename or copy names it on its `rename to'/`copy to' line.
 Otherwise the `diff --git a/X b/X' line names the same X twice, which
 holds even when X has spaces; `diff --cc X' names it once."
+  (declare (ftype (function (list) (or null string))))
   (when lines
     (let ((first (car lines)))
       (or (seq-some (lambda (line)
