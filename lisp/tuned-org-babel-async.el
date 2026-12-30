@@ -116,20 +116,16 @@ The `#+RESULTS:' line is made if the block has none."
 
 (tel-theorem org-format-lines-nil ()
   :prop (equal (tuned-org-babel--format-lines nil) "")
-  :by-lean "
-    unfold tuned_org_babel__format_lines
-    simp
-  ")
+  :by (simp tuned-org-babel--format-lines))
 
 (tel-theorem org-format-lines-step ((line string) (rest (list string)))
   :prop (equal (tuned-org-babel--format-lines (cons line rest))
                (concat (if (string-empty-p line) ":\n" (concat ": " line "\n"))
                        (tuned-org-babel--format-lines rest)))
-  :by-lean "
-    unfold tuned_org_babel__format_lines
-    simp only [List.map_cons]
-    cases rest <;> simp [String.intercalate_cons_of_ne_nil, String.append_assoc]
-  ")
+  :by ((unfold tuned-org-babel--format-lines)
+       (cases rest
+         (nil (simp))
+         ((cons line rest) (simp)))))
 
 (defun tuned-org-babel--output-lines (out)
   "Return the lines of the output buffer OUT as a list of strings."
