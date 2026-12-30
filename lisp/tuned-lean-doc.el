@@ -1404,12 +1404,12 @@ cursor is on it, and any other word, or none, forgets it."
     ((muted (or null string)) (word (or null string)))
   :prop (implies (equal (car (tuned-lean-doc--hover-mute muted word)) t)
                  :then (not (equal word nil)))
-  :by-lean "
-    intro h e
-    rw [e] at h
-    unfold tuned_lean_doc__hover_mute at h
-    simp at h
-  ")
+  :by ((intro h)
+       (by-cases e (equal word nil)
+         (t (subst e)
+            (unfold tuned-lean-doc--hover-mute :at h)
+            (simp :at h))
+         (nil (exact e)))))
 
 (defun tuned-lean-doc-hover-dismiss ()
   "Take the note away, and keep it away while the cursor stays on its word.
