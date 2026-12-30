@@ -118,42 +118,39 @@ documentation of."
   :prop (implies (seq-position (string-to-list text) ?\n)
                  :then (< (seq-position (string-to-list text) ?\n)
                           (length text)))
-  :by-lean "
-    intro h
-    have hsome : (text.toList.map Char.toNat).idxOf? 10 =
-        some (((text.toList.map Char.toNat).idxOf? 10).getD 0) := by
-      cases hl : (text.toList.map Char.toNat).idxOf? 10 with
-      | none => contradiction
-      | some k => simp
-    have hlt := (List.idxOf?_eq_some_iff.mp hsome).1
-    simpa [String.length_toList] using hlt
-  ")
+  :by ((intro h)
+       (cases (seq-position (string-to-list text) ?\n) :as hl
+         (nil (exfalso) (exact (h hl)))
+         ((some k)
+          (have hlt (< k (length (string-to-list text)))
+            :by (exact (lean "(List.idxOf?_eq_some_iff.mp hl).1")))
+          (simp)
+          (simp :at hlt)
+          (rw (<- (lean "String.length_toList (s := text)")))
+          (exact hlt)))))
 
 (tel-theorem seq-position-first ((text string))
   :prop (implies (seq-position (string-to-list text) ?\n)
                  :then (not (member ?\n
                                     (seq-take (string-to-list text)
                                               (seq-position (string-to-list text) ?\n)))))
-  :by-lean "
-    intro h hm
-    let l := text.toList.map Char.toNat
-    have hsome : l.idxOf? 10 = some ((l.idxOf? 10).getD 0) := by
-      cases hl : l.idxOf? 10 with
-      | none => contradiction
-      | some k => simp
-    obtain ⟨hlt, hget, hbefore⟩ := List.idxOf?_eq_some_iff.mp hsome
-    have hm' : 10 ∈ l.take ((l.idxOf? 10).getD 0) := hm
-    obtain ⟨j, hj, hje⟩ := (List.mem_take_iff_getElem (i := ((l.idxOf? 10).getD 0))).mp hm'
-    exact hbefore j (by omega) hje
-  ")
+  :by ((intro h)
+       (cases (seq-position (string-to-list text) ?\n) :as hl
+         (nil (exfalso) (exact (h hl)))
+         ((some k)
+          (obtain (hlt hget hbefore)
+            (lean "List.idxOf?_eq_some_iff.mp hl"))
+          (simp)
+          (intro hm)
+          (obtain (j hj hje)
+            (lean "List.mem_take_iff_getElem.mp hm"))
+          (exact (lean "hbefore j (by omega) hje"))))))
 
 (tel-theorem seq-position-none ((text string))
   :prop (implies (not (seq-position (string-to-list text) ?\n))
                  :then (not (member ?\n (string-to-list text))))
-  :by-lean "
-    intro h hm
-    exact (List.idxOf?_eq_none_iff.mp h) hm
-  ")
+  :by ((intro h hm)
+       (exact (lean "(List.idxOf?_eq_none_iff.mp h) hm"))))
 
 (defun tuned-elisp-doc--first-line (text)
   "Return TEXT up to its first newline."
@@ -165,31 +162,29 @@ documentation of."
 
 (tel-theorem first-line-no-newline ((text string))
   :prop (not (member ?\n (string-to-list (tuned-elisp-doc--first-line text))))
-  :by-lean "
-    unfold tuned_elisp_doc__first_line
-    dsimp only
-    by_cases hnone : (text.toList.map Char.toNat).idxOf? 10 = none
-    · simp [hnone]
-      intro x hx h10
-      exact (List.idxOf?_eq_none_iff.mp hnone) (by simp only [List.mem_map]; exact ⟨x, hx, h10⟩)
-    · have hpos : (text.toList.map Char.toNat).idxOf? 10 ≠ none := hnone
-      simp [hnone]
-      intro hm
-      apply seq_position_first text hpos
-      simpa [String.toList_ofList, List.mem_map] using hm
-  ")
+  :by ((unfold tuned-elisp-doc--first-line)
+       (cases (seq-position (string-to-list text) ?\n) :as hl
+         (nil (simp)
+              (intro x hx h10)
+              (exact (lean "(List.idxOf?_eq_none_iff.mp hl) (by simp only [List.mem_map]; exact ⟨x, hx, h10⟩)")))
+         ((some k)
+          (simp)
+          (have hpos (not (equal (seq-position (string-to-list text) ?\n) nil))
+            :by ((rw hl) (simp)))
+          (have hk (equal k (or (seq-position (string-to-list text) ?\n) 0))
+            :by ((rw hl) (simp)))
+          (rw hk)
+          (exact (seq-position-first text hpos))))))
 
 (tel-theorem first-line-length ((text string))
   :prop (<= (length (tuned-elisp-doc--first-line text)) (length text))
-  :by-lean "
-    unfold tuned_elisp_doc__first_line
-    dsimp only
-    by_cases hnone : (text.toList.map Char.toNat).idxOf? 10 = none
-    · simp [hnone]
-    · have hbound := seq_position_bound text hnone
-      simp [hnone, String.length_ofList, List.length_take, List.drop_zero, String.length_toList]
-      omega
-  ")
+  :by ((unfold tuned-elisp-doc--first-line)
+       (cases (seq-position (string-to-list text) ?\n) :as hl
+         (nil (simp))
+         ((some k)
+          (simp)
+          (rw (<- (lean "String.length_toList (s := text)")))
+          (omega)))))
 
 (defun tuned-elisp-doc--cut (limit text)
   "Return the first line of TEXT, at most LIMIT characters.
@@ -204,35 +199,24 @@ A longer line is cut and ends with an ellipsis."
 
 (tel-theorem elisp-doc-cut-one-line ((limit nat) (text string))
   :prop (not (member ?\n (string-to-list (tuned-elisp-doc--cut limit text))))
-  :by-lean "
-    unfold tuned_elisp_doc__cut
-    dsimp only
-    split
-    · exact first_line_no_newline text
-    · intro hm
-      have hline := first_line_no_newline text
-      simp only [String.toList_ofList, String.toList_append, String.toList_ofList,
-        List.map_append, List.mem_append, List.map_take, List.drop_zero] at hm
-      rcases hm with hm | hm
-      · apply hline
-        exact List.mem_of_mem_take hm
-      · simp at hm
-  ")
+  :by ((unfold tuned-elisp-doc--cut)
+       (by-cases hle (<= (length (tuned-elisp-doc--first-line text)) limit)
+         (t (rw (lean "if_pos hle"))
+            (exact (first-line-no-newline text)))
+         (nil (rw (lean "if_neg hle"))
+              (intro hm)
+              (simp :at hm)
+              (exact (lean "(first_line_no_newline text) (List.mem_of_mem_take hm)"))))))
 
 (tel-theorem elisp-doc-cut-short ((limit nat) (text string))
   :prop (<= (length (tuned-elisp-doc--cut limit text)) (+ limit 1))
-  :by-lean "
-    unfold tuned_elisp_doc__cut
-    dsimp only
-    split
-    · rename_i h
-      omega
-    · rename_i h
-      have hlen : (\"…\" : String).length = 1 := by decide
-      simp [String.length_append, String.length_ofList, List.length_take,
-        List.length_drop, List.drop_zero, String.length_toList, hlen]
-      omega
-  ")
+  :by ((unfold tuned-elisp-doc--cut)
+       (by-cases hle (<= (length (tuned-elisp-doc--first-line text)) limit)
+         (t (rw (lean "if_pos hle"))
+            (omega))
+         (nil (rw (lean "if_neg hle"))
+              (simp (lean "(show (\"…\" : String).length = 1 from by decide)"))
+              (omega)))))
 
 (tel-theorem elisp-doc-cut-fits ((limit nat) (text string))
   :prop (implies (<= (length (tuned-elisp-doc--first-line text)) limit)
@@ -246,15 +230,12 @@ A longer line is cut and ends with an ellipsis."
                               (concat (substring (tuned-elisp-doc--first-line text)
                                                  0 limit)
                                       "…")))
-  :by-lean "
-    intro h
-    unfold tuned_elisp_doc__cut
-    dsimp only
-    split
-    · rename_i hle
-      omega
-    · rfl
-  ")
+  :by ((intro h)
+       (unfold tuned-elisp-doc--cut)
+       (by-cases hle (<= (length (tuned-elisp-doc--first-line text)) limit)
+         (t (rw (lean "if_pos hle"))
+            (omega))
+         (nil (rw (lean "if_neg hle"))))))
 
 (tel-theorem elisp-doc-cut-example-fit ()
   :prop (equal (tuned-elisp-doc--cut 80 "Return X.\nMore.") "Return X.")
