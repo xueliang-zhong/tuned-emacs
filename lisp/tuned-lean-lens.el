@@ -188,46 +188,53 @@ a quieter window."
   (or null (cons int (cons int (cons int (cons int (list int))))))
   :locals ((found (or null (cons int (cons int (cons int (cons int (list int)))))))))
 
+(tel-theorem lens-best-loop-member
+    ((beats (function ((cons int (cons int (cons int (cons int (list int))))) (cons int (cons int (cons int (cons int (list int)))))) bool))
+     (all (list (cons int (cons int (cons int (cons int (list int)))))))
+     (rest (list (cons int (cons int (cons int (cons int (list int)))))))
+     (found (or null (cons int (cons int (cons int (cons int (list int)))))))
+     (m (cons int (cons int (cons int (cons int (list int)))))))
+  :prop (implies (forall ((x (cons int (cons int (cons int (cons int (list int)))))))
+                   (implies (member x rest) :then (member x all)))
+                 (forall ((x (cons int (cons int (cons int (cons int (list int)))))))
+                   (implies (equal found x) :then (member x all)))
+                 :then (implies (equal (tuned-lean-lens--best/dolist-span beats all rest found) m)
+                                :then (member m all)))
+  :by ((induction rest
+         :generalizing (all found m)
+         (nil (intro hrest hfound h)
+              (rw (lean "«tuned-lean-lens--best/dolist-span».eq_def") :at h)
+              (simp :at h)
+              (exact (hfound m h)))
+         ((cons span more ih)
+          (intro hrest hfound h)
+          (rw (lean "«tuned-lean-lens--best/dolist-span».eq_def") :at h)
+          (simp :at h)
+          (by-cases hcond
+              (lean "found = none ∨ beats span (found.getD default) = true")
+            (t (rw (lean "if_pos hcond") :at h)
+               (have hrestmore (lean "∀ x, x ∈ more → x ∈ all")
+                 :by (exact (lean "fun x hx => hrest x (by simp [hx])")))
+               (have hfoundnew (lean "∀ x, some span = some x → x ∈ all")
+                 :by (exact (lean "fun x hx => by injection hx with h; rw [← h]; exact hrest span (by simp)")))
+               (exact (lean "ih all (some span) m hrestmore hfoundnew h")))
+            (nil (rw (lean "if_neg hcond") :at h)
+                 (have hrestmore (lean "∀ x, x ∈ more → x ∈ all")
+                   :by (exact (lean "fun x hx => hrest x (by simp [hx])")))
+                 (exact (lean "ih all found m hrestmore hfound h"))))))))
+
 (tel-theorem lens-best-member
     ((beats (function ((cons int (cons int (cons int (cons int (list int))))) (cons int (cons int (cons int (cons int (list int)))))) bool))
      (spans (list (cons int (cons int (cons int (cons int (list int)))))))
      (m (cons int (cons int (cons int (cons int (list int)))))))
   :prop (implies (equal (tuned-lean-lens--best beats spans) m)
                  :then (member m spans))
-  :by-lean "
-    intro h
-    unfold tuned_lean_lens__best at h
-    have aux : ∀ (all rest : List (Int × (Int × (Int × (Int × (List Int))))))
-        (found : Option (Int × (Int × (Int × (Int × (List Int)))))),
-        (∀ x ∈ rest, x ∈ all) →
-        (∀ x, found = some x → x ∈ all) →
-        «tuned-lean-lens--best/dolist-span» beats all rest found = some m →
-        m ∈ all := by
-      intro all rest
-      induction rest with
-      | nil =>
-        intro found hrest hfound h
-        simp [«tuned-lean-lens--best/dolist-span»] at h
-        exact hfound m h
-      | cons span more ih =>
-        intro found hrest hfound h
-        simp only [«tuned-lean-lens--best/dolist-span»] at h
-        split at h
-        · apply ih (some span)
-          · intro x hx
-            exact hrest x (by simp [hx])
-          · intro x e
-            injection e with e
-            subst x
-            exact hrest span (by simp)
-          · exact h
-        · apply ih found
-          · intro x hx
-            exact hrest x (by simp [hx])
-          · exact hfound
-          · exact h
-    exact aux spans spans none (fun _ hx => hx) (fun x e => by cases e) h
-  ")
+  :by ((intro h)
+       (unfold tuned-lean-lens--best :at h)
+       (exact (lens-best-loop-member beats spans spans nil m
+                (lean "fun x hx => hx")
+                (lean "fun x hx => by cases hx")
+                h))))
 
 (defun tuned-lean-lens--pick (place blank floor tactics &optional ended)
   "Return (WHERE . TACTIC) of TACTICS to show at PLACE, or nil.
@@ -346,7 +353,7 @@ reported an error in it; `goals': those before and after."
              (not (tuned-lean-lens--internal-p "binop"))
              (tuned-lean-lens--internal-p "f%")
              (tuned-lean-lens--internal-p "binop%"))
-  :by-lean "decide")
+  :by (decide))
 
 (defun tuned-lean-lens--chain (from steps)
   "Return the texts reached from FROM by STEPS, a list of (INPUT . OUTPUT)."
@@ -360,12 +367,54 @@ reported an error in it; `goals': those before and after."
   ((from string) (steps (list (cons string string)))) (list string)
   :locals ((found (list string))))
 
+(tel-theorem lens-chain-ignore
+    ((a (list (cons string string)))
+     (b (list (cons string string)))
+     (rest (list (cons string string)))
+     (cur string)
+     (found (list string)))
+  :prop (equal (tuned-lean-lens--chain/dolist-step a rest cur found)
+               (tuned-lean-lens--chain/dolist-step b rest cur found))
+  :by ((induction rest
+         :generalizing (cur found)
+         (nil (simp (lean "«tuned-lean-lens--chain/dolist-step»")))
+         ((cons step more ih)
+          (simp (lean "«tuned-lean-lens--chain/dolist-step»"))
+          (by-cases hc (equal (car step) cur)
+            (t (simp hc)
+               (exact (lean "ih step.snd (step.snd :: found)")))
+            (nil (simp hc)
+                 (exact (lean "ih cur found"))))))))
+
+(tel-theorem lens-chain-append
+    ((all (list (cons string string)))
+     (rest (list (cons string string)))
+     (cur string)
+     (found (list string)))
+  :prop (equal (tuned-lean-lens--chain/dolist-step all rest cur found)
+               (append (reverse found)
+                       (tuned-lean-lens--chain/dolist-step all rest cur nil)))
+  :by ((induction rest
+         :generalizing (cur found)
+         (nil (simp (lean "«tuned-lean-lens--chain/dolist-step»")))
+         ((cons step more ih)
+          (simp (lean "«tuned-lean-lens--chain/dolist-step»"))
+          (by-cases hstep (equal (car step) cur)
+            (t (simp hstep)
+               (rw (lean "ih step.snd (step.snd :: found)"))
+               (simp (lean "List.reverse_cons")
+                     (lean "List.append_assoc")
+                     (lean "List.cons_append")
+                     (lean "List.nil_append"))
+               (rw (lean "ih step.snd [step.snd]"))
+               (simp))
+            (nil (simp hstep)
+                 (exact (lean "ih cur found"))))))))
+
 (tel-theorem lens-chain-nil ((from string))
   :prop (equal (tuned-lean-lens--chain from nil) nil)
-  :by-lean "
-    unfold tuned_lean_lens__chain
-    simp [«tuned-lean-lens--chain/dolist-step»]
-  ")
+  :by ((unfold tuned-lean-lens--chain)
+       (simp (lean "«tuned-lean-lens--chain/dolist-step»"))))
 
 (tel-theorem lens-chain-step
     ((from string) (step (cons string string))
@@ -374,44 +423,17 @@ reported an error in it; `goals': those before and after."
                (if (equal (car step) from)
                    (cons (cdr step) (tuned-lean-lens--chain (cdr step) rest))
                  (tuned-lean-lens--chain from rest)))
-  :by-lean "
-    have ignore : ∀ (a b : List (String × String))
-        (rest : List (String × String)) (cur : String) (found : List String),
-        «tuned-lean-lens--chain/dolist-step» a rest cur found =
-          «tuned-lean-lens--chain/dolist-step» b rest cur found := by
-      intro a b rest
-      induction rest with
-      | nil => intro cur found; simp [«tuned-lean-lens--chain/dolist-step»]
-      | cons step more ih =>
-        intro cur found
-        simp only [«tuned-lean-lens--chain/dolist-step»]
-        split <;> exact ih _ _
-    have aux : ∀ (all rest : List (String × String))
-        (cur : String) (found : List String),
-        «tuned-lean-lens--chain/dolist-step» all rest cur found =
-          found.reverse ++ «tuned-lean-lens--chain/dolist-step» all rest cur [] := by
-      intro all rest
-      induction rest with
-      | nil => intro cur found; simp [«tuned-lean-lens--chain/dolist-step»]
-      | cons step more ih =>
-        intro cur found
-        by_cases h : step.1 = cur
-        · simp only [«tuned-lean-lens--chain/dolist-step», h, if_true]
-          rw [ih step.2 (step.2 :: found)]
-          simp only [List.reverse_cons, List.append_assoc, List.cons_append, List.nil_append]
-          rw [ih step.2 [step.2]]
-          simp
-        · simp only [«tuned-lean-lens--chain/dolist-step», h, if_false]
-          rw [ih cur found, ih cur []]
-    unfold tuned_lean_lens__chain
-    by_cases h : step.1 = «from»
-    · simp only [«tuned-lean-lens--chain/dolist-step», h, if_true]
-      rw [aux (step :: rest) rest step.2 [step.2]]
-      simp only [List.reverse_singleton, List.singleton_append, List.cons_append, List.nil_append]
-      rw [ignore (step :: rest) rest rest step.2 []]
-    · simp only [«tuned-lean-lens--chain/dolist-step», h, if_false]
-      exact ignore (step :: rest) rest rest «from» []
-  ")
+  :by ((unfold tuned-lean-lens--chain)
+       (by-cases hstep (equal (car step) from)
+         (t (simp hstep (lean "«tuned-lean-lens--chain/dolist-step»"))
+            (rw (lean "lens_chain_append (step :: rest) rest step.snd [step.snd]"))
+            (simp (lean "List.reverse_singleton")
+                  (lean "List.singleton_append")
+                  (lean "List.cons_append")
+                  (lean "List.nil_append"))
+            (rw (lean "lens_chain_ignore (step :: rest) rest rest step.snd []")))
+         (nil (simp hstep (lean "«tuned-lean-lens--chain/dolist-step»"))
+              (rw (lean "lens_chain_ignore (step :: rest) rest rest «from» []"))))))
 
 (defun tuned-lean-lens--shown (chain)
   "Return the texts of CHAIN to show.
@@ -447,13 +469,7 @@ already internal, as for a plain operator."
   :prop (and (equal (tuned-lean-lens--shown (list "a" "b")) (list "a" "b"))
              (equal (tuned-lean-lens--shown (list "a" "f%" "b")) (list "a" "f%"))
              (equal (tuned-lean-lens--shown (list "f%" "a")) nil))
-  :by-lean "
-    have ha : tuned_lean_lens__internal_p \"a\" = false := by decide
-    have hb : tuned_lean_lens__internal_p \"b\" = false := by decide
-    have hf : tuned_lean_lens__internal_p \"f%\" = true := by decide
-    unfold tuned_lean_lens__shown
-    simp [«tuned-lean-lens--shown/while», ha, hb, hf]
-  ")
+  :by (decide))
 
 (defun tuned-lean-lens--pick-now (place blank floor dirty tactics)
   "As `tuned-lean-lens--pick', for TACTICS of a buffer changed at DIRTY.
@@ -501,20 +517,13 @@ The innermost containing PLACE."
   :prop (implies (equal (tuned-lean-lens--pick-macro place spans) m)
                  :then (and (member m spans)
                             (tuned-lean-lens--has m place)))
-  :by-lean "
-    intro h
-    unfold tuned_lean_lens__pick_macro at h
-    have hm := lens_best_member
-      (fun s best =>
-        have a := tuned_lean_lens__span_start best
-        have b := tuned_lean_lens__span_start s
-        decide (tuned_lean_lens__lt a b = true ∨
-          a = b ∧ tuned_lean_lens__lt (tuned_lean_lens__span_stop s)
-            (tuned_lean_lens__span_stop best) = true))
-      (List.filter (fun s => tuned_lean_lens__has s place) spans) m h
-    simp only [List.mem_filter] at hm
-    exact hm
-  ")
+  :by ((intro h)
+       (unfold tuned-lean-lens--pick-macro :at h)
+       (simp :at h)
+       (have hm :from
+         (lean "lens_best_member (fun s best => tuned_lean_lens__lt (tuned_lean_lens__span_start best) (tuned_lean_lens__span_start s) || decide (tuned_lean_lens__span_start best = tuned_lean_lens__span_start s) && tuned_lean_lens__lt (tuned_lean_lens__span_stop s) (tuned_lean_lens__span_stop best)) (List.filter (fun s => tuned_lean_lens__has s place) spans) m h"))
+       (simp (lean "List.mem_filter") :at hm)
+       (exact hm)))
 
 (defun tuned-lean-lens--block-p (tactic tactics)
   "Return non-nil when TACTIC holds others of TACTICS, as `by' does."
@@ -547,44 +556,20 @@ finished; `same' when it changed nothing; else `changed'."
                              (after (list string)))
   :prop (iff (equal (tuned-lean-lens--result block before after) 'hidden)
              (and block (equal after (list "no goals"))))
-  :by-lean "
-    unfold tuned_lean_lens__result
-    split
-    · rename_i h; simpa using h
-    · rename_i h
-      split <;> simpa using h
-  ")
+  :by ((unfold tuned-lean-lens--result) (grind)))
 
 (tel-theorem lens-changed-differs ((block bool) (before (list string))
                                   (after (list string)))
   :prop (implies (equal (tuned-lean-lens--result block before after) 'changed)
                  :then (not (equal after before)))
-  :by-lean "
-    intro h
-    unfold tuned_lean_lens__result at h
-    split at h
-    · cases h
-    · split at h
-      · cases h
-      · rename_i hne; simpa using hne
-  ")
+  :by ((intro h) (unfold tuned-lean-lens--result :at h) (grind)))
 
 (tel-theorem lens-same-iff ((block bool) (before (list string))
                            (after (list string)))
   :prop (iff (equal (tuned-lean-lens--result block before after) 'same)
              (and (not (and block (equal after (list "no goals"))))
                   (equal after before)))
-  :by-lean "
-    unfold tuned_lean_lens__result
-    split
-    · simp_all
-    · rename_i h
-      split
-      · rename_i heq
-        simp_all
-      · rename_i hne
-        simp_all
-  ")
+  :by ((unfold tuned-lean-lens--result) (grind)))
 
 (defun tuned-lean-lens--verdict (dirty errors decl axioms)
   "Return whether the declaration of the span DECL is proved.
@@ -726,6 +711,20 @@ Modelled by `Tuned.LeanLens.closes'."
                                                                                       (tuned-lean-lens--span-stop s))))))))
   :by ((intro h) (unfold tuned-lean-lens--closes :at h) (grind)))
 
+(tel-theorem lens-place-antisym
+    ((a (cons int int)) (b (cons int int)))
+  :prop (implies (not (tuned-lean-lens--lt a b))
+                 (not (tuned-lean-lens--lt b a))
+                 :then (equal a b))
+  :by ((intro h1 h2)
+       (cases a
+         ((cons al ac)
+          (cases b
+            ((cons bl bc)
+             (unfold tuned-lean-lens--lt :at (h1 h2))
+             (unfold tuned-lean-lens--le :at (h1 h2))
+             (grind)))))))
+
 (tel-theorem lens-one-end
     ((v lean-lens-verdict)
      (decl (cons int (cons int (cons int (cons int (list int))))))
@@ -739,44 +738,18 @@ Modelled by `Tuned.LeanLens.closes'."
                       (member other ts))
                  :then (equal (tuned-lean-lens--span-stop tactic)
                               (tuned-lean-lens--span-stop other)))
-  :by-lean "
-    intro h
-    have ht := lens_closes_sound v decl tactic ts a h.1
-    have hu := lens_closes_sound v decl other ts b h.2.1
-    have hnot1 := ht.2.2.2.2 other h.2.2.2 hu.2.2.1
-    have hnot2 := hu.2.2.2.2 tactic h.2.2.1 ht.2.2.1
-    have h1' : ¬ (tuned_lean_lens__le (tuned_lean_lens__span_stop tactic)
-          (tuned_lean_lens__span_stop other) = true ∧
-          tuned_lean_lens__span_stop tactic ≠ tuned_lean_lens__span_stop other) := by
-      simpa [tuned_lean_lens__lt] using hnot1
-    have h2' : ¬ (tuned_lean_lens__le (tuned_lean_lens__span_stop other)
-          (tuned_lean_lens__span_stop tactic) = true ∧
-          tuned_lean_lens__span_stop other ≠ tuned_lean_lens__span_stop tactic) := by
-      simpa [tuned_lean_lens__lt] using hnot2
-    by_cases heq : tuned_lean_lens__span_stop tactic = tuned_lean_lens__span_stop other
-    · exact heq
-    · exfalso
-      rcases A : tuned_lean_lens__span_stop tactic with ⟨al, ac⟩
-      rcases B : tuned_lean_lens__span_stop other with ⟨bl, bc⟩
-      rw [A, B] at h1' h2' heq
-      have hle1 : ¬ (al < bl ∨ al = bl ∧ ac ≤ bc) := by
-        intro hp
-        apply h1'
-        constructor
-        · unfold tuned_lean_lens__le
-          simp [hp]
-        · intro e
-          exact heq e
-      have hle2 : ¬ (bl < al ∨ bl = al ∧ bc ≤ ac) := by
-        intro hp
-        apply h2'
-        constructor
-        · unfold tuned_lean_lens__le
-          simp [hp]
-        · intro e
-          exact heq e.symm
-      omega
-  ")
+  :by ((intro h)
+       (obtain (hc1 hc2 hm1 hm2) h)
+       (have ht :from (lens-closes-sound v decl tactic ts a hc1))
+       (obtain (ht1 ht2 ht3 ht4 ht5) ht)
+       (have hu :from (lens-closes-sound v decl other ts b hc2))
+       (obtain (hu1 hu2 hu3 hu4 hu5) hu)
+       (have hnot1 :from (lean "ht5 other hm2 hu3"))
+       (have hnot2 :from (lean "hu5 tactic hm1 ht3"))
+       (exact (lens-place-antisym
+               (tuned-lean-lens--span-stop tactic)
+               (tuned-lean-lens--span-stop other)
+               hnot1 hnot2))))
 (tel-theorem lens-closes-complete
     ((v lean-lens-verdict)
      (decl (cons int (cons int (cons int (cons int (list int))))))
@@ -933,23 +906,15 @@ Each is (NAMES . TYPE)."
                          (and (member e hs)
                               (member name (car e))
                               (equal (cdr e) ty))))
-  :by-lean "
-    intro h
-    unfold tuned_lean_lens__hyp_for at h
-    dsimp only at h
-    split at h
-    · rename_i hne
-      simp only [Option.some.injEq] at h
-      cases hf : hs.find? (fun p => decide (name ∈ p.1)) with
-      | none => rw [hf] at hne; simp at hne
-      | some e =>
-          rw [hf] at h
-          simp only [Option.getD_some] at h
-          refine ⟨e, List.mem_of_find?_eq_some hf, ?_, h⟩
-          have := List.find?_some hf
-          simpa using this
-    · simp at h
-  ")
+  :by ((intro h)
+       (unfold tuned-lean-lens--hyp-for :at h)
+       (cases (seq-find (lambda (p) (member name (car p))) hs) :as hf
+         (nil (simp hf :at h))
+         ((some e)
+          (cases e
+            ((cons names val)
+             (simp hf :at h)
+             (exact (lean "⟨(names, val), List.mem_of_find?_eq_some hf, of_decide_eq_true (List.find?_some (p := fun q : List String × String => decide (name ∈ q.1)) hf), h⟩"))))))))
 
 (tel-theorem lens-hyp-for-none
     ((name string) (hs (list (cons (list string) string))))
@@ -1077,20 +1042,25 @@ failed.  Modelled by `Tuned.LeanLens.step'."
                                 (tuned-lean-lens--mix background tint percent))
                             (<= (tuned-lean-lens--mix background tint percent)
                                 (max background tint))))
-  :by-lean "
-    intro h
-    have split (k : Nat) : k * (100 - percent) + k * percent = k * 100 := by
-      rw [← Nat.mul_add, Nat.sub_add_cancel h]
-    unfold tuned_lean_lens__mix
-    constructor
-    · rw [Nat.le_div_iff_mul_le (by decide), ← split (min background tint)]
-      exact Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.min_le_left _ _))
-        (Nat.mul_le_mul_right _ (Nat.min_le_right _ _))
-    · apply Nat.div_le_of_le_mul
-      rw [Nat.mul_comm 100, ← split (max background tint)]
-      exact Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.le_max_left _ _))
-        (Nat.mul_le_mul_right _ (Nat.le_max_right _ _))
-  ")
+  :by ((intro h)
+       (have hsplit-min
+           (lean "min background tint * (100 - percent) + min background tint * percent = min background tint * 100")
+         :by ((rw (<- (lean "Nat.mul_add")))
+              (rw (lean "Nat.sub_add_cancel h"))))
+       (have hsplit-max
+           (lean "max background tint * (100 - percent) + max background tint * percent = max background tint * 100")
+         :by ((rw (<- (lean "Nat.mul_add")))
+              (rw (lean "Nat.sub_add_cancel h"))))
+       (unfold tuned-lean-lens--mix)
+       (constructor)
+       (goal
+        (rw (lean "Nat.le_div_iff_mul_le (by decide)"))
+        (rw (<- hsplit-min))
+        (exact (lean "Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.min_le_left _ _)) (Nat.mul_le_mul_right _ (Nat.min_le_right _ _))")))
+       (goal
+        (apply (lean "Nat.div_le_of_le_mul"))
+        (rw (lean "Nat.mul_comm 100") (<- hsplit-max))
+        (exact (lean "Nat.add_le_add (Nat.mul_le_mul_right _ (Nat.le_max_left _ _)) (Nat.mul_le_mul_right _ (Nat.le_max_right _ _))")))))
 
 (defun tuned-lean-lens--paint ()
   "Give the faces of the goals backgrounds that suit the theme.
@@ -1510,41 +1480,26 @@ level it is in begins a new one.  Modelled by `Tuned.LeanLensOmega.enter'."
   :prop (implies (sorted-p (lambda (a b) (< (car b) (car a))) stack)
                  :then (sorted-p (lambda (a b) (< (car b) (car a)))
                                  (car (tuned-lean-lens--enter column stack facts))))
-  :by-lean "
-    intro h
-    unfold tuned_lean_lens__enter
-    induction stack generalizing facts with
-    | nil =>
-        rw [«tuned-lean-lens--enter/while».eq_def]
-        simp
-    | cons top rest ih =>
-        rw [«tuned-lean-lens--enter/while».eq_def]
-        simp only [List.cons_ne_nil, List.headD_cons, List.tail_cons]
-        by_cases hstep : column < top.1
-        · have hcond : (top :: rest ≠ [] ∧ column < top.1) := ⟨by simp, hstep⟩
-          rw [if_pos hcond]
-          apply ih
-          exact (List.pairwise_cons.mp h).2
-        · have hcond : ¬ (top :: rest ≠ [] ∧ column < top.1) := by omega
-          rw [if_neg hcond]
-          by_cases hpush : top.1 < column
-          · rw [if_pos (by simp [hpush])]
-            simp only
-            rw [List.pairwise_cons]
-            refine ⟨?_, h⟩
-            intro b hb
-            rcases List.mem_cons.mp hb with rfl | hb
-            · exact hpush
-            · have := (List.pairwise_cons.mp h).1 b hb
-              omega
-          · have hno : ¬ (False ∨ top.1 < column) := by
-              intro hc
-              cases hc with
-              | inl hf => exact hf
-              | inr hh => omega
-            rw [if_neg hno]
-            simpa using h
-  ")
+  :by ((unfold tuned-lean-lens--enter)
+       (induction stack
+         :generalizing (facts)
+         (nil (intro h)
+              (rw (lean "«tuned-lean-lens--enter/while».eq_def"))
+              (simp))
+         ((cons top rest ih)
+          (intro h)
+          (rw (lean "«tuned-lean-lens--enter/while».eq_def"))
+          (simp)
+          (by-cases hstep (< column (car top))
+            (t (simp hstep)
+               (exact (lean "ih (List.take top.snd facts) (List.pairwise_cons.mp h).2")))
+            (nil (by-cases hpush (< (car top) column)
+                   (t (simp hstep hpush)
+                      (simp :at h)
+                      (obtain (htop hrest) h)
+                      (grind))
+                   (nil (simp hstep hpush)
+                        (simpa :using h)))))))))
 
 (tel-theorem lens-enter-case-forgotten
   ((c1 nat) (c2 nat) (l (cons nat nat)) (ls (list (cons nat nat)))
@@ -1554,35 +1509,30 @@ level it is in begins a new one.  Modelled by `Tuned.LeanLensOmega.enter'."
                                     (car (tuned-lean-lens--enter c2 (cons l ls) f))
                                     (append (cdr (tuned-lean-lens--enter c2 (cons l ls) f)) g)))
                               f))
-  :by-lean "
-    intro h
-    have hl : l.1 ≤ c1 := h.1
-    have h12 : c1 < c2 := h.2
-    unfold tuned_lean_lens__enter
-    have hlc : l.1 < c2 := Nat.lt_of_le_of_lt hl h12
-    have h2 : «tuned-lean-lens--enter/while» c2 (l :: ls) f =
-        ((c2, f.length) :: l :: ls, f) := by
-      rw [«tuned-lean-lens--enter/while».eq_def]
-      have hnlt : ¬ c2 < l.1 := by omega
-      simp [hnlt, hlc]
-    rw [h2]
-    rw [«tuned-lean-lens--enter/while».eq_def]
-    simp only [List.cons_ne_nil, List.headD_cons, List.tail_cons]
-    have hstep : c1 < c2 := h12
-    have hcond : ((c2, f.length) :: l :: ls ≠ [] ∧ c1 < c2) := ⟨by simp, hstep⟩
-    rw [if_pos hcond]
-    rw [«tuned-lean-lens--enter/while».eq_def]
-    simp only [List.cons_ne_nil, List.headD_cons, List.tail_cons]
-    have htake : List.take f.length (f ++ g) = f := List.take_left
-    rw [htake]
-    have hno1 : ¬ (l :: ls ≠ [] ∧ c1 < l.1) := by
-      have : ¬ c1 < l.1 := by omega
-      simp [this]
-    rw [if_neg hno1]
-    by_cases hlt : l.1 < c1
-    · rw [if_pos (by simp [hlt])]
-    · rw [if_neg (by simp [hlt])]
-  ")
+  :by ((intro h)
+       (obtain (hl h12) h)
+       (unfold tuned-lean-lens--enter)
+       (have hlc (lean "l.1 < c2") :by (omega))
+       (have h2 (lean "«tuned-lean-lens--enter/while» c2 (l :: ls) f = ((c2, f.length) :: l :: ls, f)")
+         :by ((rw (lean "«tuned-lean-lens--enter/while».eq_def"))
+              (have hnlt (lean "¬ c2 < l.1") :by (omega))
+              (simp hnlt hlc)))
+       (rw h2)
+       (rw (lean "«tuned-lean-lens--enter/while».eq_def"))
+       (simp (lean "List.cons_ne_nil")
+             (lean "List.headD_cons")
+             (lean "List.tail_cons"))
+       (rw (lean "if_pos h12"))
+       (rw (lean "«tuned-lean-lens--enter/while».eq_def"))
+       (simp hl (lean "List.cons_ne_nil")
+                (lean "List.headD_cons")
+                (lean "List.tail_cons"))
+       (have hno1 (lean "¬ c1 < l.1") :by (omega))
+       (rw (lean "if_neg hno1"))
+       (by-cases hlt (lean "l.1 < c1")
+         (t (rw (lean "if_pos (by simp [hlt])")))
+         (nil (rw (lean "if_neg (by simp [hlt])"))))
+       ))
 
 (defun tuned-lean-lens--omega-text-of (trace)
   "Return the lines that say what `omega' did, from its TRACE, or nil.
@@ -1810,10 +1760,7 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
   ((above bool) (state lean-lens-after) (result lean-lens-result)
    (steps bool) (said bool))
   :prop (distinct-p (tuned-lean-lens--layout above state result steps said))
-  :by-lean "
-    cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
-      simp [tuned_lean_lens__layout]
-  ")
+  :by ((unfold tuned-lean-lens--layout) (grind distinct-p)))
 
 (tel-theorem lens-layout-suggestion-needs-goals
   ((above bool) (state lean-lens-after) (result lean-lens-result)
@@ -1821,11 +1768,13 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
   :prop (implies (member 'suggestion
                          (tuned-lean-lens--layout above state result steps said))
                  :then (and (equal state 'goals) said))
-  :by-lean "
-    intro h
-    cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
-      simp_all [tuned_lean_lens__layout]
-  ")
+  :by ((intro h)
+       (unfold tuned-lean-lens--layout :at h)
+       (cases state
+         (goals (grind))
+         (stale (grind))
+         (failed (grind))
+         (unread (grind)))))
 
 (tel-theorem lens-layout-after-needs-change
   ((above bool) (state lean-lens-after) (result lean-lens-result)
@@ -1833,11 +1782,16 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
   :prop (implies (member 'after
                          (tuned-lean-lens--layout above state result steps said))
                  :then (and (equal state 'goals) (equal result 'changed)))
-  :by-lean "
-    intro h
-    cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
-      simp_all [tuned_lean_lens__layout]
-  ")
+  :by ((intro h)
+       (unfold tuned-lean-lens--layout :at h)
+       (cases state
+         (goals (cases result
+                  (hidden (grind))
+                  (same (grind))
+                  (changed (grind))))
+         (stale (grind))
+         (failed (grind))
+         (unread (grind)))))
 
 (tel-theorem lens-layout-unread-stale-failed
   ((above bool) (result lean-lens-result) (steps bool) (said bool))
@@ -1847,10 +1801,7 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
                     (list 'before 'note))
              (equal (tuned-lean-lens--layout above 'failed result steps said)
                     (list 'before 'failed)))
-  :by-lean "
-    cases above <;> cases result <;> cases steps <;> cases said <;>
-      simp [tuned_lean_lens__layout]
-  ")
+  :by ((unfold tuned-lean-lens--layout) (grind)))
 
 (tel-theorem lens-layout-next-above
   ((above bool) (state lean-lens-after) (result lean-lens-result)
@@ -1858,11 +1809,7 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
   :prop (implies (and above (equal state 'goals))
                  :then (member 'next
                                (tuned-lean-lens--layout above state result steps said)))
-  :by-lean "
-    intro h
-    cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
-      simp_all [tuned_lean_lens__layout]
-  ")
+  :by ((intro h) (unfold tuned-lean-lens--layout) (grind)))
 
 (tel-theorem lens-layout-steps-shown
   ((above bool) (state lean-lens-after) (result lean-lens-result)
@@ -1871,11 +1818,7 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
                       (equal result 'changed) steps)
                  :then (member 'steps
                                (tuned-lean-lens--layout above state result steps said)))
-  :by-lean "
-    intro h
-    cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
-      simp_all [tuned_lean_lens__layout]
-  ")
+  :by ((intro h) (unfold tuned-lean-lens--layout) (grind)))
 
 (tel-theorem lens-layout-suggestion-shown
   ((above bool) (state lean-lens-after) (result lean-lens-result)
@@ -1883,11 +1826,7 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
   :prop (implies (and (equal state 'goals) (equal result 'changed) said)
                  :then (member 'suggestion
                                (tuned-lean-lens--layout above state result steps said)))
-  :by-lean "
-    intro h
-    cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
-      simp_all [tuned_lean_lens__layout]
-  ")
+  :by ((intro h) (unfold tuned-lean-lens--layout) (grind)))
 
 (tel-theorem lens-layout-changed-order ()
   :prop (and (equal (tuned-lean-lens--layout nil 'goals 'changed nil nil)
@@ -1898,9 +1837,7 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
                     (list 'before 'suggestion 'after))
              (equal (tuned-lean-lens--layout nil 'goals 'changed t t)
                     (list 'before 'steps 'suggestion 'after)))
-  :by-lean "
-    simp [tuned_lean_lens__layout]
-  ")
+  :by ((unfold tuned-lean-lens--layout) (simp)))
 
 (defun tuned-lean-lens--tactic-text (picked dirty errors tactics
                                      &optional steps suggestions)
