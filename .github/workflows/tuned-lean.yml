@@ -80,6 +80,11 @@ jobs:
           emacs -Q --batch -l lean/verify-manifest.el \
             --eval '(tuned-manifest-check "lean/model-manifest.el")'
 
+      - name: Check the model/ERT boundary list
+        run: |
+          emacs -Q --batch -l lean/verify-boundary.el \
+            --eval '(tuned-boundary-check "lean/model-boundary.el")'
+
       - name: Differential queue check
         run: |
           emacs -Q --batch --eval '(setq load-prefer-newer t)' \

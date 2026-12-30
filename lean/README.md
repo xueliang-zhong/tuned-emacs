@@ -363,3 +363,7 @@ argument did: it assumed the bound it was meant to prove.
 
 See `FINDINGS.md` for the boundaries the proofs exposed, including the
 zero-width truncation bug and the `:limit` documentation mismatch.
+
+The boundary between what is modelled (`model` or `tel`) and what is tested
+only by ERT (`ui` or `integration`) is recorded in `lean/model-boundary.el`
+and checked by `lean/verify-boundary.el`.
