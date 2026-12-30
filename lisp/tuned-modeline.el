@@ -188,9 +188,9 @@ A detached head gives its short hash; anything shorter gives nil."
 (tel-theorem modeline-parse-detached ((head string))
   :prop (implies (and (not (string-prefix-p "ref: refs/heads/" head))
                       (<= 7 (length head)))
-                 (and (equal (tuned-modeline--parse-head head)
-                             (substring head 0 7))
-                      (= (length (substring head 0 7)) 7)))
+                 :then (and (equal (tuned-modeline--parse-head head)
+                                   (substring head 0 7))
+                            (= (length (substring head 0 7)) 7)))
   :by-lean "
     intro h
     unfold tuned_modeline__parse_head
@@ -288,7 +288,7 @@ This follows a checkout made outside the buffer."
 
 (tel-theorem modeline-type-name-mode ((base string))
   :prop (implies (not (string-suffix-p "-ts-mode" (concat base "-mode")))
-                 (equal (tuned-modeline--type-name (concat base "-mode")) base))
+                 :then (equal (tuned-modeline--type-name (concat base "-mode")) base))
   :by-lean "
     intro h
     unfold tuned_modeline__type_name

@@ -160,11 +160,11 @@ its macros: turn this off to read only the buffers where F8 was pressed."
   :types (buf kind)
   :prop (implies (forall ((k (cons buf kind)))
                    (implies (member k jobs)
-                            (implies (equal (car k) (car j))
-                                     (equal k j))))
-                 (not (member (car j)
-                              (mapcar #'car
-                                      (tuned-lean--jobs-finish jobs j)))))
+                            :then (implies (equal (car k) (car j))
+                                           :then (equal k j))))
+                 :then (not (member (car j)
+                                    (mapcar #'car
+                                            (tuned-lean--jobs-finish jobs j)))))
   :by ((intro h) (unfold tuned-lean--jobs-finish) (grind)))
 
 (tel-theorem spin-finish-keeps-the-others
@@ -174,29 +174,29 @@ its macros: turn this off to read only the buffers where F8 was pressed."
   :prop (implies (and (member k jobs)
                       (not (equal k j))
                       (equal (car k) (car j)))
-                 (member (car j)
-                         (mapcar #'car
-                                 (tuned-lean--jobs-finish jobs j))))
+                 :then (member (car j)
+                               (mapcar #'car
+                                       (tuned-lean--jobs-finish jobs j))))
   :by ((intro h) (unfold tuned-lean--jobs-finish) (grind)))
 
 (tel-theorem spin-finish-other-buffer
     ((jobs (list (cons buf kind))) (j (cons buf kind)) (b buf))
   :types (buf kind)
   :prop (implies (not (equal b (car j)))
-                 (iff (member b
-                              (mapcar #'car
-                                      (tuned-lean--jobs-finish jobs j)))
-                      (member b (mapcar #'car jobs))))
+                 :then (iff (member b
+                                    (mapcar #'car
+                                            (tuned-lean--jobs-finish jobs j)))
+                            (member b (mapcar #'car jobs))))
   :by ((intro h) (unfold tuned-lean--jobs-finish) (simp-all) (grind)))
 
 (tel-theorem spin-begin-other-buffer
     ((jobs (list (cons buf kind))) (j (cons buf kind)) (b buf))
   :types (buf kind)
   :prop (implies (not (equal b (car j)))
-                 (iff (member b
-                              (mapcar #'car
-                                      (tuned-lean--jobs-begin jobs j)))
-                      (member b (mapcar #'car jobs))))
+                 :then (iff (member b
+                                    (mapcar #'car
+                                            (tuned-lean--jobs-begin jobs j)))
+                            (member b (mapcar #'car jobs))))
   :by ((intro h) (unfold tuned-lean--jobs-begin) (simp-all) (grind)))
 
 (tel-theorem spin-idle-does-not-spin
@@ -204,8 +204,8 @@ its macros: turn this off to read only the buffers where F8 was pressed."
   :types (buf kind)
   :prop (implies (forall ((j (cons buf kind)))
                    (implies (member j jobs)
-                            (not (equal (car j) b))))
-                 (not (member b (mapcar #'car jobs))))
+                            :then (not (equal (car j) b))))
+                 :then (not (member b (mapcar #'car jobs))))
   :by ((intro h) (grind)))
 
 (declare-function tuned-spinner-mode-line-start "tuned-spinner")
@@ -1267,8 +1267,8 @@ is visible under it."
      (known bool) (visible bool))
   :prop (implies (and (not declaring)
                       reserved)
-                 (equal (tuned-lean--meaning name declaring reserved head known visible)
-                        'syntax))
+                 :then (equal (tuned-lean--meaning name declaring reserved head known visible)
+                              'syntax))
   :by ((intro h) (unfold tuned-lean--meaning) (simp-all)))
 
 (tel-theorem lean-jump-tactic-head-is-syntax
@@ -1276,8 +1276,8 @@ is visible under it."
      (known bool) (visible bool))
   :prop (implies (and (not declaring)
                       head known)
-                 (equal (tuned-lean--meaning name declaring reserved head known visible)
-                        'syntax))
+                 :then (equal (tuned-lean--meaning name declaring reserved head known visible)
+                              'syntax))
   :by ((intro h) (unfold tuned-lean--meaning) (simp-all)))
 
 (tel-theorem lean-jump-visible-definition-wins
@@ -1287,16 +1287,16 @@ is visible under it."
                       (not reserved)
                       (not head)
                       visible)
-                 (equal (tuned-lean--meaning name declaring reserved head known visible)
-                        'definition))
+                 :then (equal (tuned-lean--meaning name declaring reserved head known visible)
+                              'definition))
   :by ((intro h) (unfold tuned-lean--meaning) (simp-all)))
 
 (tel-theorem lean-jump-jump-kept
     ((name bool) (declaring bool) (reserved bool) (head bool)
      (known bool) (visible bool))
   :prop (implies (and name (not reserved) (not known))
-                 (equal (tuned-lean--meaning name declaring reserved head known visible)
-                        'definition))
+                 :then (equal (tuned-lean--meaning name declaring reserved head known visible)
+                              'definition))
   :by ((intro h) (unfold tuned-lean--meaning) (simp-all)))
 
 (tel-theorem lean-jump-syntax-has-a-reason
@@ -1304,7 +1304,7 @@ is visible under it."
      (known bool) (visible bool))
   :prop (implies (equal (tuned-lean--meaning name declaring reserved head known visible)
                         'syntax)
-                 (or (not name) reserved known))
+                 :then (or (not name) reserved known))
   :by ((intro h) (unfold tuned-lean--meaning :at h) (simp-all) (grind)))
 
 (tel-theorem lean-jump-known-is-syntax
@@ -1312,8 +1312,8 @@ is visible under it."
      (known bool) (visible bool))
   :prop (implies (and name (not declaring) (not reserved)
                       (not visible) known)
-                 (equal (tuned-lean--meaning name declaring reserved head known visible)
-                        'syntax))
+                 :then (equal (tuned-lean--meaning name declaring reserved head known visible)
+                              'syntax))
   :by ((intro h) (unfold tuned-lean--meaning) (simp-all)))
 
 (defun tuned-lean--known-word-p (name)

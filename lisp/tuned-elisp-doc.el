@@ -69,12 +69,12 @@ documentation of."
 (tel-theorem elisp-doc-choose-sound
     ((place elisp-place) (have (list elisp-kind)) (kind elisp-kind))
   :prop (implies (equal (tuned-elisp-doc--kind place have) kind)
-                 (and (member kind have)
-                      (member kind (pcase place
-                                     ('function '(function))
-                                     ('call '(function variable))
-                                     ('quoted '(function variable face))
-                                     ('plain '(variable face))))))
+                 :then (and (member kind have)
+                            (member kind (pcase place
+                                           ('function '(function))
+                                           ('call '(function variable))
+                                           ('quoted '(function variable face))
+                                           ('plain '(variable face))))))
   :by ((intro h)
        (cases place
          (function (simp-all tuned-elisp-doc--kind) (grind))
@@ -90,7 +90,7 @@ documentation of."
     ((place elisp-place) (have (list elisp-kind)))
   :prop (implies (and (not (equal place 'plain))
                       (member 'function have))
-                 (equal (tuned-elisp-doc--kind place have) 'function))
+                 :then (equal (tuned-elisp-doc--kind place have) 'function))
   :by ((intro h)
        (cases place
          (function (simp-all tuned-elisp-doc--kind))
@@ -107,7 +107,7 @@ documentation of."
                                        ('call '(function variable))
                                        ('quoted '(function variable face))
                                        ('plain '(variable face))))
-                        (not (member kind have)))))
+                        :then (not (member kind have)))))
   :by ((cases place
          (function (simp-all tuned-elisp-doc--kind))
          (call (simp-all tuned-elisp-doc--kind))
@@ -116,8 +116,8 @@ documentation of."
 
 (tel-theorem seq-position-bound ((text string))
   :prop (implies (seq-position (string-to-list text) ?\n)
-                 (< (seq-position (string-to-list text) ?\n)
-                    (length text)))
+                 :then (< (seq-position (string-to-list text) ?\n)
+                          (length text)))
   :by-lean "
     intro h
     have hsome : (text.toList.map Char.toNat).idxOf? 10 =
@@ -131,9 +131,9 @@ documentation of."
 
 (tel-theorem seq-position-first ((text string))
   :prop (implies (seq-position (string-to-list text) ?\n)
-                 (not (member ?\n
-                              (seq-take (string-to-list text)
-                                        (seq-position (string-to-list text) ?\n)))))
+                 :then (not (member ?\n
+                                    (seq-take (string-to-list text)
+                                              (seq-position (string-to-list text) ?\n)))))
   :by-lean "
     intro h hm
     let l := text.toList.map Char.toNat
@@ -149,7 +149,7 @@ documentation of."
 
 (tel-theorem seq-position-none ((text string))
   :prop (implies (not (seq-position (string-to-list text) ?\n))
-                 (not (member ?\n (string-to-list text))))
+                 :then (not (member ?\n (string-to-list text))))
   :by-lean "
     intro h hm
     exact (List.idxOf?_eq_none_iff.mp h) hm
@@ -236,16 +236,16 @@ A longer line is cut and ends with an ellipsis."
 
 (tel-theorem elisp-doc-cut-fits ((limit nat) (text string))
   :prop (implies (<= (length (tuned-elisp-doc--first-line text)) limit)
-                 (equal (tuned-elisp-doc--cut limit text)
-                        (tuned-elisp-doc--first-line text)))
+                 :then (equal (tuned-elisp-doc--cut limit text)
+                              (tuned-elisp-doc--first-line text)))
   :by ((intro h) (unfold tuned-elisp-doc--cut) (simp-all)))
 
 (tel-theorem elisp-doc-cut-long ((limit nat) (text string))
   :prop (implies (< limit (length (tuned-elisp-doc--first-line text)))
-                 (equal (tuned-elisp-doc--cut limit text)
-                        (concat (substring (tuned-elisp-doc--first-line text)
-                                           0 limit)
-                                "…")))
+                 :then (equal (tuned-elisp-doc--cut limit text)
+                              (concat (substring (tuned-elisp-doc--first-line text)
+                                                 0 limit)
+                                      "…")))
   :by-lean "
     intro h
     unfold tuned_elisp_doc__cut

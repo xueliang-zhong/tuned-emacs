@@ -659,13 +659,13 @@ listing is ready and has the file, and nil otherwise."
 (tel-theorem reveal-plan-sound ((listed bool) (found bool) (center bool)
                                (p reveal-plan))
   :prop (implies (equal (tuned-dired--reveal-plan listed found center) p)
-                 (or (and (equal listed nil)
-                          (or (equal p 'focus) (equal p 'focus-center))
-                          (iff (equal p 'focus-center) (equal center t)))
-                     (and (equal listed t)
-                          (equal found t)
-                          (or (equal p 'goto) (equal p 'goto-center))
-                          (iff (equal p 'goto-center) (equal center t)))))
+                 :then (or (and (equal listed nil)
+                                (or (equal p 'focus) (equal p 'focus-center))
+                                (iff (equal p 'focus-center) (equal center t)))
+                           (and (equal listed t)
+                                (equal found t)
+                                (or (equal p 'goto) (equal p 'goto-center))
+                                (iff (equal p 'goto-center) (equal center t)))))
   :by ((intro h)
        (unfold tuned-dired--reveal-plan :at h)
        (cases listed
@@ -966,7 +966,7 @@ A line cut short gets an ellipsis.  A limit of 0 or less keeps nothing."
 
 (tel-theorem clip-lines-short ((lines (list string)) (limit nat))
   :prop (implies (<= (length lines) limit)
-                 (equal (tuned-dired-preview--clip-lines lines limit) lines))
+                 :then (equal (tuned-dired-preview--clip-lines lines limit) lines))
   :by-lean "
     intro h
     unfold tuned_dired_preview__clip_lines
@@ -1013,9 +1013,9 @@ A line cut short gets an ellipsis.  A limit of 0 or less keeps nothing."
 
 (tel-theorem clip-lines-keeps-prefix ((lines (list string)) (limit nat))
   :prop (implies (< 0 limit)
-                 (equal (seq-take (tuned-dired-preview--clip-lines lines limit)
-                                  (1- limit))
-                        (seq-take lines (1- limit))))
+                 :then (equal (seq-take (tuned-dired-preview--clip-lines lines limit)
+                                        (1- limit))
+                              (seq-take lines (1- limit))))
   :by-lean "
     intro hpos
     unfold tuned_dired_preview__clip_lines

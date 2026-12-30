@@ -1285,7 +1285,7 @@ there."
 (tel-theorem lean-doc-hover-popup-needs-all
     ((style hover-style) (graphic bool) (posframe bool))
   :prop (implies (tuned-lean-doc--uses-popup style graphic posframe)
-                 (and (equal style 'popup) graphic posframe))
+                 :then (and (equal style 'popup) graphic posframe))
   :by ((intro h) (unfold tuned-lean-doc--uses-popup :at h) (simp-all)))
 
 (tel-theorem lean-doc-hover-popup-iff
@@ -1391,8 +1391,8 @@ cursor is on it, and any other word, or none, forgets it."
 
 (tel-theorem lean-doc-hover-mute-forgets ((muted string) (word string))
   :prop (implies (not (equal muted word))
-                 (equal (tuned-lean-doc--hover-mute muted word)
-                        (cons t nil)))
+                 :then (equal (tuned-lean-doc--hover-mute muted word)
+                              (cons t nil)))
   :by ((intro h) (unfold tuned-lean-doc--hover-mute) (simp-all)))
 
 (tel-theorem lean-doc-hover-mute-nowhere ((muted (or null string)))
@@ -1403,7 +1403,7 @@ cursor is on it, and any other word, or none, forgets it."
 (tel-theorem lean-doc-hover-mute-shows-only-a-word
     ((muted (or null string)) (word (or null string)))
   :prop (implies (equal (car (tuned-lean-doc--hover-mute muted word)) t)
-                 (not (equal word nil)))
+                 :then (not (equal word nil)))
   :by-lean "
     intro h e
     rw [e] at h

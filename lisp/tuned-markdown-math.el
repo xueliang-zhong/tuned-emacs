@@ -420,8 +420,8 @@ SOURCE follows `\\sqrt'; nil when it is not one non-empty braced group."
 (tel-theorem markdown-math-root-bar-covers-the-braces
     ((source string) (b string))
   :prop (implies (equal (tuned-markdown-math--radicand source) b)
-                 (and (equal (string-trim source) (concat "{" b "}"))
-                      (not (equal b ""))))
+                 :then (and (equal (string-trim source) (concat "{" b "}"))
+                            (not (equal b ""))))
   :by-lean "
     intro h
     unfold tuned_markdown_math__radicand at h
@@ -483,7 +483,7 @@ SOURCE follows `\\sqrt'; nil when it is not one non-empty braced group."
     ((source string) (b string))
   :prop (implies (and (equal (string-trim source) (concat "{" b "}"))
                       (not (equal b "")))
-                (equal (tuned-markdown-math--radicand source) b))
+                :then (equal (tuned-markdown-math--radicand source) b))
   :by-lean "
     intro hh
     obtain ⟨h, hb⟩ := hh
@@ -558,8 +558,8 @@ TOKENS are strings, read with DEPTH braces already open."
 (tel-theorem markdown-math-group-end-closes
   ((depth nat) (tokens (list string)) (n nat))
   :prop (implies (equal (tuned-markdown-math--group-end depth tokens) n)
-                 (and (< 0 n) (<= n (length tokens))
-                      (equal (nth (1- n) tokens) "}")))
+                 :then (and (< 0 n) (<= n (length tokens))
+                            (equal (nth (1- n) tokens) "}")))
   :by-lean "
     intro h
     unfold tuned_markdown_math__group_end at h

@@ -338,8 +338,8 @@ the source."
 (tel-theorem blame-leader-settles
     ((source (list nat)) (blame (list nat)) (selected gblame-side))
   :prop (implies (and (consp source) (consp blame))
-                 (equal (tuned-gblame--leader (cons source blame) source blame selected)
-                        nil))
+                 :then (equal (tuned-gblame--leader (cons source blame) source blame selected)
+                              nil))
   :by ((intro h) (unfold tuned-gblame--leader) (grind)))
 
 (tel-theorem blame-leader-blame-moved
@@ -347,16 +347,16 @@ the source."
   :prop (implies (and (consp s) (consp b) (consp blame)
                       (equal (car b) (car blame))
                       (not (equal b blame)))
-                 (equal (tuned-gblame--leader (cons s b) s blame selected)
-                        'blame))
+                 :then (equal (tuned-gblame--leader (cons s b) s blame selected)
+                              'blame))
   :by ((intro h) (unfold tuned-gblame--leader) (grind)))
 
 (tel-theorem blame-leader-source-moved
     ((s (list nat)) (b (list nat)) (source (list nat)) (selected gblame-side))
   :prop (implies (and (consp s) (consp b) (consp source)
                       (not (equal s source)))
-                 (equal (tuned-gblame--leader (cons s b) source b selected)
-                        'source))
+                 :then (equal (tuned-gblame--leader (cons s b) source b selected)
+                              'source))
   :by ((intro h) (unfold tuned-gblame--leader) (grind)))
 
 (tel-theorem blame-leader-new-window
@@ -364,8 +364,8 @@ the source."
      (selected gblame-side))
   :prop (implies (and (consp s) (consp b) (consp source) (consp blame)
                       (not (equal (car b) (car blame))))
-                 (equal (tuned-gblame--leader (cons s b) source blame selected)
-                        'source))
+                 :then (equal (tuned-gblame--leader (cons s b) source blame selected)
+                              'source))
   :by ((intro h) (unfold tuned-gblame--leader) (grind)))
 
 (defun tuned-gblame--follow (window view)

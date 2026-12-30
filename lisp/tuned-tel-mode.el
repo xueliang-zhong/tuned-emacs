@@ -130,7 +130,7 @@ after a :by."
 (tel-theorem tel-mode-tactic-only-heads-a-proof
     ((word string) (head bool) (proof bool))
   :prop (implies (eq (tuned-tel-mode--role word head proof) 'tactic)
-                 (and head proof))
+                 :then (and head proof))
   :by ((unfold tuned-tel-mode--role) (grind)))
 
 (tel-theorem tel-mode-no-type-in-a-proof ((word string) (head bool))
@@ -140,7 +140,7 @@ after a :by."
 (tel-theorem tel-mode-constructor-only-heads-a-proof
     ((word string) (head bool) (proof bool))
   :prop (implies (eq (tuned-tel-mode--role word head proof) 'constructor)
-                 (and head proof))
+                 :then (and head proof))
   :by ((unfold tuned-tel-mode--role) (grind)))
 
 (tel-theorem tel-mode-cases-and-facts-of-a-proof ()
@@ -156,17 +156,17 @@ after a :by."
 (tel-theorem tel-mode-hole-only-heads-a-proof
     ((word string) (head bool) (proof bool))
   :prop (implies (eq (tuned-tel-mode--role word head proof) 'hole)
-                 (and head proof))
+                 :then (and head proof))
   :by ((unfold tuned-tel-mode--role) (grind)))
 
 (tel-theorem tel-mode-operator-only-heads
     ((word string) (head bool) (proof bool))
-  :prop (implies (eq (tuned-tel-mode--role word head proof) 'operator) head)
+  :prop (implies (eq (tuned-tel-mode--role word head proof) 'operator) :then head)
   :by ((unfold tuned-tel-mode--role) (grind)))
 
 (tel-theorem tel-mode-form-only-heads
     ((word string) (head bool) (proof bool))
-  :prop (implies (eq (tuned-tel-mode--role word head proof) 'form) head)
+  :prop (implies (eq (tuned-tel-mode--role word head proof) 'form) :then head)
   :by ((unfold tuned-tel-mode--role) (grind)))
 
 ;; `exists' is both a tactic and a word of statements.
@@ -272,7 +272,7 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
 (tel-theorem tel-mode-k-leaves-other-words
     ((word string) (head bool) (proof bool))
   :prop (implies (null (tuned-tel-mode--role word head proof))
-                 (null (tuned-tel-mode--opens word head proof)))
+                 :then (null (tuned-tel-mode--opens word head proof)))
   :by ((intro h) (unfold tuned-tel-mode--opens) (simp h)))
 
 (tel-theorem tel-mode-k-opens-grind ()
@@ -442,7 +442,7 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
 (tel-theorem tel-mode-no-help-for-other-words
     ((word string) (head bool) (proof bool))
   :prop (implies (null (tuned-tel-mode--role word head proof))
-                 (null (tuned-tel-mode--help word head proof)))
+                 :then (null (tuned-tel-mode--help word head proof)))
   :by ((intro h) (unfold tuned-tel-mode--help) (simp h)))
 
 ;; The same word, and the help of the place it is in.

@@ -193,7 +193,7 @@ a quieter window."
      (spans (list (cons int (cons int (cons int (cons int (list int)))))))
      (m (cons int (cons int (cons int (cons int (list int)))))))
   :prop (implies (equal (tuned-lean-lens--best beats spans) m)
-                 (member m spans))
+                 :then (member m spans))
   :by-lean "
     intro h
     unfold tuned_lean_lens__best at h
@@ -321,10 +321,10 @@ reported an error in it; `goals': those before and after."
      (errors (list (cons int (cons int (cons int (cons int (list int)))))))
      (tactic (cons int (cons int (cons int (cons int (list int)))))))
   :prop (implies (equal (tuned-lean-lens--after dirty errors tactic) 'goals)
-                 (and (tuned-lean-lens--past dirty (tuned-lean-lens--span-stop tactic))
-                      (forall ((e (cons int (cons int (cons int (cons int (list int)))))))
-                        (implies (member e errors)
-                                 (not (tuned-lean-lens--meets e tactic))))))
+                 :then (and (tuned-lean-lens--past dirty (tuned-lean-lens--span-stop tactic))
+                            (forall ((e (cons int (cons int (cons int (cons int (list int)))))))
+                              (implies (member e errors)
+                                       :then (not (tuned-lean-lens--meets e tactic))))))
   :by ((intro h) (unfold tuned-lean-lens--after :at h) (grind)))
 
 (tel-theorem lens-before-is-current
@@ -332,7 +332,7 @@ reported an error in it; `goals': those before and after."
      (errors (list (cons int (cons int (cons int (cons int (list int)))))))
      (tactic (cons int (cons int (cons int (cons int (list int)))))))
   :prop (implies (not (equal (tuned-lean-lens--after dirty errors tactic) 'unread))
-                 (tuned-lean-lens--clean dirty (tuned-lean-lens--span-start tactic)))
+                 :then (tuned-lean-lens--clean dirty (tuned-lean-lens--span-start tactic)))
   :by ((intro h) (unfold tuned-lean-lens--after :at h) (grind)))
 
 (defun tuned-lean-lens--internal-p (text)
@@ -436,7 +436,7 @@ already internal, as for a plain operator."
 (tel-theorem lens-operator-alone-hidden
     ((o string) (os (list string)))
   :prop (implies (tuned-lean-lens--internal-p o)
-                 (equal (tuned-lean-lens--shown (cons o os)) nil))
+                 :then (equal (tuned-lean-lens--shown (cons o os)) nil))
   :by ((intro h) (unfold tuned-lean-lens--shown) (grind)))
 
 (tel-theorem lens-shown-nil ()
@@ -499,8 +499,8 @@ The innermost containing PLACE."
      (spans (list (cons int (cons int (cons int (cons int (list int)))))))
      (m (cons int (cons int (cons int (cons int (list int)))))))
   :prop (implies (equal (tuned-lean-lens--pick-macro place spans) m)
-                 (and (member m spans)
-                      (tuned-lean-lens--has m place)))
+                 :then (and (member m spans)
+                            (tuned-lean-lens--has m place)))
   :by-lean "
     intro h
     unfold tuned_lean_lens__pick_macro at h
@@ -558,7 +558,7 @@ finished; `same' when it changed nothing; else `changed'."
 (tel-theorem lens-changed-differs ((block bool) (before (list string))
                                   (after (list string)))
   :prop (implies (equal (tuned-lean-lens--result block before after) 'changed)
-                 (not (equal after before)))
+                 :then (not (equal after before)))
   :by-lean "
     intro h
     unfold tuned_lean_lens__result at h
@@ -618,14 +618,14 @@ those it rests on.  `unknown' after an edit, `failed' with an error,
      (decl (cons int (cons int (cons int (cons int (list int))))))
      (axioms (list string)))
   :prop (implies (equal (tuned-lean-lens--verdict dirty errors decl axioms) 'proved)
-                 (and (tuned-lean-lens--past dirty (tuned-lean-lens--span-stop decl))
-                      (forall ((e (cons int (cons int (cons int (cons int (list int)))))))
-                        (implies (member e errors)
-                                 (not (tuned-lean-lens--meets e decl))))
-                      (not (member "sorryAx" axioms))
-                      (forall ((a string))
-                        (implies (member a axioms)
-                                 (member a (list "propext" "Classical.choice" "Quot.sound"))))))
+                 :then (and (tuned-lean-lens--past dirty (tuned-lean-lens--span-stop decl))
+                            (forall ((e (cons int (cons int (cons int (cons int (list int)))))))
+                              (implies (member e errors)
+                                       :then (not (tuned-lean-lens--meets e decl))))
+                            (not (member "sorryAx" axioms))
+                            (forall ((a string))
+                              (implies (member a axioms)
+                                       :then (member a (list "propext" "Classical.choice" "Quot.sound"))))))
   :by ((intro h) (unfold tuned-lean-lens--verdict :at h) (grind)))
 
 (tel-theorem lens-sorry-never-proved
@@ -634,8 +634,8 @@ those it rests on.  `unknown' after an edit, `failed' with an error,
      (decl (cons int (cons int (cons int (cons int (list int))))))
      (axioms (list string)))
   :prop (implies (member "sorryAx" axioms)
-                 (not (equal (tuned-lean-lens--verdict dirty errors decl axioms)
-                             'proved)))
+                 :then (not (equal (tuned-lean-lens--verdict dirty errors decl axioms)
+                                   'proved)))
   :by ((intro h) (unfold tuned-lean-lens--verdict) (grind)))
 
 (defun tuned-lean-lens--declaration (line decls)
@@ -673,7 +673,7 @@ claims the cursor, and the text is as Lean read it."
     ((has-tactic bool) (has-macro bool) (has-decl bool) (readable bool))
   :prop (implies (tuned-lean-lens--statement-shown
                   has-tactic has-macro has-decl readable)
-                 (and (not has-tactic) (not has-macro) has-decl readable))
+                 :then (and (not has-tactic) (not has-macro) has-decl readable))
   :by ((intro h) (unfold tuned-lean-lens--statement-shown :at h) (simp-all)))
 
 (tel-theorem lens-statement-when-nothing-else
@@ -715,15 +715,15 @@ Modelled by `Tuned.LeanLens.closes'."
      (ts (list (cons int (cons int (cons int (cons int (list int)))))))
      (after (list string)))
   :prop (implies (tuned-lean-lens--closes v decl tactic ts after)
-                 (and (equal v 'proved)
-                      (equal after (list "no goals"))
-                      (tuned-lean-lens--has decl (tuned-lean-lens--span-start tactic))
-                      (not (tuned-lean-lens--block-p tactic ts))
-                      (forall ((s (cons int (cons int (cons int (cons int (list int)))))))
-                        (implies (member s ts)
-                                 (implies (tuned-lean-lens--has decl (tuned-lean-lens--span-start s))
-                                          (not (tuned-lean-lens--lt (tuned-lean-lens--span-stop tactic)
-                                                                    (tuned-lean-lens--span-stop s))))))))
+                 :then (and (equal v 'proved)
+                            (equal after (list "no goals"))
+                            (tuned-lean-lens--has decl (tuned-lean-lens--span-start tactic))
+                            (not (tuned-lean-lens--block-p tactic ts))
+                            (forall ((s (cons int (cons int (cons int (cons int (list int)))))))
+                              (implies (member s ts)
+                                       :then (implies (tuned-lean-lens--has decl (tuned-lean-lens--span-start s))
+                                                      :then (not (tuned-lean-lens--lt (tuned-lean-lens--span-stop tactic)
+                                                                                      (tuned-lean-lens--span-stop s))))))))
   :by ((intro h) (unfold tuned-lean-lens--closes :at h) (grind)))
 
 (tel-theorem lens-one-end
@@ -737,8 +737,8 @@ Modelled by `Tuned.LeanLens.closes'."
                       (tuned-lean-lens--closes v decl other ts b)
                       (member tactic ts)
                       (member other ts))
-                 (equal (tuned-lean-lens--span-stop tactic)
-                        (tuned-lean-lens--span-stop other)))
+                 :then (equal (tuned-lean-lens--span-stop tactic)
+                              (tuned-lean-lens--span-stop other)))
   :by-lean "
     intro h
     have ht := lens_closes_sound v decl tactic ts a h.1
@@ -789,10 +789,10 @@ Modelled by `Tuned.LeanLens.closes'."
                       (not (tuned-lean-lens--block-p tactic ts))
                       (forall ((s (cons int (cons int (cons int (cons int (list int)))))))
                         (implies (member s ts)
-                                 (not (and (tuned-lean-lens--has decl (tuned-lean-lens--span-start s))
-                                           (tuned-lean-lens--lt (tuned-lean-lens--span-stop tactic)
-                                                                (tuned-lean-lens--span-stop s)))))))
-                 (tuned-lean-lens--closes v decl tactic ts after))
+                                 :then (not (and (tuned-lean-lens--has decl (tuned-lean-lens--span-start s))
+                                                 (tuned-lean-lens--lt (tuned-lean-lens--span-stop tactic)
+                                                                      (tuned-lean-lens--span-stop s)))))))
+                 :then (tuned-lean-lens--closes v decl tactic ts after))
   :by ((intro h) (unfold tuned-lean-lens--closes) (grind)))
 
 (defun tuned-lean-lens--mark (indent length tactic)
@@ -811,10 +811,10 @@ on below is marked to the end."
 
 (tel-theorem lens-mark-within ((indent int) (length int) (tactic (list int)))
   :prop (implies (<= 4 (length tactic))
-                 (and (<= (car (tuned-lean-lens--mark indent length tactic))
-                          (cdr (tuned-lean-lens--mark indent length tactic)))
-                      (<= (cdr (tuned-lean-lens--mark indent length tactic))
-                          (max 0 (- length indent)))))
+                 :then (and (<= (car (tuned-lean-lens--mark indent length tactic))
+                                (cdr (tuned-lean-lens--mark indent length tactic)))
+                            (<= (cdr (tuned-lean-lens--mark indent length tactic))
+                                (max 0 (- length indent)))))
   :by ((intro h) (unfold tuned-lean-lens--mark) (grind)))
 
 (tel-theorem lens-mark-exact ((indent int) (length int) (tactic (list int)))
@@ -823,16 +823,16 @@ on below is marked to the end."
                       (<= indent (nth 1 tactic))
                       (<= (nth 1 tactic) (nth 3 tactic))
                       (<= (nth 3 tactic) length))
-                 (equal (tuned-lean-lens--mark indent length tactic)
-                        (cons (- (nth 1 tactic) indent)
-                              (- (nth 3 tactic) indent))))
+                 :then (equal (tuned-lean-lens--mark indent length tactic)
+                              (cons (- (nth 1 tactic) indent)
+                                    (- (nth 3 tactic) indent))))
   :by ((intro h) (unfold tuned-lean-lens--mark) (grind)))
 
 (tel-theorem lens-mark-below ((indent int) (length int) (tactic (list int)))
   :prop (implies (and (<= 4 (length tactic))
                       (not (equal (nth 2 tactic) (nth 0 tactic))))
-                 (= (cdr (tuned-lean-lens--mark indent length tactic))
-                    (max 0 (- length indent))))
+                 :then (= (cdr (tuned-lean-lens--mark indent length tactic))
+                          (max 0 (- length indent))))
   :by ((intro h) (unfold tuned-lean-lens--mark) (grind)))
 
 (defun tuned-lean-lens--suggestion (tactic suggestions)
@@ -854,9 +854,9 @@ SUGGESTIONS are (LINE COLUMN TEXT)."
      (ss (list (cons int (cons int (cons string (list string)))))))
   :prop (implies (forall ((s (cons int (cons int (cons string (list string))))))
                    (implies (member s ss)
-                            (not (and (= (car s) (car tactic))
-                                      (= (cadr s) (cadr tactic))))))
-                 (equal (tuned-lean-lens--suggestion tactic ss) nil))
+                            :then (not (and (= (car s) (car tactic))
+                                            (= (cadr s) (cadr tactic))))))
+                 :then (equal (tuned-lean-lens--suggestion tactic ss) nil))
   :by ((intro h) (unfold tuned-lean-lens--suggestion) (grind)))
 
 (tel-theorem lens-suggestion-step
@@ -895,11 +895,11 @@ them."
      (ss (list (cons int (cons int (cons int (cons int (list int)))))))
      (s (cons int (cons int (cons int (cons int (list int)))))))
   :prop (implies (member s (tuned-lean-lens--steps tactic ss))
-                 (and (member s ss)
-                      (tuned-lean-lens--le (tuned-lean-lens--span-start tactic)
-                                           (tuned-lean-lens--span-start s))
-                      (tuned-lean-lens--le (tuned-lean-lens--span-stop s)
-                                           (tuned-lean-lens--span-stop tactic))))
+                 :then (and (member s ss)
+                            (tuned-lean-lens--le (tuned-lean-lens--span-start tactic)
+                                                 (tuned-lean-lens--span-start s))
+                            (tuned-lean-lens--le (tuned-lean-lens--span-stop s)
+                                                 (tuned-lean-lens--span-stop tactic))))
   :by ((intro h) (unfold tuned-lean-lens--steps :at h) (grind)))
 
 (tel-theorem lens-steps-complete
@@ -911,7 +911,7 @@ them."
                                            (tuned-lean-lens--span-start s))
                       (tuned-lean-lens--le (tuned-lean-lens--span-stop s)
                                            (tuned-lean-lens--span-stop tactic)))
-                 (member s (tuned-lean-lens--steps tactic ss)))
+                 :then (member s (tuned-lean-lens--steps tactic ss)))
   :by ((intro h) (unfold tuned-lean-lens--steps) (grind)))
 
 (defun tuned-lean-lens--hyp-for (name hypotheses)
@@ -929,10 +929,10 @@ Each is (NAMES . TYPE)."
 (tel-theorem lens-hyp-for-sound
     ((name string) (hs (list (cons (list string) string))) (ty string))
   :prop (implies (equal (tuned-lean-lens--hyp-for name hs) ty)
-                 (exists ((e (cons (list string) string)))
-                   (and (member e hs)
-                        (member name (car e))
-                        (equal (cdr e) ty))))
+                 :then (exists ((e (cons (list string) string)))
+                         (and (member e hs)
+                              (member name (car e))
+                              (equal (cdr e) ty))))
   :by-lean "
     intro h
     unfold tuned_lean_lens__hyp_for at h
@@ -954,8 +954,8 @@ Each is (NAMES . TYPE)."
 (tel-theorem lens-hyp-for-none
     ((name string) (hs (list (cons (list string) string))))
   :prop (implies (forall ((e (cons (list string) string)))
-                   (implies (member e hs) (not (member name (car e)))))
-                 (equal (tuned-lean-lens--hyp-for name hs) nil))
+                   (implies (member e hs) :then (not (member name (car e)))))
+                 :then (equal (tuned-lean-lens--hyp-for name hs) nil))
   :by ((intro h) (unfold tuned-lean-lens--hyp-for) (grind)))
 
 (defun tuned-lean-lens--local-type (name goals statement)
@@ -974,15 +974,15 @@ What a proof introduced hides what the statement said."
     ((name string) (goals (list (cons (list string) string)))
      (statement (list (cons (list string) string))) (ty string))
   :prop (implies (equal (tuned-lean-lens--hyp-for name goals) ty)
-                 (equal (tuned-lean-lens--local-type name goals statement) ty))
+                 :then (equal (tuned-lean-lens--local-type name goals statement) ty))
   :by ((intro h) (unfold tuned-lean-lens--local-type) (simp-all)))
 
 (tel-theorem lens-statement-when-goals-lack
     ((name string) (goals (list (cons (list string) string)))
      (statement (list (cons (list string) string))))
   :prop (implies (equal (tuned-lean-lens--hyp-for name goals) nil)
-                 (equal (tuned-lean-lens--local-type name goals statement)
-                        (tuned-lean-lens--hyp-for name statement)))
+                 :then (equal (tuned-lean-lens--local-type name goals statement)
+                              (tuned-lean-lens--hyp-for name statement)))
   :by ((intro h) (unfold tuned-lean-lens--local-type) (simp-all)))
 
 (defun tuned-lean-lens--hypotheses (text)
@@ -1018,8 +1018,8 @@ with the one before.  A `case' line and the line of `⊢' are none."
                              (i nat))
   :prop (implies (and (< i (length after))
                       (< i (length (tuned-lean-lens--fresh before after))))
-                 (iff (nth i (tuned-lean-lens--fresh before after))
-                      (not (member (nth i after) before))))
+                 :then (iff (nth i (tuned-lean-lens--fresh before after))
+                            (not (member (nth i after) before))))
   :by ((intro h) (unfold tuned-lean-lens--fresh) (grind)))
 
 (defun tuned-lean-lens--lower (dirty offset)
@@ -1073,10 +1073,10 @@ failed.  Modelled by `Tuned.LeanLens.step'."
 
 (tel-theorem lens-mix-between ((background nat) (tint nat) (percent nat))
   :prop (implies (<= percent 100)
-                 (and (<= (min background tint)
-                          (tuned-lean-lens--mix background tint percent))
-                      (<= (tuned-lean-lens--mix background tint percent)
-                          (max background tint))))
+                 :then (and (<= (min background tint)
+                                (tuned-lean-lens--mix background tint percent))
+                            (<= (tuned-lean-lens--mix background tint percent)
+                                (max background tint))))
   :by-lean "
     intro h
     have split (k : Nat) : k * (100 - percent) + k * percent = k * 100 := by
@@ -1508,8 +1508,8 @@ level it is in begins a new one.  Modelled by `Tuned.LeanLensOmega.enter'."
 (tel-theorem lens-enter-sorted
   ((column nat) (stack (list (cons nat nat))) (facts (list string)))
   :prop (implies (sorted-p (lambda (a b) (< (car b) (car a))) stack)
-                 (sorted-p (lambda (a b) (< (car b) (car a)))
-                           (car (tuned-lean-lens--enter column stack facts))))
+                 :then (sorted-p (lambda (a b) (< (car b) (car a)))
+                                 (car (tuned-lean-lens--enter column stack facts))))
   :by-lean "
     intro h
     unfold tuned_lean_lens__enter
@@ -1550,10 +1550,10 @@ level it is in begins a new one.  Modelled by `Tuned.LeanLensOmega.enter'."
   ((c1 nat) (c2 nat) (l (cons nat nat)) (ls (list (cons nat nat)))
    (f (list string)) (g (list string)))
   :prop (implies (and (<= (car l) c1) (< c1 c2))
-                 (equal (cdr (tuned-lean-lens--enter c1
-                              (car (tuned-lean-lens--enter c2 (cons l ls) f))
-                              (append (cdr (tuned-lean-lens--enter c2 (cons l ls) f)) g)))
-                        f))
+                 :then (equal (cdr (tuned-lean-lens--enter c1
+                                    (car (tuned-lean-lens--enter c2 (cons l ls) f))
+                                    (append (cdr (tuned-lean-lens--enter c2 (cons l ls) f)) g)))
+                              f))
   :by-lean "
     intro h
     have hl : l.1 ≤ c1 := h.1
@@ -1820,7 +1820,7 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
    (steps bool) (said bool))
   :prop (implies (member 'suggestion
                          (tuned-lean-lens--layout above state result steps said))
-                 (and (equal state 'goals) said))
+                 :then (and (equal state 'goals) said))
   :by-lean "
     intro h
     cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
@@ -1832,7 +1832,7 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
    (steps bool) (said bool))
   :prop (implies (member 'after
                          (tuned-lean-lens--layout above state result steps said))
-                 (and (equal state 'goals) (equal result 'changed)))
+                 :then (and (equal state 'goals) (equal result 'changed)))
   :by-lean "
     intro h
     cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
@@ -1856,8 +1856,8 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
   ((above bool) (state lean-lens-after) (result lean-lens-result)
    (steps bool) (said bool))
   :prop (implies (and above (equal state 'goals))
-                 (member 'next
-                         (tuned-lean-lens--layout above state result steps said)))
+                 :then (member 'next
+                               (tuned-lean-lens--layout above state result steps said)))
   :by-lean "
     intro h
     cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
@@ -1869,8 +1869,8 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
    (steps bool) (said bool))
   :prop (implies (and (not above) (equal state 'goals)
                       (equal result 'changed) steps)
-                 (member 'steps
-                         (tuned-lean-lens--layout above state result steps said)))
+                 :then (member 'steps
+                               (tuned-lean-lens--layout above state result steps said)))
   :by-lean "
     intro h
     cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
@@ -1881,8 +1881,8 @@ and words of Lean for it.  The parts are `prove', `before', `steps',
   ((above bool) (state lean-lens-after) (result lean-lens-result)
    (steps bool) (said bool))
   :prop (implies (and (equal state 'goals) (equal result 'changed) said)
-                 (member 'suggestion
-                         (tuned-lean-lens--layout above state result steps said)))
+                 :then (member 'suggestion
+                               (tuned-lean-lens--layout above state result steps said)))
   :by-lean "
     intro h
     cases above <;> cases state <;> cases result <;> cases steps <;> cases said <;>
@@ -2315,8 +2315,8 @@ the tactic at point, else from the statement of the declaration."
 (tel-theorem lens-toggle-other ((folds (list lens-kind)) (kind lens-kind)
                                (other lens-kind))
   :prop (implies (not (equal other kind))
-                 (iff (member other (tuned-lean-lens--toggle-fold folds kind))
-                      (member other folds)))
+                 :then (iff (member other (tuned-lean-lens--toggle-fold folds kind))
+                            (member other folds)))
   :by ((intro h) (unfold tuned-lean-lens--toggle-fold) (grind)))
 
 (tel-theorem lens-toggle-twice ((folds (list lens-kind)) (kind lens-kind)
@@ -2340,21 +2340,21 @@ the tactic at point, else from the statement of the declaration."
                             (kind lens-kind))
   :prop (implies (and (exists ((k lens-kind)) (and (member k present) (member k folds)))
                       (member kind present))
-                 (not (member kind (tuned-lean-lens--toggle-all-folds folds present))))
+                 :then (not (member kind (tuned-lean-lens--toggle-all-folds folds present))))
   :by ((intro h) (unfold tuned-lean-lens--toggle-all-folds) (grind)))
 
 (tel-theorem lens-all-shut ((folds (list lens-kind)) (present (list lens-kind))
                             (kind lens-kind))
-  :prop (implies (and (forall ((k lens-kind)) (implies (member k present) (not (member k folds))))
+  :prop (implies (and (forall ((k lens-kind)) (implies (member k present) :then (not (member k folds))))
                       (member kind present))
-                 (member kind (tuned-lean-lens--toggle-all-folds folds present)))
+                 :then (member kind (tuned-lean-lens--toggle-all-folds folds present)))
   :by ((intro h) (unfold tuned-lean-lens--toggle-all-folds) (grind)))
 
 (tel-theorem lens-all-other ((folds (list lens-kind)) (present (list lens-kind))
                              (kind lens-kind))
   :prop (implies (not (member kind present))
-                 (iff (member kind (tuned-lean-lens--toggle-all-folds folds present))
-                      (member kind folds)))
+                 :then (iff (member kind (tuned-lean-lens--toggle-all-folds folds present))
+                            (member kind folds)))
   :by ((intro h) (unfold tuned-lean-lens--toggle-all-folds) (grind)))
 
 (defun tuned-lean-lens--section-at (sections position)
@@ -2371,17 +2371,17 @@ the tactic at point, else from the statement of the declaration."
     ((ss (list (cons int (cons int (list int))))) (p int)
      (s (cons int (cons int (list int)))))
   :prop (implies (equal (tuned-lean-lens--section-at ss p) s)
-                 (and (member s ss)
-                      (<= (car s) p)
-                      (< p (cadr s))))
+                 :then (and (member s ss)
+                            (<= (car s) p)
+                            (< p (cadr s))))
   :by ((intro h) (unfold tuned-lean-lens--section-at :at h) (grind)))
 
 (tel-theorem lens-section-at-none
     ((ss (list (cons int (cons int (list int))))) (p int))
   :prop (implies (forall ((s (cons int (cons int (list int)))))
                    (implies (member s ss)
-                            (not (and (<= (car s) p) (< p (cadr s))))))
-                 (equal (tuned-lean-lens--section-at ss p) nil))
+                            :then (not (and (<= (car s) p) (< p (cadr s))))))
+                 :then (equal (tuned-lean-lens--section-at ss p) nil))
   :by ((intro h) (unfold tuned-lean-lens--section-at) (grind)))
 
 (tel-theorem lens-section-at-step
@@ -2641,7 +2641,7 @@ AUTO is the option, STATE whether the buffer was read once already."
 
 (tel-theorem lens-visit-reads-once ((auto bool) (state bool))
   :prop (implies (tuned-lean-lens--starts-on-visit auto state)
-                 (and auto (not state)))
+                 :then (and auto (not state)))
   :by ((intro h) (unfold tuned-lean-lens--starts-on-visit :at h) (simp-all)))
 
 (tel-theorem lens-visit-then-no-more ((auto bool))
@@ -2664,7 +2664,7 @@ Only one that was read before, while the WINDOW is open or AUTO is on."
 (tel-theorem lens-save-rereads-only-what-was-read
     ((auto bool) (window bool) (state bool))
   :prop (implies (tuned-lean-lens--reruns-on-save auto window state)
-                 (and state (or auto window)))
+                 :then (and state (or auto window)))
   :by ((intro h) (unfold tuned-lean-lens--reruns-on-save :at h) (simp-all)))
 
 (tel-theorem lens-save-quiet-when-off-and-closed ((state bool))

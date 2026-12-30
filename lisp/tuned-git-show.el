@@ -260,9 +260,9 @@ holds even when X has spaces; `diff --cc X' names it once."
 
 (tel-theorem diff-path-header-roundtrip ((x string))
   :prop (implies (not (equal x ""))
-                 (equal (tuned-git-show--diff-path-header
-                         (concat "a/" x " b/" x))
-                        x))
+                 :then (equal (tuned-git-show--diff-path-header
+                               (concat "a/" x " b/" x))
+                              x))
   :by-lean "
   intro hx
   have ha : \"a/\".toList = ['a', '/'] := by decide
@@ -297,8 +297,8 @@ holds even when X has spaces; `diff --cc X' names it once."
 
 (tel-theorem diff-path-header-sound ((rest string) (p string))
   :prop (implies (equal (tuned-git-show--diff-path-header rest) p)
-                 (and (equal rest (concat "a/" p " b/" p))
-                      (not (equal p ""))))
+                 :then (and (equal rest (concat "a/" p " b/" p))
+                            (not (equal p ""))))
   :by-lean "
   intro h
   unfold tuned_git_show__diff_path_header at h
@@ -358,10 +358,10 @@ holds even when X has spaces; `diff --cc X' names it once."
 
 (tel-theorem diff-path-roundtrip ((x string))
   :prop (implies (not (equal x ""))
-                 (equal (tuned-git-show--diff-path
-                         (list (concat "diff --git "
-                                       (concat "a/" x " b/" x))))
-                        x))
+                 :then (equal (tuned-git-show--diff-path
+                               (list (concat "diff --git "
+                                             (concat "a/" x " b/" x))))
+                              x))
   :by-lean "
   intro hx
   unfold tuned_git_show__diff_path
@@ -384,8 +384,8 @@ holds even when X has spaces; `diff --cc X' names it once."
   :prop (implies (equal (tuned-git-show--diff-path
                           (list (concat "diff --git " rest)))
                          p)
-                 (and (equal rest (concat "a/" p " b/" p))
-                      (not (equal p ""))))
+                 :then (and (equal rest (concat "a/" p " b/" p))
+                            (not (equal p ""))))
   :by-lean "
   intro h
   unfold tuned_git_show__diff_path at h
