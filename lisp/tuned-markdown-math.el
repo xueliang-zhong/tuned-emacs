@@ -422,110 +422,109 @@ SOURCE follows `\\sqrt'; nil when it is not one non-empty braced group."
   :prop (implies (equal (tuned-markdown-math--radicand source) b)
                  :then (and (equal (string-trim source) (concat "{" b "}"))
                             (not (equal b ""))))
-  :by-lean "
-    intro h
-    unfold tuned_markdown_math__radicand at h
-    dsimp only at h
-    split at h
-    · rename_i hp
-      obtain ⟨hpre, hsuf, hgt⟩ := hp
-      simp only [Option.some.injEq] at h
-      obtain ⟨u, hu⟩ := List.isPrefixOf_iff_prefix.mp hpre
-      obtain ⟨w, hw⟩ := List.isSuffixOf_iff_suffix.mp hsuf
-      have ht : (Tel.Str.trim source).toList = '{' :: u := hu.symm
-      have hw' : (Tel.Str.trim source).toList = w ++ ['}'] := hw.symm
-      have htlen : (Tel.Str.trim source).length = (Tel.Str.trim source).toList.length :=
-        String.length_toList.symm
-      have hgt' : (Tel.Str.trim source).toList.length > 2 := by omega
-      cases w with
-      | nil =>
-          rw [hw'] at hgt'
-          simp only [List.nil_append, List.length_cons, List.length_nil] at hgt'
-          omega
-      | cons c w' =>
-          rw [ht] at hw'
-          injection hw' with hc hu2
-          have hu2' : u = w' ++ ['}'] := hu2
-          have hdrop : List.drop 1
-              (List.take ((Tel.Str.trim source).length - 1)
-                (Tel.Str.trim source).toList) = w' := by
-            rw [htlen, ht, List.length_cons, hu2']
-            have hlenw : (w' ++ ['}']).length = w'.length + 1 := by simp
-            rw [hlenw]
-            have harith : w'.length + 1 + 1 - 1 = w'.length + 1 := by omega
-            rw [harith, List.take_succ_cons, List.take_left]
-            rfl
-          have hbl : String.ofList w' = b := by
-            rw [← h, hdrop]
-          constructor
-          · calc
-              Tel.Str.trim source = String.ofList (Tel.Str.trim source).toList :=
-                String.ofList_toList.symm
-              _ = String.ofList ('{' :: (w' ++ ['}'])) := by rw [ht, hu2']
-              _ = String.ofList ['{'] ++ String.ofList (w' ++ ['}']) := by
-                rw [← String.ofList_append]; rfl
-              _ = String.ofList ['{'] ++ (String.ofList w' ++ String.ofList ['}']) := by
-                rw [String.ofList_append]
-              _ = \"{\" ++ (b ++ \"}\") := by rw [← hbl]
-          · intro hb
-            have hwempty : w' = [] := by
-              have h0 : String.ofList w' = String.ofList ([] : List Char) := by
-                rw [hbl, hb]
-              exact String.ofList_injective h0
-            have hlen2 : (Tel.Str.trim source).toList.length = 2 := by
-              rw [ht, hu2', hwempty]
-              simp
-            omega
-    · simp at h
-  ")
-
+  :by ((intro h)
+       (unfold tuned-markdown-math--radicand :at h)
+       (simp :at h)
+       (obtain (hp hb) h)
+       (obtain (hpre hsuf hgt) hp)
+       (obtain ((u (lean "List Char")) hu) hpre)
+       (obtain ((w (lean "List Char")) hw) hsuf)
+       (have ht (lean "(Tel.Str.trim source).toList = '{' :: u")
+         :by (exact (lean "hu.symm")))
+       (have hwsuf (lean "(Tel.Str.trim source).toList = w ++ ['}']")
+         :by (exact (lean "hw.symm")))
+       (have htlen
+           (lean "(Tel.Str.trim source).length = (Tel.Str.trim source).toList.length")
+         :by (exact (lean "String.length_toList.symm")))
+       (have hgtlist (lean "2 < (Tel.Str.trim source).toList.length")
+         :by (omega))
+       (have hwne (lean "w ≠ []")
+         :by ((intro hwempty)
+              (rw hwempty (lean "List.nil_append") :at hwsuf)
+              (rw hwsuf :at hgtlist)
+              (simp :at hgtlist)))
+       (obtain ((c (lean "Char")) (wt (lean "List Char")) hwcons)
+         (lean "List.exists_cons_of_ne_nil hwne"))
+       (rw hwcons (lean "List.cons_append") :at hwsuf)
+       (have hcons (lean "'{' :: u = c :: (wt ++ ['}'])")
+         :by ((rw (<- ht))
+              (exact hwsuf)))
+       (have hu2 (lean "u = wt ++ ['}']")
+         :by (exact (lean "List.tail_eq_of_cons_eq hcons")))
+       (have hdrop
+           (lean "List.drop 1 (List.take ((Tel.Str.trim source).length - 1) (Tel.Str.trim source).toList) = wt")
+         :by ((rw htlen ht (lean "List.length_cons") hu2)
+              (have hlenw (lean "(wt ++ ['}']).length = wt.length + 1")
+                :by (simp))
+              (rw hlenw)
+              (have harith (lean "wt.length + 1 + 1 - 1 = wt.length + 1")
+                :by (omega))
+              (rw harith (lean "List.take_succ_cons") (lean "List.take_left"))
+              (rfl)))
+       (have hbl (lean "String.ofList wt = b")
+         :by ((rw (<- hb) (<- (lean "List.drop_one")) hdrop)))
+       (constructor)
+       (goal
+        (rw (<- (lean "String.ofList_toList (s := Tel.Str.trim source)")))
+        (rw ht hu2)
+        (rw (<- hbl))
+        (rw (lean "String.append_assoc"))
+        (simp))
+       (goal
+        (intro hbempty)
+        (have h0 (lean "String.ofList wt = String.ofList ([] : List Char)")
+          :by ((rw hbl hbempty)))
+        (have hwempty (lean "wt = []")
+          :by (exact (lean "String.ofList_injective h0")))
+        (have hlen2 (lean "(Tel.Str.trim source).toList.length = 2")
+          :by ((rw ht hu2 hwempty) (simp)))
+        (omega))))
 (tel-theorem markdown-math-root-returns-the-braces
     ((source string) (b string))
   :prop (implies (and (equal (string-trim source) (concat "{" b "}"))
                       (not (equal b "")))
                 :then (equal (tuned-markdown-math--radicand source) b))
-  :by-lean "
-    intro hh
-    obtain ⟨h, hb⟩ := hh
-    unfold tuned_markdown_math__radicand
-    dsimp only
-    have ht : (Tel.Str.trim source).toList = '{' :: (b.toList ++ ['}']) := by
-      rw [h, String.toList_append, String.toList_append]
-      simp only [String.toList_ofList, List.append_assoc, List.singleton_append]
-      rfl
-    have hbne : b.toList ≠ [] := by
-      intro e
-      apply hb
-      apply String.toList_inj.mp
-      rw [e]
-      rfl
-    have hblen : 0 < b.toList.length := List.length_pos_iff.mpr hbne
-    have hlen1 : (Tel.Str.trim source).toList.length = b.toList.length + 2 := by
-      rw [ht]
-      simp only [List.length_cons, List.length_append, List.length_nil]
-
-    have hpre : ['{'].isPrefixOf (Tel.Str.trim source).toList = true := by
-      rw [List.isPrefixOf_iff_prefix, ht]
-      exact List.prefix_append _ _
-    have hsuf : ['}'].isSuffixOf (Tel.Str.trim source).toList = true := by
-      rw [List.isSuffixOf_iff_suffix, ht]
-      exact List.suffix_append ('{' :: b.toList) ['}']
-    have hlen : (Tel.Str.trim source).length > 2 := by
-      rw [← String.length_toList, hlen1]
-      omega
-    rw [if_pos ⟨hpre, hsuf, hlen⟩]
-    simp only [Option.some.injEq]
-    apply String.toList_inj.mp
-    have hdrop : List.drop 1 (List.take ((Tel.Str.trim source).length - 1)
-        (Tel.Str.trim source).toList) = b.toList := by
-      rw [← String.length_toList, hlen1, ht]
-      have hk : b.toList.length + 2 - 1 = b.toList.length + 1 := by omega
-      rw [hk, List.take_succ_cons, List.take_left]
-      rfl
-    rw [hdrop]
-    simp only [String.toList_ofList]
-  ")
-
+  :by ((intro hh)
+       (obtain (h hb) hh)
+       (unfold tuned-markdown-math--radicand)
+       (have ht (lean "(Tel.Str.trim source).toList = '{' :: (b.toList ++ ['}'])")
+         :by ((rw h (lean "String.toList_append") (lean "String.toList_append"))
+              (simp (lean "String.toList_ofList")
+                    (lean "List.append_assoc")
+                    (lean "List.singleton_append"))))
+       (have hbne (lean "b.toList ≠ []")
+         :by ((intro e)
+              (apply hb)
+              (apply (lean "String.toList_inj.mp"))
+              (rw e)
+              (rfl)))
+       (have hlen1 (lean "(Tel.Str.trim source).toList.length = b.toList.length + 2")
+         :by ((rw ht)
+              (simp (lean "List.length_cons")
+                    (lean "List.length_append")
+                    (lean "List.length_nil"))))
+       (have hpre (lean "['{'].isPrefixOf (Tel.Str.trim source).toList = true")
+         :by ((rw (lean "List.isPrefixOf_iff_prefix") ht)
+              (exact (lean "List.prefix_append ['{'] (b.toList ++ ['}'])"))))
+       (have hsuf (lean "['}'].isSuffixOf (Tel.Str.trim source).toList = true")
+         :by ((rw (lean "List.isSuffixOf_iff_suffix") ht)
+              (exact (lean "List.suffix_append ('{' :: b.toList) ['}']"))))
+       (have hlen (lean "2 < (Tel.Str.trim source).length")
+         :by ((rw (<- (lean "String.length_toList (s := Tel.Str.trim source)")) hlen1)
+              (simp)
+              (exact (lean "List.length_pos_iff.mpr hbne"))))
+       (rw (lean "if_pos ⟨hpre, hsuf, hlen⟩"))
+       (simp-only (lean "Option.some.injEq"))
+       (apply (lean "String.toList_inj.mp"))
+       (have hdrop
+           (lean "List.drop 1 (List.take ((Tel.Str.trim source).length - 1) (Tel.Str.trim source).toList) = b.toList")
+         :by ((rw (<- (lean "String.length_toList (s := Tel.Str.trim source)")) hlen1 ht)
+              (have hk (lean "b.toList.length + 2 - 1 = b.toList.length + 1")
+                :by (omega))
+              (rw hk (lean "List.take_succ_cons") (lean "List.take_left"))
+              (rfl)))
+       (rw hdrop)
+       (simp (lean "String.toList_ofList"))))
 ;;; The walk: underbrace
 
 (defun tuned-markdown-math--group-end (depth tokens)
@@ -545,81 +544,106 @@ TOKENS are strings, read with DEPTH braces already open."
   :locals ((count nat) (found (or null nat)))
   :loops ((while :termination-by (length tokens))))
 
+(tel-theorem markdown-math-group-end-found
+    ((depth nat) (tokens (list string)) (count nat) (found nat))
+  :prop (equal (tuned-markdown-math--group-end/while depth tokens count found)
+               found)
+  :by ((rw (lean "«tuned-markdown-math--group-end/while».eq_def"))
+       (simp)))
+
+(tel-theorem markdown-math-group-end-invariant
+    ((depth nat) (tokens (list string)) (count nat) (n nat))
+  :prop (implies (equal (tuned-markdown-math--group-end/while depth tokens count nil) n)
+                 :then (and (< count n)
+                            (<= n (+ count (length tokens)))
+                            (lean "tokens.getD (n - count - 1) \"\" = \"}\"")))
+  :by ((induction tokens
+         :generalizing (depth count n)
+         (nil (intro h)
+              (rw (lean "«tuned-markdown-math--group-end/while».eq_def") :at h)
+              (simp :at h))
+         ((cons tok rest ih)
+          (intro h)
+          (rw (lean "«tuned-markdown-math--group-end/while».eq_def") :at h)
+          (simp :at h)
+          (by-cases htok (equal tok "{")
+            (t (rw (lean "if_pos htok") :at h)
+               (obtain (h1 h2 h3) (ih (+ depth 1) (+ count 1) n h))
+               (constructor)
+               (omega)
+               (constructor)
+               (simp)
+               (omega)
+               (have hidx (lean "n - count - 1 = (n - (count + 1) - 1) + 1")
+                 :by (omega))
+               (rw hidx (lean "List.getD_cons_succ"))
+               (exact h3))
+            (nil (rw (lean "if_neg htok") :at h)
+                 (by-cases hclose
+                     (and (equal tok "}") (equal depth 1))
+                   (t (rw (lean "if_pos hclose") :at h)
+                      (obtain (htok hdep) hclose)
+                      (have hsame :from
+                        (markdown-math-group-end-found depth rest (+ count 1) (+ count 1)))
+                      (rw hsame :at h)
+                      (simp :at h)
+                      (constructor)
+                      (omega)
+                      (constructor)
+                      (simp)
+                      (omega)
+                      (have hidx (lean "n - count - 1 = 0") :by (omega))
+                      (rw hidx (lean "List.getD_cons_zero"))
+                      (exact htok))
+                   (nil (rw (lean "if_neg hclose") :at h)
+                        (by-cases hbrace (equal tok "}")
+                          (t (rw (lean "if_pos hbrace") :at h)
+                             (obtain (h1 h2 h3)
+                               (ih (if (<= depth 1) 0 (1- depth))
+                                   (+ count 1) n h))
+                             (constructor)
+                             (omega)
+                             (constructor)
+                             (simp)
+                             (omega)
+                             (have hidx (lean "n - count - 1 = (n - (count + 1) - 1) + 1")
+                               :by (omega))
+                             (rw hidx (lean "List.getD_cons_succ"))
+                             (exact h3))
+                          (nil (rw (lean "if_neg hbrace") :at h)
+                               (obtain (h1 h2 h3) (ih depth (+ count 1) n h))
+                               (constructor)
+                               (omega)
+                               (constructor)
+                               (simp)
+                               (omega)
+                               (have hidx (lean "n - count - 1 = (n - (count + 1) - 1) + 1")
+                                 :by (omega))
+                               (rw hidx (lean "List.getD_cons_succ"))
+                               (exact h3)))))))))))
+
 (tel-theorem markdown-math-group-end-examples ()
   :prop (and (equal (tuned-markdown-math--group-end 0 (list "a" "}")) nil)
              (equal (tuned-markdown-math--group-end 0 (list "{" "a" "}" "}")) 3)
              (equal (tuned-markdown-math--group-end 0 (list "}" "a")) nil)
              (equal (tuned-markdown-math--group-end 1 (list "a" "}")) 2)
              (equal (tuned-markdown-math--group-end 0 (list "{" "}")) 2))
-  :by-lean "
-    simp [tuned_markdown_math__group_end, «tuned-markdown-math--group-end/while»]
-  ")
+  :by (decide))
 
 (tel-theorem markdown-math-group-end-closes
   ((depth nat) (tokens (list string)) (n nat))
   :prop (implies (equal (tuned-markdown-math--group-end depth tokens) n)
                  :then (and (< 0 n) (<= n (length tokens))
                             (equal (nth (1- n) tokens) "}")))
-  :by-lean "
-    intro h
-    unfold tuned_markdown_math__group_end at h
-    have found_some : ∀ (d : Nat) (ts : List String) (c f : Nat),
-        «tuned-markdown-math--group-end/while» d ts c (some f) = some f := by
-      intro d ts c f
-      rw [«tuned-markdown-math--group-end/while».eq_def]
-      simp
-    have aux : ∀ (ts : List String) (d c m : Nat),
-        «tuned-markdown-math--group-end/while» d ts c none = some m →
-        c < m ∧ m ≤ c + ts.length ∧ ts.getD (m - c - 1) \"\" = \"}\" := by
-      intro ts
-      induction ts with
-      | nil =>
-          intro d c m hm
-          rw [«tuned-markdown-math--group-end/while».eq_def] at hm
-          simp at hm
-      | cons t rest ih =>
-          intro d c m hm
-          rw [«tuned-markdown-math--group-end/while».eq_def] at hm
-          have hcond : (t :: rest ≠ [] ∧ (none : Option Nat) = none) := ⟨by simp, rfl⟩
-          rw [if_pos hcond] at hm
-          dsimp only at hm
-          simp only [List.headD_cons, List.tail_cons] at hm
-          change (if t = \"{\" then «tuned-markdown-math--group-end/while» (d + 1) rest (c + 1) none
-              else if t = \"}\" ∧ d = 1 then «tuned-markdown-math--group-end/while» d rest (c + 1) (some (c + 1))
-              else if t = \"}\" then «tuned-markdown-math--group-end/while» (if d ≤ 1 then 0 else d - 1) rest (c + 1) none
-              else «tuned-markdown-math--group-end/while» d rest (c + 1) none) = some m at hm
-          by_cases ht : t = \"{\"
-          · rw [if_pos ht] at hm
-            have hh := ih (d + 1) (c + 1) m hm
-            refine ⟨by omega, by simp only [List.length_cons]; omega, ?_⟩
-            have hidx : m - c - 1 = (m - (c + 1) - 1) + 1 := by omega
-            rw [hidx, List.getD_cons_succ]
-            exact hh.2.2
-          · rw [if_neg ht] at hm
-            by_cases hcl : t = \"}\" ∧ d = 1
-            · rw [if_pos hcl] at hm
-              rw [found_some] at hm
-              simp only [Option.some.injEq] at hm
-              refine ⟨by omega, by simp only [List.length_cons]; omega, ?_⟩
-              have hz : m - c - 1 = 0 := by omega
-              rw [hz, List.getD_cons_zero]
-              exact hcl.1
-            · rw [if_neg hcl] at hm
-              by_cases hc : t = \"}\"
-              · rw [if_pos hc] at hm
-                have hh := ih (if d ≤ 1 then 0 else d - 1) (c + 1) m hm
-                refine ⟨by omega, by simp only [List.length_cons]; omega, ?_⟩
-                have hidx : m - c - 1 = (m - (c + 1) - 1) + 1 := by omega
-                rw [hidx, List.getD_cons_succ]
-                exact hh.2.2
-              · rw [if_neg hc] at hm
-                have hh := ih d (c + 1) m hm
-                refine ⟨by omega, by simp only [List.length_cons]; omega, ?_⟩
-                have hidx : m - c - 1 = (m - (c + 1) - 1) + 1 := by omega
-                rw [hidx, List.getD_cons_succ]
-                exact hh.2.2
-    simpa using aux tokens depth 0 n h
-  ")
+  :by ((intro h)
+       (unfold tuned-markdown-math--group-end :at h)
+       (obtain (h1 h2 h3)
+         (markdown-math-group-end-invariant depth tokens 0 n h))
+       (constructor)
+       (omega)
+       (constructor)
+       (omega)
+       (simpa h3)))
 
 (defun tuned-markdown-math--group-source (tokens)
   "Return (END . REST) for the braced group at the head of TOKENS, or nil.
