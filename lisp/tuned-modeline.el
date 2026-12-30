@@ -168,22 +168,23 @@ A detached head gives its short hash; anything shorter gives nil."
 (tel-theorem modeline-parse-ref ((branch string))
   :prop (equal (tuned-modeline--parse-head (concat "ref: refs/heads/" branch))
                branch)
-  :by-lean "
-    unfold tuned_modeline__parse_head
-    have hlen : \"ref: refs/heads/\".length = 16 := by decide
-    have hpre : ['r', 'e', 'f', ':', ' ', 'r', 'e', 'f', 's', '/', 'h', 'e', 'a', 'd', 's', '/'].isPrefixOf (\"ref: refs/heads/\" ++ branch).toList = true := by
-      rw [String.toList_append, List.isPrefixOf_iff_prefix]
-      exact List.prefix_append _ _
-    rw [if_pos hpre]
-    simp only [Option.some.injEq]
-    rw [String.toList_append, String.length_append, hlen]
-    rw [← String.length_toList (s := branch)]
-    change String.ofList
-      (List.drop (\"ref: refs/heads/\".toList.length)
-        (List.take (\"ref: refs/heads/\".toList.length + branch.toList.length)
-          (\"ref: refs/heads/\".toList ++ branch.toList))) = branch
-    rw [List.take_length_add_append, List.take_length, List.drop_append_length, String.ofList_toList]
-  ")
+  :by ((unfold tuned-modeline--parse-head)
+       (have hpre
+           (equal (string-prefix-p "ref: refs/heads/"
+                                   (concat "ref: refs/heads/" branch))
+                  t)
+         :by (simp))
+       (rw (lean "if_pos hpre"))
+       (simp-only (lean "Option.some.injEq"))
+       (rw (lean "String.toList_append")
+           (lean "String.length_append")
+           (lean "(show (\"ref: refs/heads/\" : String).length = 16 from by decide)")
+           (<- (lean "String.length_toList (s := branch)")))
+       (rw (<- (lean "(show (\"ref: refs/heads/\" : String).toList.length = 16 from by decide)")))
+       (rw (lean "List.take_length_add_append")
+           (lean "List.take_length")
+           (lean "List.drop_append_length")
+           (lean "String.ofList_toList"))))
 
 (tel-theorem modeline-parse-detached ((head string))
   :prop (implies (and (not (string-prefix-p "ref: refs/heads/" head))
@@ -191,11 +192,11 @@ A detached head gives its short hash; anything shorter gives nil."
                  :then (and (equal (tuned-modeline--parse-head head)
                                    (substring head 0 7))
                             (= (length (substring head 0 7)) 7)))
-  :by-lean "
-    intro h
-    unfold tuned_modeline__parse_head
-    simp [h.1, h.2, String.length_toList]
-  ")
+  :by ((intro h)
+       (unfold tuned-modeline--parse-head)
+       (simp-all)
+       (rw (<- (lean "String.length_toList")) :at h)
+       (omega)))
 
 (defun tuned-modeline--read-branch (dir)
   "The branch checked out in DIR, a short hash when detached, or nil.
@@ -270,44 +271,25 @@ This follows a checkout made outside the buffer."
 
 (tel-theorem modeline-type-name-ts ((base string))
   :prop (equal (tuned-modeline--type-name (concat base "-ts-mode")) base)
-  :by-lean "
-    unfold tuned_modeline__type_name
-    have hlen : \"-ts-mode\".length = 8 := by decide
-    have hsuf : ['-', 't', 's', '-', 'm', 'o', 'd', 'e'].isSuffixOf (base ++ \"-ts-mode\").toList = true := by
-      rw [String.toList_append, List.isSuffixOf_iff_suffix]
-      exact List.suffix_append _ _
-    rw [if_pos hsuf]
-    simp only [List.drop_zero, String.ofList_inj]
-    rw [String.toList_append, String.length_append, hlen]
-    rw [← String.length_toList (s := base)]
-    change String.ofList
-      (List.take (base.toList.length + 8 - 8)
-        (base.toList ++ \"-ts-mode\".toList)) = base
-    rw [Nat.add_sub_cancel, List.take_left, String.ofList_toList]
-  ")
+  :by ((unfold tuned-modeline--type-name)
+       (simp)
+       (rw (lean "(show (\"-ts-mode\" : String).length = 8 from by decide)"))
+       (rw (<- (lean "String.length_toList (s := base)")))
+       (rw (lean "Nat.add_sub_cancel")
+           (lean "List.take_left")
+           (lean "String.ofList_toList"))))
 
 (tel-theorem modeline-type-name-mode ((base string))
   :prop (implies (not (string-suffix-p "-ts-mode" (concat base "-mode")))
                  :then (equal (tuned-modeline--type-name (concat base "-mode")) base))
-  :by-lean "
-    intro h
-    unfold tuned_modeline__type_name
-    have hnot : (['-', 't', 's', '-', 'm', 'o', 'd', 'e'] : List Char).isSuffixOf (base ++ \"-mode\").toList ≠ true := by
-      simpa using h
-    rw [if_neg hnot]
-    have hlen : \"-mode\".length = 5 := by decide
-    have hpre : ['-', 'm', 'o', 'd', 'e'].isSuffixOf (base ++ \"-mode\").toList = true := by
-      rw [String.toList_append, List.isSuffixOf_iff_suffix]
-      exact List.suffix_append _ _
-    rw [if_pos hpre]
-    simp only [List.drop_zero, String.ofList_inj]
-    rw [String.toList_append, String.length_append, hlen]
-    rw [← String.length_toList (s := base)]
-    change String.ofList
-      (List.take (base.toList.length + 5 - 5)
-        (base.toList ++ \"-mode\".toList)) = base
-    rw [Nat.add_sub_cancel, List.take_left, String.ofList_toList]
-  ")
+  :by ((intro h)
+       (unfold tuned-modeline--type-name)
+       (simp-all)
+       (rw (lean "(show (\"-mode\" : String).length = 5 from by decide)"))
+       (rw (<- (lean "String.length_toList (s := base)")))
+       (rw (lean "Nat.add_sub_cancel")
+           (lean "List.take_left")
+           (lean "String.ofList_toList"))))
 
 (defun tuned-modeline--type ()
   "The buffer's file type."
@@ -354,10 +336,8 @@ This follows a checkout made outside the buffer."
                   (if local-mode
                       (equal evil-state 'normal)
                     (equal pending 'normal))))
-  :by-lean "
-    cases local_mode <;> cases evil_state <;> cases selection <;> cases pending <;>
-      decide
-  ")
+  :by ((unfold tuned-modeline--state-of)
+       (grind)))
 
 (defun tuned-modeline--state ()
   "A cons (KIND . LABEL) for the Evil state of the current buffer."
