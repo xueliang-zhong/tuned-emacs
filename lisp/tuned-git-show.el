@@ -263,98 +263,84 @@ holds even when X has spaces; `diff --cc X' names it once."
                  :then (equal (tuned-git-show--diff-path-header
                                (concat "a/" x " b/" x))
                               x))
-  :by-lean "
-  intro hx
-  have ha : \"a/\".toList = ['a', '/'] := by decide
-  have hb : \" b/\".toList = [' ', 'b', '/'] := by decide
-  have hxlen' : x.length = x.toList.length := String.length_toList.symm
-  have hextract :
-      String.ofList (List.drop 2 (List.take (2 + x.length) (\"a/\" ++ x ++ \" b/\" ++ x).toList)) = x := by
-    simp only [String.toList_append, ha, hb, List.cons_append, List.nil_append]
-    rw [show 2 + x.length = x.length + 1 + 1 by omega]
-    rw [List.take_succ_cons, List.take_succ_cons]
-    rw [List.append_assoc x.toList [' ', 'b', '/'] x.toList]
-    rw [List.take_left' hxlen'.symm]
-    rw [List.drop_succ_cons, List.drop_succ_cons]
-    simp
-  have hlen : ((\"a/\" ++ x ++ \" b/\" ++ x).length - 5) / 2 = x.length := by
-    have ha2 : \"a/\".length = 2 := by decide
-    have hb2 : \" b/\".length = 3 := by decide
-    simp [String.length_append, ha2, hb2]
-    omega
-  have hxpos : 0 < x.length := by
-    have hne : x.toList ≠ [] := by
-      intro h
-      apply hx
-      exact String.toList_eq_nil_iff.mp h
-    simpa [String.length_toList] using List.length_pos_iff.mpr hne
-  unfold tuned_git_show__diff_path_header
-  simp only
-  rw [hlen]
-  simp only [hxpos, ↓reduceIte, hextract]
-  simp
-  ")
+  :by ((intro hx)
+       (have ha (lean "\"a/\".toList = ['a', '/']") :by (decide))
+       (have hb (lean "\" b/\".toList = [' ', 'b', '/']") :by (decide))
+       (have hxlen (lean "x.length = x.toList.length")
+         :by (exact (lean "String.length_toList.symm")))
+       (have hextract
+           (lean "String.ofList (List.drop 2 (List.take (2 + x.length) ('a' :: '/' :: (x.toList ++ ' ' :: 'b' :: '/' :: x.toList)))) = x")
+         :by ((have hshift (lean "2 + x.length = x.length + 1 + 1")
+                :by (omega))
+              (rw hshift (lean "List.take_succ_cons") (lean "List.take_succ_cons"))
+              (rw hxlen (lean "List.take_left"))
+              (rw (lean "List.drop_succ_cons") (lean "List.drop_succ_cons"))
+              (rw (lean "List.drop_zero") (lean "String.ofList_toList"))))
+       (have hlen
+           (lean "((\"a/\" ++ x ++ \" b/\" ++ x).length - 5) / 2 = x.length")
+         :by ((simp (lean "String.length_append")
+                    (lean "(show (\"a/\" : String).length = 2 from by decide)")
+                    (lean "(show (\" b/\" : String).length = 3 from by decide)"))
+              (omega)))
+       (have hne (lean "x.toList ≠ []")
+         :by ((intro e)
+              (apply hx)
+              (exact (lean "String.toList_eq_nil_iff.mp e"))))
+       (have hposlist (lean "0 < x.toList.length")
+         :by (exact (lean "List.length_pos_iff.mpr hne")))
+       (have hxpos (lean "0 < x.length")
+         :by ((rw (<- (lean "String.length_toList (s := x)")))
+              (exact hposlist)))
+       (unfold tuned-git-show--diff-path-header)
+       (rw hlen)
+       (simp hxpos hextract)))
 
 (tel-theorem diff-path-header-sound ((rest string) (p string))
   :prop (implies (equal (tuned-git-show--diff-path-header rest) p)
                  :then (and (equal rest (concat "a/" p " b/" p))
                             (not (equal p ""))))
-  :by-lean "
-  intro h
-  unfold tuned_git_show__diff_path_header at h
-  simp only at h
-  by_cases hn : (rest.length - 5) / 2 > 0
-  · simp only [hn, ↓reduceIte, Option.getD_some] at h
-    let path := String.ofList (List.drop 2 (List.take (2 + (rest.length - 5) / 2) rest.toList))
-    change (if some path ≠ none ∧ decide (rest = \"a/\" ++ path ++ \" b/\" ++ path) = true then some path else none) = some p at h
-    by_cases hm : rest = \"a/\" ++ path ++ \" b/\" ++ path
-    · have hpath_ne : path ≠ \"\" := by
-        intro hp
-        have hlen : path.length = 0 := by simp [hp]
-        have hplen : path.length = (rest.length - 5) / 2 := by
-          simp only [path, String.length_ofList, List.length_drop, List.length_take,
-            String.length_toList]
-          have hle : 2 + (rest.length - 5) / 2 ≤ rest.length := by omega
-          rw [Nat.min_eq_left hle]
-          omega
-        omega
-      have hpath_eq : path = p := by
-        have hsome : some path = some p := by simpa [hm] using h
-        exact Option.some.inj hsome
-      subst hpath_eq
-      exact ⟨hm, hpath_ne⟩
-    · have hnone : ¬ (some path ≠ none ∧ decide (rest = \"a/\" ++ path ++ \" b/\" ++ path) = true) := by
-        intro hc
-        exact hm (of_decide_eq_true hc.2)
-      simp [hnone] at h
-      exact absurd h.1 hm
-  · simp [hn] at h
-
-  ")
+  :by ((intro h)
+       (unfold tuned-git-show--diff-path-header :at h)
+       (by-cases hn (lean "(rest.length - 5) / 2 > 0")
+         (t (simp hn :at h)
+            (obtain (hrest hpath) h)
+            (constructor)
+            (goal (rw (<- hpath))
+                  (exact hrest))
+            (goal (intro hp)
+                  (have hlen0 (lean "(String.ofList (List.drop 2 (List.take (2 + (rest.length - 5) / 2) rest.toList))).length = 0")
+                    :by ((rw hpath hp) (rfl)))
+                  (have hplen (lean "(String.ofList (List.drop 2 (List.take (2 + (rest.length - 5) / 2) rest.toList))).length = (rest.length - 5) / 2")
+                    :by ((simp (lean "String.length_ofList")
+                               (lean "List.length_drop")
+                               (lean "List.length_take")
+                               (lean "String.length_toList"))
+                         (have hle (lean "2 + (rest.length - 5) / 2 ≤ rest.length")
+                           :by (omega))
+                         (rw (lean "Nat.min_eq_left hle"))
+                         (omega)))
+                  (omega)))
+         (nil (simp hn :at h)))))
 
 (tel-theorem diff-path-rest-of-git ((rest string))
   :prop (equal (tuned-git-show--diff-path-rest (concat "diff --git " rest)) rest)
-  :by-lean "
-  unfold tuned_git_show__diff_path_rest
-  have ha : \"diff --git \".toList = ['d','i','f','f',' ','-','-','g','i','t',' '] := by decide
-  have h11 : \"diff --git \".length = 11 := by decide
-  have hpre : (\"diff --git \".toList.isPrefixOf (\"diff --git \" ++ rest).toList = true) := by
-    simp [ha, String.toList_append]
-  rw [if_pos (by simp [hpre])]
-  have hlen : (\"diff --git \" ++ rest).length = 11 + rest.length := by
-    simp [String.length_append, h11]
-  have hy : rest.length = rest.toList.length := String.length_toList.symm
-  simp only [String.toList_append, ha, List.cons_append, List.nil_append]
-  rw [hlen, hy]
-  let p : List Char := ['d','i','f','f',' ','-','-','g','i','t',' ']
-  have hp : p.length = 11 := by decide
-  change some (String.ofList (List.drop 11 (List.take (11 + rest.toList.length) (p ++ rest.toList)))) = some rest
-  rw [show 11 + rest.toList.length = p.length + rest.toList.length by omega]
-  rw [List.take_append]
-  rw [List.take_of_length_le (by omega)]
-  rw [show p.length + rest.toList.length - p.length = rest.toList.length by omega]
-  rw [List.take_length, List.drop_left' hp, String.ofList_toList]
-  ")
+  :by ((unfold tuned-git-show--diff-path-rest)
+       (have hpre
+           (equal (string-prefix-p "diff --git "
+                                   (concat "diff --git " rest))
+                  t)
+         :by (simp))
+       (rw (lean "if_pos hpre"))
+       (simp-only (lean "Option.some.injEq"))
+       (rw (lean "String.toList_append")
+           (lean "String.length_append")
+           (lean "(show (\"diff --git \" : String).length = 11 from by decide)")
+           (<- (lean "String.length_toList (s := rest)")))
+       (rw (<- (lean "(show (\"diff --git \".toList).length = 11 from by decide)")))
+       (rw (lean "List.take_length_add_append")
+           (lean "List.take_length")
+           (lean "List.drop_append_length")
+           (lean "String.ofList_toList"))))
 
 (tel-theorem diff-path-roundtrip ((x string))
   :prop (implies (not (equal x ""))
@@ -362,23 +348,12 @@ holds even when X has spaces; `diff --cc X' names it once."
                                (list (concat "diff --git "
                                              (concat "a/" x " b/" x))))
                               x))
-  :by-lean "
-  intro hx
-  unfold tuned_git_show__diff_path
-  dsimp only
-  simp only [List.cons_ne_nil, List.headD_cons, List.tail_cons,
-    List.takeWhile_nil, List.findSome?_nil, ne_eq, not_false_eq_true,
-    not_true_eq_false]
-  have hcc : (['d','i','f','f',' ','-','-','c','c',' '].isPrefixOf (\"diff --git \" ++ (\"a/\" ++ x ++ \" b/\" ++ x)).toList = true) = False := by simp
-  have hgit : (['d','i','f','f',' ','-','-','g','i','t',' '].isPrefixOf (\"diff --git \" ++ (\"a/\" ++ x ++ \" b/\" ++ x)).toList = true) = True := by simp
-  simp only [ite_true, ite_false, hcc, hgit, Option.none_or]
-  change (if ¬ tuned_git_show__diff_path_rest (\"diff --git \" ++ (\"a/\" ++ x ++ \" b/\" ++ x)) = none then
-      tuned_git_show__diff_path_header ((tuned_git_show__diff_path_rest (\"diff --git \" ++ (\"a/\" ++ x ++ \" b/\" ++ x))).getD \"\")
-    else none) = some x
-  rw [diff_path_rest_of_git]
-  simp only [Option.getD_some]
-  exact diff_path_header_roundtrip x hx
-  ")
+  :by ((intro hx)
+       (unfold tuned-git-show--diff-path)
+       (simp)
+       (rw (diff-path-rest-of-git (concat "a/" x " b/" x)))
+       (simp)
+       (exact (diff-path-header-roundtrip x hx))))
 
 (tel-theorem diff-path-sound ((rest string) (p string))
   :prop (implies (equal (tuned-git-show--diff-path
@@ -386,23 +361,12 @@ holds even when X has spaces; `diff --cc X' names it once."
                          p)
                  :then (and (equal rest (concat "a/" p " b/" p))
                             (not (equal p ""))))
-  :by-lean "
-  intro h
-  unfold tuned_git_show__diff_path at h
-  dsimp only at h
-  simp only [List.cons_ne_nil, List.headD_cons, List.tail_cons,
-    List.takeWhile_nil, List.findSome?_nil, ne_eq, not_false_eq_true,
-    not_true_eq_false] at h
-  have hcc : (['d','i','f','f',' ','-','-','c','c',' '].isPrefixOf (\"diff --git \" ++ rest).toList = true) = False := by simp
-  have hgit : (['d','i','f','f',' ','-','-','g','i','t',' '].isPrefixOf (\"diff --git \" ++ rest).toList = true) = True := by simp
-  simp only [ite_true, ite_false, hcc, hgit, Option.none_or] at h
-  change (if ¬ tuned_git_show__diff_path_rest (\"diff --git \" ++ rest) = none then
-      tuned_git_show__diff_path_header ((tuned_git_show__diff_path_rest (\"diff --git \" ++ rest)).getD \"\")
-    else none) = some p at h
-  rw [diff_path_rest_of_git] at h
-  simp only [Option.getD_some] at h
-  exact diff_path_header_sound rest p h
-  ")
+  :by ((intro h)
+       (unfold tuned-git-show--diff-path :at h)
+       (simp :at h)
+       (rw (diff-path-rest-of-git rest) :at h)
+       (simp :at h)
+       (exact (diff-path-header-sound rest p h))))
 
 (tel-theorem diff-path-examples ()
   :prop (and (equal (tuned-git-show--diff-path
@@ -417,7 +381,7 @@ holds even when X has spaces; `diff --cc X' names it once."
              (equal (tuned-git-show--diff-path
                      (list "diff --git a/x b/x" "@@ -1 +1 @@" "rename to y"))
                     "x"))
-  :by-lean "decide")
+  :by (decide))
 
 (defun tuned-git-show-split-files (text)
   "Split the diff TEXT of many files into a list of (PATH . DIFF).
