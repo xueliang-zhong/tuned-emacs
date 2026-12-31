@@ -106,6 +106,19 @@
                        (split-string tuned-tel-lens-tests--source "\n"))))))
       (should (string-match-p "Proof complete" end)))))
 
+(ert-deftest tuned-tel-lens-merge-keeps-first-position-and-last-after ()
+  (let* ((a1 (list 'tactic 1 0 1 4 "before-a1" "after-a1"))
+         (b (list 'tactic 5 0 5 4 "before-b" "after-b"))
+         (a2 (list 'tactic 1 0 1 4 "before-a2" "after-a2"))
+         (merged (tuned-tel-lens--merge-tactics (list a1 b a2))))
+    (should (= 2 (length merged)))
+    ;; Same span stays at its first occurrence, before from the first step,
+    ;; after from the last.
+    (should (equal (tuned-tel-lens--tactic-start (car merged)) '(1 . 0)))
+    (should (equal (tuned-tel-lens--tactic-before (car merged)) "before-a1"))
+    (should (equal (tuned-tel-lens--tactic-after (car merged)) "after-a2"))
+    (should (equal (tuned-tel-lens--tactic-start (cadr merged)) '(5 . 0)))))
+
 (ert-deftest tuned-tel-lens-drops-generated-side-declarations ()
   (let* ((source "(tel-theorem t () :prop (= 1 1) :by (decide))\n")
          (pos 1)

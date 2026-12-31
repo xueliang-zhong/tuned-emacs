@@ -231,12 +231,11 @@ code came from, so a tel tactic that made several Lean steps is one span."
              (start (tuned-tel-lens--origin-place origin c1))
              (stop (if (numberp exact)
                        (let* ((last (tuned-tel-lens--line-origin origins l2))
-                              (p (nth 0 last))
-                              (e (nth 1 last)))
-                         (if (numberp e)
+                              (e (and last (nth 1 last))))
+                         (if (and last (numberp e))
                              (tuned-tel-lens--place-of
                               (tuned-tel-lens--exact-offset
-                               p e (or c2 0)))
+                               (nth 0 last) e (or c2 0)))
                            (tuned-tel-lens--place-of
                             (max (1+ pos) (tuned-tel-lens--form-stop pos)))))
                      (tuned-tel-lens--place-of
@@ -371,6 +370,39 @@ code came from, so a tel tactic that made several Lean steps is one span."
   :by (unfold tuned-tel-lens--tactic-with-before
               tuned-tel-lens--tactic-after))
 
+(defun tuned-tel-lens--tactic-with-after (tactic after)
+  "Return TACTIC with its goals after set to AFTER."
+  (pcase tactic
+    (`(tactic ,l1 ,c1 ,l2 ,c2 ,before ,_)
+     (list 'tactic l1 c1 l2 c2 before after))))
+
+(tel-declare tuned-tel-lens--tactic-with-after
+  ((tactic tel-lens-tactic) (after string)) :returns tel-lens-tactic)
+
+(tel-theorem tel-lens-tactic-with-after-keeps-key
+    ((tactic tel-lens-tactic) (after string))
+  :prop (tuned-tel-lens--same-key-p
+         (tuned-tel-lens--tactic-with-after tactic after) tactic)
+  :by ((unfold tuned-tel-lens--tactic-with-after
+               tuned-tel-lens--same-key-p)
+       (simp)))
+
+(tel-theorem tel-lens-tactic-with-after-sets-after
+    ((tactic tel-lens-tactic) (after string))
+  :prop (equal (tuned-tel-lens--tactic-after
+                (tuned-tel-lens--tactic-with-after tactic after))
+               after)
+  :by (unfold tuned-tel-lens--tactic-with-after
+              tuned-tel-lens--tactic-after))
+
+(tel-theorem tel-lens-tactic-with-after-keeps-before
+    ((tactic tel-lens-tactic) (after string))
+  :prop (equal (tuned-tel-lens--tactic-before
+                (tuned-tel-lens--tactic-with-after tactic after))
+               (tuned-tel-lens--tactic-before tactic))
+  :by (unfold tuned-tel-lens--tactic-with-after
+              tuned-tel-lens--tactic-before))
+
 (defun tuned-tel-lens--tactic-with-stop (tactic line column)
   "Return TACTIC with its stop place set to (LINE . COLUMN)."
   (pcase tactic
@@ -489,38 +521,59 @@ outlast the last step of its proof when the proof is checked."
   :by ((unfold tuned-tel-lens--has-key) (simp)))
 
 (defun tuned-tel-lens--merge-into (merged tactic)
-  "Return MERGED with TACTIC merged into the row of its source span."
+  "Return MERGED with TACTIC appended, or merged by its source span.
+MERGED is in source order.  A row with the span of TACTIC keeps its place
+and takes the goals after from TACTIC; the goals before stay the first."
   (if (tuned-tel-lens--has-key merged tactic)
       (mapcar (lambda (row)
                 (if (tuned-tel-lens--same-key-p row tactic)
-                    (tuned-tel-lens--tactic-with-before
-                     row (tuned-tel-lens--tactic-before tactic))
+                    (tuned-tel-lens--tactic-with-after
+                     row (tuned-tel-lens--tactic-after tactic))
                   row))
               merged)
-    (cons tactic merged)))
+    (append merged (list tactic))))
 
 (tel-declare tuned-tel-lens--merge-into
   ((merged (list tel-lens-tactic)) (tactic tel-lens-tactic))
   :returns (list tel-lens-tactic))
 
-(defun tuned-tel-lens--merge-tactics (tactics)
-  "Return TACTICS with rows of the same source span merged.
-For one tel form that made several Lean steps, the goals before come from
-the first step and the goals after from the last."
+(defun tuned-tel-lens--merge-rows (tactics merged)
+  "Return MERGED with each tactic of TACTICS merged in source order."
   (if (null tactics)
-      nil
-    (tuned-tel-lens--merge-into
-     (tuned-tel-lens--merge-tactics (cdr tactics))
-     (car tactics))))
+      merged
+    (tuned-tel-lens--merge-rows
+     (cdr tactics)
+     (tuned-tel-lens--merge-into merged (car tactics)))))
 
-(tel-declare tuned-tel-lens--merge-tactics
-  ((tactics (list tel-lens-tactic)))
+(tel-declare tuned-tel-lens--merge-rows
+  ((tactics (list tel-lens-tactic)) (merged (list tel-lens-tactic)))
   :returns (list tel-lens-tactic)
   :termination-by (length tactics))
 
+(defun tuned-tel-lens--merge-tactics (tactics)
+  "Return TACTICS with rows of the same source span merged.
+For one tel form that made several Lean steps, the goals before come from
+the first step, the goals after from the last, and the row stays where its
+first step was."
+  (tuned-tel-lens--merge-rows tactics nil))
+
+(tel-declare tuned-tel-lens--merge-tactics
+  ((tactics (list tel-lens-tactic)))
+  :returns (list tel-lens-tactic))
+
 (tel-theorem tel-lens-merge-tactics-empty ()
   :prop (equal (tuned-tel-lens--merge-tactics nil) nil)
-  :by ((unfold tuned-tel-lens--merge-tactics) (simp)))
+  :by ((unfold tuned-tel-lens--merge-tactics
+               tuned-tel-lens--merge-rows)
+       (simp)))
+
+(tel-theorem tel-lens-merge-rows-single
+    ((tactic tel-lens-tactic) (merged (list tel-lens-tactic)))
+  :prop (equal (tuned-tel-lens--merge-rows (list tactic) merged)
+               (tuned-tel-lens--merge-into merged tactic))
+  :by ((unfold tuned-tel-lens--merge-rows)
+       (unfold tuned-tel-lens--merge-rows)
+       (simp)))
 
 (tel-theorem tel-lens-merge-into-empty ((tactic tel-lens-tactic))
   :prop (equal (tuned-tel-lens--merge-into nil tactic)
@@ -528,6 +581,49 @@ the first step and the goals after from the last."
   :by ((unfold tuned-tel-lens--merge-into
                tuned-tel-lens--has-key)
        (simp)))
+
+(tel-theorem tel-lens-merge-pair-same
+    ((a tel-lens-tactic) (b tel-lens-tactic))
+  :prop (implies (tuned-tel-lens--same-key-p a b)
+                 :then (equal (tuned-tel-lens--merge-tactics (list a b))
+                              (list (tuned-tel-lens--tactic-with-after
+                                     a (tuned-tel-lens--tactic-after b)))))
+  :by ((intro h)
+       (unfold tuned-tel-lens--merge-tactics)
+       (unfold tuned-tel-lens--merge-rows)
+       (simp (apply-fact List.cons_ne_nil)
+             (apply-fact List.headD_cons)
+             (apply-fact List.tail_cons))
+       (rw (tel-lens-merge-into-empty a))
+       (rw (tel-lens-merge-rows-single b (list a)))
+       (unfold tuned-tel-lens--merge-into)
+       (unfold tuned-tel-lens--has-key)
+       (unfold tuned-tel-lens--has-key)
+       (simp (apply-fact List.cons_ne_nil)
+             (apply-fact List.headD_cons)
+             (apply-fact List.tail_cons))
+       (simp h)))
+
+(tel-theorem tel-lens-merge-pair-distinct
+    ((a tel-lens-tactic) (b tel-lens-tactic))
+  :prop (implies (not (tuned-tel-lens--same-key-p a b))
+                 :then (equal (tuned-tel-lens--merge-tactics (list a b))
+                              (list a b)))
+  :by ((intro h)
+       (unfold tuned-tel-lens--merge-tactics)
+       (unfold tuned-tel-lens--merge-rows)
+       (simp (apply-fact List.cons_ne_nil)
+             (apply-fact List.headD_cons)
+             (apply-fact List.tail_cons))
+       (rw (tel-lens-merge-into-empty a))
+       (rw (tel-lens-merge-rows-single b (list a)))
+       (unfold tuned-tel-lens--merge-into)
+       (unfold tuned-tel-lens--has-key)
+       (unfold tuned-tel-lens--has-key)
+       (simp (apply-fact List.cons_ne_nil)
+             (apply-fact List.headD_cons)
+             (apply-fact List.tail_cons))
+       (simp h)))
 
 (defun tuned-tel-lens--side-name-p (name)
   "Return non-nil when NAME names a declaration tel generated itself."
@@ -974,7 +1070,8 @@ The toolchain is that of the tel file the window speaks of."
   (cond
    ((not (tuned-tel-lens--window))
     (remove-hook 'post-command-hook #'tuned-tel-lens--follow))
-   ((derived-mode-p 'emacs-lisp-mode)
+   ((or (derived-mode-p 'emacs-lisp-mode)
+        (bound-and-true-p tuned-tel-mode))
     (setq tuned-tel-lens--source (current-buffer))
     (let ((key (list (current-buffer) (point) (buffer-chars-modified-tick)
                      tuned-tel-lens--state tuned-tel-lens--failure)))
