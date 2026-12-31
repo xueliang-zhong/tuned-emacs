@@ -72,7 +72,7 @@ characters.")
   "Non-nil when EVENT is a printable ASCII character a help key can be."
   (and (natnump event) (<= 33 event 126)))
 
-(tel-declare tuned-help--printable-p ((event int)) bool)
+(tel-declare tuned-help--printable-p ((event int)) :returns bool)
 
 (tel-theorem help-printable-iff ((event int))
   :prop (iff (equal (tuned-help--printable-p event) t)

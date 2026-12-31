@@ -112,7 +112,7 @@ The `#+RESULTS:' line is made if the block has none."
              lines ""))
 
 (tel-declare tuned-org-babel--format-lines
-  ((lines (list string))) string)
+  ((lines (list string))) :returns string)
 
 (tel-theorem org-format-lines-nil ()
   :prop (equal (tuned-org-babel--format-lines nil) "")

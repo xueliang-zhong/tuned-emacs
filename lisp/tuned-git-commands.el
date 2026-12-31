@@ -331,7 +331,7 @@ the source."
 (tel-declare tuned-gblame--leader
   ((seen (or null (cons (list nat) (list nat))))
    (source (list nat)) (blame (list nat)) (selected gblame-side))
-  (or null gblame-side)
+  :returns (or null gblame-side)
   :requires (and (consp source) (consp blame)
                  (or (null seen) (consp (cdr seen)))))
 

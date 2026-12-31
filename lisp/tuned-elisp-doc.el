@@ -64,7 +64,7 @@ documentation of."
               ('plain '(variable face)))))
 
 (tel-declare tuned-elisp-doc--kind
-  ((place elisp-place) (have (list elisp-kind))) (or null elisp-kind))
+  ((place elisp-place) (have (list elisp-kind))) :returns (or null elisp-kind))
 
 (tel-theorem elisp-doc-choose-sound
     ((place elisp-place) (have (list elisp-kind)) (kind elisp-kind))
@@ -122,11 +122,11 @@ documentation of."
        (cases (seq-position (string-to-list text) ?\n) :as hl
          (nil (exfalso) (exact (h hl)))
          ((some k)
-          (have hlt (< k (length (string-to-list text)))
-            :by (exact (lean "(List.idxOf?_eq_some_iff.mp hl).1")))
+          (obtain (hlt hget hbefore)
+            (apply-fact List.idxOf?_eq_some_iff.mp hl))
           (simp)
           (simp :at hlt)
-          (rw (<- (lean "String.length_toList (s := text)")))
+          (rw (<- (apply-fact String.length_toList)))
           (exact hlt)))))
 
 (tel-theorem seq-position-first ((text string))
@@ -139,25 +139,26 @@ documentation of."
          (nil (exfalso) (exact (h hl)))
          ((some k)
           (obtain (hlt hget hbefore)
-            (lean "List.idxOf?_eq_some_iff.mp hl"))
+            (apply-fact List.idxOf?_eq_some_iff.mp hl))
           (simp)
           (intro hm)
-          (obtain (j hj hje)
-            (lean "List.mem_take_iff_getElem.mp hm"))
-          (exact (lean "hbefore j (by omega) hje"))))))
+          (obtain ((j nat) hj hje)
+            (apply-fact List.mem_take_iff_getElem.mp hm))
+          (have hjlt (< j k) :by (omega))
+          (exact (apply-fact hbefore j hjlt hje))))))
 
 (tel-theorem seq-position-none ((text string))
   :prop (implies (not (seq-position (string-to-list text) ?\n))
                  :then (not (member ?\n (string-to-list text))))
   :by ((intro h hm)
-       (exact (lean "(List.idxOf?_eq_none_iff.mp h) hm"))))
+       (exact (apply-fact List.idxOf?_eq_none_iff.mp h hm))))
 
 (defun tuned-elisp-doc--first-line (text)
   "Return TEXT up to its first newline."
   (let ((end (seq-position (string-to-list text) ?\n)))
     (if end (substring text 0 end) text)))
 
-(tel-declare tuned-elisp-doc--first-line ((text string)) string
+(tel-declare tuned-elisp-doc--first-line ((text string)) :returns string
   :using ((seq-position-bound text)))
 
 (tel-theorem first-line-no-newline ((text string))
@@ -166,7 +167,13 @@ documentation of."
        (cases (seq-position (string-to-list text) ?\n) :as hl
          (nil (simp)
               (intro x hx h10)
-              (exact (lean "(List.idxOf?_eq_none_iff.mp hl) (by simp only [List.mem_map]; exact ⟨x, hx, h10⟩)")))
+              (have hmem (member ?\n (string-to-list text))
+                :by ((simp-only (apply-fact List.mem_map))
+                     (exists x)
+                     (constructor)
+                     (exact hx)
+                     (exact h10)))
+              (exact (apply-fact List.idxOf?_eq_none_iff.mp hl hmem)))
          ((some k)
           (simp)
           (have hpos (not (equal (seq-position (string-to-list text) ?\n) nil))
@@ -183,7 +190,7 @@ documentation of."
          (nil (simp))
          ((some k)
           (simp)
-          (rw (<- (lean "String.length_toList (s := text)")))
+          (rw (<- (apply-fact String.length_toList)))
           (omega)))))
 
 (defun tuned-elisp-doc--cut (limit text)
@@ -195,27 +202,31 @@ A longer line is cut and ends with an ellipsis."
       (concat (substring line 0 limit) "…"))))
 
 (tel-declare tuned-elisp-doc--cut
-  ((limit nat) (text string)) string)
+  ((limit nat) (text string)) :returns string)
 
 (tel-theorem elisp-doc-cut-one-line ((limit nat) (text string))
   :prop (not (member ?\n (string-to-list (tuned-elisp-doc--cut limit text))))
   :by ((unfold tuned-elisp-doc--cut)
        (by-cases hle (<= (length (tuned-elisp-doc--first-line text)) limit)
-         (t (rw (lean "if_pos hle"))
+         (t (rw (if-pos hle))
             (exact (first-line-no-newline text)))
-         (nil (rw (lean "if_neg hle"))
+         (nil (rw (if-neg hle))
               (intro hm)
               (simp :at hm)
-              (exact (lean "(first_line_no_newline text) (List.mem_of_mem_take hm)"))))))
+              (have hmem (member ?\n
+                                 (string-to-list (tuned-elisp-doc--first-line text)))
+                :by (exact (apply-fact List.mem_of_mem_take hm)))
+              (apply (first-line-no-newline text))
+              (exact hmem)))))
 
 (tel-theorem elisp-doc-cut-short ((limit nat) (text string))
   :prop (<= (length (tuned-elisp-doc--cut limit text)) (+ limit 1))
   :by ((unfold tuned-elisp-doc--cut)
        (by-cases hle (<= (length (tuned-elisp-doc--first-line text)) limit)
-         (t (rw (lean "if_pos hle"))
+         (t (rw (if-pos hle))
             (omega))
-         (nil (rw (lean "if_neg hle"))
-              (simp (lean "(show (\"…\" : String).length = 1 from by decide)"))
+         (nil (rw (if-neg hle))
+              (simp (literal-length "…"))
               (omega)))))
 
 (tel-theorem elisp-doc-cut-fits ((limit nat) (text string))
@@ -233,9 +244,9 @@ A longer line is cut and ends with an ellipsis."
   :by ((intro h)
        (unfold tuned-elisp-doc--cut)
        (by-cases hle (<= (length (tuned-elisp-doc--first-line text)) limit)
-         (t (rw (lean "if_pos hle"))
+         (t (rw (if-pos hle))
             (omega))
-         (nil (rw (lean "if_neg hle"))))))
+         (nil (rw (if-neg hle))))))
 
 (tel-theorem elisp-doc-cut-example-fit ()
   :prop (equal (tuned-elisp-doc--cut 80 "Return X.\nMore.") "Return X.")

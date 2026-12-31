@@ -63,7 +63,7 @@ Each module is a file loaded at the first eshell, so each costs time there."
   (if has-counsel 'counsel-esh-history 'eshell-previous-matching-input))
 
 (tel-declare tuned-eshell--history-command
-  ((has-counsel bool)) eshell-history-command)
+  ((has-counsel bool)) :returns eshell-history-command)
 
 (tel-theorem eshell-history-command-counsel ((has-counsel bool))
   :prop (iff (equal (tuned-eshell--history-command has-counsel)
@@ -89,7 +89,7 @@ Each module is a file loaded at the first eshell, so each costs time there."
   "Return non-nil when the default should be set: UNBOUND or SAME."
   (or unbound same))
 
-(tel-declare tuned-eshell--set-default-p ((unbound bool) (same bool)) bool)
+(tel-declare tuned-eshell--set-default-p ((unbound bool) (same bool)) :returns bool)
 
 (tel-theorem eshell-set-default-p-iff ((unbound bool) (same bool))
   :prop (iff (equal (tuned-eshell--set-default-p unbound same) t)
@@ -125,7 +125,7 @@ Each module is a file loaded at the first eshell, so each costs time there."
 
 (tel-declare tuned-eshell--trim-modules-list
   ((modules (list eshell-module)) (unused (list eshell-module)))
-  (list eshell-module))
+  :returns (list eshell-module))
 
 (tel-theorem eshell-trim-removes-unused
     ((module eshell-module) (modules (list eshell-module))
@@ -195,7 +195,7 @@ Each module is a file loaded at the first eshell, so each costs time there."
   (and (eq role 'eshell) (equal folder wanted)))
 
 (tel-declare tuned-eshell--shell-entry-p
-  ((role eshell-panel-role) (folder string) (wanted string)) bool)
+  ((role eshell-panel-role) (folder string) (wanted string)) :returns bool)
 
 (tel-theorem eshell-shell-entry-p-iff
     ((role eshell-panel-role) (folder string) (wanted string))
@@ -215,7 +215,7 @@ Each candidate is (ROLE FOLDER . BUFFER)."
 (tel-declare tuned-eshell--find-shell
   ((candidates (list (cons eshell-panel-role (cons string buf))))
    (folder string))
-  (or null (cons eshell-panel-role (cons string buf)))
+  :returns (or null (cons eshell-panel-role (cons string buf)))
   :types (buf)
   :termination-by (length candidates))
 
@@ -322,7 +322,7 @@ unchanged."
   "Return NAME with a slash at its end."
   (if (string-suffix-p "/" name) name (concat name "/")))
 
-(tel-declare tuned-eshell--with-trailing-slash ((name string)) string)
+(tel-declare tuned-eshell--with-trailing-slash ((name string)) :returns string)
 
 (tel-theorem eshell-folder-trailing-slash ((name string))
   :prop (string-suffix-p "/" (tuned-eshell--with-trailing-slash name))

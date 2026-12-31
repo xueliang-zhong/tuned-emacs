@@ -64,7 +64,7 @@ counsel read it back."
   (if search (format "*quickfix \"%s\"*" search) "*quickfix*"))
 
 (tel-declare tuned-quickfix--name
-  ((search (or null string))) string)
+  ((search (or null string))) :returns string)
 
 (tel-theorem quickfix-name-none ()
   :prop (equal (tuned-quickfix--name nil) "*quickfix*")

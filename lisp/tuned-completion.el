@@ -405,7 +405,7 @@ their deltas."
   (mod (+ index delta) count))
 
 (tel-declare tuned-completion--wrap-index
-  ((index int) (delta int) (count nat)) int
+  ((index int) (delta int) (count nat)) :returns int
   :requires (> count 0))
 
 (tel-theorem wrap-index-bounds ((index int) (delta int) (count nat))
@@ -421,8 +421,10 @@ their deltas."
   :prop (implies (and (> count 0) (<= 0 index) (< index count))
                  :then (= (tuned-completion--wrap-index index 0 count) index))
   :by ((intro h)
+       (obtain (hpos rest) h)
+       (obtain (hge hlt) rest)
        (unfold tuned-completion--wrap-index)
-       (lean "simpa using Int.emod_eq_of_lt h.2.1 h.2.2")))
+       (simp (apply-fact Int.emod_eq_of_lt hge hlt))))
 
 (tel-theorem wrap-index-compose
     ((index int) (delta1 int) (delta2 int) (count nat))
@@ -542,7 +544,7 @@ the window by at most one row."
     (cons first rows)))
 
 (tel-declare tuned-completion--window
-  ((index int) (height int) (count int)) (cons int int))
+  ((index int) (height int) (count int)) :returns (cons int int))
 
 (tel-theorem window-rows-in-range ((index int) (height int) (count int))
   :prop (implies (and (> count 0) (> height 0))
@@ -623,7 +625,7 @@ below when it fits there, otherwise on the side with more room."
     (cons above (max 1 (min wanted (if above row below))))))
 
 (tel-declare tuned-completion--side
-  ((wanted int) (row int) (below int)) (cons bool int))
+  ((wanted int) (row int) (below int)) :returns (cons bool int))
 
 (tel-theorem completion-side-fits
     ((wanted int) (row int) (below int))

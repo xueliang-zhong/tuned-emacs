@@ -168,7 +168,7 @@ HERE, then the others."
 (tel-declare tuned-lean-doc--entries
   ((rows (list (cons string (cons string (cons string (cons string (list string)))))))
    (token string) (here string))
-  (list (cons string (cons string (cons string (cons string (list string)))))))
+  :returns (list (cons string (cons string (cons string (cons string (list string)))))))
 
 (tel-theorem lean-doc-mem-entries
     ((rows (list (cons string (cons string (cons string (cons string (list string)))))))
@@ -1276,7 +1276,7 @@ there."
   (and (eq style 'popup) graphic posframe t))
 
 (tel-declare tuned-lean-doc--uses-popup
-  ((style hover-style) (graphic bool) (posframe bool)) bool)
+  ((style hover-style) (graphic bool) (posframe bool)) :returns bool)
 
 (tel-theorem lean-doc-hover-echo-never-a-popup ((graphic bool) (posframe bool))
   :prop (not (tuned-lean-doc--uses-popup 'echo graphic posframe))
@@ -1383,7 +1383,7 @@ cursor is on it, and any other word, or none, forgets it."
 
 (tel-declare tuned-lean-doc--hover-mute
   ((muted (or null string)) (word (or null string)))
-  (cons bool (or null string)))
+  :returns (cons bool (or null string)))
 
 (tel-theorem lean-doc-hover-mute-hides ((word string))
   :prop (equal (car (tuned-lean-doc--hover-mute word word)) nil)

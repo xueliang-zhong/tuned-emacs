@@ -142,7 +142,7 @@ STATUS is the exit of the paste command and LAST our own last copy."
        text))
 
 (tel-declare tuned-tmux--foreign-text
-  ((status int) (text string) (last (or null string))) (or null string))
+  ((status int) (text string) (last (or null string))) :returns (or null string))
 
 (tel-theorem tmux-paste-is-foreign
     ((status int) (text string) (out string) (last (or null string)))

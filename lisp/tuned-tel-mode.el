@@ -76,36 +76,37 @@
         "exists" "constructor" "left" "right" "rfl" "trivial" "assumption"
         "contradiction" "exfalso" "congr" "goal" "all-goals" "same-eval"
         "lean" "hole"))
-(tel-declare tuned-tel-mode--tactics () (list string))
+(tel-declare tuned-tel-mode--tactics () :returns (list string))
 
 (defun tuned-tel-mode--types ()
   "Return the type names of tel."
   (list "nat" "int" "bool" "string" "list" "cons" "null" "function" "prop"
         "expr" "struct"))
-(tel-declare tuned-tel-mode--types () (list string))
+(tel-declare tuned-tel-mode--types () :returns (list string))
 
 (defun tuned-tel-mode--operators ()
   "Return the words that only statements have."
-  (list "implies" "iff" "forall" "exists" "divides" "distinct-p" "sorted-p"
-        "permutation-p" "prefix-p" "suffix-p" "subsequence-p" "the" "lean"))
-(tel-declare tuned-tel-mode--operators () (list string))
+  (list "implies" "iff" "forall" "exists" "divides" "tel-nodup-p" "tel-sorted-p"
+        "tel-permutation-p" "tel-prefix-p" "tel-suffix-p" "tel-subsequence-p"
+        "the" "lean"))
+(tel-declare tuned-tel-mode--operators () :returns (list string))
 
 (defun tuned-tel-mode--forms ()
   "Return the forms of tel."
   (list "tel-declare" "tel-theorem" "tel-type" "tel-relation" "tel-lean"))
-(tel-declare tuned-tel-mode--forms () (list string))
+(tel-declare tuned-tel-mode--forms () :returns (list string))
 
 (defun tuned-tel-mode--options ()
   "Return the options of tel's forms and tactics."
   (list ":prop" ":by" ":by-lean" ":requires" ":termination-by" ":using"
         ":types" ":loops" ":locals" ":generalizing" ":at" ":as" ":from"
         ":then" ":other" "<-"))
-(tel-declare tuned-tel-mode--options () (list string))
+(tel-declare tuned-tel-mode--options () :returns (list string))
 
 (defun tuned-tel-mode--constructors ()
   "Return the constructors of Lean's types that name the cases of a proof."
   (list "inl" "inr" "zero" "succ" "nil" "cons" "some" "t"))
-(tel-declare tuned-tel-mode--constructors () (list string))
+(tel-declare tuned-tel-mode--constructors () :returns (list string))
 
 (tel-type tel-role
   (member tactic hole type operator form option constructor))
@@ -125,7 +126,7 @@ after a :by."
         (proof nil)
         ((member word (tuned-tel-mode--types)) 'type)))
 (tel-declare tuned-tel-mode--role ((word string) (head bool) (proof bool))
-  (or null tel-role))
+  :returns (or null tel-role))
 
 (tel-theorem tel-mode-tactic-only-heads-a-proof
     ((word string) (head bool) (proof bool))
@@ -226,13 +227,13 @@ after a :by."
    (cons "string" "String")
    (cons "list" "List")
    (cons "cons" "Prod")))
-(tel-declare tuned-tel-mode--pages () (list (cons string string)))
+(tel-declare tuned-tel-mode--pages () :returns (list (cons string string)))
 
 (defun tuned-tel-mode--page (word)
   "Return the manual's name for WORD, or nil."
   (let ((entry (assoc word (tuned-tel-mode--pages))))
     (and entry (cdr entry))))
-(tel-declare tuned-tel-mode--page ((word string)) (or null string))
+(tel-declare tuned-tel-mode--page ((word string)) :returns (or null string))
 
 ;; tel's own words, which Lean does not have, are the only ones with no page.
 (tel-theorem tel-mode-every-lean-tactic-has-a-page ()
@@ -247,7 +248,7 @@ after a :by."
         (cons "zero" "Nat.zero") (cons "succ" "Nat.succ")
         (cons "nil" "List.nil") (cons "cons" "List.cons")
         (cons "some" "Option.some") (cons "t" "Bool.true")))
-(tel-declare tuned-tel-mode--constructor-pages () (list (cons string string)))
+(tel-declare tuned-tel-mode--constructor-pages () :returns (list (cons string string)))
 
 (tel-theorem tel-mode-every-constructor-has-a-page ()
   :prop (equal (seq-remove (lambda (w)
@@ -267,7 +268,7 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
            (let ((entry (assoc word (tuned-tel-mode--constructor-pages))))
              (and entry (cdr entry)))))))
 (tel-declare tuned-tel-mode--opens ((word string) (head bool) (proof bool))
-  (or null string))
+  :returns (or null string))
 
 (tel-theorem tel-mode-k-leaves-other-words
     ((word string) (head bool) (proof bool))
@@ -327,7 +328,7 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
    (cons "same-eval" "show that two programs behave alike")
    (cons "lean" "Lean's own tactics, as text")
    (cons "hole" "show the goal here; the theorem stays incomplete")))
-(tel-declare tuned-tel-mode--tactic-help () (list (cons string string)))
+(tel-declare tuned-tel-mode--tactic-help () :returns (list (cons string string)))
 
 (defun tuned-tel-mode--word-help ()
   "Return the line of help of each word of tel that is not a tactic."
@@ -371,20 +372,20 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
    (cons "forall" "for all values of the variables")
    (cons "exists" "there are values of the variables")
    (cons "divides" "the first divides the second")
-   (cons "distinct-p" "no element occurs twice")
-   (cons "sorted-p" "each element is related to every later one")
-   (cons "permutation-p" "the same elements, equally often")
-   (cons "prefix-p" "the first list is how the second begins")
-   (cons "suffix-p" "the first list is how the second ends")
-   (cons "subsequence-p" "the second list with some elements left out")))
-(tel-declare tuned-tel-mode--word-help () (list (cons string string)))
+   (cons "tel-nodup-p" "no element occurs twice")
+   (cons "tel-sorted-p" "each element is related to every later one")
+   (cons "tel-permutation-p" "the same elements, equally often")
+   (cons "tel-prefix-p" "the first list is how the second begins")
+   (cons "tel-suffix-p" "the first list is how the second ends")
+   (cons "tel-subsequence-p" "the second list with some elements left out")))
+(tel-declare tuned-tel-mode--word-help () :returns (list (cons string string)))
 
 (defun tuned-tel-mode--lookup-in (word table)
   "Return what TABLE has for WORD, or nil."
   (let ((entry (assoc word table)))
     (and entry (cdr entry))))
 (tel-declare tuned-tel-mode--lookup-in
-  ((word string) (table (list (cons string string)))) (or null string))
+  ((word string) (table (list (cons string string)))) :returns (or null string))
 
 (defun tuned-tel-mode--constructor-help ()
   "Return the line of help of each constructor."
@@ -397,7 +398,7 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
    (cons "cons" "the case of a list with a head and a tail")
    (cons "some" "the case of a value that is there, not nil")
    (cons "t" "the case where it is true")))
-(tel-declare tuned-tel-mode--constructor-help () (list (cons string string)))
+(tel-declare tuned-tel-mode--constructor-help () :returns (list (cons string string)))
 
 (tel-theorem tel-mode-every-constructor-has-help ()
   :prop (equal (seq-remove (lambda (w)
@@ -418,7 +419,7 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
            (tuned-tel-mode--lookup-in word (tuned-tel-mode--constructor-help)))
           (t (tuned-tel-mode--lookup-in word (tuned-tel-mode--word-help))))))
 (tel-declare tuned-tel-mode--help ((word string) (head bool) (proof bool))
-  (or null string))
+  :returns (or null string))
 
 (tel-theorem tel-mode-every-tactic-has-help ()
   :prop (equal (seq-remove (lambda (w)
@@ -470,7 +471,7 @@ HEAD and PROOF are as for `tuned-tel-mode--role'."
 (defun tuned-tel-mode--lean-char (char)
   "Return what CHAR of a Lisp name is in the name `tel emit' gives it."
   (if (= char ?-) ?_ char))
-(tel-declare tuned-tel-mode--lean-char ((char nat)) nat)
+(tel-declare tuned-tel-mode--lean-char ((char nat)) :returns nat)
 
 (tel-theorem tel-mode-lean-name-has-no-dash ((chars (list nat)))
   :prop (not (member ?- (mapcar #'tuned-tel-mode--lean-char chars)))

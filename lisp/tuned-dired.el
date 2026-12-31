@@ -640,7 +640,7 @@ listing is ready and has the file, and nil otherwise."
 (tel-type reveal-plan (member focus focus-center goto goto-center))
 
 (tel-declare tuned-dired--reveal-plan
-  ((listed bool) (found bool) (center bool)) (or null reveal-plan))
+  ((listed bool) (found bool) (center bool)) :returns (or null reveal-plan))
 
 (tel-theorem reveal-unlisted-focuses ((found bool) (center bool))
   :prop (equal (tuned-dired--reveal-plan nil found center)
@@ -958,7 +958,7 @@ A line cut short gets an ellipsis.  A limit of 0 or less keeps nothing."
              "\n"))
 
 (tel-declare tuned-dired-preview--clip-lines
-  ((lines (list string)) (limit nat)) (list string))
+  ((lines (list string)) (limit nat)) :returns (list string))
 
 (tel-theorem clip-lines-zero ((lines (list string)))
   :prop (equal (tuned-dired-preview--clip-lines lines 0) nil)
@@ -977,8 +977,7 @@ A line cut short gets an ellipsis.  A limit of 0 or less keeps nothing."
          (nil (by-cases hgt (> (length lines) limit)
                 (t (omega))
                 (nil (simp h0 hgt)
-                     (apply (lean "List.take_of_length_le"))
-                     (exact h)))))))
+                     (exact (apply-fact List.take_of_length_le h))))))))
 
 (tel-theorem clip-lines-length ((lines (list string)) (limit nat))
   :prop (<= (length (tuned-dired-preview--clip-lines lines limit)) limit)
@@ -1011,16 +1010,16 @@ A line cut short gets an ellipsis.  A limit of 0 or less keeps nothing."
        (by-cases hgt (> (length lines) limit)
          (t (simp h0 hgt)
             (have hlen (equal (length (seq-take lines limit)) limit)
-              :by ((rw (lean "List.length_take")) (omega)))
+              :by ((rw (apply-fact List.length_take)) (omega)))
             (have hdrop (equal (butlast (seq-take lines limit))
                                (seq-take (seq-take lines limit) (1- limit)))
-              :by ((rw (lean "List.dropLast_eq_take") hlen)))
-            (rw (lean "List.take_append") hdrop)
+              :by ((rw (apply-fact List.dropLast_eq_take) hlen)))
+            (rw (apply-fact List.take_append) hdrop)
             (have hinner
                 (equal (seq-take (seq-take (seq-take lines limit) (1- limit))
                                  (1- limit))
                        (seq-take lines (1- limit)))
-              :by ((rw (lean "List.take_take") (lean "List.take_take"))
+              :by ((rw (apply-fact List.take_take) (apply-fact List.take_take))
                    (have hmin (equal (min (min (1- limit) (1- limit)) limit)
                                      (1- limit))
                      :by (omega))
@@ -1029,12 +1028,12 @@ A line cut short gets an ellipsis.  A limit of 0 or less keeps nothing."
             (have hlen1
                 (equal (length (seq-take (seq-take lines limit) (1- limit)))
                        (1- limit))
-              :by ((rw (lean "List.length_take") (lean "List.length_take"))
+              :by ((rw (apply-fact List.length_take) (apply-fact List.length_take))
                    (omega)))
             (rw hlen1)
             (simp))
          (nil (simp h0 hgt)
-              (rw (lean "List.take_take"))
+              (rw (apply-fact List.take_take))
               (congr)
               (omega)))))
 

@@ -116,7 +116,7 @@ its macros: turn this off to read only the buffers where F8 was pressed."
 
 (tel-declare tuned-lean--jobs-begin
   ((jobs (list (cons buf kind))) (job (cons buf kind)))
-  (list (cons buf kind)) :types (buf kind))
+  :returns (list (cons buf kind)) :types (buf kind))
 
 (defun tuned-lean--jobs-finish (jobs job)
   "Return JOBS without JOB."
@@ -124,14 +124,14 @@ its macros: turn this off to read only the buffers where F8 was pressed."
 
 (tel-declare tuned-lean--jobs-finish
   ((jobs (list (cons buf kind))) (job (cons buf kind)))
-  (list (cons buf kind)) :types (buf kind))
+  :returns (list (cons buf kind)) :types (buf kind))
 
 (defun tuned-lean--spinning-among (busy requested)
   "Return those of the buffers REQUESTED that are among those BUSY."
   (seq-filter (lambda (buffer) (member buffer busy)) requested))
 
 (tel-declare tuned-lean--spinning-among
-  ((busy (list buf)) (requested (list buf))) (list buf) :types (buf))
+  ((busy (list buf)) (requested (list buf))) :returns (list buf) :types (buf))
 
 (tel-theorem spin-mem-among ((busy (list buf)) (requested (list buf))
                             (b buf))
@@ -1253,7 +1253,7 @@ is visible under it."
 (tel-declare tuned-lean--meaning
   ((name bool) (declaring bool) (reserved bool) (head bool)
    (known bool) (visible bool))
-  lean-jump-meaning)
+  :returns lean-jump-meaning)
 
 (tel-theorem lean-jump-no-name-is-syntax
     ((declaring bool) (reserved bool) (head bool) (known bool)
