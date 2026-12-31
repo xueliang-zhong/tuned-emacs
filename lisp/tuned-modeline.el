@@ -160,7 +160,6 @@ mode block does not change on the way.")
 (defun tuned-modeline--parse-head (head)
   "The branch that the first line HEAD of a HEAD file names.
 A detached head gives its short hash; anything shorter gives nil."
-  (declare (ftype (function (string) (or null string))))
   (cond ((string-prefix-p "ref: refs/heads/" head) (substring head 16))
         ((>= (length head) 7) (substring head 0 7))))
 
@@ -264,7 +263,6 @@ This follows a checkout made outside the buffer."
 
 (defun tuned-modeline--type-name (name)
   "The major mode NAME without its suffix."
-  (declare (ftype (function (string) string)))
   (cond ((string-suffix-p "-ts-mode" name) (substring name 0 -8))
         ((string-suffix-p "-mode" name) (substring name 0 -5))
         (t name)))
@@ -305,7 +303,6 @@ This follows a checkout made outside the buffer."
 
 (defun tuned-modeline--state-of (local-mode evil-state selection pending)
   "Return (KIND . LABEL) for the Evil state inputs."
-  (declare (ftype (function (boolean (member off normal insert visual replace operator motion emacs) (member char line block) (member off normal insert visual replace operator motion emacs)) cons)))
   (pcase (if local-mode evil-state pending)
     ('normal '(normal . "NORMAL"))
     ('insert '(insert . "INSERT"))

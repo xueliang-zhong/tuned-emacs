@@ -60,7 +60,6 @@ Each module is a file loaded at the first eshell, so each costs time there."
 
 (defun tuned-eshell--history-command (has-counsel)
   "Return the history search command to call, counsel when HAS-COUNSEL."
-  (declare (ftype (function (boolean) (member counsel-esh-history eshell-previous-matching-input))))
   (if has-counsel 'counsel-esh-history 'eshell-previous-matching-input))
 
 (tel-declare tuned-eshell--history-command
@@ -88,7 +87,6 @@ Each module is a file loaded at the first eshell, so each costs time there."
 
 (defun tuned-eshell--set-default-p (unbound same)
   "Return non-nil when the default should be set: UNBOUND or SAME."
-  (declare (ftype (function (boolean boolean) boolean)))
   (or unbound same))
 
 (tel-declare tuned-eshell--set-default-p ((unbound bool) (same bool)) bool)
@@ -123,7 +121,6 @@ Each module is a file loaded at the first eshell, so each costs time there."
 
 (defun tuned-eshell--trim-modules-list (modules unused)
   "Return MODULES without the modules in UNUSED."
-  (declare (ftype (function (list list) list)))
   (seq-remove (lambda (module) (member module unused)) modules))
 
 (tel-declare tuned-eshell--trim-modules-list
@@ -195,7 +192,6 @@ Each module is a file loaded at the first eshell, so each costs time there."
 
 (defun tuned-eshell--shell-entry-p (role folder wanted)
   "Return non-nil when ROLE is eshell and FOLDER is WANTED."
-  (declare (ftype (function (symbol string string) boolean)))
   (and (eq role 'eshell) (equal folder wanted)))
 
 (tel-declare tuned-eshell--shell-entry-p
@@ -210,7 +206,6 @@ Each module is a file loaded at the first eshell, so each costs time there."
 (defun tuned-eshell--find-shell (candidates folder)
   "Return the first eshell candidate in CANDIDATES in FOLDER, or nil.
 Each candidate is (ROLE FOLDER . BUFFER)."
-  (declare (ftype (function (list string) (or null cons))))
   (when candidates
     (if (tuned-eshell--shell-entry-p
          (car (car candidates)) (cadr (car candidates)) folder)
@@ -325,7 +320,6 @@ unchanged."
 
 (defun tuned-eshell--with-trailing-slash (name)
   "Return NAME with a slash at its end."
-  (declare (ftype (function (string) string)))
   (if (string-suffix-p "/" name) name (concat name "/")))
 
 (tel-declare tuned-eshell--with-trailing-slash ((name string)) string)

@@ -632,7 +632,6 @@ LISTED: the listing is ready.  FOUND: the file is in the listing.  CENTER:
 scroll the line to the middle.  The result is `focus' or `focus-center'
 when the next render places point, `goto' or `goto-center' when the
 listing is ready and has the file, and nil otherwise."
-  (declare (ftype (function (boolean boolean boolean) (or null (member focus focus-center goto goto-center)))))
   (cond
    ((not listed) (if center 'focus-center 'focus))
    (found (if center 'goto-center 'goto))
@@ -941,7 +940,6 @@ a text preview instead of a hex dump."
 
 (defun tuned-dired-preview--clip-lines (lines limit)
   "Return at most LIMIT lines of LINES, marking a cut line with an ellipsis."
-  (declare (ftype (function (list natnum) list)))
   (if (zerop limit)
       nil
     (let ((kept (seq-take lines limit)))

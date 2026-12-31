@@ -126,12 +126,10 @@ a quieter window."
 
 (defun tuned-lean-lens--span-start (span)
   "Return the start place of SPAN."
-  (declare (ftype (function (cons) cons)))
   (cons (car span) (cadr span)))
 
 (defun tuned-lean-lens--span-stop (span)
   "Return the stop place of SPAN."
-  (declare (ftype (function (cons) cons)))
   (cons (caddr span) (cadddr span)))
 
 (tel-declare tuned-lean-lens--span-start
@@ -144,13 +142,11 @@ a quieter window."
 
 (defun tuned-lean-lens--le (a b)
   "Return non-nil when the place A is not after B."
-  (declare (ftype (function (cons cons) boolean)))
   (or (< (car a) (car b))
       (and (= (car a) (car b)) (<= (cdr a) (cdr b)))))
 
 (defun tuned-lean-lens--lt (a b)
   "Return non-nil when the place A is before B."
-  (declare (ftype (function (cons cons) boolean)))
   (and (tuned-lean-lens--le a b) (not (equal a b))))
 
 (tel-declare tuned-lean-lens--le
@@ -161,7 +157,6 @@ a quieter window."
 
 (defun tuned-lean-lens--has (span place)
   "Return non-nil when SPAN contains PLACE."
-  (declare (ftype (function (cons cons) boolean)))
   (and (tuned-lean-lens--le (tuned-lean-lens--span-start span) place)
        (tuned-lean-lens--lt place (tuned-lean-lens--span-stop span))))
 
@@ -172,7 +167,6 @@ a quieter window."
 
 (defun tuned-lean-lens--meets (a b)
   "Return non-nil when neither of the spans A and B ends before the other."
-  (declare (ftype (function (cons cons) boolean)))
   (and (tuned-lean-lens--le (tuned-lean-lens--span-start a)
                             (tuned-lean-lens--span-stop b))
        (tuned-lean-lens--le (tuned-lean-lens--span-start b)
@@ -183,7 +177,6 @@ a quieter window."
 
 (defun tuned-lean-lens--best (beats spans)
   "Return the first of SPANS that no later one BEATS, or nil."
-  (declare (ftype (function ((function (cons cons) boolean) list) (or null cons))))
   (let (found)
     (dolist (span spans found)
       (when (or (not found) (funcall beats span found))
@@ -296,13 +289,11 @@ innermost one containing PLACE.  ENDED, when non-nil, is a list to take
 (defun tuned-lean-lens--clean (dirty place)
   "Return non-nil when no change since the snapshot precedes PLACE.
 DIRTY is the place of the first change, or nil."
-  (declare (ftype (function ((or null cons) cons) boolean)))
   (or (not dirty) (tuned-lean-lens--le place dirty)))
 
 (defun tuned-lean-lens--past (dirty place)
   "Return non-nil when the first change, at DIRTY, is strictly after PLACE.
 Ending there is not enough: text typed at its end extends a tactic."
-  (declare (ftype (function ((or null cons) cons) boolean)))
   (or (not dirty) (tuned-lean-lens--lt place dirty)))
 
 (tel-declare tuned-lean-lens--clean
@@ -317,7 +308,6 @@ Ending there is not enough: text typed at its end extends a tactic."
   "Return what of TACTIC may be shown, given DIRTY and the ERRORS spans.
 `unread': nothing; `stale': the goals before it; `failed': those, and Lean
 reported an error in it; `goals': those before and after."
-  (declare (ftype (function ((or null cons) list cons) (member goals stale failed unread))))
   (cond
    ((not (tuned-lean-lens--clean dirty (tuned-lean-lens--span-start tactic)))
     'unread)
@@ -354,7 +344,6 @@ reported an error in it; `goals': those before and after."
 
 (defun tuned-lean-lens--internal-p (text)
   "Return non-nil when TEXT has a name of Lean's internals, as `binop%'."
-  (declare (ftype (function (string) boolean)))
   (and (string-match-p "[[:alpha:]_]%" text) t))
 
 (tel-declare tuned-lean-lens--internal-p ((text string)) bool)
@@ -368,7 +357,6 @@ reported an error in it; `goals': those before and after."
 
 (defun tuned-lean-lens--chain (from steps)
   "Return the texts reached from FROM by STEPS, a list of (INPUT . OUTPUT)."
-  (declare (ftype (function (string list) list)))
   (let (found)
     (dolist (step steps (nreverse found))
       (when (equal (car step) from)
@@ -451,7 +439,6 @@ reported an error in it; `goals': those before and after."
   "Return the texts of CHAIN to show.
 Those up to the first internal one, with it; nothing when the first is
 already internal, as for a plain operator."
-  (declare (ftype (function (list) list)))
   (if (or (not chain) (tuned-lean-lens--internal-p (car chain)))
       nil
     (let (found done)
@@ -508,7 +495,6 @@ Modelled by `Tuned.LeanLens.pickNow'."
 (defun tuned-lean-lens--pick-macro (place spans)
   "Return the span of SPANS whose expansion to show at PLACE, or nil.
 The innermost containing PLACE."
-  (declare (ftype (function (cons list) (or null cons))))
   (tuned-lean-lens--best
    (lambda (s best)
      (let ((a (tuned-lean-lens--span-start best))
@@ -541,7 +527,6 @@ The innermost containing PLACE."
 
 (defun tuned-lean-lens--block-p (tactic tactics)
   "Return non-nil when TACTIC holds others of TACTICS, as `by' does."
-  (declare (ftype (function (cons list) boolean)))
   (seq-some (lambda (s)
               (and (tuned-lean-lens--lt (tuned-lean-lens--span-start tactic)
                                         (tuned-lean-lens--span-start s))
@@ -560,7 +545,6 @@ The innermost containing PLACE."
   "Return what to say of the goal lines AFTER a tactic, given those BEFORE.
 `hidden' for a BLOCK that leaves none, which says only that the proof is
 finished; `same' when it changed nothing; else `changed'."
-  (declare (ftype (function (boolean list list) (member hidden same changed))))
   (cond ((and block (equal after '("no goals"))) 'hidden)
         ((equal after before) 'same)
         (t 'changed)))
@@ -593,7 +577,6 @@ DIRTY and the ERRORS spans are as for `tuned-lean-lens--after', AXIOMS
 those it rests on.  `unknown' after an edit, `failed' with an error,
 `holed' when a `sorry' is anywhere below, else `proved', or
 \(assumes OTHERS) for axioms of its own."
-  (declare (ftype (function ((or null cons) list cons list) (or (member proved failed holed unknown) cons))))
   (cond
    ((not (tuned-lean-lens--past dirty (tuned-lean-lens--span-stop decl)))
     'unknown)
@@ -666,7 +649,6 @@ function lies inside the one it helps."
   "Return non-nil when the statement of the declaration is to be shown.
 That is when there is a declaration, neither a tactic nor an expansion
 claims the cursor, and the text is as Lean read it."
-  (declare (ftype (function (boolean boolean boolean boolean) boolean)))
   (and (not has-tactic) (not has-macro) has-decl readable t))
 
 (tel-declare tuned-lean-lens--statement-shown
@@ -691,7 +673,6 @@ VERDICT is that of DECL and AFTER the goal lines it leaves: the declaration
 is proved, no goal is left, TACTIC is a single step and not a `by' that
 holds them, and no other tactic of it outlasts this one.
 Modelled by `Tuned.LeanLens.closes'."
-  (declare (ftype (function ((member proved failed holed unknown assumes) cons cons list list) boolean)))
   (and (eq verdict 'proved)
        (equal after '("no goals"))
        (tuned-lean-lens--has decl (tuned-lean-lens--span-start tactic))
@@ -791,7 +772,6 @@ Modelled by `Tuned.LeanLens.closes'."
   "Return (FROM . TO), the columns of the line shown that TACTIC takes.
 The line has LENGTH characters, INDENT of them cut off.  A tactic that goes
 on below is marked to the end."
-  (declare (ftype (function (integer integer list) cons)))
   (let* ((stop (if (= (nth 2 tactic) (nth 0 tactic)) (nth 3 tactic) length))
          (width (max 0 (- length indent)))
          (from (min (max 0 (- (nth 1 tactic) indent)) width)))
@@ -831,7 +811,6 @@ on below is marked to the end."
 (defun tuned-lean-lens--suggestion (tactic suggestions)
   "Return the suggestion of Lean that begins where TACTIC does, or nil.
 SUGGESTIONS are (LINE COLUMN TEXT)."
-  (declare (ftype (function (cons list) (or null string))))
   (let ((found (seq-find (lambda (s)
                            (and (= (car s) (car tactic))
                                 (= (cadr s) (cadr tactic))))
@@ -872,7 +851,6 @@ SUGGESTIONS are (LINE COLUMN TEXT)."
   "Return the rewrite steps of STEPS that lie inside TACTIC, in order.
 STEPS are (L1 C1 L2 C2 RULE GOALS), as `tuned-lean-lens--parse' keeps
 them."
-  (declare (ftype (function (cons list) list)))
   (seq-filter (lambda (step)
                 (and (tuned-lean-lens--le (tuned-lean-lens--span-start tactic)
                                          (tuned-lean-lens--span-start step))
@@ -912,7 +890,6 @@ them."
 (defun tuned-lean-lens--hyp-for (name hypotheses)
   "Return the type of the first of HYPOTHESES that has NAME, or nil.
 Each is (NAMES . TYPE)."
-  (declare (ftype (function (string list) (or null string))))
   (let ((hypothesis (seq-find (lambda (hypothesis) (member name (car hypothesis)))
                               hypotheses)))
     (and hypothesis (cdr hypothesis))))
@@ -949,7 +926,6 @@ Each is (NAMES . TYPE)."
 (defun tuned-lean-lens--local-type (name goals statement)
   "Return the type of NAME among the hypotheses GOALS, else those of STATEMENT.
 What a proof introduced hides what the statement said."
-  (declare (ftype (function (string list list) (or null string))))
   (or (tuned-lean-lens--hyp-for name goals)
       (tuned-lean-lens--hyp-for name statement)))
 
@@ -994,7 +970,6 @@ with the one before.  A `case' line and the line of `⊢' are none."
 
 (defun tuned-lean-lens--fresh (before after)
   "Return for each line of AFTER whether the lines BEFORE lack it."
-  (declare (ftype (function (list list) list)))
   (mapcar (lambda (line) (not (member line before))) after))
 
 (tel-declare tuned-lean-lens--fresh
@@ -1055,7 +1030,6 @@ failed.  Modelled by `Tuned.LeanLens.step'."
 
 (defun tuned-lean-lens--mix (background tint percent)
   "Return the channel TINT laid over BACKGROUND at PERCENT."
-  (declare (ftype (function (natnum natnum natnum) natnum)))
   (/ (+ (* background (- 100 percent)) (* tint percent)) 100))
 
 (tel-declare tuned-lean-lens--mix
@@ -1482,7 +1456,6 @@ STACK has the levels of the trace, the deepest first, each (COLUMN . LENGTH)
 with the number of facts there were when it began.  The levels deeper than
 COLUMN are left, forgetting the facts they added; a line deeper than the
 level it is in begins a new one.  Modelled by `Tuned.LeanLensOmega.enter'."
-  (declare (ftype (function (natnum list list) cons)))
   (while (and stack (< column (car (car stack))))
     (setq facts (seq-take facts (cdr (car stack)))
           stack (cdr stack)))
@@ -1763,7 +1736,6 @@ ABOVE is non-nil for a tactic above the cursor, STATE what of it may be shown
 and words of Lean for it.  The parts are `prove', `before', `steps',
 `suggestion', `after', `next', `note' and `failed'.  Modelled by
 `Tuned.LeanLensOmega.layout'."
-  (declare (ftype (function (boolean (member goals stale failed unread) (member hidden same changed) boolean boolean) list)))
   (cond
    ((eq state 'unread) '(note))
    ((and above (eq state 'goals)) (cons 'next (and said '(suggestion))))
@@ -2267,7 +2239,6 @@ the tactic at point, else from the statement of the declaration."
 
 (defun tuned-lean-lens--toggle-fold (folds kind)
   "Return FOLDS with KIND folded if it was open, open if it was folded."
-  (declare (ftype (function (list (member prove before after next suggestion rewrite expansion)) list)))
   (if (memq kind folds) (remq kind folds) (cons kind folds)))
 
 (tel-declare tuned-lean-lens--toggle-fold
@@ -2295,7 +2266,6 @@ the tactic at point, else from the statement of the declaration."
 
 (defun tuned-lean-lens--toggle-all-folds (folds present)
   "Return FOLDS with every kind of PRESENT open if any is folded, else folded."
-  (declare (ftype (function (list list) list)))
   (if (seq-some (lambda (kind) (memq kind folds)) present)
       (seq-remove (lambda (kind) (memq kind present)) folds)
     (append present folds)))
@@ -2326,7 +2296,6 @@ the tactic at point, else from the statement of the declaration."
 
 (defun tuned-lean-lens--section-at (sections position)
   "Return the first of SECTIONS, (START STOP KIND), that holds POSITION."
-  (declare (ftype (function (list integer) (or null cons))))
   (seq-find (lambda (section)
               (and (<= (car section) position) (< position (cadr section))))
             sections))
@@ -2602,7 +2571,6 @@ shown are not drawn again at every frame."
 (defun tuned-lean-lens--starts-on-visit (auto state)
   "Return non-nil when visiting a file has Lean read it on its own.
 AUTO is the option, STATE whether the buffer was read once already."
-  (declare (ftype (function (boolean boolean) boolean)))
   (and auto (not state)))
 
 (tel-declare tuned-lean-lens--starts-on-visit
@@ -2625,7 +2593,6 @@ AUTO is the option, STATE whether the buffer was read once already."
 (defun tuned-lean-lens--reruns-on-save (auto window state)
   "Return non-nil when a save has Lean read the buffer again.
 Only one that was read before, while the WINDOW is open or AUTO is on."
-  (declare (ftype (function (boolean boolean boolean) boolean)))
   (and state (or auto window) t))
 
 (tel-declare tuned-lean-lens--reruns-on-save

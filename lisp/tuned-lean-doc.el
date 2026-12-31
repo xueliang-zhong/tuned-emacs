@@ -156,7 +156,6 @@ the longest one.  Among equally long ones the leftmost wins."
   "Return the documented ROWS of TOKEN.
 The explanation of a basic symbol comes first, then the rows of category
 HERE, then the others."
-  (declare (ftype (function (list string string) list)))
   (let* ((all (seq-filter (lambda (row)
                             (and (equal (cadr row) token)
                                  (not (equal (cadddr row) ""))))
@@ -1274,7 +1273,6 @@ TEXT may be the plist of a definition instead."
   "Return non-nil when a note of STYLE is a child frame at its word.
 GRAPHIC: the display is graphic.  POSFRAME: the package that draws it is
 there."
-  (declare (ftype (function ((member echo popup) boolean boolean) boolean)))
   (and (eq style 'popup) graphic posframe t))
 
 (tel-declare tuned-lean-doc--uses-popup
@@ -1379,7 +1377,6 @@ Its note stays away while the cursor stays on it.")
   "Return (SHOW . MUTED) for the WORD under the cursor, given the one MUTED.
 SHOW says whether its note may be shown.  A word put away stays so while the
 cursor is on it, and any other word, or none, forgets it."
-  (declare (ftype (function ((or null string) (or null string)) cons)))
   (cond ((not word) (cons nil nil))
         ((equal muted word) (cons nil muted))
         (t (cons t nil))))

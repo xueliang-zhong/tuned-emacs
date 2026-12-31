@@ -56,7 +56,6 @@
   "Return what the note of a symbol standing at PLACE is about, or nil.
 HAVE lists the kinds, `function', `variable' and `face', the symbol has
 documentation of."
-  (declare (ftype (function ((member function call quoted plain) list) (or null (member function variable face)))))
   (seq-find (lambda (kind) (memq kind have))
             (pcase place
               ('function '(function))
@@ -155,7 +154,6 @@ documentation of."
 
 (defun tuned-elisp-doc--first-line (text)
   "Return TEXT up to its first newline."
-  (declare (ftype (function (string) string)))
   (let ((end (seq-position (string-to-list text) ?\n)))
     (if end (substring text 0 end) text)))
 
@@ -191,7 +189,6 @@ documentation of."
 (defun tuned-elisp-doc--cut (limit text)
   "Return the first line of TEXT, at most LIMIT characters.
 A longer line is cut and ends with an ellipsis."
-  (declare (ftype (function (natnum string) string)))
   (let ((line (tuned-elisp-doc--first-line text)))
     (if (<= (length line) limit)
         line

@@ -402,7 +402,6 @@ the current buffer.  DEADLINE bounds the whole scan."
 The result is in [0, COUNT) when COUNT is positive; moving by zero leaves
 an index in range alone, and two moves compose as one with the sum of
 their deltas."
-  (declare (ftype (function (integer integer natnum) integer)))
   (mod (+ index delta) count))
 
 (tel-declare tuned-completion--wrap-index
@@ -538,7 +537,6 @@ HEIGHT is the configured menu height and COUNT the number of candidates.
 Every drawn row is a candidate and the selected candidate is among them;
 a list that fits starts at the top, and moving the selection by one moves
 the window by at most one row."
-  (declare (ftype (function (integer integer integer) cons)))
   (let* ((rows (min height count))
          (first (max 0 (min (- index (/ rows 2)) (- count rows)))))
     (cons first rows)))
@@ -621,7 +619,6 @@ The last column is left for the continuation or truncation mark."
   "Return (ABOVE . ROWS) for a menu of WANTED rows.
 ROW and BELOW are the screen lines above and below point's.  The menu goes
 below when it fits there, otherwise on the side with more room."
-  (declare (ftype (function (integer integer integer) cons)))
   (let ((above (and (> wanted below) (> row below))))
     (cons above (max 1 (min wanted (if above row below))))))
 

@@ -70,7 +70,6 @@ characters.")
 
 (defun tuned-help--printable-p (event)
   "Non-nil when EVENT is a printable ASCII character a help key can be."
-  (declare (ftype (function (integer) boolean)))
   (and (natnump event) (<= 33 event 126)))
 
 (tel-declare tuned-help--printable-p ((event int)) bool)
