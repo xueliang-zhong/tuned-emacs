@@ -874,12 +874,21 @@ shows \"checking...\" until the answer arrives, so Emacs does not wait." t)
 (register-definition-prefixes "tuned-tagbar" '("tuned-tagbar-"))
 
 
+;;; Generated autoloads from tuned-tel-lens.el
+
+(autoload 'tuned-tel-lens "tuned-tel-lens"
+"Show or hide what Lean sees at the cursor in a tel file.
+The first use in a buffer hands it to tel and Lean, which read it without
+evaluating it in Emacs." t)
+(register-definition-prefixes "tuned-tel-lens" '("tuned-tel-lens-"))
+
+
 ;;; Generated autoloads from tuned-tel-mode.el
 
 (autoload 'tuned-tel-mode "tuned-tel-mode"
 "Highlighting, imenu, Lean and help for the tel theorems of a file.
 
-\\<tuned-tel-mode-map>`\\[tuned-tel-mode-emit]' shows the Lean that tel makes.
+\\<tuned-tel-mode-map>`\\[tuned-tel-lens]' shows what Lean sees at the cursor.
 The cursor resting on a word of tel says what it is, and K opens its
 documentation.
 

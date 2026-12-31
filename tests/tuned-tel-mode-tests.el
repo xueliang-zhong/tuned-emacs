@@ -203,9 +203,9 @@
 
 (ert-deftest tuned-tel-mode-keys-are-there-only-for-tel ()
   (tuned-tel-mode-tests--with tuned-tel-mode-tests--text
-    (should (eq (key-binding [f8]) 'tuned-tel-mode-emit)))
+    (should (eq (key-binding [f8]) 'tuned-tel-lens)))
   (tuned-tel-mode-tests--with "(defun f () 1)\n"
-    (should-not (eq (key-binding [f8]) 'tuned-tel-mode-emit))))
+    (should-not (eq (key-binding [f8]) 'tuned-tel-lens))))
 
 (ert-deftest tuned-tel-mode-comes-with-files-only ()
   ;; A temporary buffer's name starts with a space, which the mode skips.

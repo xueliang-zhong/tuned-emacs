@@ -15,8 +15,10 @@
 ;; - The tel forms, their names, options, types, statement words, tactics and
 ;;   the constructors that name the cases of a proof are highlighted.
 ;; - Imenu lists the theorems, types and relations beside the definitions.
-;; - F8 shows the Lean 4 that `tel emit' makes of the buffer, at the form
-;;   point is in.  F8 or q closes it.
+;; - F8 opens the lens window on the right: it shows the Lean goals before
+;;   and after the tactic at the cursor, the errors, and the statement of
+;;   the declaration, as `tuned-lean-lens' does in Lean files.  F8 or q
+;;   closes it.  `tuned-tel-mode-emit' still shows the emitted Lean source.
 ;; - K on a tactic or a case of a proof, or on a type, opens its page in the online
 ;;   Lean reference manual.  On another word of tel, K opens tel's own
 ;;   documentation at that word.
@@ -36,6 +38,8 @@
 (require 'tuned-async)
 (require 'seq)
 (require 'eldoc)
+
+(autoload 'tuned-tel-lens "tuned-tel-lens" nil t)
 
 (declare-function tuned-lean-doc--open "tuned-lean-doc")
 (declare-function tuned-lean-mode "tuned-lean")
@@ -898,7 +902,7 @@ Where `tuned-elisp-doc' shows its own note, that one asks this mode first."
 ;; A binding that is there only where it has something to do, so that the
 ;; key keeps what it did everywhere else.
 (defvar tuned-tel-mode--f8
-  `(menu-item "" tuned-tel-mode-emit
+  `(menu-item "" tuned-tel-lens
               :filter ,(lambda (command)
                          (and (tuned-tel-mode--has-forms-p) command))))
 
@@ -922,7 +926,7 @@ Where `tuned-elisp-doc' shows its own note, that one asks this mode first."
 ;;;###autoload
 (define-minor-mode tuned-tel-mode
   "Highlighting, imenu, Lean and help for the tel theorems of a file.
-\\<tuned-tel-mode-map>`\\[tuned-tel-mode-emit]' shows the Lean that tel makes.
+\\<tuned-tel-mode-map>`\\[tuned-tel-lens]' shows what Lean sees at the cursor.
 The cursor resting on a word of tel says what it is, and K opens its
 documentation."
   :lighter nil
